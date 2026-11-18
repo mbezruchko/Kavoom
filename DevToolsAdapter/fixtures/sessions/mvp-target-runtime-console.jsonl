@@ -1,3 +1,4 @@
+{"kind":"domains","message":{"console":true,"css":false,"dom":false,"network":false,"page":true,"runtime":true,"target":true},"t":0}
 {"kind":"attach","message":"new:page-135","t":0}
 {"kind":"webkit-out","message":{"id":1,"method":"Target.setPauseOnStart","params":{"pauseOnStart":false}},"t":0}
 {"kind":"webkit-out","message":{"id":3,"method":"Target.sendMessageToTarget","params":{"message":"{\"id\":2,\"method\":\"Runtime.disable\",\"params\":{}}","targetId":"page-135"}},"t":0}

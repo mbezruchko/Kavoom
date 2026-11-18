@@ -23,7 +23,7 @@
     page: true,
     runtime: true,
     console: true,
-    dom: false,
+    dom: true,
     network: false,
     css: false,
   });
@@ -43,6 +43,15 @@
     Runtime: "runtime",
     Log: "console", Console: "console",
     DOM: "dom", Network: "network", CSS: "css",
+  };
+
+  /// Methods whose domain is one flag but that do another's work: Overlay's highlighting is DOM's.
+  const FLAG_OF_METHOD = {
+    "Overlay.highlightNode": "dom",
+    "Overlay.hideHighlight": "dom",
+    "Overlay.setInspectMode": "dom",
+    "Overlay.highlightRect": "dom",
+    "Overlay.highlightFrame": "dom",
   };
 
   /// What the frontend calls at startup and the MVP doesn't do yet (spike 1): answered here, with no effect.
@@ -86,6 +95,12 @@
     "Runtime.globalLexicalScopeNames": { names: [] },
     "Log.startViolationsReport": {},
     "Log.stopViolationsReport": {},
+    "DOM.enable": {},
+    "DOM.disable": {},
+    "DOM.getTopLayerElements": { nodeIds: [] },
+    "DOM.getNodesForSubtreeByStyle": { nodeIds: [] },
+    "DOM.collectClassNamesFromSubtree": { classNames: [] },
+    "DOM.getDetachedDomNodes": { detachedNodes: [] },
   };
 
   /// WebKit domains its own interface turned on before Mn silenced it. Turned off at attach, so each comes back on
@@ -120,6 +135,9 @@
     const contexts = new Map(); // context id -> CDP context
     let lastConsoleEvent = null;
     let exceptionId = 0;
+    const nodes = new Map(); // node id -> CDP node, without children: every node the frontend has been told about
+    let documentRequested = false; // the frontend asked for the document: DOM events are for it from then on
+    let inspectMode = false; // the frontend's element picker is on
 
     // MARK: Sending
 
@@ -225,6 +243,11 @@
     /// every answer back legitimately. `onRecover` when it answers again.
     function beat() {
       heartbeatTimer = later(beat, heartbeatInterval);
+      probeNow();
+    }
+
+    /// One probe, now (a session replay sends them where the recording had them).
+    function probeNow() {
       if (!pageTarget || probe || paused) return;
       const current = probe = { timer: null };
       current.timer = later(() => overdue(current), heartbeatTimeout);
@@ -281,7 +304,7 @@
       if (typeof command.id !== "number" || typeof command.method !== "string") return;
       if (command.sessionId) return fail(command, NOT_FOUND, `'${command.method}' wasn't found`);
       const domain = command.method.split(".")[0];
-      const flag = FLAG_OF_DOMAIN[domain];
+      const flag = FLAG_OF_METHOD[command.method] || FLAG_OF_DOMAIN[domain];
       const handler = handlers[command.method];
       if (!flag || !domains[flag] || (!handler && !(command.method in LOCAL_ANSWERS))) {
         return fail(command, NOT_FOUND, `'${command.method}' wasn't found`);
@@ -336,6 +359,7 @@
       if (heartbeatInterval > 0 && !heartbeatTimer) heartbeatTimer = later(beat, heartbeatInterval);
       top("Target.setPauseOnStart", { pauseOnStart: false }).catch(() => {});
       for (const domain of WEBKIT_DOMAINS_TO_RESET) page(`${domain}.disable`, {}).catch(() => {});
+      resetDocument();
       if (!webkitEnabled.size) return;
       if (enabled.has("Runtime") && domains.runtime) clearContexts();
       for (const domain of webkitEnabled) page(`${domain}.enable`, {}).catch(() => {});
@@ -365,6 +389,7 @@
             pageTarget = params.newTargetId;
             stopProbe();
             if (enabled.has("Runtime")) clearContexts();
+            resetDocument();
             targetChanged();
           }
           return;
@@ -593,6 +618,102 @@
       return { method: "Log.entryAdded", params: { entry } };
     }
 
+    // MARK: DOM
+
+    /// WebKit leaves these empty.
+    const NODE_NAMES = { 3: "#text", 4: "#cdata-section", 8: "#comment", 9: "#document", 11: "#document-fragment" };
+
+    /// WebKit's node, as CDP's. WebKit has no backend node ids: its node ids last as long as the document, so they're
+    /// both. Every node passed on is remembered (without its children), for DOM.describeNode.
+    function cdpNode(node) {
+      const result = {
+        nodeId: node.nodeId,
+        backendNodeId: node.nodeId,
+        nodeType: node.nodeType,
+        nodeName: node.nodeName || NODE_NAMES[node.nodeType] || "",
+        localName: node.localName || "",
+        nodeValue: node.nodeValue || "",
+      };
+      if (typeof node.childNodeCount === "number") result.childNodeCount = node.childNodeCount;
+      if (node.attributes) result.attributes = node.attributes;
+      for (const key of ["documentURL", "baseURL", "publicId", "systemId", "xmlVersion", "name", "value"]) {
+        if (node[key] !== undefined) result[key] = node[key];
+      }
+      // WebKit names every node's own frame; CDP names only the frame a frame owner holds.
+      if (node.contentDocument && node.contentDocument.frameId) result.frameId = node.contentDocument.frameId;
+      if (node.pseudoType) result.pseudoType = node.pseudoType;
+      if (node.shadowRootType) result.shadowRootType = node.shadowRootType;
+      if (node.nodeType === 9) result.compatibilityMode = "NoQuirksMode";
+      nodes.set(node.nodeId, Object.assign({}, result));
+      if (node.children) result.children = node.children.map(cdpNode);
+      if (node.contentDocument) result.contentDocument = cdpNode(node.contentDocument);
+      if (node.shadowRoots && node.shadowRoots.length) result.shadowRoots = node.shadowRoots.map(cdpNode);
+      if (node.templateContent) result.templateContent = cdpNode(node.templateContent);
+      if (node.pseudoElements && node.pseudoElements.length) result.pseudoElements = node.pseudoElements.map(cdpNode);
+      return result;
+    }
+
+    /// A new target, with nodes of its own: the frontend's nodes are gone, and it asks for the document again.
+    function resetDocument() {
+      nodes.clear();
+      if (!documentRequested) return;
+      documentRequested = false;
+      if (enabled.has("DOM") && domains.dom) event("DOM.documentUpdated", {});
+    }
+
+    /// The node a command is about, by any of the ways CDP names one.
+    function nodeIdFrom(params) {
+      if (typeof params.nodeId === "number" && params.nodeId) return Promise.resolve(params.nodeId);
+      if (typeof params.backendNodeId === "number" && params.backendNodeId) return Promise.resolve(params.backendNodeId);
+      if (params.objectId) return page("DOM.requestNode", { objectId: params.objectId }).then((result) => result.nodeId);
+      return Promise.reject(new BackendError(SERVER_ERROR, "Either nodeId, backendNodeId or objectId must be specified"));
+    }
+
+    /// A DOM command WebKit has as it is, about one node.
+    function onNode(method, extra) {
+      return (params) => nodeIdFrom(params).then((nodeId) => {
+        const request = { nodeId };
+        for (const key of extra || []) if (params[key] !== undefined) request[key] = params[key];
+        return page(method, request);
+      });
+    }
+
+    function highlightConfig(config) {
+      const result = { showInfo: !!(config && config.showInfo) };
+      for (const key of ["contentColor", "paddingColor", "borderColor", "marginColor"]) {
+        if (config && config[key]) result[key] = config[key];
+      }
+      return result;
+    }
+
+    /// Runs `declaration` on the node, in its page, for what WebKit has no command for.
+    function callOnNode(params, declaration) {
+      return nodeIdFrom(params)
+        .then((nodeId) => page("DOM.resolveNode", { nodeId, objectGroup: "mn-dom" }))
+        .then((resolved) => page("Runtime.callFunctionOn", {
+          objectId: resolved.object.objectId,
+          functionDeclaration: declaration,
+          returnByValue: true,
+        }).then((result) => {
+          page("Runtime.releaseObject", { objectId: resolved.object.objectId }).catch(() => {});
+          if (result.wasThrown) throw new BackendError(SERVER_ERROR, String(result.result && result.result.description));
+          return result.result.value;
+        }));
+    }
+
+    const BOX_MODEL = `function () {
+      const style = getComputedStyle(this);
+      const rect = this.getBoundingClientRect();
+      const px = (name) => parseFloat(style[name]) || 0;
+      const quad = (left, top, right, bottom) => [left, top, right, top, right, bottom, left, bottom];
+      const x = rect.left, y = rect.top;
+      const border = quad(x, y, x + rect.width, y + rect.height);
+      const padding = quad(x + px("borderLeftWidth"), y + px("borderTopWidth"), x + rect.width - px("borderRightWidth"), y + rect.height - px("borderBottomWidth"));
+      const content = quad(padding[0] + px("paddingLeft"), padding[1] + px("paddingTop"), padding[2] - px("paddingRight"), padding[5] - px("paddingBottom"));
+      const margin = quad(x - px("marginLeft"), y - px("marginTop"), x + rect.width + px("marginRight"), y + rect.height + px("marginBottom"));
+      return { content, padding, border, margin, width: Math.round(rect.width), height: Math.round(rect.height) };
+    }`;
+
     // MARK: Handlers, by CDP method
 
     const handlers = {
@@ -712,12 +833,104 @@
       }),
       "Runtime.discardConsoleEntries": () => page("Console.clearMessages").then(() => ({})),
 
+      "DOM.getDocument": () => {
+        enabled.add("DOM");
+        return page("DOM.getDocument").then((result) => {
+          nodes.clear();
+          documentRequested = true;
+          return { root: cdpNode(result.root) };
+        });
+      },
+      "DOM.requestChildNodes": (params) => {
+        const request = { nodeId: params.nodeId };
+        if (typeof params.depth === "number") request.depth = params.depth;
+        return page("DOM.requestChildNodes", request).then(() => ({}));
+      },
+      "DOM.describeNode": (params) => nodeIdFrom(params).then((nodeId) => {
+        const node = nodes.get(nodeId);
+        if (!node) throw new BackendError(SERVER_ERROR, "Could not find node with given id");
+        return { node: Object.assign({}, node) };
+      }),
+      "DOM.resolveNode": (params) => nodeIdFrom(params).then((nodeId) => {
+        const request = { nodeId };
+        if (params.objectGroup) request.objectGroup = params.objectGroup;
+        return page("DOM.resolveNode", request).then((result) => ({ object: remoteObject(result.object) }));
+      }),
+      "DOM.requestNode": (params) => page("DOM.requestNode", { objectId: params.objectId }),
+      "DOM.pushNodesByBackendIdsToFrontend": (params) => ({
+        nodeIds: (params.backendNodeIds || []).map((id) => (nodes.has(id) ? id : 0)),
+      }),
+      "DOM.pushNodeByPathToFrontend": (params) => page("DOM.pushNodeByPathToFrontend", { path: params.path }),
+      "DOM.getOuterHTML": onNode("DOM.getOuterHTML"),
+      "DOM.setOuterHTML": onNode("DOM.setOuterHTML", ["outerHTML"]),
+      "DOM.getAttributes": onNode("DOM.getAttributes"),
+      "DOM.setAttributeValue": onNode("DOM.setAttributeValue", ["name", "value"]),
+      "DOM.setAttributesAsText": onNode("DOM.setAttributesAsText", ["text", "name"]),
+      "DOM.removeAttribute": onNode("DOM.removeAttribute", ["name"]),
+      "DOM.setNodeValue": onNode("DOM.setNodeValue", ["value"]),
+      "DOM.setNodeName": onNode("DOM.setNodeName", ["name"]),
+      "DOM.removeNode": onNode("DOM.removeNode"),
+      "DOM.focus": onNode("DOM.focus"),
+      "DOM.setInspectedNode": onNode("DOM.setInspectedNode"),
+      "DOM.querySelector": onNode("DOM.querySelector", ["selector"]),
+      "DOM.querySelectorAll": onNode("DOM.querySelectorAll", ["selector"]),
+      "DOM.moveTo": (params) => {
+        const request = { nodeId: params.nodeId, targetNodeId: params.targetNodeId };
+        if (params.insertBeforeNodeId) request.insertBeforeNodeId = params.insertBeforeNodeId;
+        return page("DOM.moveTo", request);
+      },
+      "DOM.undo": () => page("DOM.undo").then(() => ({})),
+      "DOM.redo": () => page("DOM.redo").then(() => ({})),
+      "DOM.markUndoableState": () => page("DOM.markUndoableState").then(() => ({})),
+      "DOM.performSearch": (params) => page("DOM.performSearch", { query: params.query }),
+      "DOM.getSearchResults": (params) => page("DOM.getSearchResults", { searchId: params.searchId, fromIndex: params.fromIndex, toIndex: params.toIndex }),
+      "DOM.discardSearchResults": (params) => page("DOM.discardSearchResults", { searchId: params.searchId }).then(() => ({})),
+      "DOM.getBoxModel": (params) => callOnNode(params, BOX_MODEL).then((model) => ({ model })),
+      "DOM.getContentQuads": (params) => callOnNode(params, BOX_MODEL).then((model) => ({ quads: [model.border] })),
+      "DOM.scrollIntoViewIfNeeded": (params) => callOnNode(params, "function () { if (this.scrollIntoViewIfNeeded) this.scrollIntoViewIfNeeded(true); else this.scrollIntoView(); }").then(() => ({})),
+      "DOM.getNodeForLocation": (params) => page("Runtime.evaluate", {
+        expression: `document.elementFromPoint(${Number(params.x) || 0}, ${Number(params.y) || 0})`,
+        objectGroup: "mn-dom",
+      }).then((result) => {
+        if (!result.result || !result.result.objectId) throw new BackendError(SERVER_ERROR, "No node found at given location");
+        return page("DOM.requestNode", { objectId: result.result.objectId });
+      }).then((result) => ({ backendNodeId: result.nodeId, nodeId: result.nodeId, frameId: mainFrameId || "" })),
+
+      "Overlay.highlightNode": (params) => {
+        const request = { highlightConfig: highlightConfig(params.highlightConfig) };
+        if (params.objectId) request.objectId = params.objectId;
+        else request.nodeId = params.nodeId || params.backendNodeId;
+        return page("DOM.highlightNode", request).then(() => ({}));
+      },
+      "Overlay.hideHighlight": () => page("DOM.hideHighlight").then(() => ({})),
+      "Overlay.setInspectMode": (params) => {
+        const request = { enabled: params.mode !== "none" };
+        inspectMode = request.enabled;
+        if (request.enabled) request.highlightConfig = highlightConfig(params.highlightConfig);
+        return page("DOM.setInspectModeEnabled", request).then(() => ({}));
+      },
+      "Overlay.highlightRect": (params) => {
+        const request = { x: params.x, y: params.y, width: params.width, height: params.height };
+        if (params.color) request.color = params.color;
+        if (params.outlineColor) request.outlineColor = params.outlineColor;
+        return page("DOM.highlightRect", request).then(() => ({}));
+      },
+      "Overlay.highlightFrame": (params) => {
+        const request = { frameId: params.frameId };
+        if (params.contentColor) request.contentColor = params.contentColor;
+        if (params.contentOutlineColor) request.contentOutlineColor = params.contentOutlineColor;
+        return page("DOM.highlightFrame", request).then(() => ({}));
+      },
+
       "Log.enable": () => { enabled.add("Log"); return enableOnPage("Console").then(() => ({})); },
       "Log.disable": () => { enabled.delete("Log"); return {}; },
       "Log.clear": () => page("Console.clearMessages").then(() => ({})),
     };
 
     // MARK: Events, by WebKit method
+
+    /// DOM events are for the document the frontend asked for: WebKit's own interface may have asked for one earlier.
+    function domEvents() { return domains.dom && enabled.has("DOM") && documentRequested; }
 
     const events = {
       "Debugger.paused": () => { paused = true; },
@@ -749,6 +962,53 @@
         contexts.set(context.id, context);
         event("Runtime.executionContextCreated", { context });
       },
+      "DOM.documentUpdated": () => {
+        if (!domEvents()) return;
+        nodes.clear();
+        documentRequested = false;
+        event("DOM.documentUpdated", {});
+      },
+      "DOM.setChildNodes": (params) => {
+        if (domEvents()) event("DOM.setChildNodes", { parentId: params.parentId, nodes: (params.nodes || []).map(cdpNode) });
+      },
+      "DOM.childNodeInserted": (params) => {
+        if (domEvents()) event("DOM.childNodeInserted", { parentNodeId: params.parentNodeId, previousNodeId: params.previousNodeId || 0, node: cdpNode(params.node) });
+      },
+      "DOM.childNodeRemoved": (params) => {
+        if (!domEvents()) return;
+        nodes.delete(params.nodeId);
+        event("DOM.childNodeRemoved", { parentNodeId: params.parentNodeId, nodeId: params.nodeId });
+      },
+      "DOM.childNodeCountUpdated": (params) => { if (domEvents()) event("DOM.childNodeCountUpdated", params); },
+      "DOM.attributeModified": (params) => { if (domEvents()) event("DOM.attributeModified", params); },
+      "DOM.attributeRemoved": (params) => { if (domEvents()) event("DOM.attributeRemoved", params); },
+      "DOM.characterDataModified": (params) => { if (domEvents()) event("DOM.characterDataModified", params); },
+      "DOM.inlineStyleInvalidated": (params) => { if (domEvents()) event("DOM.inlineStyleInvalidated", params); },
+      "DOM.shadowRootPushed": (params) => { if (domEvents()) event("DOM.shadowRootPushed", { hostId: params.hostId, root: cdpNode(params.root) }); },
+      "DOM.shadowRootPopped": (params) => { if (domEvents()) event("DOM.shadowRootPopped", params); },
+      "DOM.pseudoElementAdded": (params) => {
+        if (domEvents()) event("DOM.pseudoElementAdded", { parentId: params.parentId, pseudoElement: cdpNode(params.pseudoElement) });
+      },
+      "DOM.pseudoElementRemoved": (params) => { if (domEvents()) event("DOM.pseudoElementRemoved", params); },
+      "DOM.inspect": (params) => {
+        if (domEvents()) event("Overlay.inspectNodeRequested", { backendNodeId: params.nodeId });
+      },
+      // WebKit's picker, and the console's inspect(), both end here: a node picked in the page goes to Elements as the
+      // picker's; anything else is the console's.
+      "Inspector.inspect": (params) => {
+        const object = params.object || {};
+        if (inspectMode && object.subtype === "node" && object.objectId && domains.dom && enabled.has("DOM")) {
+          inspectMode = false;
+          page("DOM.requestNode", { objectId: object.objectId }).then((result) => {
+            event("Overlay.inspectNodeRequested", { backendNodeId: result.nodeId });
+          }, () => {});
+          return;
+        }
+        if (enabled.has("Runtime") && domains.runtime) {
+          event("Runtime.inspectRequested", { object: remoteObject(object), hints: params.hints || {}, executionContextId: defaultContextId() });
+        }
+      },
+
       "Console.messageAdded": (params) => {
         if (!domains.console) return;
         const translated = consoleEvent(params.message || {});
@@ -772,6 +1032,7 @@
       fromBackend,
       attach,
       dispose,
+      probeNow,
       get busy() { return busy; },
       get pageTarget() { return pageTarget; },
       get domains() { return Object.assign({}, domains); },

@@ -52,7 +52,9 @@ for (const session of sessions) {
   test(`replays ${session.name}`, async () => {
     const toBackend = [];
     const toFrontend = [];
+    const domains = session.rows.find((row) => row.kind === "domains");
     const translator = createTranslator({
+      domains: domains ? domains.message : {},
       sendToBackend: (text) => toBackend.push(trim(JSON.parse(text))),
       sendToFrontend: (text) => toFrontend.push(trim(JSON.parse(text))),
     });
@@ -64,6 +66,9 @@ for (const session of sessions) {
         translator.fromFrontend(JSON.stringify(row.message));
       } else if (row.kind === "webkit-in") {
         translator.fromBackend(JSON.stringify(row.message));
+      } else if (row.kind === "webkit-out" && /Console\.getLoggingChannels/.test(row.message.params && row.message.params.message)) {
+        // The heartbeat runs on a timer: its probes go out where the recording has them.
+        translator.probeNow();
       } else {
         continue;
       }

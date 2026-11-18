@@ -11,6 +11,7 @@ translator again in order, and what it sends must match the recorded `webkit-out
 
 | `kind` | `message` |
 |---|---|
+| `domains` | The translator's domain flags when recording started; the replay uses the same. |
 | `attach` | The page target Mn attached the translator to, as a string; `new:` in front when it came with a new WebKit connection, empty for none. |
 | `cdp-out` | A CDP message from Chrome's frontend to the translator. |
 | `cdp-in` | A CDP message from the translator to the frontend. |

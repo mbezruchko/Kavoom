@@ -61,7 +61,10 @@
         translator.fromBackend(text);
       }
     },
-    record(on) { recording = !!on; },
+    record(on) {
+      recording = !!on;
+      record("domains", JSON.stringify(translator.domains));
+    },
   };
 
   // MARK: The host
