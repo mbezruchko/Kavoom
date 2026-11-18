@@ -2006,6 +2006,8 @@ enum DebugBridge {
                 let info = "\(window.windowNumber) \(ProcessInfo.processInfo.processIdentifier) \(Int(window.frame.minX)) \(Int(screenHeight - window.frame.maxY))"
                 try? info.write(toFile: String(arg[arg.index(after: space)...]), atomically: true, encoding: .utf8)
             }
+        // spike <command>: Spike 0 of docs/devtools-adapter-plan.md (DevToolsSpike).
+        case "spike": DevToolsSpike.run(arg, webView: controller.selectedWebView)
         case "inspector":
             // inspector [toggle|console|pick|themeon|themeoff|css <path>]: does it, then logs whether the inspector shows,
             // is picking an element and has Mn's theme in it. css puts that file's CSS in place of the app's copy.

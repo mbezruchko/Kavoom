@@ -41,6 +41,20 @@ enum WebInspector {
         InspectorTheming.themeWhenLoaded(webView)
     }
 
+    /// Connects the inspector without showing it, `-[_WKInspector connect]`.
+    static func connect(_ webView: WKWebView?) { of(webView)?.inspectorCall("connect") }
+
+    /// Hides the inspector's interface without closing it, `-[_WKInspector hide]`.
+    static func hide(_ webView: WKWebView?) { of(webView)?.inspectorCall("hide") }
+
+    static func isConnected(_ webView: WKWebView?) -> Bool { of(webView)?.inspectorFlag("isConnected") ?? false }
+
+    /// The web view of the page's inspector interface, if it has one. (A web view is an NSObject too, hence the label.)
+    static func frontend(forPage webView: WKWebView?) -> WKWebView? {
+        guard let inspector = of(webView) else { return nil }
+        return frontend(of: inspector)
+    }
+
     /// The web view the inspector's own interface runs in, `-[_WKInspector inspectorWebView]`, once it has one.
     static func frontend(of inspector: NSObject) -> WKWebView? {
         let selector = NSSelectorFromString("inspectorWebView")
