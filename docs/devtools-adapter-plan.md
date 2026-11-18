@@ -326,13 +326,26 @@ Open points the spikes settle:
 
 ---
 
-## 6. Decisions needed
+## 6. Decisions (2026-11-18)
 
-1. Option A (tap the local connection) as the way in, after spike 0 confirms it?
-2. Translator in JavaScript inside the DevTools window (recommended), or in Swift?
-3. Download the pinned frontend on first open, or ship it inside the app?
-4. v1 in its own window, with WebKit's Web Inspector staying the default for ⌥⌘I?
-5. Which frontend to pin. Proposed rule: the devtools-frontend branch of the Chrome that is Stable on the day spike 1
-   starts, at one commit, written into Mn's source together with the archive's SHA-256. Never `main`, never a moving
-   branch head. It's bumped only by hand, in its own change that re-runs the adapter's tests. For reference, the newest
-   branches today are `chromium/7999` (at `e1cbac7cc827`), `7998` and `7997`. Which one is Stable is not checked here.
+1. **Way in:** the tab's own inspector connection, in-process (option A). Spike 0 confirmed it; see
+   [devtools-spike0-report.md](devtools-spike0-report.md).
+2. **Translator:** JavaScript, tested in Node on recorded sessions.
+3. **Frontend delivery:** downloaded on first open. When offline, or when the archive's hash doesn't match, Mn falls
+   back to WebKit's Web Inspector and says why, in one clear message.
+4. **Opening:** v1 is its own window on ⌥⇧⌘I; WebKit's Web Inspector stays on ⌥⌘I.
+5. **Pin:** the devtools-frontend branch of the Chrome that is Stable on [chromiumdash](https://chromiumdash.appspot.com)
+   on the day spike 1 starts, at a single commit.
+
+## 7. Design rules
+
+- **The hidden connection exists only for the tab whose Chrome DevTools window is open.** Opening DevTools on a tab
+  creates that tab's hidden connection, its WebKit frontend (inside the DevTools window, 1×1 pt, alpha 0) and the tap.
+  Closing the DevTools window, closing the tab, or the tab's web view going away tears all of it down: the tap, the
+  frontend and `-[_WKInspector close]`. No other tab has any of it, so tabs without DevTools cost nothing in the
+  background. Pause-on-start, if the adapter turned it off, goes back as WebKit's own UI would expect it when the
+  connection closes.
+- **One user of the connection at a time.** While Chrome DevTools holds a tab's connection, ⌥⌘I, Inspect Element and
+  WebKit's context-menu inspect go to Chrome DevTools, or close it first. WebKit's UI on that connection stays
+  silenced from the start and is never un-silenced.
+- **The tapped frontend is never themed.** Mn's inspector CSS is only for WebKit's Web Inspector when it's shown.
