@@ -1,0 +1,2462 @@
+import AppKit
+
+protocol SidebarListDelegate: AnyObject {
+    var tabManager: TabManager { get }
+    func listSelect(_ tab: Tab)
+    func listOpenBookmark(_ bookmark: Bookmark)
+    func listRenameBookmark(_ id: UUID, to name: String)
+    func listClose(_ tab: Tab)
+    /// Closes several at once; ⌘Z brings them all back.
+    func listClose(_ tabs: [Tab])
+    /// ⌫ on picked rows: their tabs close and their pinned pages come out of the sidebar, as one change.
+    func listRemove(_ items: [SidebarItem])
+    func listNewTab()
+    /// Clear: every tab in the space but the one you're on; with only that one left, it too.
+    func listClearTabs()
+    func listSetFolderOpen(_ id: UUID, _ open: Bool)
+    /// Tab group (#209) toggled, renamed, moved, or given dropped tabs.
+    func listSetGroupOpen(_ id: UUID, _ open: Bool)
+    func listRenameGroup(_ id: UUID, to name: String)
+    func listMoveGroup(_ id: UUID, to index: Int, in spaceID: UUID)
+    func listAddToGroup(_ tabs: [Tab], group: UUID)
+    func listRenameFolder(_ id: UUID, to name: String)
+    /// Puts a pinned page at the end of a folder, or takes it out of any (nil).
+    func listSetFolder(of bookmarkID: UUID, to folderID: UUID?)
+    /// Runs several of these as one change: one ⌘Z takes it all back, and redo does it all again.
+    func listAsOne(_ name: String, _ body: @escaping () -> Void)
+    func listMoveBookmark(_ id: UUID, to index: Int, in spaceID: UUID, folder: UUID?)
+    func listMoveFolder(_ id: UUID, to index: Int, in spaceID: UUID, parent: UUID?)
+    func listHover(_ tab: Tab?, row: NSView?, bookmark: Bookmark?)
+    func listMenu(for item: SidebarItem) -> NSMenu?
+    /// The menu for several picked rows at once.
+    func listMenu(forMarked items: [SidebarItem]) -> NSMenu?
+    /// Returns the space under a window point while dragging (the space dots), highlighting it.
+    func listDragHoverSpace(at windowPoint: NSPoint) -> UUID?
+    /// The drag is over: nothing is highlighted for it any more (the dots, the favorites, the page).
+    func listDragEnded()
+    /// The drop has been handled, whatever it did.
+    func listDropFinished()
+    /// Nested tabs move with it; `nesting` is the new parent tab, `grouping` the tab group.
+    func listMove(_ tab: Tab, to index: Int, in spaceID: UUID, nesting: TabManager.Nesting, grouping: TabManager.Grouping)
+    func listBookmark(_ tab: Tab, at index: Int, in spaceID: UUID)
+    /// `parent`: the new parent among nested tabs; `group`: the target tab group.
+    func listUnbookmark(_ bookmarkID: UUID, to index: Int, under parent: UUID?, group: UUID?)
+    /// Folds away, or shows again, the tabs nested under a tab.
+    func listSetNestedTabsCollapsed(_ tab: Tab, _ collapsed: Bool)
+    /// While dragging, hovering a space's dot opens that space so the tab can be dropped into place.
+    func listSwitchSpaceDuringDrag(_ spaceID: UUID)
+    /// Tabs dropped outside the window: onto another window's page, or anywhere else for a new one, in order. Returns
+    /// true if handled.
+    func listDropOutside(_ tabs: [Tab], at screenPoint: NSPoint) -> Bool
+    /// Tabs dropped into another window's sidebar at an index, in order. Returns true if handled.
+    func listMoveToWindow(_ tabs: [Tab], controller: BrowserWindowController, index: Int) -> Bool
+    /// A pinned page dropped into another window's sidebar at a point on screen. Returns the row it landed as.
+    func listMovePinnedToWindow(_ bookmarkID: UUID, controller: BrowserWindowController, at screenPoint: NSPoint) -> NSView?
+    func listMoveBookmark(_ id: UUID, to index: Int, in spaceID: UUID)
+    /// A tab or bookmark dragged over the favorites grid (nil: it's not over this window). Returns true while it's
+    /// over the grid.
+    func listDragOverFavorites(at windowPoint: NSPoint?, carrying: TabManager.SplitSide?) -> Bool
+    /// A tab dropped on another tab's middle: the two open side by side.
+    func listSplit(_ tab: Tab, with other: Tab, otherOnRight: Bool)
+    /// A tab dropped on a split's row joins it as a third or fourth page (`TabManager.joining`).
+    func listJoinSplit(_ tab: Tab, onto other: Tab, onRight: Bool)
+    /// ⇧-clicked a part of the row of the pages on screen: that pane zooms over the rest, or goes back (#160).
+    func listZoomPane(_ tab: Tab)
+    /// A tab dropped on a pinned page's middle: a pinned split.
+    func listPinSplit(_ tab: Tab, onto bookmarkID: UUID, tabOnRight: Bool)
+    /// A pinned page dropped on a tab's middle: a split of tabs.
+    func listUnpinSplit(_ bookmarkID: UUID, onto tab: Tab, pinnedOnRight: Bool)
+    /// A pinned page dropped on another pinned page's middle: a pinned split.
+    func listJoinPinned(_ bookmarkID: UUID, onto targetID: UUID, onRight: Bool)
+    /// Tabs and pinned pages dropped on the favorites grid: each a favorite, open or not, in order where the grid
+    /// showed; on a favorite's middle, the dragged one alone joins it. Returns true if the grid took them.
+    func listDropOnFavorites(_ items: [SidebarItem], dragged: SidebarItem) -> Bool
+    /// A favorite's tile, for a row that became one to land on.
+    func listFavoriteTile(for bookmarkID: UUID) -> NSView?
+    /// A tab or pinned page dragged over the page: show which half it would open in (nil: it's not over the page).
+    func listDragOverPage(at windowPoint: NSPoint?, item: SidebarItem)
+    /// Dropped on the page: open it in split view beside the current page. Returns true if it did.
+    func listDropOnPage(_ item: SidebarItem) -> Bool
+}
+
+extension SidebarListDelegate {
+    func listMove(_ tab: Tab, to index: Int, in spaceID: UUID) { listMove(tab, to: index, in: spaceID, nesting: .fit, grouping: .fit) }
+    func listUnbookmark(_ bookmarkID: UUID, to index: Int) { listUnbookmark(bookmarkID, to: index, under: nil, group: nil) }
+}
+
+enum SidebarItem: Hashable {
+    case header
+    case bookmark(UUID)
+    /// A folder of pinned pages; its pages follow it, set in, while it's open.
+    case folder(UUID)
+    case separator
+    case newTab
+    case tab(UUID)
+    /// Tab group (#209), drawn like a folder; its tabs show indented while open.
+    case tabGroup(UUID)
+    case placeholder
+
+    /// A tab or a pinned page, a split's two pages included (they become one split favorite): what the favorites
+    /// grid takes.
+    var canBeFavorite: Bool {
+        switch self {
+        case .tab, .bookmark: true
+        default: false
+        }
+    }
+
+    var height: CGFloat {
+        switch self {
+        case .header: SpaceHeaderView.rowHeight
+        // Room enough that Clear, on the line, isn't in the way of New Tab just below it.
+        case .separator: Tokens.Sidebar.labelHeight
+        case .placeholder, .bookmark, .folder, .newTab, .tab, .tabGroup: Tokens.Sidebar.rowHeight
+        }
+    }
+
+    var isDraggable: Bool {
+        switch self {
+        case .bookmark, .tab, .folder, .tabGroup: true
+        default: false
+        }
+    }
+    /// Can be picked along with others (⌘-click, ⇧-click).
+    var isPickable: Bool {
+        switch self {
+        case .bookmark, .tab: true
+        default: false
+        }
+    }
+}
+
+/// The scrolling list of bookmarks and tabs. Rows are reused by identity and animate between layouts.
+final class SidebarListView: NSView {
+    /// Re-lays the list when the space name's style changes in Settings.
+    private lazy var nameStyleObserver: NSObjectProtocol = NotificationCenter.default.addObserver(forName: SpaceHeaderView.styleChanged, object: nil, queue: .main) { [weak self] _ in
+        MainActor.assumeIsolated {
+            guard let self else { return }
+            (self.rows[.header] as? SpaceHeaderView)?.stateDidChange(animated: false)
+            self.rows[.header]?.needsLayout = true
+            self.reload(animated: false)
+            self.needsLayout = true
+        }
+    }
+    /// Settings › Appearance › Sidebar size: every row is made again at the new size, its type and buttons with it.
+    private lazy var sizeObserver: NSObjectProtocol = NotificationCenter.default.addObserver(forName: Tokens.Sidebar.sizeChanged, object: nil, queue: .main) { [weak self] _ in
+        MainActor.assumeIsolated {
+            guard let self, self.drag == nil else { return }
+            for view in self.rows.values { view.removeFromSuperview() }
+            self.rows = [:]
+            self.reload(animated: false)
+            self.needsLayout = true
+        }
+    }
+    weak var delegate: SidebarListDelegate?
+    /// Shows this space instead of the current one (the neighbor that slides in during a swipe).
+    var spaceOverride: UUID?
+    /// In a private window, the header says "Private" instead of the space name.
+    var privateLabel = false
+    private var shownSpaceID: UUID? { spaceOverride ?? manager?.currentSpaceID }
+    /// The pinned and tab rows showing, top to bottom, a split's one row once: what ⌘1–⌘9 count after the favorites.
+    var pageRows: [SidebarItem] { items.filter(\.isPickable) }
+
+    /// While ⌘ is held: each row's number, by its place in `pageRows`. Empty: none.
+    func showNumbers(_ numbers: [SidebarItem: Int]) {
+        self.numbers = numbers
+        for (item, view) in rows { (view as? TabRowView)?.number = numbers[item] }
+    }
+    /// The numbers ⌘ shows, for rows made while it's held.
+    private var numbers: [SidebarItem: Int] = [:]
+    /// The page zoomed over the rest of its split or group (#160): its part of the row is lit.
+    var zoomedTabID: UUID? { didSet { if zoomedTabID != oldValue { refreshRows() } } }
+
+    private var items: [SidebarItem] = []
+    private var rows: [SidebarItem: NSView] = [:]
+    private var drag: DragState?
+    /// Rows picked with ⌘-click or ⇧-click, in list order, to drag or act on together.
+    private(set) var marked: [SidebarItem] = [] {
+        didSet {
+            markedTabs = [:]
+            for item in marked {
+                switch item {
+                case .tab(let id): markedTabs[item] = id
+                case .bookmark(let id): markedTabs[item] = manager?.bookmarkTab(for: id)?.id
+                default: break
+                }
+            }
+            if marked.isEmpty, !oldValue.isEmpty { giveBackFocus() }
+        }
+    }
+    /// The open page behind each picked row, so a row that changes kind (pinned, unpinned) stays picked.
+    private var markedTabs: [SidebarItem: UUID] = [:]
+    private var springWork: DispatchWorkItem?
+    private var wasOverFavorites = false
+    private var lastFolderTarget: UUID?
+    private var lastSplitTarget: SplitDrop?
+    var isDragging: Bool { drag != nil }
+    private let rowGap: CGFloat = Tokens.Sidebar.rowGap
+
+    struct DragState {
+        let item: SidebarItem
+        let view: NSView
+        let copy: CarriedCopy
+        /// What lands together, in list order: the picked rows, or just this one.
+        let together: [SidebarItem]
+        /// Rows that leave with it and so don't count where it lands: a folder's pages go with the folder.
+        let carried: Set<SidebarItem>
+        /// Rows left faint in their places meanwhile.
+        let faint: [SidebarItem]
+        /// Where it would land in this list; nil while the pointer is somewhere else.
+        var targetSection: Section?
+        var targetIndex: Int
+        /// The space dot under the pointer: let go there, it moves into that space.
+        var hoverSpace: UUID?
+        /// A folder row the dragged page or tab rests on: dropping puts it in that folder.
+        var folderTarget: UUID?
+        /// A tab's or pinned page's row the dragged one rests on: dropping opens them side by side.
+        var splitTarget: SplitDrop?
+        /// Where it was picked up from; dropping there changes nothing, so no line shows.
+        var originSection: Section?
+        var originIndex = 0
+        /// The space it was picked up in; carried to another, it's no longer in the list on show.
+        let originSpace: UUID
+        /// Where the pointer is across the list: set in past a folder's last page, a drop stays in the folder.
+        var pointX: CGFloat = 0
+        /// The tab the carried tab was under: dropped where it was but at another level, it's a move all the same.
+        var originParent: UUID?
+        /// The carried tab's original group, for the same reason.
+        var originGroup: UUID?
+        /// Group row the dragged tab hovers; dropping adds it to that group.
+        var groupTarget: UUID?
+    }
+
+    /// Something carried in from elsewhere (another window's tab, a favorite): where the line shows it would land.
+    private var external: (section: Section, index: Int, pointX: CGFloat)?
+
+    enum Section { case bookmarks, tabs }
+
+    override var isFlipped: Bool { true }
+
+    // MARK: Model
+
+    private var manager: TabManager? { delegate?.tabManager }
+
+    private func buildItems() -> [SidebarItem] {
+        guard let manager else { return [] }
+        var result: [SidebarItem] = [.header]
+        let spaceID = spaceOverride ?? manager.currentSpaceID
+        let bookmarks = Library.shared.bookmarks(in: spaceID)
+        let collapsed = Self.isCollapsed(spaceID)
+        // Collapsed, the section still shows the pinned page you're on, so where you are never disappears.
+        let folders = Library.shared.folders(in: spaceID)
+        rowDepth = [:]
+        folderPageCounts = [:]
+        // The right page of a pinned split rides in its left page's row, as a split among tabs does.
+        let riders = Set(Library.shared.pinnedSplits(in: spaceID).flatMap(\.riders))
+        let current = manager.selectedTab?.bookmarkID.map(Self.rowID)
+        // A pinned page that's open shows even inside a shut folder or a collapsed section, as in Arc: you see what's
+        // open without opening every folder on the way to it. The page you're on is always open.
+        let isOpen: (UUID) -> Bool = { manager.bookmarkTab(for: $0) != nil }
+        if collapsed {
+            result += bookmarks.filter { $0.id == current || isOpen($0.id) }.map { .bookmark($0.id) }
+        } else {
+            let pinned = Self.pinnedRows(bookmarks: bookmarks.map(\.id).filter { !riders.contains($0) }, folders: folders,
+                                         current: current, isOpen: isOpen)
+            result += pinned.rows
+            rowDepth = pinned.depth
+            folderPageCounts = pinned.pageCounts
+        }
+        let hasPinnedRows = result.contains { if case .bookmark = $0 { true } else if case .folder = $0 { true } else { false } }
+        // The line above today's tabs, which carries Clear: there when there are pinned tabs above it or tabs to clear.
+        let tabs = manager.tabs(in: spaceID)
+        if hasPinnedRows || !tabs.isEmpty { result.append(.separator) }
+        result.append(.newTab)
+        let rightHalves = Self.ridingTabs(tabs: tabs.map(\.id), groups: manager.splits.map(\.ids),
+                                          pinned: Set(manager.splits.flatMap(\.ids).filter { manager.tab(with: $0)?.bookmarkID != nil }))
+        // Nested tabs are set in under the tab they're under, up to two levels. A folded tab hides the tabs under it but
+        // the one you're on, as a shut folder does.
+        let levels = TabTree.levels(manager.treeNodes(in: spaceID))
+        tabLevels = levels
+        let byID = Dictionary(tabs.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let selected = manager.selectedTab(in: spaceID)
+        // Tab groups (#209) show like folders: the row at the first tab, tabs indented below. Collapsed, only the current tab
+        // stays visible.
+        var shownGroup: UUID?
+        groupTabCounts = [:]
+        for tab in tabs where !rightHalves.contains(tab.id) {
+            let group = tab.groupID.flatMap(manager.group)
+            if let group, group.id != shownGroup { result.append(.tabGroup(group.id)) }
+            shownGroup = group?.id
+            if let group { groupTabCounts[group.id, default: 0] += 1 }
+            var hidden = group?.isOpen == false
+            var parent = tab.parentID.flatMap { byID[$0] }
+            var seen: Set<UUID> = []
+            while !hidden, let up = parent, seen.insert(up.id).inserted {
+                if up.isCollapsed { hidden = true; break }
+                parent = up.parentID.flatMap { byID[$0] }
+            }
+            if hidden, tab !== selected, !manager.partners(of: tab).contains(where: { $0 === selected }) { continue }
+            result.append(.tab(tab.id))
+            let depth = (group == nil ? 0 : 1) + TabTree.shownLevel(levels[tab.id] ?? 0)
+            if depth > 0 { rowDepth[.tab(tab.id)] = depth }
+        }
+        return result
+    }
+
+    /// The tabs that ride in another row instead of having their own: the right half of a split whose left half has a
+    /// row here, and a tab split beside a pinned page, which shows in that page's row, as in Arc, so the page shows
+    /// once and one row is lit. `pinned` are the pinned pages' tabs.
+    nonisolated static func ridingTabs(tabs: [UUID], splits: [(left: UUID, right: UUID)], pinned: Set<UUID>) -> Set<UUID> {
+        ridingTabs(tabs: tabs, groups: splits.map { [$0.left, $0.right] }, pinned: pinned)
+    }
+
+    /// The same for splits and tile groups (#160), each its pages in order: a group's first page with a row here
+    /// carries the rest.
+    nonisolated static func ridingTabs(tabs: [UUID], groups: [[UUID]], pinned: Set<UUID>) -> Set<UUID> {
+        let rows = Set(tabs)
+        var riding: Set<UUID> = []
+        for ids in groups {
+            let lead = ids.first(where: pinned.contains) ?? ids.first(where: rows.contains)
+            if let lead { riding.formUnion(ids.filter { $0 != lead }) }
+        }
+        return riding.intersection(rows)
+    }
+
+    /// The pinned section's rows, folders and pages, with how far in each is set and how many pages each folder holds.
+    /// A folder sits where its first page is, its pages and subfolders after it, each level set in one step. A shut
+    /// folder hides all that's inside it but the page you're on and its pages opened since it was shut (#94): the ones
+    /// open when you shut it, it hides too (#154). An empty folder sits at the top of where it is, where you'll see it
+    /// and can drop pages in. `bookmarks` leaves out the pages that ride in another's row.
+    static func pinnedRows(bookmarks: [UUID], folders: [BookmarkFolder], current: UUID?,
+                           isOpen: (UUID) -> Bool) -> (rows: [SidebarItem], depth: [SidebarItem: Int], pageCounts: [UUID: Int]) {
+        var result: [SidebarItem] = []
+        var rowDepth: [SidebarItem: Int] = [:]
+        var folderPageCounts: [UUID: Int] = [:]
+        var folderOf: [UUID: UUID] = [:]
+        for folder in folders { for id in folder.bookmarkIDs { folderOf[id] = folder.id } }
+        let byID = Dictionary(folders.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var chains: [UUID: [UUID]] = [:]
+        func path(to folder: UUID?) -> [UUID] {
+            guard let folder else { return [] }
+            if let known = chains[folder] { return known }
+            var chain: [UUID] = [], next: UUID? = folder, seen: Set<UUID> = []
+            while let id = next, seen.insert(id).inserted { chain.append(id); next = byID[id]?.parentID }
+            chain.reverse()
+            chains[folder] = chain
+            return chain
+        }
+        // How many pages each folder holds, its folders' too, for its row to say.
+        for folder in folders {
+            var next: UUID? = folder.id, seen: Set<UUID> = []
+            while let id = next, seen.insert(id).inserted { folderPageCounts[id, default: 0] += folder.bookmarkIDs.count; next = byID[id]?.parentID }
+        }
+        var stack: [UUID] = []
+        var firstShut: Int? { stack.firstIndex { byID[$0]?.isOpen == false } }
+        // Worked out once for the whole tree, not again for each folder: an imported one can have hundreds.
+        let holding = folders.holdingPages
+        let inside = Dictionary(grouping: folders, by: \.parentID)
+        let tucked = Dictionary(folders.compactMap { f in f.tucked.map { (f.id, Set($0)) } }, uniquingKeysWith: { a, _ in a })
+        func enter(_ id: UUID) {
+            if firstShut == nil { result.append(.folder(id)); rowDepth[.folder(id)] = stack.count }
+            stack.append(id)
+            for child in inside[id] ?? [] where !holding.contains(child.id) { enter(child.id); stack.removeLast() }
+        }
+        for folder in inside[nil] ?? [] where !holding.contains(folder.id) { enter(folder.id); stack.removeLast() }
+        for id in bookmarks {
+            let chain = path(to: folderOf[id])
+            while !stack.isEmpty, stack.count > chain.count || Array(chain.prefix(stack.count)) != stack { stack.removeLast() }
+            for folder in chain.dropFirst(stack.count) { enter(folder) }
+            if let shut = firstShut {
+                let hiddenOnPurpose = stack[shut...].contains { byID[$0]?.isOpen == false && tucked[$0]?.contains(id) == true }
+                guard id == current || (isOpen(id) && !hiddenOnPurpose) else { continue }
+                result.append(.bookmark(id)); rowDepth[.bookmark(id)] = shut + 1
+            } else {
+                result.append(.bookmark(id)); rowDepth[.bookmark(id)] = stack.count
+            }
+        }
+        return (result, rowDepth, folderPageCounts)
+    }
+
+    /// How deep each tab of the space on show is nested, as the list was last built.
+    private var tabLevels: [UUID: Int] = [:]
+    /// Tab row count per group in the shown space, as of the last build.
+    private var groupTabCounts: [UUID: Int] = [:]
+
+    /// The pinned page whose row shows this one: itself, or for the right half of a pinned split, its left half.
+    static func rowID(_ bookmarkID: UUID) -> UUID {
+        Library.shared.pinnedSplit(containing: bookmarkID)?.left ?? bookmarkID
+    }
+
+    // MARK: Layout
+
+    /// Frames for a list of items stacked top to bottom.
+    private func frames(for items: [SidebarItem]) -> [(SidebarItem, NSRect)] {
+        var y: CGFloat = 0
+        var result: [(SidebarItem, NSRect)] = []
+        for item in items {
+            let h = item.height
+            var inset: CGFloat = 0
+            inset = Self.indent(depth: rowDepth[item] ?? 0)
+            result.append((item, NSRect(x: inset, y: y, width: bounds.width - inset, height: h)))
+            y += h + (item == .separator || item == .header ? 0 : rowGap)
+        }
+        return result
+    }
+
+    var contentHeight: CGFloat {
+        (frames(for: items).last?.1.maxY ?? 0) + Tokens.Space.x2
+    }
+
+    func reload(animated: Bool) {
+        // Re-place the space name after a reload, which may recreate its row at a new size.
+        defer { followMarks(); pinHeader() }
+        guard drag == nil else { return }
+        items = buildItems()
+        apply(items: items, animated: animated)
+    }
+
+    private func apply(items displayed: [SidebarItem], animated: Bool) {
+        let layout = frames(for: displayed)
+        let visible = Set(displayed)
+        shownLayout = layout
+        shownFrames = Dictionary(layout, uniquingKeysWith: { a, _ in a })
+        let near = nearRect, inSight = sightRect
+
+        // A page that changes kind (a tab pinned with ⌘D, or a pinned page made a tab again) keeps one row that
+        // glides from where it was to where it now belongs, instead of one fading out and another fading in.
+        // Which page a row shows; for rows that are leaving, the page it showed last time, since an unpinned page has
+        // already left its pinned item by now.
+        func pageID(_ item: SidebarItem) -> UUID? {
+            switch item {
+            case .tab(let id): id
+            case .bookmark(let id): manager?.bookmarkTab(for: id)?.id ?? shownPages[item]
+            default: nil
+            }
+        }
+        var departing: [UUID: NSRect] = [:]
+        for (item, view) in rows where !visible.contains(item) && view !== drag?.view {
+            if animated, let id = pageID(item) { departing[id] = view.frame }
+        }
+
+        // Consecutive closing rows (a folder closing) collapse as one block, accordion-style: each slides up as the rows above
+        // it close, keeping the block's bottom on the rows below, onto the row above the block.
+        var foldTo: [ObjectIdentifier: CGFloat] = [:]
+        if animated, !Tokens.Motion.reduceMotion {
+            var above: (item: SidebarItem, oldMaxY: CGFloat)?
+            var anchor: CGFloat?
+            // Skip the space name; it's pinned to the top while scrolled.
+            for (item, view) in rows.sorted(by: { $0.value.frame.minY < $1.value.frame.minY }) where view !== drag?.view && item != .header {
+                if visible.contains(item) {
+                    above = (item, view.frame.maxY)
+                    anchor = nil
+                    continue
+                }
+                if anchor == nil {
+                    let top = view.frame.minY
+                    if let above, let now = shownFrames[above.item] { anchor = now.maxY + (top - above.oldMaxY) } else { anchor = top }
+                }
+                foldTo[ObjectIdentifier(view)] = anchor
+            }
+        }
+
+        // Leaving rows fade out where they are; out of sight, they simply go.
+        for (item, view) in rows where !visible.contains(item) && view !== drag?.view {
+            rows[item] = nil
+            if let id = pageID(item), departing[id] != nil, displayed.contains(where: { pageID($0) == id }) {
+                view.removeFromSuperview()
+                continue
+            }
+            if animated, Self.overlaps(view.frame, near) {
+                if let y = foldTo[ObjectIdentifier(view)], abs(y - view.frame.minY) > 0.5 {
+                    Tokens.Motion.glide(view, to: NSRect(origin: NSPoint(x: view.frame.minX, y: y), size: view.frame.size))
+                }
+                collapse(view)
+            } else {
+                view.removeFromSuperview()
+            }
+        }
+
+        var changes: [() -> Void] = []
+        var moves: [(NSView, NSRect)] = []
+        // Start point for consecutive arriving rows (a folder opening): just below the row above them. The reverse of
+        // `collapse`, so rows below never pass over the block.
+        var unfoldFrom: CGFloat?
+        for (item, frame) in layout {
+            if let view = rows[item] {
+                // A row out of sight, staying out of sight, gives its view up: only the rows near what's on screen
+                // have one.
+                if view !== drag?.view, !keepsView(item, view), !Self.overlaps(frame, near), !Self.overlaps(view.frame, near) {
+                    rows[item] = nil
+                    view.removeFromSuperview()
+                    unfoldFrom = nil
+                    continue
+                }
+                configure(view, for: item)
+                // Skip the space name; it's pinned to the top while scrolled.
+                unfoldFrom = view === drag?.view || item == .header ? nil : view.frame.maxY + (item == .separator ? 0 : rowGap)
+                // `pinHeader` places the space name while scrolled.
+                if view === drag?.view || item == .header { continue }
+                if view.frame != frame {
+                    if animated { moves.append((view, frame)) } else { view.frame = frame }
+                }
+            } else {
+                // Out of sight it waits, made just after (or when a scroll comes to it), unless it's a page on its way
+                // from a row in sight.
+                guard Self.overlaps(frame, inSight) || Self.alwaysMade(item) || (animated && pageID(item).map { departing[$0] != nil } == true) else { continue }
+                let view = makeRow(item)
+                if animated, let id = pageID(item), let from = departing[id] {
+                    view.frame = from
+                    carry(view, to: frame)
+                } else {
+                    if animated, !Tokens.Motion.reduceMotion, let start = unfoldFrom, start < frame.minY - 0.5 {
+                        view.frame = NSRect(x: frame.minX, y: start, width: frame.width, height: frame.height)
+                        Tokens.Motion.glide(view, to: frame)
+                    } else {
+                        view.frame = frame
+                    }
+                    if animated {
+                        view.alphaValue = 0
+                        changes.append { view.animator().alphaValue = 1 }
+                        grow(view)
+                    }
+                }
+            }
+        }
+        // Rows slide on the render server, so a gap that moves again mid-slide carries on from where things are.
+        // The rest move at drag speed, from keys too: a ⌘T tab arrives as a ⌘W tab leaves, and typing isn't delayed.
+        for (view, frame) in moves {
+            Tokens.Motion.glide(view, to: frame, duration: Tokens.Motion.standard, timing: Tokens.Motion.drawer)
+        }
+        if !changes.isEmpty { Tokens.Motion.animate(evenFromKeyboard: true) { changes.forEach { $0() } } }
+        // The carried row's faint stand-in, and the rows going with it, show only in its own space.
+        drag?.view.isHidden = !carriedRowShown
+        if carriedRowShown { for item in drag?.faint ?? [] { rows[item]?.alphaValue = CarriedCopy.faint } }
+        shownPages = [:]
+        for item in displayed { if let id = pageID(item) { shownPages[item] = id } }
+        updateDocumentHeight()
+        pinHeader()
+        slideCard()
+        fillSoon()
+    }
+
+    /// A row that's going (a closed tab) folds away: it stops taking clicks at once, and its height closes to nothing
+    /// as it fades, in step with the rows below gliding up, so they never slide over it. With Reduce Motion it fades.
+    private func collapse(_ view: NSView) {
+        (view as? SidebarRowView)?.isLeaving = true
+        guard let layer = view.layer, !Tokens.Motion.reduceMotion else {
+            Tokens.Motion.animate(Tokens.Motion.feedback, { view.animator().alphaValue = 0 }, completion: { view.removeFromSuperview() })
+            return
+        }
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { view.removeFromSuperview() }
+        let shown = layer.presentation()?.opacity ?? 1
+        reveal(layer, from: layer.bounds.height, to: 0)
+        let fade = Tokens.Motion.easeAnimation(keyPath: "opacity", duration: Tokens.Motion.standard)
+        fade.fromValue = shown
+        fade.toValue = 0
+        fade.fillMode = .forwards
+        fade.isRemovedOnCompletion = false
+        layer.add(fade, forKey: "opacity")
+        CATransaction.commit()
+    }
+
+    /// Arriving rows (new tab, opened link, moved tab, opened group) grow from zero height while fading in, in step with
+    /// the rows below (`collapse` reversed). Reduce Motion: fade only.
+    private func grow(_ view: NSView) {
+        guard let layer = view.layer, !Tokens.Motion.reduceMotion else { return }
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak layer] in layer?.mask = nil }
+        reveal(layer, from: 0, to: layer.bounds.height)
+        CATransaction.commit()
+    }
+
+    /// Shows a row's top `from`...`to` points through a mask, on the same curve and pace as the rows gliding around
+    /// it (`Motion.standard`, on the drawer curve), so the two edges move together and nothing overlaps.
+    private func reveal(_ layer: CALayer, from: CGFloat, to: CGFloat) {
+        let mask = CALayer()
+        mask.backgroundColor = NSColor.black.cgColor
+        mask.anchorPoint = .zero
+        mask.position = .zero
+        mask.bounds = CGRect(x: 0, y: 0, width: layer.bounds.width, height: to)
+        layer.mask = mask
+        let open = Tokens.Motion.easeAnimation(keyPath: "bounds.size.height", duration: Tokens.Motion.standard)
+        open.timingFunction = Tokens.Motion.drawer
+        open.fromValue = from
+        open.toValue = to
+        open.fillMode = .backwards
+        mask.add(open, forKey: "reveal")
+    }
+
+    /// The page each row showed at the last update.
+    private var shownPages: [SidebarItem: UUID] = [:]
+
+    // MARK: Rows near the screen
+    //
+    // Every row of the list has a place, but only the ones on screen or a screenful from it have a view: a folder of
+    // hundreds of pages opens at once, and a scroll makes the rows it comes to.
+
+    /// Where each row of the list as last laid out sits, whether it has a view or not.
+    private var shownLayout: [(SidebarItem, NSRect)] = []
+    private var shownFrames: [SidebarItem: NSRect] = [:]
+    private var scrollObservers: [NSObjectProtocol] = []
+
+    /// What's on screen of the list and a screenful above and below it.
+    private var nearRect: NSRect {
+        // VoiceOver walks every row, not only the ones in sight: with it on, every row has its view.
+        guard !NSWorkspace.shared.isVoiceOverEnabled, let clip = enclosingScrollView?.contentView else { return bounds }
+        let shown = convert(clip.bounds, from: clip)
+        let reach = max(shown.height, 400)
+        return NSRect(x: 0, y: shown.minY - reach, width: bounds.width, height: shown.height + reach * 2)
+    }
+
+    /// What's on screen of the list now: the rows a change makes at once.
+    private var sightRect: NSRect {
+        guard let clip = enclosingScrollView?.contentView else { return bounds }
+        return convert(clip.bounds, from: clip).insetBy(dx: 0, dy: -Tokens.Sidebar.rowHeight)
+    }
+
+    private var fillPending = false
+
+    /// The rows a screenful either side get their views on the next turn, once what's on screen has shown.
+    private func fillSoon() {
+        guard !fillPending else { return }
+        fillPending = true
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                self?.fillPending = false
+                self?.fillNear()
+            }
+        }
+    }
+
+    /// Only up and down counts: a row's width can be nothing yet before the list is laid out.
+    private static func overlaps(_ frame: NSRect, _ area: NSRect) -> Bool { frame.maxY >= area.minY && frame.minY <= area.maxY }
+
+    /// The rows that always have a view, wherever the list is scrolled: the code around the list reaches for them.
+    private static func alwaysMade(_ item: SidebarItem) -> Bool { item == .header || item == .separator || item == .newTab }
+
+    /// A row out of sight that still keeps its view: one being renamed, or one still moving.
+    private func keepsView(_ item: SidebarItem, _ view: NSView) -> Bool {
+        if Self.alwaysMade(item) { return true }
+        if let responder = window?.firstResponder as? NSView, responder.isDescendant(of: view) { return true }
+        return view.layer?.animationKeys()?.isEmpty == false
+    }
+
+    /// A row's view, made and set up as the list stands now.
+    private func makeRow(_ item: SidebarItem) -> NSView {
+        let view = makeView(for: item)
+        rows[item] = view
+        configure(view, for: item)
+        (view as? TabRowView)?.number = numbers[item]
+        if let drag, carriedRowShown, drag.faint.contains(item) { view.alphaValue = CarriedCopy.faint }
+        if case .folder(let id) = item, let drag { (view as? FolderRowView)?.isDropTarget = drag.folderTarget == id }
+        addSubview(view, positioned: .below, relativeTo: drag?.view)
+        return view
+    }
+
+    /// A row's view, made for it now if it's in the list but out of sight.
+    private func madeRow(_ item: SidebarItem) -> NSView? {
+        if let view = rows[item] { return view }
+        guard let frame = shownFrames[item] else { return nil }
+        let view = makeRow(item)
+        view.frame = NSRect(x: frame.minX, y: frame.minY, width: bounds.width - frame.minX, height: frame.height)
+        return view
+    }
+
+    /// After a scroll or a resize: rows coming near the screen get their views, and ones well away give theirs up.
+    private func fillNear() {
+        guard !shownLayout.isEmpty else { return }
+        let near = nearRect
+        for (item, frame) in shownLayout where rows[item] == nil && (Self.overlaps(frame, near) || Self.alwaysMade(item)) {
+            let view = makeRow(item)
+            view.frame = NSRect(x: frame.minX, y: frame.minY, width: bounds.width - frame.minX, height: frame.height)
+        }
+        // A little further out before letting go, so a row near the edge doesn't come and go with each small scroll.
+        let far = near.insetBy(dx: 0, dy: -near.height / 4)
+        for (item, view) in rows where view !== drag?.view && !keepsView(item, view) && !Self.overlaps(view.frame, far) {
+            rows[item] = nil
+            view.removeFromSuperview()
+        }
+    }
+
+    /// The list takes in its scroll view's scrolling, to make the rows it comes to.
+    override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        scrollObservers.forEach(NotificationCenter.default.removeObserver)
+        scrollObservers = []
+        guard let clip = enclosingScrollView?.contentView else { return }
+        clip.postsBoundsChangedNotifications = true
+        clip.postsFrameChangedNotifications = true
+        for name in [NSView.boundsDidChangeNotification, NSView.frameDidChangeNotification] {
+            scrollObservers.append(NotificationCenter.default.addObserver(forName: name, object: clip, queue: nil) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.fillNear()
+                    self?.pinHeader()
+                }
+            })
+        }
+    }
+
+    /// A page moving between the tabs and the pinned section travels there for you to see: it lifts above the other
+    /// rows with a soft shadow, glides to its new place, and settles back down.
+    private func carry(_ view: NSView, to frame: NSRect) {
+        guard !Tokens.Motion.reduceMotion else { view.frame = frame; return }
+        view.wantsLayer = true
+        addSubview(view)
+        let layer = view.layer
+        layer?.shadowColor = NSColor.black.cgColor
+        layer?.shadowRadius = Tokens.Shadow.carryRadius
+        // Its shape given up front, so the shadow costs nothing to draw while it moves.
+        let radius = Tokens.Sidebar.rowRadius
+        layer?.shadowPath = CGPath(roundedRect: view.bounds, cornerWidth: radius, cornerHeight: radius, transform: nil)
+        layer?.shadowOffset = CGSize(width: 0, height: isFlipped ? Tokens.Shadow.carryDrop : -Tokens.Shadow.carryDrop)
+        let lift = CAKeyframeAnimation(keyPath: "shadowOpacity")
+        lift.values = [0, 0.14, 0.14, 0]
+        lift.keyTimes = [0, 0.25, 0.7, 1]
+        lift.duration = Tokens.Motion.standard
+        layer?.add(lift, forKey: "lift")
+        Tokens.Motion.glide(view, to: frame, duration: Tokens.Motion.standard, timing: Tokens.Motion.drawer)
+    }
+
+    private func updateDocumentHeight() {
+        guard let clip = enclosingScrollView?.contentView else { return }
+        let height = max(contentHeight, clip.bounds.height)
+        if frame.height != height { setFrameSize(NSSize(width: clip.bounds.width, height: height)) }
+    }
+
+    override func resizeSubviews(withOldSize oldSize: NSSize) {
+        super.resizeSubviews(withOldSize: oldSize)
+        guard oldSize.width != bounds.width else { return }
+        let layout = frames(for: items)
+        // `pinHeader` places the space name; when scrolled it lives in the scroll view, not at the list's frame.
+        for (item, frame) in layout where item != .header {
+            if let view = rows[item], view !== drag?.view { view.frame = frame }
+        }
+        drag?.view.frame.size.width = bounds.width
+        if drag == nil {
+            shownLayout = layout
+            shownFrames = Dictionary(layout, uniquingKeysWith: { a, _ in a })
+        }
+        fillNear()
+        pinHeader()
+    }
+
+    // MARK: Folders
+
+    /// Pinned pages shown inside an open folder, set in by this much.
+    nonisolated static let folderIndent: CGFloat = 14
+    /// Folders this deep set their rows in a full step each; deeper ones half a step, so a tree imported eight deep
+    /// still leaves its names room in a narrow sidebar, each level a step in from the one it's in.
+    nonisolated static let fullIndentLevels = 3
+
+    /// How far in a row sits, `depth` folders deep.
+    nonisolated static func indent(depth: Int) -> CGFloat {
+        let full = min(depth, fullIndentLevels), half = max(0, depth - fullIndentLevels)
+        return CGFloat(full) * folderIndent + CGFloat(half) * (folderIndent / 2).rounded()
+    }
+    /// How many folders in each pinned row is drawn, in the list as last built.
+    private var rowDepth: [SidebarItem: Int] = [:]
+    /// How many pinned pages each folder holds, at any depth, in the list as last built.
+    private var folderPageCounts: [UUID: Int] = [:]
+
+    /// The folder a drop at the gap would go into: right under an open folder, between two of its pages, or just
+    /// after its last page with the pointer set in.
+    private func folderForGap(in items: [SidebarItem], pointX: CGFloat) -> UUID? {
+        guard let gap = items.firstIndex(of: .placeholder) else { return nil }
+        let before = gap > 0 ? items[gap - 1] : nil
+        let after = gap + 1 < items.count ? items[gap + 1] : nil
+        // The folder a row is inside: a page's own folder, or a folder's parent.
+        func folder(of item: SidebarItem?) -> UUID? {
+            switch item {
+            case .bookmark(let id)?:
+                // The folder it's drawn in: its own, or for a page shown under a shut folder, that shut folder, never one
+                // hidden inside it.
+                let depth = rowDepth[.bookmark(id)] ?? 0
+                guard depth > 0, var folder = Library.shared.folderID(containing: id) else { return nil }
+                while Library.shared.depth(ofFolder: folder) + 1 > depth, let up = Library.shared.folder(folder)?.parentID { folder = up }
+                return folder
+            case .folder(let id)?: return Library.shared.folder(id)?.parentID
+            default: return nil
+            }
+        }
+        if case .folder(let id)? = before, Library.shared.folder(id)?.isOpen == true { return id }
+        let below = folder(of: after)
+        // After a folder's last row, how far in the pointer is picks how many folders out it lands, never further out
+        // than the row below it.
+        var candidate = folder(of: before)
+        while let id = candidate {
+            if id == below { return id }
+            if pointX > Self.indent(depth: Library.shared.depth(ofFolder: id) + 1) + Tokens.Space.x2 { return id }
+            candidate = Library.shared.folder(id)?.parentID
+        }
+        return nil
+    }
+
+    /// A folder row under the pointer's middle, to drop a page into.
+    private func folderRow(at point: NSPoint) -> UUID? {
+        for (item, view) in rows {
+            if case .folder(let id) = item, view.frame.insetBy(dx: 0, dy: 6).contains(point) { return id }
+        }
+        return nil
+    }
+
+    private func showFolderTarget(_ id: UUID?) {
+        if let id, id != lastFolderTarget { Haptics.snap() }
+        lastFolderTarget = id
+        for (item, view) in rows {
+            guard let row = view as? FolderRowView else { continue }
+            switch item {
+            case .folder(let folderID), .tabGroup(let folderID): row.isDropTarget = folderID == id
+            default: continue
+            }
+        }
+    }
+
+    /// Group row under the pointer's middle, as a drop target.
+    private func groupRow(at point: NSPoint) -> UUID? {
+        for (item, view) in rows {
+            if case .tabGroup(let id) = item, view.frame.insetBy(dx: 0, dy: 6).contains(point) { return id }
+        }
+        return nil
+    }
+
+    /// Pages Clear would close while it has hover or focus; their rows dim.
+    private var clearPreview: Set<UUID>?
+
+    /// Hover or focus on Clear dims the rows it would close; leaving restores them.
+    private func previewClear(_ on: Bool) {
+        guard let manager else { return }
+        clearPreview = on ? Set(manager.tabsToClear(in: shownSpaceID ?? manager.currentSpaceID).tabs.map(\.id)) : nil
+        for case let row as TabRowView in rows.values { showClearPreview(row) }
+    }
+
+    private func showClearPreview(_ row: TabRowView) {
+        let pages = row.pages
+        row.isAboutToClear = !row.isBookmark && clearPreview.map { ids in pages.contains { ids.contains($0.id) } } == true
+    }
+
+    /// Starts renaming a folder's row (a new folder, or Rename in its menu).
+    func renameFolder(_ id: UUID) {
+        layoutSubtreeIfNeeded()
+        (shownRow(.folder(id)) as? FolderRowView)?.beginRename()
+    }
+
+    /// Starts renaming a group row (new group, or Rename).
+    func renameGroup(_ id: UUID) {
+        layoutSubtreeIfNeeded()
+        (shownRow(.tabGroup(id)) as? FolderRowView)?.beginRename()
+    }
+
+    // MARK: Hover
+
+    /// Over the list: the space header offers Clear.
+    private(set) var isPointerInside = false {
+        didSet {
+            (rows[.separator] as? SeparatorRowView)?.showsClear = showsClear
+        }
+    }
+    /// Clear is offered under the pointer, never while something is being dragged past it, nor again right after it.
+    private var showsClear: Bool { isPointerInside && drag == nil }
+
+    /// Hover follows where the pointer really is, once rows have moved under it during a drag.
+    private func syncHover() {
+        guard let window else { return }
+        let mouse = window.mouseLocationOutsideOfEventStream
+        isPointerInside = bounds.contains(convert(mouse, from: nil))
+        for case let row as InteractiveView in rows.values {
+            row.isHovered = row.bounds.contains(row.convert(mouse, from: nil))
+        }
+    }
+    private var hoverArea: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverArea { removeTrackingArea(hoverArea) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        hoverArea = area
+    }
+
+    override func mouseEntered(with event: NSEvent) { isPointerInside = true }
+    #if DEBUG
+    func debugHover(_ on: Bool) { isPointerInside = on }
+    /// Hover on or off Clear dims the rows it would close. Returns the tooltip.
+    func debugClearHover(_ on: Bool) -> String {
+        isPointerInside = on
+        let separator = rows[.separator] as? SeparatorRowView
+        separator?.clearButton.isHovered = on
+        return separator?.clearButton.toolTip ?? "-"
+    }
+    #endif
+    override func mouseExited(with event: NSEvent) { isPointerInside = false }
+
+    // MARK: Rows
+
+    private func makeView(for item: SidebarItem) -> NSView {
+        switch item {
+        case .header:
+            let header = SpaceHeaderView()
+            header.onClick = { [weak self, weak header] event in
+                guard let self, header != nil else { return }
+                // The name folds the pinned tabs away, as the chevron does; the space itself is edited from its menu.
+                self.toggleCollapsed()
+            }
+            header.onToggleCollapsed = { [weak self] in self?.toggleCollapsed() }
+            header.onRightClick = { [weak self, weak header] _ in
+                let menu = self?.delegate?.listMenu(for: .header)
+                guard let header, header.canCollapse else { return menu }
+                // The pinned tabs fold from here too, not only from the chevron.
+                let folding = menu ?? NSMenu()
+                folding.autoenablesItems = false
+                if !folding.items.isEmpty { folding.insertItem(.separator(), at: 0) }
+                folding.insertItem(SidebarMenus.Item(header.isCollapsed ? String(localized: "Show Pinned Tabs", comment: "Item in the context menu of the space's name above its pinned tabs: unfolds them.")
+                                                                          : String(localized: "Hide Pinned Tabs", comment: "Item in the context menu of the space's name above its pinned tabs: folds them away.")) { [weak self] in
+                    self?.toggleCollapsed()
+                }, at: 0)
+                return folding
+            }
+            return header
+        case .folder(let id):
+            let row = FolderRowView()
+            row.onClick = { [weak self] _ in
+                guard let open = Library.shared.folder(id)?.isOpen else { return }
+                self?.delegate?.listSetFolderOpen(id, !open)
+            }
+            row.onRename = { [weak self] name in self?.delegate?.listRenameFolder(id, to: name) }
+            row.onRightClick = { [weak self] _ in self?.delegate?.listMenu(for: item) }
+            row.onDragStart = { [weak self, weak row] event in
+                guard let self, let row else { return false }
+                return self.beginDrag(item, view: row, event: event)
+            }
+            return row
+        case .tabGroup(let id):
+            // Same as a folder: click toggles, menu renames, ungroups or closes.
+            let row = FolderRowView()
+            row.onClick = { [weak self] _ in
+                guard let open = self?.manager?.group(id)?.isOpen else { return }
+                self?.delegate?.listSetGroupOpen(id, !open)
+            }
+            row.onRename = { [weak self] name in self?.delegate?.listRenameGroup(id, to: name) }
+            row.onRightClick = { [weak self] _ in self?.delegate?.listMenu(for: item) }
+            row.onDragStart = { [weak self, weak row] event in
+                guard let self, let row else { return false }
+                return self.beginDrag(item, view: row, event: event)
+            }
+            return row
+        case .separator:
+            let separator = SeparatorRowView()
+            separator.clearButton.onClick = { [weak self, weak separator] _ in
+                // One step per deliberate click: the second click of a double-click is ignored, and each step re-arms.
+                guard separator?.clearIsArmed == true, (NSApp.currentEvent?.clickCount ?? 1) <= 1 else { return }
+                separator?.rearmClear()
+                self?.previewClear(false)
+                self?.delegate?.listClearTabs()
+                // Still hovered: once the closed rows go, preview the next press.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self, weak separator] in
+                    guard let separator, separator.isPreviewingClear, separator.window != nil else { return }
+                    self?.previewClear(true)
+                }
+            }
+            separator.onPreview = { [weak self] on in self?.previewClear(on) }
+            separator.showsClear = showsClear
+            return separator
+        case .placeholder:
+            // The room the carried row will land in: empty, the row's own size.
+            return NSView()
+        case .newTab:
+            let row = NewTabRowView()
+            row.onClick = { [weak self] _ in self?.delegate?.listNewTab() }
+            return row
+        case .tab(let id):
+            let row = TabRowView()
+            row.onClick = { [weak self, weak row] event in
+                guard let self, let row, let tab = row.tab else { return }
+                // ⇧-click a part of the row of the pages on screen: that pane zooms over the rest, or goes back (#160).
+                // Anywhere else ⇧ picks rows, as always.
+                let point = row.convert(event.locationInWindow, from: nil)
+                if event.modifierFlags.intersection([.shift, .command, .option, .control]) == .shift, row.pages.count > 1,
+                   let selected = self.manager?.selectedTab, row.pages.contains(where: { $0 === selected }), let page = row.page(at: point) {
+                    self.delegate?.listZoomPane(page)
+                    return
+                }
+                if self.mark(item, with: event) { return }
+                // A split row: each half selects its own page, and each part of a tile group's.
+                self.delegate?.listSelect(row.page(at: row.convert(event.locationInWindow, from: nil)) ?? tab)
+                _ = id
+            }
+            // In a row of several pages, the part double-clicked is the page renamed.
+            row.onDoubleClick = { [weak row] in row?.beginRename(at: Self.pointer(in: row)) }
+            row.onRename = { [weak row] name in (row?.renamingPage ?? row?.tab)?.customTitle = name.isEmpty ? nil : name }
+            row.onClose = { [weak self, weak row] in
+                guard let tab = row?.tab else { return }
+                // A split row closes both its pages, as the desk's card does.
+                let pages = row?.pages ?? [tab]
+                if pages.count > 1 { self?.delegate?.listClose(pages) } else { self?.delegate?.listClose(tab) }
+            }
+            row.onMiddleClick = row.onClose
+            row.onToggleNested = { [weak self, weak row] in
+                guard let tab = row?.tab else { return }
+                self?.delegate?.listSetNestedTabsCollapsed(tab, !tab.isCollapsed)
+            }
+            row.onRightClick = { [weak self] _ in self?.menu(for: item) }
+            row.onDragStart = { [weak self, weak row] event in
+                guard let self, let row else { return false }
+                return self.beginDrag(item, view: row, event: event)
+            }
+            observeHover(row)
+            return row
+        case .bookmark(let id):
+            let row = TabRowView()
+            row.isBookmark = true
+            // In a pinned split's or group's row, the part double-clicked is the page renamed.
+            row.onDoubleClick = { [weak row] in row?.beginRename(at: Self.pointer(in: row)) }
+            row.onRename = { [weak self, weak row] name in
+                // The tab split beside the pinned page, riding in its row, keeps a name of its own.
+                if let page = row?.renamingPage, page.bookmarkID == nil {
+                    page.customTitle = name.isEmpty ? nil : name
+                    return
+                }
+                guard !name.isEmpty else { return }
+                let part = row?.renamingPart ?? 0
+                let page = Library.shared.pinnedSplit(containing: id).flatMap { $0.ids.indices.contains(part) ? $0.ids[part] : nil } ?? id
+                self?.delegate?.listRenameBookmark(page, to: name)
+            }
+            row.onClick = { [weak self, weak row] event in
+                guard let self, let row else { return }
+                if self.mark(item, with: event) { return }
+                // A pinned split's or group's row: each part opens its own page, and all open side by side.
+                var opening = id
+                let part = row.half(at: row.convert(event.locationInWindow, from: nil))
+                if part > 0 {
+                    if let pinned = Library.shared.pinnedSplit(containing: id), pinned.ids.indices.contains(part) {
+                        opening = pinned.ids[part]
+                    } else if part == 1, let partner = row.partner, partner.bookmarkID == nil {
+                        // The tab split beside it, riding in this row.
+                        self.delegate?.listSelect(partner)
+                        return
+                    }
+                }
+                if let bookmark = Library.shared.bookmark(opening) { self.delegate?.listOpenBookmark(bookmark) }
+            }
+            // A pinned split's or group's row unloads all its pages, the one you're on last.
+            let unload = { [weak self, weak row] in
+                guard let self, let row else { return }
+                let selected = self.manager?.selectedTab
+                for tab in ([row.partner, row.tab] + row.extraPages).compactMap({ $0 }).sorted(by: { $1 === selected && $0 !== selected }) {
+                    self.delegate?.listClose(tab)
+                }
+            }
+            // Away from its page, the button says "Back to Pinned Page", and does that; a middle-click still unloads.
+            row.onClose = { [weak self] in
+                if let manager = self?.manager, manager.isAway(id) { manager.resetBookmarkTab(id) } else { unload() }
+            }
+            row.onMiddleClick = unload
+            row.onRightClick = { [weak self] _ in self?.menu(for: item) }
+            row.onDragStart = { [weak self, weak row] event in
+                guard let self, let row else { return false }
+                return self.beginDrag(item, view: row, event: event)
+            }
+            observeHover(row)
+            return row
+        }
+    }
+
+    private func configure(_ view: NSView, for item: SidebarItem) {
+        guard let manager else { return }
+        let selected = manager.selectedTab(in: shownSpaceID ?? manager.currentSpaceID)
+        switch item {
+        case .header:
+            let spaceID = shownSpaceID ?? manager.currentSpaceID
+            let spaceName = Library.shared.space(spaceID)?.name ?? ""
+            (view as? SpaceHeaderView)?.canCollapse = !Library.shared.bookmarks(in: spaceID).isEmpty
+            (view as? SpaceHeaderView)?.isCollapsed = Self.isCollapsed(spaceID)
+            (view as? SpaceHeaderView)?.name = privateLabel ? String(localized: "Private", comment: "The heading at the top of a private window's sidebar, where a space's name would be.") : spaceName
+            (view as? SpaceHeaderView)?.refreshInk()
+            (view as? SpaceHeaderView)?.icon = privateLabel ? nil : Library.shared.space(spaceID)?.icon
+            // Which profile, only once there's more than one; a private window is on none.
+            (view as? SpaceHeaderView)?.profileName = privateLabel ? nil : Library.shared.directory.shownName(ofSpace: spaceID, spaceName: spaceName)
+            view.needsLayout = true
+
+        case .separator:
+            // For the space this list shows: the neighbor sliding in during a swipe has its own tabs.
+            let space = shownSpaceID ?? manager.currentSpaceID
+            let (closing, kind) = manager.tabsToClear(in: space)
+            // Clear is there whenever it has something to close, and its tooltip says what.
+            (view as? SeparatorRowView)?.hasTabs = !closing.isEmpty
+            (view as? SeparatorRowView)?.refreshInk()
+            (view as? SeparatorRowView)?.clearButton.step = ClearTabsButton.step(kind: kind, closing: Set(closing.map(\.id)), current: manager.selectedTab(in: space)?.id,
+                                                                                listed: Set(manager.tabs(in: space).map(\.id)), groups: manager.splits.map(\.ids))
+            // What Clear would close changed under the pointer (new tab, playback): update the rows.
+            if clearPreview != nil, Set(closing.map(\.id)) != clearPreview { previewClear(true) }
+
+        case .tab(let id):
+            guard let row = view as? TabRowView, let tab = manager.tab(with: id) else { return }
+            row.configure(tab: tab)
+            // Both halves of a split show as open, and every page of a tile group.
+            let partners = manager.partners(of: tab)
+            let partner = partners.first
+            row.configure(partners: partners)
+            row.partnerLeads = partners.count == 1 && manager.split(for: tab)?.left == partner?.id
+            row.isSelected = tab === selected || partners.contains { $0 === selected }
+            row.focusedHalf = partners.firstIndex { $0 === selected }.map { $0 + 1 } ?? 0
+            // The pane zoomed over the rest: its part of the row is lit (#160).
+            row.zoomedPart = zoomedTabID.flatMap { zoomed in row.pages.firstIndex { $0.id == zoomed } }
+            // A split's age for Clear is its newest page's.
+            row.freshness = SiteTint.freshness(lastActivated: ([tab] + partners).map(\.lastActivated).max() ?? tab.lastActivated)
+            row.isMarked = marked.contains(item)
+            showClearPreview(row)
+            // A tab with tabs nested under it carries the folder's chevron, to fold them away.
+            row.nestedTabs = manager.hasNestedTabs(tab) ? (tab.isCollapsed ? .collapsed : .expanded) : nil
+            row.setAccessibilityDisclosureLevel(tabLevels[id] ?? 0)
+        case .folder(let id):
+            guard let row = view as? FolderRowView, let folder = Library.shared.folder(id) else { return }
+            let count = folderPageCounts[id] ?? Library.shared.allBookmarkIDs(inFolder: id).count
+            row.configure(name: folder.name, open: folder.isOpen, count: count, icon: folder.icon)
+            row.setAccessibilityDisclosureLevel(rowDepth[item] ?? 0)
+        case .tabGroup(let id):
+            guard let row = view as? FolderRowView, let group = manager.group(id) else { return }
+            row.configure(name: group.name, open: group.isOpen, count: groupTabCounts[id] ?? 0, tabGroup: true)
+            row.isDropTarget = drag?.groupTarget == id
+            row.setAccessibilityDisclosureLevel(0)
+        case .bookmark(let id):
+            guard let row = view as? TabRowView, let bookmark = Library.shared.bookmark(id) else { return }
+            let tab = manager.bookmarkTab(for: id)
+            row.bookmarkIcon = bookmark.displayIcon
+            if row.bookmarkIcon == nil { FaviconStore.shared.prefetch(for: bookmark.url) }
+            // Moved on from its pinned page: the row shows where it is now, and its button goes back.
+            let away = manager.isAway(id)
+            row.isAway = away
+            row.fixedTitle = away ? nil : bookmark.title
+            row.pinName = away ? bookmark.title : nil
+            row.configure(tab: tab)
+            // A pinned split or group shows all its pages, open or not, the way a split among tabs does.
+            let riders = Library.shared.pinnedSplit(containing: id).flatMap { $0.left == id ? $0.riders.compactMap(Library.shared.bookmark) : nil } ?? []
+            for mark in riders where mark.displayIcon == nil { FaviconStore.shared.prefetch(for: mark.url) }
+            let pinned = riders.first
+            let partner = pinned.flatMap { manager.bookmarkTab(for: $0.id) }
+            if let pinned {
+                row.configure(pinnedPartner: pinned.title, icon: pinned.displayIcon, unloaded: partner == nil)
+            } else {
+                row.configure(pinnedPartner: nil, icon: nil, unloaded: false)
+            }
+            row.configure(pinnedExtras: riders.dropFirst().map { ($0.title, $0.displayIcon, manager.bookmarkTab(for: $0.id)) })
+            let extraPages = row.extraPages
+            // Split beside a tab, it carries that tab too: the page shows once, in its own place.
+            let beside = pinned == nil ? tab.flatMap(manager.partner(of:)) : nil
+            row.configure(partner: partner ?? beside)
+            row.partnerLeads = beside != nil && tab.flatMap(manager.split(for:))?.left == beside?.id
+            row.setAccessibilityDisclosureLevel(rowDepth[item] ?? 0)
+            let other = partner ?? beside
+            let parts: [Tab?] = [tab, other] + extraPages
+            let focused = selected.flatMap { selected in parts.firstIndex { $0 != nil && $0 === selected } }
+            row.isSelected = focused != nil
+            row.focusedHalf = focused ?? 0
+            row.isMarked = marked.contains(item)
+        default:
+            break
+        }
+    }
+
+    // MARK: Picking several
+
+    /// The row the last ⌘-click picked, where a ⇧-click's run starts, as in Finder.
+    private var markAnchor: SidebarItem?
+
+    /// ⌘-click adds or takes away one row, ⇧-click picks everything from the last ⌘-clicked row (or the tab you're
+    /// on) to here. A plain click lets go of them all. Returns true when the click was a pick, not an open.
+    private func mark(_ item: SidebarItem, with event: NSEvent?) -> Bool {
+        let flags = event?.modifierFlags.intersection(.deviceIndependentFlagsMask) ?? []
+        guard flags.contains(.command) || flags.contains(.shift) else {
+            if !marked.isEmpty { clearMarks() }
+            return false
+        }
+        let pickable = items.filter(\.isPickable)
+        // Starting a pick includes where you are, the way Finder keeps what's already selected.
+        if marked.isEmpty, let current = currentItem, current != item { marked = [current] }
+        let anchor = markAnchor.flatMap { marked.contains($0) ? $0 : nil } ?? marked.last ?? currentItem
+        if flags.contains(.shift), let anchor, let a = pickable.firstIndex(of: anchor), let b = pickable.firstIndex(of: item) {
+            for picked in pickable[min(a, b)...max(a, b)] where !marked.contains(picked) { marked.append(picked) }
+            markAnchor = anchor
+        } else if let i = marked.firstIndex(of: item) {
+            marked.remove(at: i)
+        } else {
+            marked.append(item)
+            markAnchor = item
+        }
+        marked.sort { (items.firstIndex(of: $0) ?? 0) < (items.firstIndex(of: $1) ?? 0) }
+        if marked.count < 2 { marked = [] }
+        takeFocus()
+        refreshRows()
+        return true
+    }
+
+    /// The rows these pages and pinned pages show as now, picked; the ones not in the list are left out. After a
+    /// change to the picked rows, so the next one applies to the same set without picking them again.
+    func mark(pages: [Tab] = [], pins: [UUID] = []) {
+        let rows = pages.compactMap(rowItem(for:)) + pins.map { SidebarItem.bookmark(Self.rowID($0)) }
+        var picked: [SidebarItem] = []
+        for item in rows where items.contains(item) && !picked.contains(item) { picked.append(item) }
+        picked.sort { (items.firstIndex(of: $0) ?? 0) < (items.firstIndex(of: $1) ?? 0) }
+        marked = picked.count < 2 ? [] : picked
+        if !marked.isEmpty { takeFocus() }
+        refreshRows()
+    }
+
+    /// The row a tab shows in: its pinned page's, its own, or for the right half of a split, the pair's.
+    private func rowItem(for tab: Tab) -> SidebarItem? {
+        if let id = tab.bookmarkID { return .bookmark(Self.rowID(id)) }
+        if items.contains(.tab(tab.id)) { return .tab(tab.id) }
+        if let partner = manager?.partner(of: tab) { return partner.bookmarkID.map { .bookmark(Self.rowID($0)) } ?? .tab(partner.id) }
+        // A page of a tile group rides in the row of the group's page that has one.
+        return manager?.partners(of: tab).first { items.contains(.tab($0.id)) }.map { .tab($0.id) }
+    }
+
+    /// After the list changes, picked rows stay picked: one that became the other kind (a tab pinned, a pinned page
+    /// unpinned) is picked in its new row. Rows that left the list (closed, moved to another space) let go.
+    private func followMarks() {
+        guard !marked.isEmpty else { return }
+        var picked: [SidebarItem] = []
+        for item in marked {
+            let now = items.contains(item) ? item : markedTabs[item].flatMap { manager?.tab(with: $0) }.flatMap(rowItem(for:))
+            if let now, items.contains(now), !picked.contains(now) { picked.append(now) }
+        }
+        picked.sort { (items.firstIndex(of: $0) ?? 0) < (items.firstIndex(of: $1) ?? 0) }
+        let next = picked.count < 2 ? [] : picked
+        if next != marked { marked = next; refreshRows() }
+    }
+
+    // MARK: Keys for picked rows
+
+    /// Picking rows gives the list the keyboard, as selecting in Finder does: Esc lets go, ⌫ removes them, ⌘A picks
+    /// the rest, ⌘W closes them all. Clicking into the page takes the keys back, and the picked rows wait.
+    override var acceptsFirstResponder: Bool { marked.count > 1 }
+    /// Where the keys were before picking started, to hand them back when it ends.
+    private weak var focusBeforeMarking: NSResponder?
+
+    /// Whether the keys act on the picked rows: there are some, and nothing else has taken the keyboard since.
+    var marksHaveFocus: Bool { marked.count > 1 && window?.firstResponder === self }
+
+    private func takeFocus() {
+        guard marked.count > 1, let window, window.firstResponder !== self else { return }
+        focusBeforeMarking = window.firstResponder
+        window.makeFirstResponder(self)
+    }
+
+    private func giveBackFocus() {
+        guard let window, window.firstResponder === self else { return }
+        let back = focusBeforeMarking.flatMap { $0 as? NSView }.flatMap { $0.window === window ? $0 : nil }
+        focusBeforeMarking = nil
+        window.makeFirstResponder(back)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        let mods = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        if event.keyCode == 53, mods.isEmpty {
+            clearMarks()
+        } else if event.keyCode == 51 || event.keyCode == 117, mods.isEmpty || mods == .command {
+            delegate?.listRemove(marked)
+        } else {
+            super.keyDown(with: event)
+        }
+    }
+
+    /// Select All (⌘A) with rows selected: every row in their section, or both sections. After a plain click with nothing
+    /// selected: every tab (#302).
+    override func selectAll(_ sender: Any?) {
+        let all = Self.rowsToPick(all: items.filter(\.isPickable), marked: marked)
+        guard all.count > 1 else { return }
+        marked = all
+        takeFocus()
+        refreshRows()
+    }
+
+    /// Rows ⌘A selects: tabs when none or only tabs are selected, pinned pages when only those are, else all. Tabs hidden in
+    /// a collapsed group or folded tab aren't rows.
+    nonisolated static func rowsToPick(all: [SidebarItem], marked: [SidebarItem]) -> [SidebarItem] {
+        func isTab(_ item: SidebarItem) -> Bool { if case .tab = item { true } else { false } }
+        if marked.allSatisfy(isTab) { return all.filter(isTab) }
+        if !marked.isEmpty, !marked.contains(where: isTab) { return all.filter { !isTab($0) } }
+        return all
+    }
+
+    #if DEBUG
+    /// For the debug bridge: a ⌘-click (or ⇧-click) on the pickable row at this position.
+    func debugMark(_ index: Int, shift: Bool) {
+        let pickable = items.filter(\.isPickable)
+        guard pickable.indices.contains(index) else { return }
+        let event = NSEvent.mouseEvent(with: .leftMouseDown, location: .zero, modifierFlags: shift ? .shift : .command, timestamp: 0,
+                                       windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        _ = mark(pickable[index], with: event)
+    }
+    #endif
+
+    /// The row of the tab you're on, if it's in this list.
+    private var currentItem: SidebarItem? {
+        guard let tab = manager?.selectedTab else { return nil }
+        if let id = tab.bookmarkID.map(Self.rowID), items.contains(.bookmark(id)) { return .bookmark(id) }
+        if items.contains(.tab(tab.id)) { return .tab(tab.id) }
+        // A tab riding in the row of the pinned page it's split beside.
+        if let id = manager?.partner(of: tab)?.bookmarkID.map(Self.rowID), items.contains(.bookmark(id)) { return .bookmark(id) }
+        return nil
+    }
+
+    func clearMarks() {
+        guard !marked.isEmpty else { return }
+        marked = []
+        refreshRows()
+    }
+
+    private func menu(for item: SidebarItem) -> NSMenu? {
+        if marked.count > 1, marked.contains(item) { return delegate?.listMenu(forMarked: marked) }
+        clearMarks()
+        return delegate?.listMenu(for: item)
+    }
+
+    /// Refreshes selection, fading and content without changing layout.
+    func refreshRows() {
+        for (item, view) in rows { configure(view, for: item) }
+        slideCard()
+    }
+
+    // MARK: The sliding card
+
+    /// The tab you're on's card, while it slides from the row it was on to the one you picked. At rest each row
+    /// draws its own; this one only travels.
+    private lazy var travelingCard: SelectionCardView = {
+        let card = SelectionCardView()
+        card.isHidden = true
+        addSubview(card, positioned: .below, relativeTo: nil)
+        return card
+    }()
+    /// The row that had the card at the last update, and the one waiting for it to land.
+    private weak var cardRow: SidebarRowView?
+    private weak var waitingRow: SidebarRowView?
+    private var cardTrip = 0
+
+    /// When the selection moves from one row to another with the pointer, the card slides there (`Motion.selection`,
+    /// eased out) instead of one row going dark and another lighting up. From the keyboard, with Reduce Motion, or
+    /// while anything is being carried, it simply lands.
+    private func slideCard() {
+        let lit = rows.values.compactMap { $0 as? SidebarRowView }.filter(\.isSelected)
+        let now = lit.count == 1 ? lit[0] : nil
+        let from = cardRow
+        cardRow = now
+        guard from !== now else { return }
+        // A row that's still opening into place carries its own card in with it: a card sliding there ahead of
+        // the row would show empty for a moment.
+        guard let now, let from, from.superview === self, drag == nil, window != nil, now.layer?.mask == nil,
+              !Tokens.Motion.isFromKey, !Tokens.Motion.reduceMotion, abs(from.frame.minY - now.frame.minY) < 600 else {
+            // No slide this time: a card still traveling stops where it is, and the row it was going to shows its
+            // own at once, so two cards never show together.
+            cardTrip += 1
+            travelingCard.layer?.removeAllAnimations()
+            travelingCard.isHidden = true
+            waitingRow?.holdsCardBack = false
+            waitingRow = nil
+            return
+        }
+        waitingRow?.holdsCardBack = false
+        let card = travelingCard
+        // From wherever the card is now: a slide interrupted by another click carries on from there.
+        var start = from.frame
+        if !card.isHidden, let shown = card.layer?.presentation() {
+            start = card.frame.offsetBy(dx: shown.transform.m41, dy: shown.transform.m42)
+        }
+        // Rows made since the card was go in under everything, the card too: it's put back under them, or it would
+        // slide over their titles.
+        if subviews.first !== card { addSubview(card, positioned: .below, relativeTo: nil) }
+        Tokens.Motion.withoutAnimation { card.frame = start }
+        card.isHidden = false
+        card.refresh()
+        now.holdsCardBack = true
+        waitingRow = now
+        cardTrip += 1
+        let trip = cardTrip
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.cardTrip == trip else { return }
+                self.travelingCard.isHidden = true
+                self.waitingRow?.holdsCardBack = false
+                self.waitingRow = nil
+            }
+        }
+        Tokens.Motion.glide(card, to: now.frame, duration: Tokens.Motion.selection, timing: Tokens.Motion.easeOut)
+        CATransaction.commit()
+    }
+
+    /// Pinned pages show their icon as soon as one arrives, not only after a relaunch: only the rows showing that
+    /// site redraw, not every row in every window.
+    private lazy var iconToken: SignalToken = FaviconStore.shared.updated.observe { [weak self] key in
+        guard let self, self.window != nil else { return }
+        for (item, view) in self.rows where self.iconKeys(for: item).contains(key) { self.configure(view, for: item) }
+    }
+
+    /// The sites a row's icons come from: its page, and in a split its partner's.
+    private func iconKeys(for item: SidebarItem) -> Set<String> {
+        let store = FaviconStore.shared
+        var urls: [URL?] = []
+        switch item {
+        case .tab(let id):
+            let tab = manager?.tab(with: id)
+            urls = [tab?.url] + (tab.flatMap { manager?.partners(of: $0) } ?? []).map(\.url)
+        case .bookmark(let id):
+            let tab = manager?.bookmarkTab(for: id)
+            urls = [Library.shared.bookmark(id)?.url, tab?.url, tab.flatMap { manager?.partner(of: $0) }?.url]
+            if let pair = Library.shared.pinnedSplit(containing: id) {
+                urls += pair.ids.map { Library.shared.bookmark($0)?.url }
+            }
+        default:
+            break
+        }
+        return Set(urls.compactMap { store.iconKey(for: $0) })
+    }
+
+    override func viewDidMoveToWindow() {
+        _ = nameStyleObserver
+        _ = sizeObserver
+        super.viewDidMoveToWindow()
+        _ = iconToken
+    }
+
+    var headerView: NSView? { rows[.header] }
+
+    #if DEBUG
+    /// Every row as it's laid out: a name a test can find it by, and where it is in the window.
+    func debugRows() -> [(String, NSRect)] {
+        guard let manager else { return [] }
+        return rows.compactMap { item, view in
+            guard view.superview === self || item == .header, !view.isHidden, let window else { return nil }
+            let name: String
+            switch item {
+            case .tab(let id): name = "tab:" + (manager.tab(with: id).map { tab in manager.panes(of: tab) }?.map(\.displayTitle).joined(separator: "|") ?? "")
+            case .bookmark(let id):
+                let ids = Library.shared.pinnedSplit(containing: id).map(\.ids) ?? [id]
+                var titles: [String] = ids.compactMap { Library.shared.bookmark($0)?.title }
+                if let beside = manager.bookmarkTab(for: id).flatMap(manager.partner(of:)), beside.bookmarkID == nil { titles.append(beside.displayTitle) }
+                name = "pin:" + titles.joined(separator: "|")
+            case .folder(let id): name = "folder:" + (Library.shared.folder(id)?.name ?? "")
+            case .tabGroup(let id): name = "group:" + (manager.group(id)?.name ?? "")
+            case .newTab: name = "newtab"
+            case .header: name = "header"
+            case .separator: name = "separator"
+            default: return nil
+            }
+            return (name, view.convert(view.bounds, to: nil).offsetBy(dx: 0, dy: 0).flippedIn(window))
+        }
+    }
+    #endif
+    func folderRow(_ id: UUID) -> NSView? { madeRow(.folder(id)) }
+    /// A tab's or pinned page's row, scrolled into sight, for something to open beside it.
+    func tabRow(_ id: UUID) -> NSView? { shownRow(.tab(id)) }
+    func bookmarkRow(_ id: UUID) -> NSView? { shownRow(.bookmark(id)) }
+
+    /// A row scrolled into sight, to type in.
+    private func shownRow(_ item: SidebarItem) -> NSView? {
+        guard let frame = shownFrames[item] else { return nil }
+        scrollToVisible(frame)
+        return madeRow(item)
+    }
+
+    /// Starts renaming a pinned page right in its row.
+    func beginRenaming(bookmark id: UUID) -> Bool {
+        guard let row = shownRow(.bookmark(id)) as? TabRowView else { return false }
+        row.beginRename()
+        return true
+    }
+
+    /// A tab's row turns into a field for its name, as a double-click does.
+    func beginRenaming(tab id: UUID) {
+        if let row = shownRow(.tab(id)) as? TabRowView { row.beginRename(); return }
+        // A page of a split or tile group: its part of the group's row.
+        guard let (item, view) = rows.first(where: { ($0.value as? TabRowView)?.pages.contains { $0.id == id } == true }),
+              shownRow(item) != nil, let row = view as? TabRowView else { return }
+        row.beginRename(page: row.pages.first { $0.id == id })
+    }
+
+    /// Where the pointer is in a row, for what the event in hand did there.
+    private static func pointer(in row: NSView?) -> NSPoint? {
+        guard let row, let event = NSApp.currentEvent, event.window === row.window else { return nil }
+        return row.convert(event.locationInWindow, from: nil)
+    }
+
+
+    /// The space name stays at the top while scrolling, as in Arc. Rows pass under it clipped at its bottom edge, with no
+    /// solid backdrop (flat color over the sidebar's grain looked like a smudge): when scrolled, the name sits in the
+    /// scroll view and the list is masked above its bottom edge. At the top it's the first row again, and it follows the
+    /// rows when pulled past the top.
+    func pinHeader() {
+        guard let header = rows[.header], let scroll = enclosingScrollView, let slot = shownFrames[.header] else {
+            layer?.mask = nil
+            return
+        }
+        let top = scroll.contentView.bounds.minY
+        let height = slot.height
+        Tokens.Motion.withoutAnimation {
+            header.layer?.backgroundColor = nil
+            if Self.pinnedHeaderOffset(scrolled: top) > 0 {
+                if header.superview !== scroll { scroll.addSubview(header, positioned: .above, relativeTo: scroll.contentView) }
+                header.frame = convert(NSRect(x: slot.minX, y: top, width: bounds.width - slot.minX, height: height), to: scroll)
+                clipRows(above: top + height)
+            } else {
+                if header.superview !== self { addSubview(header) }
+                header.frame = NSRect(x: slot.minX, y: slot.minY, width: bounds.width - slot.minX, height: height)
+                layer?.mask = nil
+            }
+        }
+    }
+
+    /// Offset of the space name below its own place when scrolled `scrolled` points: the scroll distance, so it stays at
+    /// the top; zero at or past the top.
+    nonisolated static func pinnedHeaderOffset(scrolled: CGFloat) -> CGFloat { scrolled > 0.5 ? scrolled : 0 }
+
+    /// Space name height, for the hairline under it while scrolled.
+    var headerHeight: CGFloat { shownFrames[.header]?.height ?? SpaceHeaderView.rowHeight }
+
+    /// Masks everything above `y` (list coordinates) under the pinned name.
+    private let rowClip = CALayer()
+    private func clipRows(above y: CGFloat) {
+        // Own layer to mask, not the one AppKit shares with the scroll view.
+        if !wantsLayer { wantsLayer = true }
+        guard let layer else { return }
+        rowClip.backgroundColor = NSColor.black.cgColor
+        let height = max(0, bounds.height - y)
+        // The list is flipped and so is its layer: the mask runs from the top.
+        rowClip.frame = isFlipped || layer.isGeometryFlipped ? CGRect(x: 0, y: y, width: bounds.width, height: height)
+            : CGRect(x: 0, y: 0, width: bounds.width, height: height)
+        if layer.mask !== rowClip { layer.mask = rowClip }
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        pinHeader()
+    }
+
+    // MARK: Folding bookmarks
+
+    private static let collapsedKey = "CollapsedBookmarkSpaces"
+
+    static func isCollapsed(_ spaceID: UUID) -> Bool {
+        (UserDefaults.standard.stringArray(forKey: collapsedKey) ?? []).contains(spaceID.uuidString)
+    }
+
+    /// Opens or folds a space's pinned section (opened again for a new folder, so it shows).
+    static func setCollapsed(_ spaceID: UUID, _ collapsed: Bool) {
+        var set = Set(UserDefaults.standard.stringArray(forKey: collapsedKey) ?? [])
+        if collapsed { set.insert(spaceID.uuidString) } else { set.remove(spaceID.uuidString) }
+        UserDefaults.standard.set(Array(set), forKey: collapsedKey)
+    }
+
+    private func toggleCollapsed() {
+        guard let manager, !Library.shared.bookmarks(in: manager.currentSpaceID).isEmpty else { return }
+        var set = Set(UserDefaults.standard.stringArray(forKey: Self.collapsedKey) ?? [])
+        let id = manager.currentSpaceID.uuidString
+        if set.contains(id) { set.remove(id) } else { set.insert(id) }
+        UserDefaults.standard.set(Array(set), forKey: Self.collapsedKey)
+        reload(animated: true)
+    }
+
+    /// The row showing a tab: its own, its pinned page's, or for the right half of a split, the row of the pair.
+    func row(for tab: Tab) -> NSView? {
+        if let bookmarkID = tab.bookmarkID { return madeRow(.bookmark(Self.rowID(bookmarkID))) }
+        if let row = madeRow(.tab(tab.id)) { return row }
+        if let partner = manager?.partner(of: tab) {
+            return partner.bookmarkID.map { madeRow(.bookmark(Self.rowID($0))) } ?? madeRow(.tab(partner.id))
+        }
+        // A page of a tile group: the group's row.
+        return manager?.partners(of: tab).lazy.compactMap { self.madeRow(.tab($0.id)) }.first
+    }
+
+    /// The row showing a pinned page (a pinned split's row for either of its pages).
+    func row(forBookmark id: UUID) -> NSView? { madeRow(.bookmark(Self.rowID(id))) }
+
+    private func observeHover(_ row: TabRowView) {
+        row.hoverChanged = { [weak self, weak row] hovering in
+            guard let self, let row, self.drag == nil else { return }
+            if hovering {
+                var bookmark: Bookmark?
+                if case .bookmark(let id)? = self.rows.first(where: { $0.value === row })?.key { bookmark = Library.shared.bookmark(id) }
+                self.delegate?.listHover(row.tab, row: row, bookmark: bookmark)
+            } else {
+                self.delegate?.listHover(nil, row: nil, bookmark: nil)
+            }
+        }
+    }
+
+    // MARK: Dragging
+    //
+    // The dragged row stays in its place, faint, and a copy of it follows the pointer (CarriedCopy), above
+    // everything: within the list, across spaces (hold over a dot), into another Zigzag window, or out to make a new
+    // one. Nothing else in the list moves meanwhile: a line says where it would land.
+
+    /// The pinned pages of the space on show in order, without the ones being carried.
+    private func pinnedOrder(without carried: Set<SidebarItem>) -> [UUID] {
+        var moving: Set<UUID> = []
+        for item in carried {
+            switch item {
+            case .bookmark(let id): moving.formUnion(Library.shared.pinnedSplit(containing: id).map(\.ids) ?? [id])
+            case .folder(let id): moving.formUnion(Library.shared.allBookmarkIDs(inFolder: id))
+            default: break
+            }
+        }
+        guard let space = shownSpaceID else { return [] }
+        return Library.shared.bookmarks(in: space).map(\.id).filter { !moving.contains($0) }
+    }
+
+    /// How many pinned pages (in `order`) come before a row's place ends: up to its last page for a pinned page or a
+    /// shut folder, up to its first page for an open folder, whose pages follow as rows of their own. Pages tucked in
+    /// shut folders, and the ones a shut pinned section hides, count too. For a pass over every row while a page is
+    /// carried: where each page sits is looked up once, not searched for again at each row of thousands.
+    private func pinsThrough(in order: [UUID]) -> (SidebarItem) -> Int {
+        let at = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        let folders = shownSpaceID.map { Library.shared.folders(in: $0) } ?? []
+        // The first and last place of each folder's pages, its folders' too, gathered up the tree once.
+        let byID = Dictionary(folders.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var span: [UUID: ClosedRange<Int>] = [:]
+        for folder in folders {
+            guard let low = folder.bookmarkIDs.compactMap({ at[$0] }).min(), let high = folder.bookmarkIDs.compactMap({ at[$0] }).max() else { continue }
+            var next: UUID? = folder.id, seen: Set<UUID> = []
+            while let id = next, seen.insert(id).inserted {
+                span[id] = span[id].map { min($0.lowerBound, low)...max($0.upperBound, high) } ?? low...high
+                next = byID[id]?.parentID
+            }
+        }
+        return { row in
+            switch row {
+            case .bookmark(let id):
+                let ids = Library.shared.pinnedSplit(containing: id).map(\.ids) ?? [id]
+                return ids.compactMap { at[$0] }.max().map { $0 + 1 } ?? 0
+            case .folder(let id):
+                guard let folder = byID[id], let places = span[id] else { return 0 }
+                return folder.isOpen ? places.lowerBound : places.upperBound + 1
+            default:
+                return 0
+            }
+        }
+    }
+
+    /// The list with the gap where something would land: among the pinned rows after the last one that comes before
+    /// pinned page `index`, or among the tabs.
+    private func withPlaceholder(_ items: [SidebarItem], section: Section?, index: Int, carried: Set<SidebarItem>) -> [SidebarItem] {
+        var base = items
+        switch section {
+        case .bookmarks:
+            let through = pinsThrough(in: pinnedOrder(without: carried))
+            var at = (base.firstIndex(of: .header) ?? 0) + 1
+            for i in at..<base.count {
+                if base[i] == .separator || base[i] == .newTab { break }
+                if through(base[i]) <= index { at = i + 1 }
+            }
+            base.insert(.placeholder, at: min(at, base.count))
+        case .tabs:
+            let start = (base.firstIndex(of: .newTab) ?? base.count - 1) + 1
+            base.insert(.placeholder, at: min(start + index, base.count))
+        case nil:
+            break
+        }
+        return base
+    }
+
+    /// Where something would land from the pointer's height, against the list without what's carried.
+    /// `allowsPinned`: it can land among the pinned pages too, not only among the tabs.
+    private func target(at y: CGFloat, allowsPinned: Bool, carried: Set<SidebarItem>) -> (Section, Int) {
+        let base = items.filter { !carried.contains($0) }
+        let layout = frames(for: base)
+        let boundary = layout.first { $0.0 == .separator || $0.0 == .newTab }.map { $0.1.midY } ?? 0
+        // A folder stays among the pinned pages, and lands between groups, not inside one.
+        let folder: UUID? = carried.lazy.compactMap { if case .folder(let id) = $0 { id } else { nil } }.first
+        if allowsPinned, y < boundary || folder != nil {
+            let through = pinsThrough(in: pinnedOrder(without: carried))
+            var count = layout.filter { $0.1.midY < y }.map { through($0.0) }.max() ?? 0
+            if let folder, let space = shownSpaceID {
+                count = Library.shared.folderDropIndex(count, moving: folder, in: space)
+            }
+            return (.bookmarks, count)
+        }
+        // Among tabs, a group row (#209) counts as one: just above is outside the group, just below is its first slot.
+        let slots = layout.filter { Self.isTabSlot($0.0) }
+        var count = slots.filter { $0.1.midY < y }.count
+        // A group goes between groups and between tabs with nested tabs, never inside one.
+        if carried.contains(where: { if case .tabGroup = $0 { true } else { false } }) {
+            let rows = slots.map(\.0)
+            while count > 0, count < rows.count, !isTopLevelGap(before: rows[count - 1], after: rows[count]) { count += 1 }
+        }
+        return (.tabs, count)
+    }
+
+    /// A tab or group row among the tabs that gaps are counted by.
+    nonisolated static func isTabSlot(_ item: SidebarItem) -> Bool {
+        switch item {
+        case .tab, .tabGroup: true
+        default: false
+        }
+    }
+
+    /// Whether the gap between two tab rows is outside every group and nested tab list.
+    private func isTopLevelGap(before: SidebarItem, after: SidebarItem) -> Bool {
+        guard let manager, case .tab(let id) = after, let tab = manager.tab(with: id) else { return true }
+        if (tabLevels[id] ?? 0) > 0 { return false }
+        guard let group = tab.groupID else { return true }
+        switch before {
+        case .tabGroup(let other): return other != group
+        case .tab(let above): return manager.tab(with: above)?.groupID != group
+        default: return true
+        }
+    }
+
+    /// A gap among the tab rows (`row` rows above it) as a position in the space's tab list. A split is one row but
+    /// two tabs, so the two counts differ once a split sits above the gap. `rows` are the tabs each row shows, top to
+    /// bottom; `list` is the tab list the position is for. The gap lands just before the next row's first tab.
+    static func listIndex(forRow row: Int, rows: [[UUID]], in list: [UUID]) -> Int {
+        for group in rows.dropFirst(max(row, 0)) {
+            if let position = group.compactMap({ list.firstIndex(of: $0) }).min() { return position }
+        }
+        return list.count
+    }
+
+    /// `listIndex(forRow:rows:in:)` for this list: its tab rows but the carried ones, and the space's tabs but the
+    /// ones being moved (taken out before they're put back in).
+    private func tabListIndex(forRow row: Int, carried: Set<SidebarItem>, moving: Set<UUID>) -> Int {
+        guard let manager else { return row }
+        let rows: [[UUID]] = items.filter { !carried.contains($0) }.compactMap { item in
+            switch item {
+            case .tab(let id): return [id] + (manager.tab(with: id).map { manager.partners(of: $0).map(\.id) } ?? [])
+            // A group row stands for its tabs: just above it is before its first tab.
+            case .tabGroup(let id): return manager.tabs(inGroup: id).map(\.id)
+            default: return nil
+            }
+        }
+        let list = manager.tabs(in: shownSpaceID ?? manager.currentSpaceID).map(\.id).filter { !moving.contains($0) }
+        return Self.listIndex(forRow: row, rows: rows, in: list)
+    }
+
+    /// The tab a drop at the gap among the tab rows (`row` rows above it, the carried ones left out) goes under: right
+    /// under a tab whose nested tabs show, or between two tabs of one group, into that group; after a group's last
+    /// row, set in as far as its rows to stay in it, as with a folder's pages. Nil: the top level.
+    private func tabGapParent(row: Int, pointX: CGFloat, carried: Set<SidebarItem>) -> UUID? {
+        guard let manager else { return nil }
+        let (before, after) = tabGapNeighbors(row: row, carried: carried)
+        // Just under a group row: its first slot, top level.
+        if case .tabGroup? = before { return nil }
+        let leaving = Set(carried.compactMap { item -> UUID? in if case .tab(let id) = item { id } else { nil } })
+        var nodes = manager.treeNodes(in: shownSpaceID ?? manager.currentSpaceID)
+        for id in leaving { nodes = TabTree.removing(id, from: nodes) }
+        let above: UUID? = if case .tab(let id)? = before { id } else { nil }
+        let below: UUID? = if case .tab(let id)? = after { id } else { nil }
+        // Group tabs are indented one more step.
+        let inGroup = above.flatMap { manager.tab(with: $0)?.groupID } != nil ? 1 : 0
+        return TabTree.dropParent(before: above, after: below, in: nodes) { level in
+            pointX > Self.indent(depth: level + inGroup) + Tokens.Space.x2
+        }
+    }
+
+    /// Tab rows on either side of a gap (`row` rows above it), excluding the carried ones.
+    private func tabGapNeighbors(row: Int, carried: Set<SidebarItem>) -> (before: SidebarItem?, after: SidebarItem?) {
+        let slots = items.filter { !carried.contains($0) && Self.isTabSlot($0) }
+        let before = row > 0 && row - 1 < slots.count ? slots[row - 1] : nil
+        let after = row >= 0 && row < slots.count ? slots[row] : nil
+        return (before, after)
+    }
+
+    /// The tab group (#209) a drop between tab rows goes into: under one of its tabs, right under its row, or between its
+    /// tabs; after its last tab, only when indented to its level, as with folders. Nil when none.
+    private func tabGapGroup(row: Int, pointX: CGFloat, carried: Set<SidebarItem>, parent: UUID?) -> UUID? {
+        guard let manager else { return nil }
+        if let parent { return manager.tab(with: parent)?.groupID }
+        let (before, after) = tabGapNeighbors(row: row, carried: carried)
+        let below: UUID? = if case .tab(let id)? = after { manager.tab(with: id)?.groupID } else { nil }
+        switch before {
+        case .tabGroup(let id)?:
+            // Collapsed group row: only above the one tab it shows.
+            return manager.group(id)?.isOpen == true || below == id ? id : nil
+        case .tab(let id)?:
+            guard let group = manager.tab(with: id)?.groupID else { return nil }
+            if below == group { return group }
+            return pointX > Self.indent(depth: 1) + Tokens.Space.x2 ? group : nil
+        default:
+            return nil
+        }
+    }
+
+    /// The sidebar list under a screen point, in whichever window is in front there.
+    static func list(at screenPoint: NSPoint) -> (BrowserWindowController, SidebarListView)? {
+        for window in NSApp.orderedWindows where window.isVisible && window.frame.contains(screenPoint) {
+            guard let controller = window.windowController as? BrowserWindowController else { return nil }
+            let container = controller.root.sidebarContainer
+            guard controller.root.sidebarVisible || controller.root.isSidebarFloatingVisible else { return nil }
+            let local = container.convert(window.convertPoint(fromScreen: screenPoint), from: nil)
+            return container.bounds.contains(local) ? (controller, controller.sidebar.list) : nil
+        }
+        return nil
+    }
+
+    /// The browser window in front at a point on screen, if any.
+    static func window(at screenPoint: NSPoint) -> BrowserWindowController? {
+        NSApp.orderedWindows.first { $0.isVisible && $0.frame.contains(screenPoint) }?.windowController as? BrowserWindowController
+    }
+
+    /// Something from elsewhere hovering this list: the line shows where it would land (nil to hide it).
+    /// `allowsPinned`: what's carried can land among the pinned tabs too (a favorite), not only among the tabs.
+    func externalHover(at screenPoint: NSPoint?, allowsPinned: Bool = false) {
+        var landing: (section: Section, index: Int, pointX: CGFloat)?
+        if let screenPoint, let window {
+            let point = convert(window.convertPoint(fromScreen: screenPoint), from: nil)
+            let (section, index) = target(at: point.y, allowsPinned: allowsPinned, carried: [])
+            landing = (section, index, point.x)
+        }
+        guard landing?.section != external?.section || landing?.index != external?.index || landing?.pointX != external?.pointX else { return }
+        external = landing
+        placeLine()
+    }
+
+    /// Where something from outside the list lands, at a point on screen, and the folder it goes into, if any.
+    func dropTarget(at screenPoint: NSPoint, allowsPinned: Bool) -> (section: Section, index: Int, folder: UUID?) {
+        guard let window else { return (.tabs, 0, nil) }
+        let point = convert(window.convertPoint(fromScreen: screenPoint), from: nil)
+        let (section, index) = target(at: point.y, allowsPinned: allowsPinned, carried: [])
+        let folder = section == .bookmarks ? folderForGap(in: withPlaceholder(items, section: section, index: index, carried: []), pointX: point.x) : nil
+        // Among the tabs, a position in the tab list rather than a count of rows.
+        return (section, section == .tabs ? tabListIndex(forRow: index, carried: [], moving: []) : index, folder)
+    }
+
+    /// Where a tab from another window would land, for a screen point over this list.
+    func dropIndex(at screenPoint: NSPoint) -> Int { dropTarget(at: screenPoint, allowsPinned: false).index }
+
+    private func beginDrag(_ item: SidebarItem, view: NSView, event: NSEvent) -> Bool {
+        guard let window, let manager, item.isDraggable else { return false }
+        delegate?.listHover(nil, row: nil, bookmark: nil)
+        // Dragging one of several picked rows carries them all, landing together in list order.
+        let picked = marked.count > 1 && marked.contains(item) ? marked : [item]
+        if picked.count == 1 { clearMarks() }
+        // A folder's pages go with it, and a tab's nested tabs with it.
+        var carried: Set<SidebarItem> = [item]
+        var together = picked
+        if case .tab(let id) = item, let tab = manager.tab(with: id) {
+            let nested = manager.nestedTabs(under: tab).map { SidebarItem.tab($0.id) }
+            carried.formUnion(nested.filter(items.contains))
+            together.removeAll { nested.contains($0) }
+        }
+        if case .tabGroup(let id) = item {
+            // Its tabs, and the tabs nested under them.
+            carried.formUnion(items.filter { if case .tab(let tab) = $0 { manager.tab(with: tab)?.groupID == id } else { false } })
+        }
+        if case .folder(let id) = item {
+            // Its pages and its folders, at any depth.
+            carried.formUnion(Library.shared.allBookmarkIDs(inFolder: id).map { .bookmark(Self.rowID($0)) })
+            carried.formUnion(Library.shared.subfolderIDs(of: id).map { .folder($0) })
+        }
+        let faint = Array(carried.union(together))
+        (view as? SidebarRowView)?.isLifted = true
+        let picture = CarriedCopy.picture(of: view)
+        (view as? SidebarRowView)?.isLifted = false
+        let copy = CarriedCopy(of: view, picture: picture, grabbedAt: window.convertPoint(toScreen: event.locationInWindow),
+                               ground: Tokens.Color.panelBackground, radius: Tokens.Sidebar.rowRadius)
+        drag = DragState(item: item, view: view, copy: copy, together: together, carried: carried, faint: faint,
+                         targetSection: nil, targetIndex: 0, originSpace: shownSpaceID ?? manager.currentSpaceID)
+        if case .tab(let id) = item {
+            drag?.originParent = manager.tab(with: id)?.parentID
+            drag?.originGroup = manager.tab(with: id)?.groupID
+        }
+        if let start = drag.map({ reorderTarget(pointerY: convert(event.locationInWindow, from: nil).y, dragging: $0) }) {
+            drag?.targetSection = start.0
+            drag?.targetIndex = start.1
+            drag?.originSection = start.0
+            drag?.originIndex = start.1
+        }
+        // Nothing in the list reacts to the pointer while a row is carried over it.
+        for case let row as InteractiveView in rows.values { row.isHovered = false }
+        (rows[.separator] as? SeparatorRowView)?.showsClear = false
+        for item in faint { rows[item]?.alphaValue = CarriedCopy.faint }
+        copy.lift()
+        let released = CarriedCopy.track(in: window) { self.dragMoved(to: $0) }
+        endDrag(released: released.map { window.convertPoint(toScreen: $0.locationInWindow) })
+        return true
+    }
+
+    struct SplitDrop: Equatable {
+        let id: UUID
+        let onRight: Bool
+    }
+
+    /// Which slot the pointer is over, counted in the list without the carried rows (which stay where they were
+    /// while you drag): below them, every row sits that much lower than it will.
+    private func reorderTarget(pointerY y: CGFloat, dragging drag: DragState) -> (Section, Int) {
+        var y = y
+        if carriedRowShown, let block = drag.carried.compactMap({ shownFrames[$0] }).reduce(nil, { $0?.union($1) ?? $1 }) {
+            if y > block.maxY { y -= block.height + rowGap } else if y >= block.minY { y = block.minY }
+        }
+        let isGroup = if case .tabGroup = drag.item { true } else { false }
+        return target(at: y, allowsPinned: manager?.isPrivate == false && !isGroup, carried: drag.carried)
+    }
+
+    /// The row as one side of a split drop (see TabManager.canSplit); nil for rows that aren't a page.
+    private func splitSide(of item: SidebarItem) -> TabManager.SplitSide? {
+        guard let manager else { return nil }
+        switch item {
+        case .tab(let id): return manager.tab(with: id).map(manager.splitSide(of:))
+        case .bookmark(let id): return manager.splitSide(ofBookmark: id)
+        default: return nil
+        }
+    }
+
+    private func canSplit(_ carried: SidebarItem, onto target: SidebarItem) -> Bool {
+        guard carried != target, let a = splitSide(of: carried), let b = splitSide(of: target) else { return false }
+        // Tab onto a split's row: joins it, up to four pages.
+        if case .tab(let c) = carried, case .tab(let t) = target, let manager, let tab = manager.tab(with: c), let onto = manager.tab(with: t),
+           manager.split(for: onto) != nil {
+            return manager.joining(tab, onto: onto, onRight: true) != nil || manager.joining(tab, onto: onto, onRight: false) != nil
+        }
+        // Pinned pages are shared by every window, so a private one makes no pinned splits and takes none apart.
+        if manager?.isPrivate == true {
+            if case .bookmark = carried { return false }
+            if case .bookmark = target { return false }
+        }
+        return TabManager.canSplit(a, onto: b)
+    }
+
+    /// The row whose middle the pointer is on: most of a row's height, so it's easy to hit and holds still. Its
+    /// top and bottom edges are for reordering.
+    private func splitTarget(pointer: NSPoint, dragging item: SidebarItem) -> SplitDrop? {
+        for (candidate, view) in rows where view !== drag?.view && drag?.carried.contains(candidate) != true {
+            guard view is TabRowView else { continue }
+            let band = view.frame.insetBy(dx: 0, dy: view.frame.height * 0.22)
+            guard band.contains(pointer), canSplit(item, onto: candidate) else { continue }
+            switch candidate {
+            case .tab(let id), .bookmark(let id): return SplitDrop(id: id, onRight: pointer.x > view.frame.midX)
+            default: continue
+            }
+        }
+        return nil
+    }
+
+    private let insertionLine = InsertionLineView()
+
+    /// Whether the row being carried is in the list on show: in its own space it stays there, faint; carried to
+    /// another space, it isn't there at all.
+    private var carriedRowShown: Bool {
+        guard let drag else { return false }
+        return shownSpaceID == drag.originSpace
+    }
+
+    /// The line between the rows where the carried row (or something from elsewhere) would land, set in when it
+    /// would go into a folder. Hidden when it would land where it already is, or while a split is on offer.
+    private func placeLine() {
+        let section: Section?, index: Int, pointX: CGFloat
+        if let drag {
+            let home = carriedRowShown && drag.targetSection == drag.originSection && drag.targetIndex == drag.originIndex
+                && (drag.targetSection != .tabs || {
+                    let parent = tabGapParent(row: drag.targetIndex, pointX: drag.pointX, carried: drag.carried)
+                    return parent == drag.originParent
+                        && tabGapGroup(row: drag.targetIndex, pointX: drag.pointX, carried: drag.carried, parent: parent) == drag.originGroup
+                }())
+            section = home || drag.folderTarget != nil || drag.groupTarget != nil || splitCandidate != nil || drag.splitTarget != nil ? nil : drag.targetSection
+            index = drag.targetIndex
+            pointX = drag.pointX
+        } else if let external {
+            (section, index, pointX) = external
+        } else {
+            section = nil; index = 0; pointX = 0
+        }
+        let carried = drag?.carried ?? []
+        let placed = withPlaceholder(items.filter { !carried.contains($0) }, section: section, index: index, carried: carried)
+        guard section != nil, let gap = placed.firstIndex(of: .placeholder) else {
+            insertionLine.isHidden = true
+            return
+        }
+        let before = placed[..<gap].last { shownFrames[$0] != nil }
+        let after = placed[(gap + 1)...].first { shownFrames[$0] != nil }
+        var y: CGFloat
+        if let after, after != .separator, let next = shownFrames[after] {
+            y = next.minY - rowGap / 2
+        } else if let before, let previous = shownFrames[before] {
+            y = previous.maxY + rowGap / 2
+        } else {
+            insertionLine.isHidden = true
+            return
+        }
+        y = round(y)
+        // Set in as far as the folder it would land in holds its pages, or as far as the tabs under the tab it would go
+        // under.
+        let x: CGFloat
+        if section == .tabs {
+            let parent = tabGapParent(row: index, pointX: pointX, carried: carried)
+            let group = tabGapGroup(row: index, pointX: pointX, carried: carried, parent: parent)
+            x = Self.indent(depth: (group == nil ? 0 : 1) + (parent.map { TabTree.shownLevel((tabLevels[$0] ?? 0) + 1) } ?? 0))
+        } else {
+            x = folderForGap(in: placed, pointX: pointX).map { Self.indent(depth: Library.shared.depth(ofFolder: $0) + 1) } ?? 0
+        }
+        if insertionLine.superview !== self { addSubview(insertionLine) }
+        Tokens.Motion.withoutAnimation {
+            insertionLine.frame = NSRect(x: x, y: y - 3, width: bounds.width - x, height: 6)
+        }
+        insertionLine.isHidden = false
+        addSubview(insertionLine, positioned: .above, relativeTo: nil)
+    }
+
+    /// The row the carried row is resting on, before it lights up as a split.
+    private var splitCandidate: SplitDrop?
+    private var splitWork: DispatchWorkItem?
+
+    private func showSplitTarget(_ target: SplitDrop?) {
+        if let target, target != lastSplitTarget { Haptics.snap() }
+        lastSplitTarget = target
+        drag?.splitTarget = target
+        for (item, view) in rows {
+            guard let row = view as? TabRowView else { continue }
+            row.splitDropSide = target.flatMap { item == .tab($0.id) || item == .bookmark($0.id) ? ($0.onRight ? 1 : 0) : nil }
+        }
+        placeLine()
+    }
+
+    private weak var externalTarget: SidebarListView?
+    private var edgeDirection: Int?
+    private var edgeWork: DispatchWorkItem?
+    /// The pointer has been away from the edges during this drag, so holding at one now means flip.
+    private var edgeArmed = false
+
+    /// Carry a row or a favorite to the sidebar's left or right edge and hold: the space flips that way, and keeps
+    /// flipping while it's held there. Nil: the drag is over.
+    func carryToEdge(at screenPoint: NSPoint?) {
+        let root = (window?.windowController as? BrowserWindowController)?.root
+        let container = root?.sidebarContainer
+        var edge: Int?
+        // A private window keeps to one space: nothing to flip to.
+        if let screenPoint, let window, let container, manager?.isPrivate == false {
+            let local = container.convert(window.convertPoint(fromScreen: screenPoint), from: nil)
+            // A little past the window's edge, more past the edge by the page.
+            let outer = Tokens.Space.x6, inner = Tokens.Space.x12
+            let onRight = root?.sidebarOnRight == true
+            if local.y >= 0, local.y <= container.bounds.height,
+               local.x > -(onRight ? inner : outer), local.x < container.bounds.width + (onRight ? outer : inner) {
+                // The sidebar's very edge and just past it, clear of the icons and close buttons in the rows.
+                let zone = Tokens.Space.x2
+                let side = local.x < zone ? -1 : local.x > container.bounds.width - zone ? 1 : nil
+                // Only once the pointer has been away from the edges, so a row picked up near one doesn't flip at once.
+                if side == nil { edgeArmed = true }
+                edge = edgeArmed ? side : nil
+            }
+        } else if screenPoint == nil {
+            edgeArmed = false
+        }
+        guard edge != edgeDirection else { return }
+        edgeDirection = edge
+        edgeWork?.cancel()
+        if let edge { scheduleEdgeFlip(edge) }
+    }
+
+    /// Flips to the neighboring space after a short hold at the edge, and keeps flipping while held.
+    private func scheduleEdgeFlip(_ direction: Int) {
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.edgeDirection == direction, let manager = self.manager else { return }
+                let spaces = Library.shared.spaces
+                guard let index = spaces.firstIndex(where: { $0.id == manager.currentSpaceID }), spaces.indices.contains(index + direction) else { return }
+                self.delegate?.listSwitchSpaceDuringDrag(spaces[index + direction].id)
+                self.scheduleEdgeFlip(direction)
+            }
+        }
+        edgeWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
+    }
+
+    private func dragMoved(to event: NSEvent) {
+        guard var drag, let window else { return }
+        let mouse = window.convertPoint(toScreen: event.locationInWindow)
+        drag.copy.follow(mouse)
+        let hit = Self.list(at: mouse)
+        let inWindow = Self.window(at: mouse) === window.windowController
+
+        // Another window's list shows where a tab would land there; a pinned page can land among its pinned tabs too.
+        // Only where it would be taken: neither window private, as the drop itself asks (`listMoveToWindow`).
+        if let (controller, list) = hit, list !== self, drag.item.canBeFavorite,
+           manager?.isPrivate == false, !controller.tabManager.isPrivate {
+            if externalTarget !== list { externalTarget?.externalHover(at: nil) }
+            externalTarget = list
+            list.externalHover(at: mouse, allowsPinned: { if case .bookmark = drag.item { true } else { false } }())
+        } else if externalTarget != nil {
+            externalTarget?.externalHover(at: nil)
+            externalTarget = nil
+        }
+
+        // Over this window's favorites grid: a bar shows where it would go there, and the list's line goes.
+        let overFavorites = drag.item.canBeFavorite && inWindow
+            ? delegate?.listDragOverFavorites(at: window.convertPoint(fromScreen: mouse), carrying: splitSide(of: drag.item)) ?? false
+            : delegate?.listDragOverFavorites(at: nil, carrying: nil) ?? false
+        if overFavorites, !wasOverFavorites { Haptics.snap() }
+        wasOverFavorites = overFavorites
+
+        // Over this window's page (not the sidebar): offer to open the tab or pinned page beside it.
+        if drag.item.canBeFavorite {
+            delegate?.listDragOverPage(at: hit == nil && inWindow ? window.convertPoint(fromScreen: mouse) : nil, item: drag.item)
+        }
+
+        var section: Section? = nil
+        var index = drag.targetIndex
+        var candidate: SplitDrop?
+        if let (_, list) = hit, list === self, !overFavorites {
+            autoscroll(with: event)
+            let point = convert(window.convertPoint(fromScreen: mouse), from: nil)
+            drag.pointX = point.x
+            // Resting on a folder row: it lights up to take the page.
+            // A page or tab goes in a folder it rests on; so does a folder, if it isn't that folder or one inside it.
+            let takes: (UUID) -> Bool = { target in
+                switch drag.item {
+                case .bookmark, .tab: return true
+                case .folder(let id): return target != id && !Library.shared.subfolderIDs(of: id).contains(target)
+                default: return false
+                }
+            }
+            let folderHit = folderRow(at: point).flatMap { takes($0) ? $0 : nil }
+            // Tab hovering a group row goes into that group.
+            let isTab = if case .tab = drag.item { true } else { false }
+            let groupHit = isTab ? groupRow(at: point) : nil
+            if folderHit != drag.folderTarget || groupHit != drag.groupTarget {
+                drag.folderTarget = folderHit
+                drag.groupTarget = groupHit
+                showFolderTarget(folderHit ?? groupHit)
+            }
+            if folderHit == nil, groupHit == nil {
+                // On a row's middle: offer to open the two side by side, the line out of the way. On its edges: the
+                // line shows where it would go.
+                candidate = splitTarget(pointer: point, dragging: drag.item)
+                (section, index) = candidate == nil ? reorderTarget(pointerY: point.y, dragging: drag) : (drag.targetSection, drag.targetIndex)
+            }
+        } else if drag.folderTarget != nil || drag.groupTarget != nil {
+            drag.folderTarget = nil
+            drag.groupTarget = nil
+            showFolderTarget(nil)
+        }
+
+        if candidate != splitCandidate {
+            splitCandidate = candidate
+            splitWork?.cancel()
+            if let active = drag.splitTarget, let candidate, active.id == candidate.id {
+                // Already offered on this row: switching halves is immediate.
+                drag.splitTarget = candidate
+                self.drag = drag
+                showSplitTarget(candidate)
+            } else {
+                drag.splitTarget = nil
+                self.drag = drag
+                showSplitTarget(nil)
+                if let candidate {
+                    let work = DispatchWorkItem { [weak self] in
+                        MainActor.assumeIsolated {
+                            guard let self, self.drag != nil, self.splitCandidate == candidate else { return }
+                            self.showSplitTarget(candidate)
+                        }
+                    }
+                    splitWork = work
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: work)
+                }
+            }
+            guard let refreshed = self.drag else { return }
+            drag = refreshed
+        }
+
+        carryToEdge(at: mouse)
+
+        // Holding over another space's dot opens that space, so you can drop it in place there. Let go on a dot,
+        // it goes into that space, shown or not.
+        let hovered = delegate?.listDragHoverSpace(at: window.convertPoint(fromScreen: mouse))
+        if hovered != drag.hoverSpace {
+            springWork?.cancel()
+            if let hovered, hovered != manager?.currentSpaceID {
+                let work = DispatchWorkItem { [weak self] in
+                    MainActor.assumeIsolated {
+                        guard let self, self.drag?.hoverSpace == hovered else { return }
+                        self.delegate?.listSwitchSpaceDuringDrag(hovered)
+                    }
+                }
+                springWork = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: work)
+            }
+            if hovered != nil { Haptics.snap() }
+        }
+        drag.hoverSpace = hovered
+        // On the space dots it's going to a space, not to a place in this list: no line meanwhile.
+        if hovered != nil { section = nil }
+        // Crossing between pinned tabs and tabs is a different kind of place: a tap says so.
+        if let section, let old = drag.targetSection, section != old { Haptics.snap() }
+        drag.targetSection = section
+        drag.targetIndex = index
+        self.drag = drag
+        placeLine()
+    }
+
+    /// Ends a drag: let go at a point on screen, or called off with Esc (nil), changing nothing. The copy lands on
+    /// the row in its new place, or back on the row it came from.
+    private func endDrag(released mouse: NSPoint?) {
+        guard let drag else { return }
+        // Worked out against the list as it looked at the drop, gap and all.
+        let gapFolder: UUID? = drag.targetSection == .bookmarks
+            ? folderForGap(in: withPlaceholder(items.filter { !drag.carried.contains($0) }, section: .bookmarks, index: drag.targetIndex, carried: drag.carried),
+                           pointX: drag.pointX)
+            : nil
+        let external = externalTarget
+        self.drag = nil
+        externalTarget = nil
+        external?.externalHover(at: nil)
+        showFolderTarget(nil)
+        insertionLine.isHidden = true
+        springWork?.cancel()
+        carryToEdge(at: nil)
+        splitWork?.cancel()
+        splitCandidate = nil
+        lastSplitTarget = nil
+        wasOverFavorites = false
+        for view in rows.values { (view as? TabRowView)?.splitDropSide = nil }
+
+        var landing: NSView?
+        if let mouse {
+            landing = drop(drag, at: mouse, into: external, folder: gapFolder)
+        } else {
+            delegate?.listDragEnded()
+            if let manager, manager.currentSpaceID != drag.originSpace { delegate?.listSwitchSpaceDuringDrag(drag.originSpace) }
+            landing = drag.view
+        }
+        delegate?.listDropFinished()
+        reload(animated: true)
+        drag.view.isHidden = false
+        for item in drag.faint { rows[item]?.alphaValue = 1 }
+        layoutSubtreeIfNeeded()
+        drag.copy.land(on: landing)
+        syncHover()
+    }
+
+    /// Does what the drop says, in the order a place takes it, and returns the row (or favorite) it landed as.
+    private func drop(_ drag: DragState, at mouse: NSPoint, into external: SidebarListView?, folder gapFolder: UUID?) -> NSView? {
+        guard let manager else { return nil }
+        // Whatever it's over has had its say once the drop is done: nothing stays lit for it.
+        defer { delegate?.listDragEnded() }
+        // Whole tab group (#209) carried: its tabs move with it.
+        let groupID: UUID? = if case .tabGroup(let id) = drag.item { id } else { nil }
+        let groupTabs = groupID.map(manager.tabs(inGroup:)) ?? []
+        let tab: Tab? = { if case .tab(let id) = drag.item { manager.tab(with: id) } else { nil } }() ?? groupTabs.first
+
+        // Onto the middle of a tab's or pinned page's row: the two open side by side. The pair takes the kind of the
+        // row it was dropped on, so it shows once: on a pinned page, a pinned split; on a tab, a split among tabs.
+        if let split = drag.splitTarget {
+            let ontoTab = manager.tab(with: split.id)
+            if let tab {
+                if let ontoTab, manager.split(for: ontoTab) != nil {
+                    delegate?.listJoinSplit(tab, onto: ontoTab, onRight: split.onRight)
+                } else if let ontoTab { delegate?.listSplit(ontoTab, with: tab, otherOnRight: split.onRight) } else { delegate?.listPinSplit(tab, onto: split.id, tabOnRight: split.onRight) }
+                return landingView(for: tab)
+            }
+            if case .bookmark(let id) = drag.item, let ontoTab {
+                delegate?.listUnpinSplit(id, onto: ontoTab, pinnedOnRight: split.onRight)
+                return row(for: ontoTab)
+            }
+            if case .bookmark(let id) = drag.item {
+                delegate?.listJoinPinned(id, onto: split.id, onRight: split.onRight)
+                return rows[.bookmark(split.id)]
+            }
+        }
+
+        // Onto the favorites grid, picked rows and all.
+        if drag.item.canBeFavorite, delegate?.listDropOnFavorites(drag.together.filter(\.canBeFavorite), dragged: drag.item) == true {
+            if let tab { return landingView(for: tab) }
+            if case .bookmark(let id) = drag.item { return delegate?.listFavoriteTile(for: id) }
+            return nil
+        }
+
+        // Onto this window's page: open it in split view beside what's showing.
+        if Self.list(at: mouse) == nil, Self.window(at: mouse) === window?.windowController, delegate?.listDropOnPage(drag.item) == true {
+            return nil
+        }
+
+        // Picked tabs go along to another window; pinned pages are every window's already.
+        let tabs = groupID != nil ? groupTabs : drag.together.compactMap { item -> Tab? in if case .tab(let id) = item { manager.tab(with: id) } else { nil } }
+
+        // Into another window's sidebar, where its line showed.
+        if let tab, let external, let (controller, list) = Self.list(at: mouse), list === external, controller.tabManager !== manager,
+           delegate?.listMoveToWindow(tabs, controller: controller, index: list.dropIndex(at: mouse)) == true {
+            return list.row(for: tab)
+        }
+        if case .bookmark(let id) = drag.item, let external, let (controller, list) = Self.list(at: mouse), list === external,
+           controller.tabManager !== manager, let landed = delegate?.listMovePinnedToWindow(id, controller: controller, at: mouse) {
+            return landed
+        }
+
+        // Onto another window's page, they go into that window; somewhere that isn't any Zigzag window, the tabs
+        // become a new window there.
+        if tab != nil, Self.window(at: mouse) !== window?.windowController, delegate?.listDropOutside(tabs, at: mouse) == true { return nil }
+
+        // Onto a space's dot: into that space, whichever one is showing.
+        if let space = drag.hoverSpace {
+            for item in drag.together {
+                switch item {
+                case .tab(let id):
+                    if let tab = manager.tab(with: id), tab.spaceID != space { delegate?.listMove(tab, to: drag.together.count == 1 ? 0 : Int.max, in: space) }
+                case .bookmark(let id):
+                    if Library.shared.spaceID(ofBookmark: id) != space { delegate?.listMoveBookmark(id, to: Int.max, in: space) }
+                case .folder(let id):
+                    if !Library.shared.folders(in: space).contains(where: { $0.id == id }) { delegate?.listMoveFolder(id, to: Int.max, in: space, parent: nil) }
+                case .tabGroup(let id):
+                    if groupTabs.first?.spaceID != space { delegate?.listMoveGroup(id, to: Int.max, in: space) }
+                default: break
+                }
+            }
+            return nil
+        }
+
+        let space = manager.currentSpaceID
+        // A folder onto a folder row: it goes inside, at the end.
+        if let folder = drag.folderTarget, case .folder(let id) = drag.item {
+            delegate?.listMoveFolder(id, to: Int.max, in: space, parent: folder)
+            return rows[.folder(id)]
+        }
+        // Onto a group row: tabs go in after its last.
+        if let group = drag.groupTarget {
+            delegate?.listAddToGroup(tabs, group: group)
+            return tab.map(landingView(for:)) ?? rows[drag.item]
+        }
+        // Onto a folder row: in it goes, at its end (a tab is pinned first).
+        if let folder = drag.folderTarget {
+            let together = drag.together
+            // Pinning a tab and putting it in the folder is one step to undo.
+            delegate?.listAsOne(String(localized: "Add to Folder", comment: "Undo action name, shown in Edit › Undo.")) { [weak self] in
+                for item in together {
+                    if let id = self?.pin(item, in: space) { self?.delegate?.listSetFolder(of: id, to: folder) }
+                }
+            }
+            return tab.map(landingView(for:)) ?? rows[drag.item]
+        }
+
+        // Nowhere new: back to its row, if that's on show. (Asked of this drag: the list's own has ended by now.)
+        guard let section = drag.targetSection else { return shownSpaceID == drag.originSpace ? drag.view : nil }
+        var landing: NSView?
+        // Among the tabs, the gap's row count as a position in the tab list (the dragged tab taken out first).
+        let moving = groupID != nil ? groupTabs.map(\.id) : tab.map { [$0.id] } ?? []
+        let listIndex = tabListIndex(forRow: drag.targetIndex, carried: drag.carried, moving: Set(moving))
+        // Also the parent tab among nested tabs, and the target group.
+        let gapParent = section == .tabs ? tabGapParent(row: drag.targetIndex, pointX: drag.pointX, carried: drag.carried) : nil
+        let gapGroup = section == .tabs ? tabGapGroup(row: drag.targetIndex, pointX: drag.pointX, carried: drag.carried, parent: gapParent) : nil
+        switch (drag.item, section) {
+        case (.tabGroup(let id), .tabs):
+            delegate?.listMoveGroup(id, to: listIndex, in: space)
+            return rows[.tabGroup(id)]
+        case (.tab, .tabs):
+            if let tab { delegate?.listMove(tab, to: listIndex, in: space, nesting: .under(gapParent), grouping: .into(gapGroup)) }
+        case (.tab, .bookmarks):
+            if let tab {
+                let index = drag.targetIndex
+                delegate?.listAsOne(String(localized: "Pin Tab", comment: "Undo action name, shown in Edit › Undo.")) { [weak self] in
+                    if tab.spaceID != space { self?.delegate?.listMove(tab, to: 0, in: space) }
+                    self?.delegate?.listBookmark(tab, at: index, in: space)
+                    // Among a folder's pages: into that folder.
+                    if let folder = gapFolder, let bookmarkID = tab.bookmarkID {
+                        self?.delegate?.listMoveBookmark(bookmarkID, to: index, in: space, folder: folder)
+                    }
+                }
+            }
+        case (.bookmark(let id), .bookmarks):
+            delegate?.listMoveBookmark(id, to: drag.targetIndex, in: space, folder: gapFolder)
+            landing = row(forBookmark: id)
+        case (.folder(let id), .bookmarks):
+            delegate?.listMoveFolder(id, to: drag.targetIndex, in: space, parent: gapFolder)
+            landing = rows[.folder(id)]
+        case (.bookmark(let id), .tabs):
+            delegate?.listUnbookmark(id, to: listIndex, under: gapParent, group: gapGroup)
+            let tabs = manager.tabs(in: space)
+            landing = tabs.indices.contains(listIndex) ? row(for: tabs[listIndex]) : nil
+        default:
+            break
+        }
+        if drag.together.count > 1 {
+            carry(drag.together, around: drag.item, to: section, at: section == .tabs ? listIndex : drag.targetIndex, folder: gapFolder, group: gapGroup)
+        }
+        return tab.map(landingView(for:)) ?? landing
+    }
+
+    /// Where a tab shows now: its row, or its tile once it's a favorite.
+    private func landingView(for tab: Tab) -> NSView? {
+        if tab.isFavorite, let id = tab.bookmarkID { return delegate?.listFavoriteTile(for: id) }
+        return row(for: tab)
+    }
+
+    /// The pinned page a picked row is, pinning a tab (at the end of this space's pins) to get one.
+    private func pin(_ item: SidebarItem, in space: UUID) -> UUID? {
+        guard let manager else { return nil }
+        switch item {
+        case .bookmark(let id):
+            if Library.shared.spaceID(ofBookmark: id) != space { delegate?.listMoveBookmark(id, to: Int.max, in: space) }
+            return id
+        case .tab(let id):
+            guard let tab = manager.tab(with: id) else { return nil }
+            if tab.spaceID != space { delegate?.listMove(tab, to: 0, in: space) }
+            if tab.bookmarkID == nil { delegate?.listBookmark(tab, at: Int.max, in: space) }
+            return tab.bookmarkID
+        default:
+            return nil
+        }
+    }
+
+    /// The rest of a dragged group, placed around the row that was dragged (which has already landed), keeping
+    /// their order: the ones above it just before it, the ones below just after.
+    private func carry(_ together: [SidebarItem], around dragged: SidebarItem, to section: Section, at index: Int, folder: UUID?, group: UUID?) {
+        guard let manager, let p = together.firstIndex(of: dragged) else { return }
+        let space = manager.currentSpaceID
+        let below = Array(together[(p + 1)...]), above = Array(together[..<p].reversed())
+        switch section {
+        case .bookmarks:
+            let landed: UUID? = {
+                switch dragged {
+                case .bookmark(let id): return id
+                case .tab(let id): return manager.tab(with: id)?.bookmarkID
+                default: return nil
+                }
+            }()
+            guard let landed else { return }
+            for (list, after) in [(below, true), (above, false)] {
+                var neighbor = landed
+                for item in list {
+                    guard let id = pin(item, in: space) else { continue }
+                    let rest = Library.shared.bookmarks(in: space).map(\.id).filter { $0 != id }
+                    let at = rest.firstIndex(of: neighbor).map { after ? $0 + 1 : $0 } ?? rest.count
+                    delegate?.listMoveBookmark(id, to: at, in: space, folder: folder)
+                    neighbor = id
+                }
+            }
+        case .tabs:
+            let landed: Tab? = {
+                if case .tab(let id) = dragged { return manager.tab(with: id) }
+                let tabs = manager.tabs(in: space)
+                return tabs.indices.contains(index) ? tabs[index] : nil
+            }()
+            for (list, after) in [(below, true), (above, false)] {
+                var neighbor = landed
+                for item in list {
+                    let tabs = manager.tabs(in: space)
+                    switch item {
+                    case .tab(let id):
+                        guard let tab = manager.tab(with: id) else { continue }
+                        let rest = tabs.filter { $0 !== tab }
+                        // Beside the dragged one, after the tabs nested under it, and at its level.
+                        let nodes = manager.treeNodes(in: space).filter { $0.id != tab.id }
+                        let at = neighbor.flatMap { n in rest.firstIndex { $0 === n } }
+                            .map { after ? TabTree.subtreeEnd(at: $0, in: nodes) : $0 } ?? rest.count
+                        delegate?.listMove(tab, to: at, in: space, nesting: .under(neighbor?.parentID), grouping: .into(group))
+                        neighbor = tab
+                    case .bookmark(let id):
+                        let at = neighbor.flatMap { n in tabs.firstIndex { $0 === n } }.map { after ? $0 + 1 : $0 } ?? tabs.count
+                        rows.removeValue(forKey: .bookmark(id))?.removeFromSuperview()
+                        delegate?.listUnbookmark(id, to: at, under: nil, group: group)
+                        let now = manager.tabs(in: space)
+                        neighbor = now.indices.contains(at) ? now[at] : neighbor
+                    default:
+                        continue
+                    }
+                }
+            }
+        }
+    }
+
+    /// Redraws for a new space while a drag is in progress (the space slide is animated by the sidebar).
+    func refreshDuringDrag() {
+        guard drag != nil else { return }
+        items = buildItems()
+        apply(items: items, animated: false)
+    }
+}

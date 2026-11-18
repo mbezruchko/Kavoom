@@ -1,0 +1,436 @@
+import AppKit
+import WebKit
+
+enum WebKitSetup {
+    /// Sites like Google refuse sign-in from "embedded" web views. A Safari version token
+    /// (matching the installed Safari, since we run the same engine) makes us a real browser to them.
+    static let applicationNameForUserAgent: String = {
+        let fallback = "26.0"
+        let plist = URL(fileURLWithPath: "/Applications/Safari.app/Contents/Info.plist")
+        var version = fallback
+        if let info = NSDictionary(contentsOf: plist), let full = info["CFBundleShortVersionString"] as? String {
+            let parts = full.split(separator: ".")
+            version = parts.count >= 2 ? "\(parts[0]).\(parts[1])" : (parts.first.map { "\($0).0" } ?? fallback)
+        }
+        return "Version/\(version) Safari/605.1.15"
+    }()
+
+    /// The whole user agent a page here sends, for a request made outside a web view.
+    static let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) \(applicationNameForUserAgent)"
+
+    /// What a page in this profile is made with: the profile's website data and its extensions.
+    static func makeConfiguration(for profile: Profile) -> WKWebViewConfiguration {
+        let configuration = WKWebViewConfiguration()
+        configure(configuration, for: profile)
+        return configuration
+    }
+
+    /// A configuration WebKit hands over for an opened page (tab or pop-up) shares the opener's preferences object,
+    /// so per-page changes (WebRTC switch, Disable Styles) would leak across sites. Gives each web view its own copy,
+    /// identical otherwise, with developer-tools changes reset to WebKit's defaults; the page then applies its own
+    /// settings. Feature flags apply as to any open page (`FeatureFlags`).
+    static func separatePreferences(of configuration: WKWebViewConfiguration) {
+        guard let own = configuration.preferences.copy() as? WKPreferences else { return }
+        PageStyles.set(true, in: own)
+        configuration.preferences = own
+    }
+
+    /// Sets a private WebKit preference by KVC key (`_set<Key>:`) if it exists and differs (reading only where the
+    /// getter exists too).
+    static func setIfAvailable(_ on: Bool, key: String, in preferences: WKPreferences) {
+        guard hasPreference(key) else { return }
+        if preferences.responds(to: NSSelectorFromString("_" + key)), preferences.value(forKey: key) as? Bool == on { return }
+        preferences.setValue(on, forKey: key)
+    }
+
+    /// Whether this WebKit has a private preference with this KVC key.
+    static func hasPreference(_ key: String) -> Bool {
+        WKPreferences.instancesRespond(to: NSSelectorFromString("_set" + key.prefix(1).uppercased() + key.dropFirst() + ":"))
+    }
+
+    /// WKWebView still goes Back on ⌫ (Forward on ⇧⌫) with no field focused; Safari and Chrome dropped that years
+    /// ago.
+    static func turnOffBackspaceNavigation(_ preferences: WKPreferences) {
+        setIfAvailable(false, key: "backspaceKeyNavigationEnabled", in: preferences)
+    }
+
+    /// Applies our defaults. Popup configurations handed to us by WebKit already carry most of these.
+    static func configure(_ configuration: WKWebViewConfiguration, for profile: Profile) {
+        configuration.websiteDataStore = profile.store
+        configuration.applicationNameForUserAgent = applicationNameForUserAgent
+        configuration.preferences.isElementFullscreenEnabled = true
+        configuration.preferences.isFraudulentWebsiteWarningEnabled = true
+        // PopupNotice decides which pop-ups open.
+        configuration.preferences.javaScriptCanOpenWindowsAutomatically = true
+        configuration.mediaTypesRequiringUserActionForPlayback = []
+        #if DEBUG
+        // Testing on video sites: nothing plays until clicked, so nothing makes a sound.
+        if UserDefaults.standard.bool(forKey: "DebugNoAutoplay") { configuration.mediaTypesRequiringUserActionForPlayback = .all }
+        #endif
+        // WKWebView disables page-initiated Picture in Picture by default (Safari enables it), so sites like Bilibili
+        // say they "don't support it" and View › Picture in Picture finds nothing. Pages still need a click.
+        setIfAvailable(true, key: "allowsPictureInPictureMediaPlayback", in: configuration.preferences)
+        turnOffBackspaceNavigation(configuration.preferences)
+        configuration.allowsAirPlayForMediaPlayback = true
+        configuration.upgradeKnownHostsToHTTPS = true
+        configuration.preferences.setValue(true, forKey: "developerExtrasEnabled")
+        // The WebKit feature flags changed in Settings › Developer (#173), after Zigzag's own preferences above.
+        FeatureFlags.apply(to: configuration.preferences)
+        if #available(macOS 15.4, *), configuration.webExtensionController == nil {
+            configuration.webExtensionController = profile.extensions.controller
+        }
+        if configuration.userContentController.userScripts.isEmpty {
+            for script in PageScripts.all + Reader.scripts { configuration.userContentController.addUserScript(script) }
+            // Runs in its own world, invisible to the page.
+            configuration.userContentController.add(PageMessages.shared, contentWorld: .defaultClient, name: "zigzagHover")
+            configuration.userContentController.addUserScript(PasswordCapture.script)
+            configuration.userContentController.add(PasswordCapture.shared, contentWorld: .defaultClient, name: PasswordCapture.messageName)
+            configuration.userContentController.addUserScript(Autofill.script)
+            configuration.userContentController.add(Autofill.shared, contentWorld: .defaultClient, name: Autofill.messageName)
+            // Safari's key icon in sign-in fields, where WebKit lets an app draw it.
+            if #available(macOS 27, *) { AutofillKeyIcon.install(in: configuration.userContentController) }
+            configuration.userContentController.addUserScript(PageFrames.script)
+            configuration.userContentController.add(PageFrames.shared, contentWorld: .defaultClient, name: PageFrames.messageName)
+            configuration.userContentController.addUserScript(PageVideos.script)
+            configuration.userContentController.add(PageVideos.shared, contentWorld: .defaultClient, name: PageVideos.messageName)
+            configuration.userContentController.addUserScript(SwipeAnswers.script)
+            configuration.userContentController.addUserScript(PageState.script)
+            configuration.userContentController.add(SwipeAnswers.shared, contentWorld: .defaultClient, name: SwipeAnswers.messageName)
+            ContentBlocker.attach(to: configuration)
+            // Cookie consent pop-ups answered with no (#175), in Zigzag's own world, apart from ad blocking.
+            CookieBanners.attach(to: configuration.userContentController)
+            WebStoreButton.attach(to: configuration)
+            // Extension pages only: their uncaught errors go to the extensions log, so a page that stalls says why.
+            configuration.userContentController.addUserScript(PageErrors.script)
+            configuration.userContentController.add(PageErrors.shared, contentWorld: .page, name: PageErrors.messageName)
+            configuration.userContentController.addUserScript(ExtensionPageErrors.script)
+            configuration.userContentController.add(ExtensionPageErrors.shared, contentWorld: .page, name: ExtensionPageErrors.messageName)
+            // An extension's own page in a frame on a site (1Password's sign-in banner, Bitwarden's autofill menu)
+            // answers as Chrome's would, as its pages elsewhere do.
+            configuration.userContentController.addUserScript(WKUserScript(
+                source: "if (location.protocol === 'webkit-extension:') {\n\(ExtensionBridgeScript.differences)\n}",
+                injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
+            configuration.userContentController.addScriptMessageHandler(FramedExtensionPopups.shared, contentWorld: .page, name: FramedExtensionPopups.messageName)
+        }
+        // Sites an extension lets message it get Chrome's name for that messaging.
+        if #available(macOS 15.4, *) {
+            let patterns = profile.installs.externallyConnectablePatterns()
+            // Once: a new tab's setup is made and then configured again, which put it in twice.
+            if !patterns.isEmpty {
+                let script = PageScripts.chromeRuntime(matching: patterns)
+                if !configuration.userContentController.userScripts.contains(where: { $0.source == script.source }) {
+                    configuration.userContentController.addUserScript(script)
+                }
+            }
+        }
+        // With an extension that can capture tabs (Shazam), pages note where their Web Audio plays, so it can hear them.
+        if #available(macOS 15.4, *), profile.installs.someEnabledExtensionDeclares("tabCapture"),
+           !configuration.userContentController.userScripts.contains(BridgeTabCapture.routesScript) {
+            configuration.userContentController.addUserScript(BridgeTabCapture.routesScript)
+        }
+    }
+
+    /// WebKit's tracking prevention keeps cookies from any site embedded in another, as Safari does by default. That
+    /// breaks sign-ins that check quietly in a hidden frame: Teams' Assignments asks Microsoft's sign-in page whether
+    /// you're signed in, hears no, and its Continue gives up without opening anything. Chrome and Arc send them, and
+    /// so does Zigzag; the content blocker still stops trackers loading at all. Each store has its own setting, so
+    /// each profile's is told once, when the profile is made. Private windows keep their own store, untouched.
+    static func allowCrossSiteCookies(in store: WKWebsiteDataStore) {
+        // Not public API, but how Safari's own "Prevent cross-site tracking" switch is made.
+        let statistics = NSSelectorFromString("_setResourceLoadStatisticsEnabled:")
+        if store.responds(to: statistics) {
+            typealias SetEnabled = @convention(c) (AnyObject, Selector, Bool) -> Void
+            unsafeBitCast(store.method(for: statistics), to: SetEnabled.self)(store, statistics, false)
+        }
+        let blocking = NSSelectorFromString("_setThirdPartyCookieBlockingMode:onlyOnSitesWithoutUserInteraction:completionHandler:")
+        if store.responds(to: blocking) {
+            typealias SetMode = @convention(c) (AnyObject, Selector, Bool, Bool, @escaping @convention(block) () -> Void) -> Void
+            unsafeBitCast(store.method(for: blocking), to: SetMode.self)(store, blocking, false, false) {}
+        }
+        // With the two above alone, a site you've never opened on its own still gets no cookies when embedded:
+        // the store only takes cookies from sites it already has some for. Claude loads an artifact in a frame on
+        // such a site, which then says "This browser isn't supported". Every site's cookies are taken now.
+        let accept = NSSelectorFromString("_setCookieAcceptPolicy:completionHandler:")
+        let cookies = store.httpCookieStore
+        if cookies.responds(to: accept) {
+            typealias SetPolicy = @convention(c) (AnyObject, Selector, UInt, @escaping @convention(block) () -> Void) -> Void
+            unsafeBitCast(cookies.method(for: accept), to: SetPolicy.self)(cookies, accept, HTTPCookie.AcceptPolicy.always.rawValue) {}
+        }
+    }
+}
+
+/// Small scripts injected into every page.
+enum PageScripts {
+    static var all: [WKUserScript] {
+        // Picture in Picture lives in the site panel and View › Picture in Picture (⌥⌘P), not as a pill drawn over
+        // videos: pages lay out their own players, and a pill placed from outside drifts off them.
+        [WKUserScript(source: linkHover, injectionTime: .atDocumentEnd, forMainFrameOnly: false, in: .defaultClient), applePayMark,
+         commandClickedLinks]
+    }
+
+    /// ⌘-click on a web link always opens a new tab, whatever the page's script does (#317). YouTube's script
+    /// followed its links in-page, so a ⌘-click moved the tab. Runs before the page's listeners and stops the event;
+    /// WebKit then follows the link and `Tab` opens it in a new tab. Links in editable text, same-page anchors and
+    /// download links are left to the page.
+    static let commandClickedLinks = WKUserScript(source: """
+    (() => {
+      if (!/^https?:$/.test(location.protocol)) return;
+      addEventListener('click', (e) => {
+        if (!e.isTrusted || e.button !== 0 || !e.metaKey || e.ctrlKey) return;
+        const link = e.composedPath().find((n) => n instanceof Element && (n.localName === 'a' || n.localName === 'area') &&
+                                              (n.hasAttribute('href') || n.hasAttribute('xlink:href')));
+        if (!link || link.hasAttribute('download') || link.isContentEditable) return;
+        let url;
+        try { url = new URL(link.getAttribute('href') ?? link.getAttribute('xlink:href'), document.baseURI); } catch (error) { return; }
+        if (!/^https?:$/.test(url.protocol)) return;
+        if (url.hash && url.href.split('#')[0] === location.href.split('#')[0]) return;
+        e.stopImmediatePropagation();
+      }, true);
+    })();
+    """, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .defaultClient)
+
+    /// The Apple Store checkout should show one Apple Pay mark (#235). WebKit gives Apple Pay only to Safari, so the
+    /// store uses Apple's script for other browsers, adds `supports-applepay-ac` and writes the mark as text. Its
+    /// option also has a `-webkit-named-image` logo only WebKit draws, so Zigzag showed both. Hide the logo in that
+    /// case, as the store does on its button.
+    static let applePayMark = WKUserScript(source: """
+    (() => {
+      const host = location.hostname;
+      if (host !== 'apple.com' && !host.endsWith('.apple.com')) return;
+      const style = document.createElement('style');
+      style.textContent = 'html.supports-applepay-ac .rf-paymentoptions-image-applepay { background-image: none !important; }';
+      (document.head || document.documentElement).appendChild(style);
+    })();
+    """, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient)
+
+    /// Chrome's name for the messaging WebKit gives sites an extension lists (Resources/Extensions/chrome-runtime.js).
+    static func chromeRuntime(matching patterns: [String: [String]]) -> WKUserScript {
+        let json = (try? JSONSerialization.data(withJSONObject: patterns)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+        return WKUserScript(source: chromeRuntimeSource.replacingOccurrences(of: "__PATTERNS__", with: json),
+                            injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page)
+    }
+
+    private static let chromeRuntimeSource: String = {
+        guard let url = Bundle.main.url(forResource: "chrome-runtime", withExtension: "js") else { return "" }
+        return (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+    }()
+
+    /// Tells the browser which link the pointer is over, for the link preview in the corner.
+    static let linkHover = """
+    (() => {
+      let current = null;
+      const send = (url) => {
+        if (url === current) return;
+        current = url;
+        try { window.webkit.messageHandlers.zigzagHover.postMessage(url || ''); } catch (e) {}
+      };
+      document.addEventListener('mouseover', (e) => {
+        const a = e.target && e.target.closest ? e.target.closest('a[href], area[href]') : null;
+        send(a ? a.href : null);
+      }, true);
+      document.addEventListener('mouseout', (e) => { if (!e.relatedTarget) send(null); }, true);
+      window.addEventListener('blur', () => send(null));
+      window.addEventListener('pagehide', () => send(null));
+    })();
+    """
+
+    /// Collects the page's declared icons, best first.
+    static let iconLinks = """
+    (() => {
+      const links = Array.from(document.querySelectorAll('link[rel~="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"], link[rel="apple-touch-icon-precomposed"]'));
+      // On the web or in the page itself only (FaviconStore checks again): never file: or another scheme.
+      return links.filter(l => /^(https?|data):/i.test(l.href))
+        .map(l => ({ href: l.href, sizes: l.getAttribute('sizes') || '', rel: l.rel, type: l.type || '' }));
+    })();
+    """
+}
+
+/// Receives messages from our page scripts and routes them to the tab that sent them.
+final class PageMessages: NSObject, WKScriptMessageHandler {
+    static let shared = PageMessages()
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "zigzagHover", let webView = message.webView as? BrowserWebView, let tab = webView.owner else { return }
+        let text = message.body as? String ?? ""
+        tab.hoveredLinkChanged(text.isEmpty ? nil : URL(string: text))
+    }
+}
+
+/// A website's uncaught errors and failed promises, and requests it makes that fail, for the diagnostics record: so
+/// "I click it and nothing happens" comes with the error the page hit. Only the message and the site, never the page's
+/// address or data (`Diagnostics.clean`), at most a few per page, and nothing from a private window.
+///
+/// A development tab counts its page's errors and failed promises too (`Tab.pageErrorCount`, #141), every one of
+/// them: past the few it describes, the page says only how many more there were, at most twice a second, so a page
+/// that throws in a loop costs two small messages a second. It says so only where someone listens for it
+/// (`counts(in:)`, a development tab's pages): on every other page the script stops at those few, as it always has.
+final class PageErrors: NSObject, WKScriptMessageHandler {
+    static let shared = PageErrors()
+    static let messageName = "zigzagPageError"
+    /// What a development tab's pages say how many more errors on (`counts(in:)`).
+    static let countName = "zigzagPageErrorCount"
+
+    static let script = WKUserScript(source: """
+    (() => {
+      if (!/^https?:$/.test(location.protocol)) return;
+      let sent = 0, more = 0, waiting = 0;
+      // The page's own timers may be stood in for (a test's fake clock): the real one, from before the page ran.
+      const later = window.setTimeout.bind(window);
+      const tell = () => { waiting = 0; const count = more; more = 0; try { window.webkit.messageHandlers.\(countName).postMessage(count); } catch (e) {} };
+      const post = (kind, text) => {
+        if (++sent > 8) {
+          // Counted on only where a development tab listens.
+          if (kind !== 'http' && window.webkit.messageHandlers.\(countName)) { more++; if (!waiting) waiting = later(tell, 500); }
+          return;
+        }
+        try { window.webkit.messageHandlers.\(messageName).postMessage({ kind, text: String(text || '').slice(0, 300) }); } catch (e) {}
+      };
+      const where = (file, line) => { try { return ' (' + new URL(file).host + ':' + line + ')'; } catch (e) { return ''; } };
+      window.addEventListener('error', (e) => { if (e.message) post('error', e.message + where(e.filename, e.lineno)); });
+      window.addEventListener('unhandledrejection', (e) => post('rejection', (e.reason && (e.reason.message || e.reason.name)) || e.reason));
+      const failed = new Set();
+      try {
+        new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            if (entry.responseStatus >= 500 || entry.responseStatus === 401 || entry.responseStatus === 403) {
+              let host = ''; try { host = new URL(entry.name).host; } catch (e) {}
+              const key = entry.responseStatus + host;
+              if (!failed.has(key)) { failed.add(key); post('http', entry.responseStatus + ' from ' + host); }
+            }
+          }
+        }).observe({ type: 'resource', buffered: true });
+      } catch (e) {}
+    })();
+    """, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page)
+
+    /// How many errors a message the page describes stands for: one for an error or a failed promise, none for a
+    /// request that failed.
+    static func errors(in body: [String: Any]) -> Int {
+        switch body["kind"] as? String {
+        case "error", "rejection": 1
+        default: 0
+        }
+    }
+
+    /// How many more a page says there were, past the ones it described.
+    static func more(_ body: Any) -> Int { max(0, min(body as? Int ?? 0, 100_000)) }
+
+    /// Hears a development tab's pages say how many more errors there were.
+    private final class Counter: NSObject, WKScriptMessageHandler {
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            (message.webView as? BrowserWebView)?.owner?.countPageErrors(PageErrors.more(message.body))
+        }
+    }
+    private static let counter = Counter()
+    /// The sets of scripts the counter is in, so it's put in once and taken out once.
+    private static let counting = NSHashTable<WKUserContentController>.weakObjects()
+    /// Per set of scripts, the web views listened to. A page and the pop-ups it opened share one set: the counter
+    /// stays in it while any of them is a development tab's, rather than one that isn't taking it from one that is.
+    private static let listened = NSMapTable<WKUserContentController, NSHashTable<WKWebView>>.weakToStrongObjects()
+
+    /// Whether the counter is in a web view's set of scripts.
+    static func isCounting(in webView: WKWebView) -> Bool { counting.contains(webView.configuration.userContentController) }
+
+    /// A web view's pages are listened to for the count, or no longer: a development tab's are. The page script
+    /// looks for the listener each time it would count, so a page already open follows at once.
+    static func counts(in webView: WKWebView, _ on: Bool) {
+        let controller = webView.configuration.userContentController
+        let webViews = listened.object(forKey: controller) ?? NSHashTable<WKWebView>.weakObjects()
+        if on { webViews.add(webView) } else { webViews.remove(webView) }
+        listened.setObject(webViews, forKey: controller)
+        let wanted = !webViews.allObjects.isEmpty
+        guard wanted != counting.contains(controller) else { return }
+        if wanted {
+            controller.add(counter, contentWorld: .page, name: countName)
+            counting.add(controller)
+        } else {
+            controller.removeScriptMessageHandler(forName: countName, contentWorld: .page)
+            counting.remove(controller)
+        }
+    }
+
+    /// Max error text kept for Diagnostics (and problem reports).
+    static let maxText = 300
+
+    /// Keeps the start of the first line, minus characters that could pass for Zigzag's own report lines (line
+    /// breaks, controls, bidi marks). The page controls this text.
+    static func noteText(_ text: String) -> String {
+        var kept = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars {
+            guard kept.count < maxText else { break }
+            switch scalar.properties.generalCategory {
+            case .control, .format, .lineSeparator, .paragraphSeparator, .surrogate, .unassigned, .privateUse: kept.append(" ")
+            default: kept.append(scalar)
+            }
+        }
+        return String(kept).trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Only the tab's main document is logged; frames (ads) and unknown message kinds are ignored.
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, let body = message.body as? [String: Any], let kind = body["kind"] as? String,
+              ["error", "rejection", "http"].contains(kind), let text = body["text"] as? String, let webView = message.webView else { return }
+        (webView as? BrowserWebView)?.owner?.countPageErrors(Self.errors(in: body))
+        let title = kind == "http" ? "Request failed" : kind == "rejection" ? "Page error (promise)" : "Page error"
+        Diagnostics.note(title, site: webView.url?.host() ?? message.frameInfo.securityOrigin.host, Self.noteText(text),
+                         isPrivate: !webView.configuration.websiteDataStore.isPersistent)
+    }
+}
+
+/// Uncaught errors and failed promises on an extension's own pages, as one line each in the extensions log: the
+/// error's message and where it was thrown, nothing from the page's data. Ordinary websites never send these.
+final class ExtensionPageErrors: NSObject, WKScriptMessageHandler {
+    static let shared = ExtensionPageErrors()
+    static let messageName = "zigzagExtensionError"
+
+    static let script = WKUserScript(source: """
+    (() => {
+      if (location.protocol !== 'webkit-extension:') return;
+      const post = (kind, text) => { try { window.webkit.messageHandlers.\(messageName).postMessage(kind + ': ' + String(text).slice(0, 240)); } catch (e) {} };
+      window.addEventListener('error', (e) => post('error', (e.message || '') + ' @ ' + (e.filename || '').split('/').pop() + ':' + (e.lineno || 0)));
+      window.addEventListener('unhandledrejection', (e) => post('rejection', (e.reason && (e.reason.message || e.reason.name)) || e.reason));
+      const failed = new Set();
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          if (entry.responseStatus >= 400 && !failed.has(entry.name)) { failed.add(entry.name); let host = '?'; try { host = new URL(entry.name).host; } catch (e) {} post('http ' + entry.responseStatus, host); }
+        }
+      }).observe({ type: 'resource', buffered: true });
+    })();
+    """, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page)
+
+    /// Extension pages are built from the extension's own setup, so they get this separately, once.
+    static func attach(to configuration: WKWebViewConfiguration) {
+        let controller = configuration.userContentController
+        guard !controller.userScripts.contains(where: { $0.source == script.source }) else { return }
+        controller.addUserScript(script)
+        controller.removeScriptMessageHandler(forName: messageName, contentWorld: .page)
+        controller.add(shared, contentWorld: .page, name: messageName)
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.securityOrigin.protocol == "webkit-extension", let text = message.body as? String else { return }
+        ExtensionLog.write("page \(message.frameInfo.securityOrigin.host.prefix(8)) \(text)")
+    }
+}
+
+/// action.openPopup() from an extension page framed on a site (webkit-differences.js), which WebKit won't accept from
+/// a site's process (#248). Only the extension's own frame can post this.
+final class FramedExtensionPopups: NSObject, WKScriptMessageHandlerWithReply {
+    static let shared = FramedExtensionPopups()
+    static let messageName = "zigzagOpenPopup"
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping @MainActor (Any?, String?) -> Void) {
+        let origin = message.frameInfo.securityOrigin
+        guard origin.protocol == "webkit-extension", !message.frameInfo.isMainFrame,
+              let tab = (message.webView as? BrowserWebView)?.owner else {
+            replyHandler(nil, "Not allowed")
+            return
+        }
+        guard #available(macOS 15.4, *), let host = tab.extensionHost else {
+            replyHandler("Extensions don't run here.", nil)
+            return
+        }
+        replyHandler(host.openPopup(origin.host, from: tab), nil)
+    }
+}
