@@ -45,8 +45,10 @@
   const translator = window.MnDevToolsTranslator.createTranslator({
     sendToBackend: toBackend,
     sendToFrontend: toFrontend,
-    onStall: (method) => post({ kind: "stall", method }),
-    stallTimeout: 8000,
+    onStall: () => post({ kind: "stall" }),
+    onRecover: () => post({ kind: "recover" }),
+    heartbeatInterval: 2000,
+    heartbeatTimeout: 5000,
     domains: window.__mnDevToolsDomains || {},
   });
 

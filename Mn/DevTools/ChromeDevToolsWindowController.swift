@@ -116,14 +116,10 @@ final class ChromeDevToolsWindowController: NSWindowController, NSWindowDelegate
         frontendView.callAsyncJavaScript("window.__mnDevTools.fromBackend(batch)", arguments: ["batch": batch], in: nil, in: .page, completionHandler: nil)
     }
 
-    /// The page's process ended (or stopped answering): a new connection once the page is back, and a word meanwhile.
+    /// The page's process ended: a new connection once the page is back, and a word meanwhile.
     func pageCrashed() {
         guard !reconnecting else { return }
-        reconnecting = true
-        showStatus(String(localized: "Page crashed — reconnecting…", comment: "Status in the Chrome DevTools window while its page's process restarts."))
-        // Off the dead target at once, so nothing waits on it; the new one comes with the new connection.
-        target = nil
-        if frontendReady { frontendView.callAsyncJavaScript("window.__mnDevTools.attach(null)", arguments: [:], in: nil, in: .page, completionHandler: nil) }
+        startReconnecting(String(localized: "Page crashed — reconnecting…", comment: "Status in the Chrome DevTools window while its page's process restarts."))
         // Mn reloads the page in its new process at once (or when its tab is next shown); connect once that load ends.
         loadingWatch = page?.observe(\.isLoading, options: [.new]) { [weak self] page, _ in
             MainActor.assumeIsolated {
@@ -134,11 +130,49 @@ final class ChromeDevToolsWindowController: NSWindowController, NSWindowDelegate
         sawReload = page?.isLoading ?? false
     }
 
-    /// No answer in time with no crash reported: a page that won't reload by itself, so a new connection right away.
+    private func startReconnecting(_ text: String) {
+        reconnecting = true
+        notResponding = false
+        showStatus(text)
+        // Off the dead target at once, so nothing waits on it; the new one comes with the new connection.
+        target = nil
+        if frontendReady { frontendView.callAsyncJavaScript("window.__mnDevTools.attach(null)", arguments: [:], in: nil, in: .page, completionHandler: nil) }
+    }
+
+    private var notResponding = false
+
+    /// The translator's heartbeat went unanswered, with no crash reported (Mn reports those). If the page's own scripts
+    /// still answer Mn, the page is fine and its inspector connection broke: a new one. If they don't either, the page
+    /// is busy or hung: say so, and wait for the heartbeat to come back.
     private func pageStalled() {
-        guard !reconnecting else { return }
-        pageCrashed()
-        if page?.isLoading == false { reconnectNow() }
+        guard !reconnecting, !notResponding, let page else { return }
+        debugLog("chrome devtools: heartbeat unanswered")
+        var settled = false
+        page.callAsyncJavaScript("return 1", arguments: [:], in: nil, in: .defaultClient) { [weak self] result in
+            MainActor.assumeIsolated {
+                guard !settled else { return }
+                settled = true
+                guard let self, !self.reconnecting, case .success = result else { return }
+                self.startReconnecting(String(localized: "Reconnecting…", comment: "Status in the Chrome DevTools window while it connects to its page again."))
+                self.reconnectNow()
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            MainActor.assumeIsolated {
+                guard !settled else { return }
+                settled = true
+                guard let self, !self.reconnecting else { return }
+                self.notResponding = true
+                self.showStatus(String(localized: "Page isn’t responding", comment: "Status in the Chrome DevTools window while its page's scripts don't answer (busy or hung)."))
+            }
+        }
+    }
+
+    private func pageRecovered() {
+        guard notResponding else { return }
+        debugLog("chrome devtools: heartbeat answered again")
+        notResponding = false
+        if !reconnecting { showStatus(nil) }
     }
 
     private var loadingWatch: NSKeyValueObservation?
@@ -178,6 +212,7 @@ final class ChromeDevToolsWindowController: NSWindowController, NSWindowDelegate
             }
         case "backend": channel.send(body["messages"] as? [String] ?? [])
         case "stall": pageStalled()
+        case "recover": pageRecovered()
         case "inspectedURL": updateTitle((body["url"] as? String).flatMap(URL.init(string:)))
         case "openInNewTab":
             if let url = (body["url"] as? String).flatMap(URL.init(string:)), ["http", "https"].contains(url.scheme) {

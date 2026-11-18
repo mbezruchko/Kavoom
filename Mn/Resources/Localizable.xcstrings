@@ -3847,6 +3847,28 @@
         }
       }
     },
+    "Page isn’t responding" : {
+      "comment" : "Status in the Chrome DevTools window while its page's scripts don't answer (busy or hung).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "页面无响应"
+          }
+        }
+      }
+    },
+    "Reconnecting…" : {
+      "comment" : "Status in the Chrome DevTools window while it connects to its page again.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在重新连接…"
+          }
+        }
+      }
+    },
     "Site icon" : {
       "comment" : "Row in Settings › Privacy › Sites: an icon you set for this site in Site Controls (Change Site Icon…), shown for its tabs, pinned tabs and favorites.",
       "localizations" : {
