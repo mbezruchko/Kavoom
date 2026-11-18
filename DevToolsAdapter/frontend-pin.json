@@ -1,0 +1,15 @@
+{
+  "repository": "https://chromium.googlesource.com/devtools/devtools-frontend",
+  "branch": "chromium/8154",
+  "commit": "3d48567555b6795967c376050698efe2bf4f0f98",
+  "chrome": "159.0.8154.13 (Stable, macOS, chromiumdash, 2026-11-18)",
+  "build": "scripts/build-devtools-frontend.sh",
+  "changes": "the import of panels/lighthouse/lighthouse-meta.js removed from entrypoints/devtools_app/devtools_app.ts",
+  "files": "every resource_path in devtools_resources.grd except Lighthouse's (854 files)",
+  "archive": {
+    "path": "Mn/Resources/DevTools/devtools-frontend.tar.xz",
+    "sha256": "6ab3d10f0680a0186464e3298ea352ce00962d1a578bba6aa8afa3a7c4edadfc",
+    "bytes": 2665032,
+    "reproducible": "GNU tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode=a+rX,u+w,go-w --format=gnu, then xz -9e -T1"
+  }
+}

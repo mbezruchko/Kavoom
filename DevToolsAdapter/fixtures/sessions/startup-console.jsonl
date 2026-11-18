@@ -1,0 +1,432 @@
+{"kind":"open","t":0,"url":"mn-devtools:\/\/frontend\/devtools_app.html?panel=console"}
+{"args":[],"kind":"host","name":"platform","t":287}
+{"args":["[function]"],"kind":"host","name":"getHostConfig","t":350}
+{"args":["[function]"],"kind":"host","name":"getPreferences","t":351}
+{"args":["DevTools.ExperimentDisabledAtLaunch","13","114"],"kind":"host","name":"recordEnumeratedHistogram","t":351}
+{"args":["DevTools.ExperimentDisabledAtLaunch","61","114"],"kind":"host","name":"recordEnumeratedHistogram","t":351}
+{"args":["DevTools.ExperimentDisabledAtLaunch","110","114"],"kind":"host","name":"recordEnumeratedHistogram","t":351}
+{"args":["DevTools.ExperimentDisabledAtLaunch","111","114"],"kind":"host","name":"recordEnumeratedHistogram","t":351}
+{"args":["DevTools.ExperimentDisabledAtLaunch","112","114"],"kind":"host","name":"recordEnumeratedHistogram","t":351}
+{"args":["DevTools.ExperimentDisabledAtLaunch","113","114"],"kind":"host","name":"recordEnumeratedHistogram","t":351}
+{"args":["lighthouse.cat-perf","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":352}
+{"args":["lighthouse.cat-a11y","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":352}
+{"args":["lighthouse.cat-best-practices","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":352}
+{"args":["lighthouse.cat-seo","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":352}
+{"args":["lighthouse.cat-agentic-browsing","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":352}
+{"args":["lighthouse.device-type","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":352}
+{"args":["lighthouse.mode","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":352}
+{"args":["lighthouse.throttling","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":352}
+{"args":["lighthouse.clear-storage","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":352}
+{"args":["lighthouse.enable-sampling","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":352}
+{"args":["custom-network-conditions","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":352}
+{"args":["inspectorVersion","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":352}
+{"args":["syncedInspectorVersion","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":352}
+{"args":["inspectorVersion","47"],"kind":"host","name":"setPreference","t":352}
+{"args":["syncedInspectorVersion","47"],"kind":"host","name":"setPreference","t":352}
+{"args":["standard-emulated-device-list","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":353}
+{"args":["standard-emulated-device-list","[{\"title\":\"iPhone SE\",\"type\":\"phone\",\"user-agent\":\"Mozilla\/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit\/605.1.15 (KHTML, like Gecko) Version\/18.5 Mobile\/15E148 Safari\/604.1\",\"capabilities\":[\"touch\",\"mobile\"],\"screen\":{\"device-pixel-ratio\":2,\"vertical\":{\"width\":375,\"height\":667},\"horizo"],"kind":"host","name":"setPreference","t":354}
+{"args":["custom-emulated-device-list","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":354}
+{"args":["workspace-folder-exclude-pattern","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":354}
+{"args":[],"kind":"host","name":"requestFileSystems","t":354}
+{"args":["network-blocked-patterns","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":354}
+{"args":["emulation.device-scale","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":355}
+{"args":["emulation.auto-adjust-scale","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":355}
+{"args":["emulation.device-scale-map","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":355}
+{"args":["emulation.device-width","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":355}
+{"args":["emulation.device-height","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":355}
+{"args":["emulation.device-ua","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":355}
+{"args":["emulation.device-scale-factor","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":355}
+{"args":["calibrated-cpu-throttling","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":355}
+{"args":["emulation.cpu-performance","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":355}
+{"args":["field-data","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":356}
+{"args":["skip-stack-frames-pattern","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":356}
+{"args":["skip-content-scripts","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":356}
+{"args":["automatically-ignore-list-known-third-party-scripts","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":356}
+{"args":["enable-ignore-listing","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":356}
+{"args":["skip-anonymous-scripts","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":356}
+{"args":["persistence-network-overrides-enabled","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":357}
+{"args":["show-third-party-issues","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":358}
+{"args":["hide-issue-by-code-setting-experiment-2021","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":358}
+{"args":["timeline-enable-soft-navigations","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":359}
+{"args":["receive-gdp-badges","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":359}
+{"args":["receive-gdp-badges","false"],"kind":"host","name":"setPreference","t":359}
+{"args":["starter-badge-snooze-count","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":359}
+{"args":["starter-badge-last-snoozed-timestamp","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":359}
+{"args":["starter-badge-dismissed","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":359}
+{"args":["gdp.ai-conversation-count","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":359}
+{"args":["ai-assistance-history-entries","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":359}
+{"args":["ai-assistance-history-images","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":359}
+{"args":["ai-assistance-recent-prompts","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":359}
+{"args":["language","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":363}
+{"args":["DevTools.Language","17","83"],"kind":"host","name":"recordEnumeratedHistogram","t":363}
+{"args":["DevTools.BuiltInAiAvailability","4","10"],"kind":"host","name":"recordEnumeratedHistogram","t":364}
+{"args":["{\"name\":-1055163029,\"numeric_value\":47}"],"kind":"host","name":"recordSettingAccess","t":364}
+{"args":["{\"name\":-1905539422,\"numeric_value\":47}"],"kind":"host","name":"recordSettingAccess","t":364}
+{"args":["{\"name\":226568246,\"numeric_value\":47}"],"kind":"host","name":"recordSettingAccess","t":364}
+{"args":["{\"name\":-1055163029,\"numeric_value\":47}"],"kind":"host","name":"recordSettingAccess","t":364}
+{"args":["{\"name\":-1905539422,\"numeric_value\":47}"],"kind":"host","name":"recordSettingAccess","t":364}
+{"args":["{\"name\":226568246,\"numeric_value\":47}"],"kind":"host","name":"recordSettingAccess","t":364}
+{"args":["{\"name\":2032425652,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":364}
+{"args":["{\"name\":1594463036,\"numeric_value\":1}"],"kind":"host","name":"recordSettingAccess","t":364}
+{"args":["{\"name\":399807773,\"numeric_value\":400}"],"kind":"host","name":"recordSettingAccess","t":364}
+{"args":["{\"name\":375536569,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":364}
+{"args":["{\"name\":-664594475,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":364}
+{"args":["{\"name\":559269454,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":364}
+{"args":["{\"name\":-124165512,\"string_value\":-512700009}"],"kind":"host","name":"recordSettingAccess","t":364}
+{"args":["{\"name\":-124165512,\"string_value\":-2120428579}"],"kind":"host","name":"recordSettingAccess","t":364}
+{"args":["{\"name\":109979290,\"string_value\":-512700009}"],"kind":"host","name":"recordSettingAccess","t":364}
+{"args":["{\"name\":-1840431144,\"string_value\":-512700009}"],"kind":"host","name":"recordSettingAccess","t":364}
+{"args":["{\"name\":-1707429179,\"string_value\":-512700009}"],"kind":"host","name":"recordSettingAccess","t":364}
+{"args":["{\"name\":-1269975134,\"string_value\":-512700009}"],"kind":"host","name":"recordSettingAccess","t":364}
+{"args":["{\"name\":-987556383,\"string_value\":349469530}"],"kind":"host","name":"recordSettingAccess","t":364}
+{"args":["sync-preferences","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":368}
+{"args":["[function]"],"kind":"host","name":"getSyncInformation","t":368}
+{"args":["DevTools.SyncSetting","1","5"],"kind":"host","name":"recordEnumeratedHistogram","t":368}
+{"args":["veLogsTestMode","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":368}
+{"args":["isUnderTest","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":368}
+{"args":["ui-theme","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":368}
+{"args":["[function]"],"kind":"host","name":"getHostConfig","t":368}
+{"args":[],"kind":"host","name":"zoomFactor","t":369}
+{"args":["views-location-override","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":369}
+{"args":["currentDockState","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":372}
+{"args":["last-dock-state","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":372}
+{"args":["script-snippets-last-identifier","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":373}
+{"args":["script-snippets","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":373}
+{"args":[],"kind":"host","name":"isHostedMode","t":374}
+{"args":["active-keybind-set","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":375}
+{"args":["user-shortcuts","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":375}
+{"args":[],"kind":"host","name":"isHostedMode","t":375}
+{"args":["[{\"keyCode\":119,\"modifiers\":0},{\"keyCode\":220,\"modifiers\":8},{\"keyCode\":119,\"modifiers\":8},{\"keyCode\":192,\"modifiers\":2},{\"keyCode\":68,\"modifiers\":9},{\"keyCode\":80,\"modifiers\":9}]"],"kind":"host","name":"setWhitelistedShortcuts","t":376}
+{"args":["chrome-theme-colors","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":377}
+{"args":[],"kind":"host","name":"isHostedMode","t":377}
+{"args":["inspector.drawer-orientation-by-dock-mode","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":377}
+{"args":["inspector.drawer-split-view-state","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":377}
+{"args":["inspector.drawer-split-view-state","{\"horizontal\":{\"size\":0}}"],"kind":"host","name":"setPreference","t":378}
+{"args":["inspector.drawer-split-view-state","{\"horizontal\":{\"size\":0,\"showMode\":\"OnlyMain\"}}"],"kind":"host","name":"setPreference","t":378}
+{"args":["closeable-tabs","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":379}
+{"args":["closeable-tabs","{\"security\":true,\"freestyler\":true,\"chrome-recorder\":true}"],"kind":"host","name":"setPreference","t":379}
+{"args":["drawer-view-tab-order","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":379}
+{"args":["drawer-view-selected-tab","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":379}
+{"args":["closeable-tabs","{\"security\":true,\"freestyler\":true,\"chrome-recorder\":true}"],"kind":"host","name":"setPreference","t":381}
+{"args":["panel-tab-order","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":382}
+{"args":["panel-selected-tab","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":382}
+{"args":["DevTools.PanelShown","8","71"],"kind":"host","name":"recordEnumeratedHistogram","t":383}
+{"args":["DevTools_PanelShown_console"],"kind":"host","name":"recordUserMetricsAction","t":383}
+{"args":["disable-locale-info-bar","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":383}
+{"args":[],"kind":"host","name":"loadCompleted","t":392}
+{"args":["console.sidebar-selected-filter","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":399}
+{"args":["message-level-filters","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":401}
+{"args":["network-messages","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":401}
+{"args":["selected-context-filter-enabled","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":401}
+{"args":["console.text-filter","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":402}
+{"args":["console.sidebar.width","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":403}
+{"args":["console.sidebar.width","{\"vertical\":{\"size\":0}}"],"kind":"host","name":"setPreference","t":403}
+{"args":["console.sidebar.width","{\"vertical\":{\"size\":0,\"showMode\":\"OnlyMain\"}}"],"kind":"host","name":"setPreference","t":404}
+{"args":["console-show-settings-toolbar","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":405}
+{"args":["console-group-similar","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":406}
+{"args":["console-shows-cors-errors","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":406}
+{"args":["monitoring-xhr-enabled","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":413}
+{"args":["console-timestamps-enabled","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":414}
+{"args":["console-history-autocomplete","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":414}
+{"args":["disable-self-xss-warning","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":414}
+{"args":["console-eager-eval","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":414}
+{"args":["preserve-console-log","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":414}
+{"args":["console-user-activation-eval","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":414}
+{"args":["console-autocomplete-on-enter","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":416}
+{"args":["text-editor-tab-moves-focus","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":416}
+{"args":["text-editor-bracket-matching","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":416}
+{"args":["text-editor-indent","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":416}
+{"args":["text-editor-autocompletion","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":417}
+{"args":["console.sidebar-selected-filter","\"message\""],"kind":"host","name":"setPreference","t":421}
+{"args":["{\"name\":12414205,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":470}
+{"args":["{\"name\":271108565,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":470}
+{"args":["{\"name\":-1416727267,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":470}
+{"args":["{\"name\":-1293752747,\"numeric_value\":1}"],"kind":"host","name":"recordSettingAccess","t":470}
+{"args":["{\"name\":-1405695760,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":470}
+{"args":["{\"name\":-1500093254,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":470}
+{"args":["{\"name\":-823696127,\"numeric_value\":1}"],"kind":"host","name":"recordSettingAccess","t":470}
+{"args":["{\"name\":-233794128,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":470}
+{"args":["{\"name\":2030844490,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":470}
+{"args":["{\"name\":-1292883111,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":470}
+{"args":["{\"name\":1040007078,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":470}
+{"args":["{\"name\":-1378437103,\"numeric_value\":1}"],"kind":"host","name":"recordSettingAccess","t":470}
+{"args":["{\"name\":-798100561,\"numeric_value\":1}"],"kind":"host","name":"recordSettingAccess","t":470}
+{"args":["{\"name\":-1732404679,\"numeric_value\":1}"],"kind":"host","name":"recordSettingAccess","t":470}
+{"args":["{\"name\":-1525321923,\"numeric_value\":1}"],"kind":"host","name":"recordSettingAccess","t":470}
+{"args":["{\"name\":615368073,\"numeric_value\":1}"],"kind":"host","name":"recordSettingAccess","t":470}
+{"args":["{\"name\":651181963,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":470}
+{"args":["{\"name\":-460506526,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":470}
+{"args":["{\"name\":2031651763,\"numeric_value\":1}"],"kind":"host","name":"recordSettingAccess","t":470}
+{"args":["{\"name\":-563497772,\"numeric_value\":1}"],"kind":"host","name":"recordSettingAccess","t":470}
+{"args":[],"kind":"host","name":"isHostedMode","t":499}
+{"args":["active-network-condition-key","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":499}
+{"args":["cache-disabled","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":499}
+{"args":["{\"id\":2,\"method\":\"Network.enable\",\"params\":{\"maxPostDataSize\":65536,\"maxTotalBufferSize\":262144000,\"reportDirectSocketTraffic\":true}}"],"kind":"host","name":"sendMessageToBackend","t":499}
+{"kind":"out","message":{"id":2,"method":"Network.enable","params":{"maxPostDataSize":65536,"maxTotalBufferSize":262144000,"reportDirectSocketTraffic":true}},"t":500}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Network.enable' wasn't found"},"id":2},"t":500}
+{"args":["{\"id\":3,\"method\":\"Network.setAttachDebugStack\",\"params\":{\"enabled\":true}}"],"kind":"host","name":"sendMessageToBackend","t":500}
+{"kind":"out","message":{"id":3,"method":"Network.setAttachDebugStack","params":{"enabled":true}},"t":500}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Network.setAttachDebugStack' wasn't found"},"id":3},"t":500}
+{"args":["bypass-service-worker","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":500}
+{"args":["{\"id\":4,\"method\":\"Page.enable\",\"params\":{}}"],"kind":"host","name":"sendMessageToBackend","t":500}
+{"kind":"out","message":{"id":4,"method":"Page.enable","params":{}},"t":500}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Page.enable' wasn't found"},"id":4},"t":500}
+{"args":["{\"id\":5,\"method\":\"Page.getResourceTree\",\"params\":{}}"],"kind":"host","name":"sendMessageToBackend","t":500}
+{"kind":"out","message":{"id":5,"method":"Page.getResourceTree","params":{}},"t":500}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Page.getResourceTree' wasn't found"},"id":5},"t":500}
+{"args":["{\"id\":6,\"method\":\"Profiler.enable\",\"params\":{}}"],"kind":"host","name":"sendMessageToBackend","t":500}
+{"kind":"out","message":{"id":6,"method":"Profiler.enable","params":{}},"t":500}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Profiler.enable' wasn't found"},"id":6},"t":500}
+{"args":["{\"id\":7,\"method\":\"Runtime.enable\",\"params\":{}}"],"kind":"host","name":"sendMessageToBackend","t":500}
+{"kind":"out","message":{"id":7,"method":"Runtime.enable","params":{}},"t":500}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Runtime.enable' wasn't found"},"id":7},"t":500}
+{"args":["custom-formatters","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":500}
+{"args":["pause-on-exception-enabled","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":500}
+{"args":["pause-on-caught-exception","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":500}
+{"args":["pause-on-uncaught-exception","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":500}
+{"args":["disable-async-stack-traces","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":500}
+{"args":["skip-all-pauses","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":500}
+{"args":["js-source-maps-enabled","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":500}
+{"args":["{\"id\":8,\"method\":\"Debugger.enable\",\"params\":{\"maxScriptsCacheSize\":100000000}}"],"kind":"host","name":"sendMessageToBackend","t":501}
+{"kind":"out","message":{"id":8,"method":"Debugger.enable","params":{"maxScriptsCacheSize":100000000}},"t":501}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Debugger.enable' wasn't found"},"id":8},"t":501}
+{"args":["{\"id\":9,\"method\":\"Debugger.setPauseOnExceptions\",\"params\":{\"state\":\"none\"}}"],"kind":"host","name":"sendMessageToBackend","t":501}
+{"kind":"out","message":{"id":9,"method":"Debugger.setPauseOnExceptions","params":{"state":"none"}},"t":501}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Debugger.setPauseOnExceptions' wasn't found"},"id":9},"t":501}
+{"args":["{\"id\":10,\"method\":\"Debugger.setAsyncCallStackDepth\",\"params\":{\"maxDepth\":32}}"],"kind":"host","name":"sendMessageToBackend","t":501}
+{"kind":"out","message":{"id":10,"method":"Debugger.setAsyncCallStackDepth","params":{"maxDepth":32}},"t":501}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Debugger.setAsyncCallStackDepth' wasn't found"},"id":10},"t":501}
+{"args":["{\"id\":11,\"method\":\"Log.enable\",\"params\":{}}"],"kind":"host","name":"sendMessageToBackend","t":501}
+{"kind":"out","message":{"id":11,"method":"Log.enable","params":{}},"t":501}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Log.enable' wasn't found"},"id":11},"t":501}
+{"args":["{\"id\":12,\"method\":\"Log.startViolationsReport\",\"params\":{\"config\":[{\"name\":\"longTask\",\"threshold\":200},{\"name\":\"longLayout\",\"threshold\":30},{\"name\":\"blockedEvent\",\"threshold\":100},{\"name\":\"blockedParser\",\"threshold\":-1},{\"name\":\"handler\",\"threshold\":150},{\"name\":\"recurringHandler\",\"threshold\":50},{\"n"],"kind":"host","name":"sendMessageToBackend","t":501}
+{"kind":"out","message":{"id":12,"method":"Log.startViolationsReport","params":{"config":[{"name":"longTask","threshold":200},{"name":"longLayout","threshold":30},{"name":"blockedEvent","threshold":100},{"name":"blockedParser","threshold":-1},{"name":"handler","threshold":150},{"name":"recurringHandler","threshold":50},{"name":"discouragedAPIUse","threshold":-1}]}},"t":501}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Log.startViolationsReport' wasn't found"},"id":12},"t":501}
+{"args":["{\"id\":13,\"method\":\"DOM.enable\",\"params\":{}}"],"kind":"host","name":"sendMessageToBackend","t":501}
+{"kind":"out","message":{"id":13,"method":"DOM.enable","params":{}},"t":501}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'DOM.enable' wasn't found"},"id":13},"t":501}
+{"args":["{\"id\":14,\"method\":\"CSS.enable\",\"params\":{}}"],"kind":"host","name":"sendMessageToBackend","t":501}
+{"kind":"out","message":{"id":14,"method":"CSS.enable","params":{}},"t":501}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'CSS.enable' wasn't found"},"id":14},"t":501}
+{"args":["css-source-maps-enabled","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":501}
+{"args":["disable-paused-state-overlay","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":501}
+{"args":["{\"id\":15,\"method\":\"Overlay.enable\",\"params\":{}}"],"kind":"host","name":"sendMessageToBackend","t":501}
+{"kind":"out","message":{"id":15,"method":"Overlay.enable","params":{}},"t":501}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Overlay.enable' wasn't found"},"id":15},"t":501}
+{"args":["{\"id\":16,\"method\":\"Overlay.setShowViewportSizeOnResize\",\"params\":{\"show\":true}}"],"kind":"host","name":"sendMessageToBackend","t":501}
+{"kind":"out","message":{"id":16,"method":"Overlay.setShowViewportSizeOnResize","params":{"show":true}},"t":501}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Overlay.setShowViewportSizeOnResize' wasn't found"},"id":16},"t":501}
+{"args":["show-grid-line-labels","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":501}
+{"args":["extend-grid-lines","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":501}
+{"args":["show-grid-areas","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":501}
+{"args":["show-grid-track-sizes","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":502}
+{"args":["emulation.touch","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":502}
+{"args":["emulation.idle-detection","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":502}
+{"args":["emulation.cpu-pressure","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":502}
+{"args":["{\"id\":17,\"method\":\"Emulation.setEmulatedMedia\",\"params\":{\"media\":\"\",\"features\":[{\"name\":\"color-gamut\",\"value\":\"\"},{\"name\":\"prefers-color-scheme\",\"value\":\"\"},{\"name\":\"forced-colors\",\"value\":\"\"},{\"name\":\"prefers-contrast\",\"value\":\"\"},{\"name\":\"prefers-reduced-data\",\"value\":\"\"},{\"name\":\"prefers-reduced-"],"kind":"host","name":"sendMessageToBackend","t":502}
+{"kind":"out","message":{"id":17,"method":"Emulation.setEmulatedMedia","params":{"features":[{"name":"color-gamut","value":""},{"name":"prefers-color-scheme","value":""},{"name":"forced-colors","value":""},{"name":"prefers-contrast","value":""},{"name":"prefers-reduced-data","value":""},{"name":"prefers-reduced-motion","value":""},{"name":"prefers-reduced-transparency","value":""}],"media":""}},"t":502}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Emulation.setEmulatedMedia' wasn't found"},"id":17},"t":502}
+{"args":["{\"id\":18,\"method\":\"Emulation.setEmulatedVisionDeficiency\",\"params\":{\"type\":\"none\"}}"],"kind":"host","name":"sendMessageToBackend","t":502}
+{"kind":"out","message":{"id":18,"method":"Emulation.setEmulatedVisionDeficiency","params":{"type":"none"}},"t":502}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Emulation.setEmulatedVisionDeficiency' wasn't found"},"id":18},"t":502}
+{"args":["{\"id\":19,\"method\":\"Animation.enable\",\"params\":{}}"],"kind":"host","name":"sendMessageToBackend","t":502}
+{"kind":"out","message":{"id":19,"method":"Animation.enable","params":{}},"t":502}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Animation.enable' wasn't found"},"id":19},"t":502}
+{"args":["show-test-addresses-in-autofill-menu-on-event","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":502}
+{"args":["{\"id\":20,\"method\":\"Autofill.enable\",\"params\":{}}"],"kind":"host","name":"sendMessageToBackend","t":502}
+{"kind":"out","message":{"id":20,"method":"Autofill.enable","params":{}},"t":502}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Autofill.enable' wasn't found"},"id":20},"t":502}
+{"args":["{\"id\":21,\"method\":\"Autofill.setAddresses\",\"params\":{\"addresses\":[]}}"],"kind":"host","name":"sendMessageToBackend","t":502}
+{"kind":"out","message":{"id":21,"method":"Autofill.setAddresses","params":{"addresses":[]}},"t":502}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Autofill.setAddresses' wasn't found"},"id":21},"t":503}
+{"args":["{\"id\":22,\"method\":\"Audits.enable\",\"params\":{}}"],"kind":"host","name":"sendMessageToBackend","t":503}
+{"kind":"out","message":{"id":22,"method":"Audits.enable","params":{}},"t":503}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Audits.enable' wasn't found"},"id":22},"t":503}
+{"args":["{\"id\":23,\"method\":\"ServiceWorker.enable\",\"params\":{}}"],"kind":"host","name":"sendMessageToBackend","t":503}
+{"kind":"out","message":{"id":23,"method":"ServiceWorker.enable","params":{}},"t":503}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'ServiceWorker.enable' wasn't found"},"id":23},"t":503}
+{"args":["service-worker-update-on-reload","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":503}
+{"args":["{\"id\":24,\"method\":\"Inspector.enable\",\"params\":{}}"],"kind":"host","name":"sendMessageToBackend","t":503}
+{"kind":"out","message":{"id":24,"method":"Inspector.enable","params":{}},"t":503}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Inspector.enable' wasn't found"},"id":24},"t":503}
+{"args":["{\"id\":25,\"method\":\"Target.setAutoAttach\",\"params\":{\"autoAttach\":true,\"waitForDebuggerOnStart\":true,\"flatten\":true}}"],"kind":"host","name":"sendMessageToBackend","t":503}
+{"kind":"out","message":{"id":25,"method":"Target.setAutoAttach","params":{"autoAttach":true,"flatten":true,"waitForDebuggerOnStart":true}},"t":503}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Target.setAutoAttach' wasn't found"},"id":25},"t":503}
+{"args":["{\"id\":26,\"method\":\"Target.setDiscoverTargets\",\"params\":{\"discover\":true}}"],"kind":"host","name":"sendMessageToBackend","t":503}
+{"kind":"out","message":{"id":26,"method":"Target.setDiscoverTargets","params":{"discover":true}},"t":503}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Target.setDiscoverTargets' wasn't found"},"id":26},"t":503}
+{"args":["{\"id\":27,\"method\":\"Target.setRemoteLocations\",\"params\":{\"locations\":[{\"host\":\"localhost\",\"port\":9229}]}}"],"kind":"host","name":"sendMessageToBackend","t":503}
+{"kind":"out","message":{"id":27,"method":"Target.setRemoteLocations","params":{"locations":[{"host":"localhost","port":9229}]}},"t":503}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Target.setRemoteLocations' wasn't found"},"id":27},"t":503}
+{"args":["{\"id\":28,\"method\":\"Runtime.addBinding\",\"params\":{\"name\":\"__chromium_devtools_metrics_reporter\",\"executionContextName\":\"DevTools Performance Metrics\"}}"],"kind":"host","name":"sendMessageToBackend","t":504}
+{"kind":"out","message":{"id":28,"method":"Runtime.addBinding","params":{"executionContextName":"DevTools Performance Metrics","name":"__chromium_devtools_metrics_reporter"}},"t":504}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Runtime.addBinding' wasn't found"},"id":28},"t":504}
+{"args":["{\"id\":29,\"method\":\"Network.setBlockedURLs\",\"params\":{\"urlPatterns\":[]}}"],"kind":"host","name":"sendMessageToBackend","t":505}
+{"kind":"out","message":{"id":29,"method":"Network.setBlockedURLs","params":{"urlPatterns":[]}},"t":505}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Network.setBlockedURLs' wasn't found"},"id":29},"t":505}
+{"args":["{\"id\":30,\"method\":\"Network.emulateNetworkConditionsByRule\",\"params\":{\"offline\":false,\"emulateOfflineServiceWorker\":false,\"matchedNetworkConditions\":[]}}"],"kind":"host","name":"sendMessageToBackend","t":505}
+{"kind":"out","message":{"id":30,"method":"Network.emulateNetworkConditionsByRule","params":{"emulateOfflineServiceWorker":false,"matchedNetworkConditions":[],"offline":false}},"t":505}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Network.emulateNetworkConditionsByRule' wasn't found"},"id":30},"t":505}
+{"args":["{\"id\":31,\"method\":\"Network.overrideNetworkState\",\"params\":{\"offline\":false,\"latency\":0,\"downloadThroughput\":-1,\"uploadThroughput\":-1,\"connectionType\":\"none\"}}"],"kind":"host","name":"sendMessageToBackend","t":505}
+{"kind":"out","message":{"id":31,"method":"Network.overrideNetworkState","params":{"connectionType":"none","downloadThroughput":-1,"latency":0,"offline":false,"uploadThroughput":-1}},"t":505}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Network.overrideNetworkState' wasn't found"},"id":31},"t":505}
+{"args":["{\"id\":32,\"method\":\"Runtime.getIsolateId\",\"params\":{}}"],"kind":"host","name":"sendMessageToBackend","t":505}
+{"kind":"out","message":{"id":32,"method":"Runtime.getIsolateId","params":{}},"t":505}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Runtime.getIsolateId' wasn't found"},"id":32},"t":505}
+{"args":["{\"id\":33,\"method\":\"Debugger.setBlackboxPatterns\",\"params\":{\"patterns\":[\"\/node_modules\/|^node:\"],\"skipAnonymous\":false}}"],"kind":"host","name":"sendMessageToBackend","t":505}
+{"kind":"out","message":{"id":33,"method":"Debugger.setBlackboxPatterns","params":{"patterns":["\/node_modules\/|^node:"],"skipAnonymous":false}},"t":505}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Debugger.setBlackboxPatterns' wasn't found"},"id":33},"t":505}
+{"args":["{\"id\":34,\"method\":\"DOMDebugger.setBreakOnCSPViolation\",\"params\":{\"violationTypes\":[]}}"],"kind":"host","name":"sendMessageToBackend","t":506}
+{"kind":"out","message":{"id":34,"method":"DOMDebugger.setBreakOnCSPViolation","params":{"violationTypes":[]}},"t":506}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'DOMDebugger.setBreakOnCSPViolation' wasn't found"},"id":34},"t":506}
+{"args":["{\"name\":-1070073904,\"string_value\":-391568961}"],"kind":"host","name":"recordSettingAccess","t":506}
+{"args":["{\"name\":-1984276027,\"string_value\":-512700009}"],"kind":"host","name":"recordSettingAccess","t":506}
+{"args":["{\"name\":1983189004,\"string_value\":-429347880}"],"kind":"host","name":"recordSettingAccess","t":506}
+{"args":["{\"name\":2087047352,\"string_value\":-391568961}"],"kind":"host","name":"recordSettingAccess","t":506}
+{"args":["{\"name\":181743395,\"string_value\":1545567662}"],"kind":"host","name":"recordSettingAccess","t":506}
+{"args":["{\"name\":-1619172897,\"string_value\":-512700009}"],"kind":"host","name":"recordSettingAccess","t":507}
+{"args":["{\"name\":454658144,\"string_value\":1460726898}"],"kind":"host","name":"recordSettingAccess","t":507}
+{"args":["{\"name\":1593556646,\"string_value\":-391568961}"],"kind":"host","name":"recordSettingAccess","t":507}
+{"args":["{\"name\":1593556646,\"string_value\":623764345}"],"kind":"host","name":"recordSettingAccess","t":507}
+{"args":["{\"name\":1593556646,\"string_value\":-1192418161}"],"kind":"host","name":"recordSettingAccess","t":507}
+{"args":["{\"name\":1569008108,\"string_value\":-391568961}"],"kind":"host","name":"recordSettingAccess","t":507}
+{"args":["{\"name\":1569008108,\"string_value\":1798717519}"],"kind":"host","name":"recordSettingAccess","t":507}
+{"args":["{\"name\":-1678890217,\"string_value\":-391568961}"],"kind":"host","name":"recordSettingAccess","t":507}
+{"args":["{\"name\":-306317673,\"string_value\":-291292710}"],"kind":"host","name":"recordSettingAccess","t":507}
+{"args":["{\"name\":1569008108,\"string_value\":1798717519}"],"kind":"host","name":"recordSettingAccess","t":507}
+{"args":["{\"name\":-1381038225,\"string_value\":-391568961}"],"kind":"host","name":"recordSettingAccess","t":507}
+{"args":["{\"name\":-1572981820,\"string_value\":-1534269397}"],"kind":"host","name":"recordSettingAccess","t":507}
+{"args":["{\"name\":1793344967,\"string_value\":-291292710}"],"kind":"host","name":"recordSettingAccess","t":508}
+{"args":["{\"name\":-289366793,\"string_value\":-373708498}"],"kind":"host","name":"recordSettingAccess","t":508}
+{"args":["{\"name\":-1259201683,\"string_value\":-391568961}"],"kind":"host","name":"recordSettingAccess","t":508}
+{"args":["{\"name\":-1259201683,\"string_value\":-537242002}"],"kind":"host","name":"recordSettingAccess","t":508}
+{"args":["{\"name\":-1259201683,\"string_value\":1876668467}"],"kind":"host","name":"recordSettingAccess","t":508}
+{"args":["{\"name\":-1363745535,\"string_value\":-512700009}"],"kind":"host","name":"recordSettingAccess","t":508}
+{"args":["{\"name\":1784275306,\"string_value\":-512700009}"],"kind":"host","name":"recordSettingAccess","t":508}
+{"args":["{\"name\":-2063158910,\"string_value\":1276893724}"],"kind":"host","name":"recordSettingAccess","t":508}
+{"args":["{\"name\":1692330055,\"string_value\":-1935036827}"],"kind":"host","name":"recordSettingAccess","t":508}
+{"args":["{\"name\":-1572981820,\"string_value\":-207971473}"],"kind":"host","name":"recordSettingAccess","t":508}
+{"args":["{\"id\":35,\"method\":\"Runtime.runIfWaitingForDebugger\",\"params\":{}}"],"kind":"host","name":"sendMessageToBackend","t":508}
+{"kind":"out","message":{"id":35,"method":"Runtime.runIfWaitingForDebugger","params":{}},"t":508}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Runtime.runIfWaitingForDebugger' wasn't found"},"id":35},"t":508}
+{"args":[],"kind":"host","name":"connectionReady","t":508}
+{"args":["auto-attach-to-created-pages","{\"synced\":true}"],"kind":"host","name":"registerPreference","t":508}
+{"args":["false"],"kind":"host","name":"setOpenNewWindowForPopups","t":508}
+{"args":["{\"id\":36,\"method\":\"Page.setAdBlockingEnabled\",\"params\":{\"enabled\":false}}"],"kind":"host","name":"sendMessageToBackend","t":508}
+{"kind":"out","message":{"id":36,"method":"Page.setAdBlockingEnabled","params":{"enabled":false}},"t":508}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Page.setAdBlockingEnabled' wasn't found"},"id":36},"t":508}
+{"args":["{\"id\":37,\"method\":\"Emulation.setFocusEmulationEnabled\",\"params\":{\"enabled\":false}}"],"kind":"host","name":"sendMessageToBackend","t":508}
+{"kind":"out","message":{"id":37,"method":"Emulation.setFocusEmulationEnabled","params":{"enabled":false}},"t":508}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Emulation.setFocusEmulationEnabled' wasn't found"},"id":37},"t":508}
+{"args":[],"kind":"host","name":"readyForTest","t":508}
+{"args":["DevTools.Launch.Console","431"],"kind":"host","name":"recordPerformanceHistogram","t":511}
+{"kind":"console","level":"error","t":511,"text":"Request Network.enable failed. {\"code\":-32601,\"message\":\"'Network.enable' wasn't found\"}"}
+{"args":["{\"name\":-1328213057,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":511}
+{"args":["{\"name\":1003896231,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":511}
+{"kind":"console","level":"error","t":511,"text":"Request Network.setAttachDebugStack failed. {\"code\":-32601,\"message\":\"'Network.setAttachDebugStack' wasn't found\"}"}
+{"kind":"console","level":"error","t":511,"text":"Request Page.enable failed. {\"code\":-32601,\"message\":\"'Page.enable' wasn't found\"}"}
+{"kind":"console","level":"error","t":512,"text":"Request Page.getResourceTree failed. {\"code\":-32601,\"message\":\"'Page.getResourceTree' wasn't found\"}"}
+{"kind":"console","level":"error","t":512,"text":"Request Profiler.enable failed. {\"code\":-32601,\"message\":\"'Profiler.enable' wasn't found\"}"}
+{"args":["{\"name\":-1659108206,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":512}
+{"args":["{\"name\":-1232305749,\"numeric_value\":1}"],"kind":"host","name":"recordSettingAccess","t":512}
+{"kind":"console","level":"error","t":512,"text":"Request Runtime.enable failed. {\"code\":-32601,\"message\":\"'Runtime.enable' wasn't found\"}"}
+{"kind":"console","level":"error","t":512,"text":"Request Debugger.enable failed. {\"code\":-32601,\"message\":\"'Debugger.enable' wasn't found\"}"}
+{"args":["{\"name\":-2110779006,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":512}
+{"args":["{\"name\":-2068027958,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":512}
+{"args":["{\"name\":-372239880,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":512}
+{"args":["{\"name\":1916568149,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":512}
+{"args":["{\"name\":339479072,\"numeric_value\":1}"],"kind":"host","name":"recordSettingAccess","t":512}
+{"kind":"console","level":"error","t":512,"text":"Request Debugger.setPauseOnExceptions failed. {\"code\":-32601,\"message\":\"'Debugger.setPauseOnExceptions' wasn't found\"}"}
+{"kind":"console","level":"error","t":512,"text":"Request Debugger.setAsyncCallStackDepth failed. {\"code\":-32601,\"message\":\"'Debugger.setAsyncCallStackDepth' wasn't found\"}"}
+{"args":["{\"name\":-1093923994,\"numeric_value\":1}"],"kind":"host","name":"recordSettingAccess","t":512}
+{"kind":"console","level":"error","t":512,"text":"Request Log.enable failed. {\"code\":-32601,\"message\":\"'Log.enable' wasn't found\"}"}
+{"kind":"console","level":"error","t":512,"text":"Request Log.startViolationsReport failed. {\"code\":-32601,\"message\":\"'Log.startViolationsReport' wasn't found\"}"}
+{"kind":"console","level":"error","t":512,"text":"Request DOM.enable failed. {\"code\":-32601,\"message\":\"'DOM.enable' wasn't found\"}"}
+{"kind":"console","level":"error","t":512,"text":"Request CSS.enable failed. {\"code\":-32601,\"message\":\"'CSS.enable' wasn't found\"}"}
+{"kind":"console","level":"error","t":513,"text":"Request Overlay.enable failed. {\"code\":-32601,\"message\":\"'Overlay.enable' wasn't found\"}"}
+{"kind":"console","level":"error","t":513,"text":"Request Overlay.setShowViewportSizeOnResize failed. {\"code\":-32601,\"message\":\"'Overlay.setShowViewportSizeOnResize' wasn't found\"}"}
+{"args":["{\"id\":38,\"method\":\"Overlay.setShowGridOverlays\",\"params\":{\"gridNodeHighlightConfigs\":[]}}"],"kind":"host","name":"sendMessageToBackend","t":513}
+{"kind":"out","message":{"id":38,"method":"Overlay.setShowGridOverlays","params":{"gridNodeHighlightConfigs":[]}},"t":513}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Overlay.setShowGridOverlays' wasn't found"},"id":38},"t":513}
+{"args":["{\"id\":39,\"method\":\"Overlay.setShowFlexOverlays\",\"params\":{\"flexNodeHighlightConfigs\":[]}}"],"kind":"host","name":"sendMessageToBackend","t":513}
+{"kind":"out","message":{"id":39,"method":"Overlay.setShowFlexOverlays","params":{"flexNodeHighlightConfigs":[]}},"t":513}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Overlay.setShowFlexOverlays' wasn't found"},"id":39},"t":513}
+{"args":["{\"id\":40,\"method\":\"Overlay.setShowScrollSnapOverlays\",\"params\":{\"scrollSnapHighlightConfigs\":[]}}"],"kind":"host","name":"sendMessageToBackend","t":513}
+{"kind":"out","message":{"id":40,"method":"Overlay.setShowScrollSnapOverlays","params":{"scrollSnapHighlightConfigs":[]}},"t":513}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Overlay.setShowScrollSnapOverlays' wasn't found"},"id":40},"t":513}
+{"args":["{\"id\":41,\"method\":\"Overlay.setShowContainerQueryOverlays\",\"params\":{\"containerQueryHighlightConfigs\":[]}}"],"kind":"host","name":"sendMessageToBackend","t":513}
+{"kind":"out","message":{"id":41,"method":"Overlay.setShowContainerQueryOverlays","params":{"containerQueryHighlightConfigs":[]}},"t":513}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Overlay.setShowContainerQueryOverlays' wasn't found"},"id":41},"t":513}
+{"args":["{\"id\":42,\"method\":\"Overlay.setShowIsolatedElements\",\"params\":{\"isolatedElementHighlightConfigs\":[]}}"],"kind":"host","name":"sendMessageToBackend","t":513}
+{"kind":"out","message":{"id":42,"method":"Overlay.setShowIsolatedElements","params":{"isolatedElementHighlightConfigs":[]}},"t":513}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Overlay.setShowIsolatedElements' wasn't found"},"id":42},"t":513}
+{"args":["{\"name\":-497310347,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":513}
+{"args":["{\"name\":-1935413250,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":513}
+{"args":["{\"name\":860385637,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":513}
+{"args":["{\"name\":-663860787,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":513}
+{"args":["{\"name\":-1798241044,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":513}
+{"args":["{\"name\":-1064590188,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":513}
+{"kind":"console","level":"error","t":513,"text":"Request Emulation.setEmulatedMedia failed. {\"code\":-32601,\"message\":\"'Emulation.setEmulatedMedia' wasn't found\"}"}
+{"args":["{\"name\":-1537996341,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":514}
+{"args":["{\"name\":1609644175,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":514}
+{"args":["{\"name\":1581392532,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":514}
+{"args":["{\"name\":-1931333991,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":514}
+{"args":["{\"name\":1282720951,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":514}
+{"args":["{\"name\":-2093546226,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":514}
+{"kind":"console","level":"error","t":514,"text":"Request Emulation.setEmulatedVisionDeficiency failed. {\"code\":-32601,\"message\":\"'Emulation.setEmulatedVisionDeficiency' wasn't found\"}"}
+{"kind":"console","level":"error","t":514,"text":"Request Animation.enable failed. {\"code\":-32601,\"message\":\"'Animation.enable' wasn't found\"}"}
+{"kind":"console","level":"error","t":514,"text":"Request Autofill.enable failed. {\"code\":-32601,\"message\":\"'Autofill.enable' wasn't found\"}"}
+{"kind":"console","level":"error","t":514,"text":"Request Autofill.setAddresses failed. {\"code\":-32601,\"message\":\"'Autofill.setAddresses' wasn't found\"}"}
+{"args":["{\"name\":-56309344,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":514}
+{"kind":"console","level":"error","t":514,"text":"Request Audits.enable failed. {\"code\":-32601,\"message\":\"'Audits.enable' wasn't found\"}"}
+{"kind":"console","level":"error","t":514,"text":"Request ServiceWorker.enable failed. {\"code\":-32601,\"message\":\"'ServiceWorker.enable' wasn't found\"}"}
+{"args":["{\"name\":-250634553,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":514}
+{"kind":"console","level":"error","t":514,"text":"Request Inspector.enable failed. {\"code\":-32601,\"message\":\"'Inspector.enable' wasn't found\"}"}
+{"kind":"console","level":"error","t":514,"text":"Request Target.setAutoAttach failed. {\"code\":-32601,\"message\":\"'Target.setAutoAttach' wasn't found\"}"}
+{"kind":"console","level":"error","t":515,"text":"Request Target.setDiscoverTargets failed. {\"code\":-32601,\"message\":\"'Target.setDiscoverTargets' wasn't found\"}"}
+{"kind":"console","level":"error","t":515,"text":"Request Target.setRemoteLocations failed. {\"code\":-32601,\"message\":\"'Target.setRemoteLocations' wasn't found\"}"}
+{"kind":"console","level":"error","t":515,"text":"Request Runtime.addBinding failed. {\"code\":-32601,\"message\":\"'Runtime.addBinding' wasn't found\"}"}
+{"kind":"console","level":"error","t":515,"text":"Request Network.setBlockedURLs failed. {\"code\":-32601,\"message\":\"'Network.setBlockedURLs' wasn't found\"}"}
+{"kind":"console","level":"error","t":515,"text":"Request Network.emulateNetworkConditionsByRule failed. {\"code\":-32601,\"message\":\"'Network.emulateNetworkConditionsByRule' wasn't found\"}"}
+{"kind":"console","level":"error","t":515,"text":"Request Network.overrideNetworkState failed. {\"code\":-32601,\"message\":\"'Network.overrideNetworkState' wasn't found\"}"}
+{"kind":"console","level":"error","t":515,"text":"Request Runtime.getIsolateId failed. {\"code\":-32601,\"message\":\"'Runtime.getIsolateId' wasn't found\"}"}
+{"args":["{\"name\":-219523316,\"numeric_value\":1}"],"kind":"host","name":"recordSettingAccess","t":515}
+{"args":["{\"name\":2009128218,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":516}
+{"kind":"console","level":"error","t":516,"text":"Request Debugger.setBlackboxPatterns failed. {\"code\":-32601,\"message\":\"'Debugger.setBlackboxPatterns' wasn't found\"}"}
+{"kind":"console","level":"error","t":516,"text":"Request DOMDebugger.setBreakOnCSPViolation failed. {\"code\":-32601,\"message\":\"'DOMDebugger.setBreakOnCSPViolation' wasn't found\"}"}
+{"kind":"console","level":"error","t":516,"text":"Request Runtime.runIfWaitingForDebugger failed. {\"code\":-32601,\"message\":\"'Runtime.runIfWaitingForDebugger' wasn't found\"}"}
+{"args":["{\"name\":-343113149,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":516}
+{"args":["{\"name\":-268025288,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":516}
+{"args":["{\"name\":-1321766878,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":516}
+{"kind":"console","level":"error","t":516,"text":"Request Page.setAdBlockingEnabled failed. {\"code\":-32601,\"message\":\"'Page.setAdBlockingEnabled' wasn't found\"}"}
+{"kind":"console","level":"error","t":516,"text":"Request Emulation.setFocusEmulationEnabled failed. {\"code\":-32601,\"message\":\"'Emulation.setFocusEmulationEnabled' wasn't found\"}"}
+{"kind":"console","level":"error","t":516,"text":"Request Overlay.setShowGridOverlays failed. {\"code\":-32601,\"message\":\"'Overlay.setShowGridOverlays' wasn't found\"}"}
+{"args":["{\"name\":-498920920,\"string_value\":-291292710}"],"kind":"host","name":"recordSettingAccess","t":516}
+{"args":["{\"name\":1067432978,\"string_value\":-291292710}"],"kind":"host","name":"recordSettingAccess","t":516}
+{"args":["{\"name\":-2039894308,\"string_value\":-291292710}"],"kind":"host","name":"recordSettingAccess","t":516}
+{"args":["{\"name\":1064887047,\"string_value\":-291292710}"],"kind":"host","name":"recordSettingAccess","t":516}
+{"args":["{\"name\":-164252726,\"string_value\":-291292710}"],"kind":"host","name":"recordSettingAccess","t":516}
+{"args":["{\"name\":1861297927,\"string_value\":-291292710}"],"kind":"host","name":"recordSettingAccess","t":516}
+{"args":["{\"name\":-1538095729,\"string_value\":-291292710}"],"kind":"host","name":"recordSettingAccess","t":516}
+{"args":["{\"name\":-917337052,\"string_value\":-291292710}"],"kind":"host","name":"recordSettingAccess","t":516}
+{"args":["{\"name\":-1136430924,\"string_value\":-1746405263}"],"kind":"host","name":"recordSettingAccess","t":516}
+{"args":["{\"name\":-613403583,\"string_value\":-291292710}"],"kind":"host","name":"recordSettingAccess","t":516}
+{"args":["{\"name\":-758823829,\"string_value\":-49220865}"],"kind":"host","name":"recordSettingAccess","t":516}
+{"args":["{\"name\":104615318,\"string_value\":-391568961}"],"kind":"host","name":"recordSettingAccess","t":516}
+{"kind":"console","level":"error","t":516,"text":"Request Overlay.setShowFlexOverlays failed. {\"code\":-32601,\"message\":\"'Overlay.setShowFlexOverlays' wasn't found\"}"}
+{"kind":"console","level":"error","t":516,"text":"Request Overlay.setShowScrollSnapOverlays failed. {\"code\":-32601,\"message\":\"'Overlay.setShowScrollSnapOverlays' wasn't found\"}"}
+{"kind":"console","level":"error","t":517,"text":"Request Overlay.setShowContainerQueryOverlays failed. {\"code\":-32601,\"message\":\"'Overlay.setShowContainerQueryOverlays' wasn't found\"}"}
+{"kind":"console","level":"error","t":517,"text":"Request Overlay.setShowIsolatedElements failed. {\"code\":-32601,\"message\":\"'Overlay.setShowIsolatedElements' wasn't found\"}"}
+{"args":["{\"name\":-628320226,\"numeric_value\":1}"],"kind":"host","name":"recordSettingAccess","t":517}
+{"args":["{\"name\":-1534832508,\"string_value\":837447203}"],"kind":"host","name":"recordSettingAccess","t":517}
+{"args":["{\"id\":43,\"method\":\"Page.addScriptToEvaluateOnNewDocument\",\"params\":{\"source\":\"window.devToolsReportSoftNavs = true;\\n\\\"use strict\\\";(()=>{var ee=Object.defineProperty;var Ft=(e,t)=>{for(var i in t)ee(e,i,{get:t[i],enumerable:!0})};var Dt=-1,N=()=>Dt,C=e=>{addEventListener(\\\"pageshow\\\",t=>{t.persiste"],"kind":"host","name":"sendMessageToBackend","t":517}
+{"kind":"out","message":{"id":43,"method":"Page.addScriptToEvaluateOnNewDocument","params":{"runImmediately":true,"source":"window.devToolsReportSoftNavs = true;\n\"use strict\";(()=>{var ee=Object.defineProperty;var Ft=(e,t)=>{for(var i in t)ee(e,i,{get:t[i],enumerable:!0})};var Dt=-1,N=()=>Dt,C=e=>{addEventListener(\"pageshow\",t=>{t.persisted&&(Dt=t.timeStamp,e(t))},!0)};var ne=(e,t)=>e>t[1]?\"poor\":e>t[0]?\"needs-improvement\":\"good\",E=(e,t,i,n)=>{let o,r;return s=>{t.value>=0&&(s||n)&&(r=t.value-(o??0),(r||o===void 0)&&(o=t.value,t.delta=r,t.rating=ne(t.value,i),e(t)))}};var H=e=>{requestAnimationFrame(()=>requestAnimationFrame(()=>e()))};var _=()=>{let e=performance.getEntriesByType(\"navigation\")[0];if(e&&e.responseStart>0&&e.responseStart<performance.now())return e};var F=()=>_()?.activationStart??0;var V=-1,Rt=new Set,wt=()=>document.visibilityState===\"hidden\"&&!document.prerendering?0:1\/0,mt=e=>{if(document.visibilityState===\"hidden\"){if(e.type===\"visibilitychange\")for(let t of Rt)t();isFinite(V)||(V=e.type===\"visibilitychange\"?e.timeStamp:0,removeEventListener(\"prerenderingchange\",mt,!0))}},R=(e=!1)=>{if(e&&(V=1\/0),V<0){let t=F();V=(document.prerendering?void 0:globalThis.performance.getEntriesByType(\"visibility-state\").find(n=>n.name===\"hidden\"&&n.startTime>=t)?.startTime)??wt(),addEventListener(\"visibilitychange\",mt,!0),addEventListener(\"prerenderingchange\",mt,!0),C(()=>{setTimeout(()=>{V=wt()})})}return{get firstHiddenTime(){return V},onHidden(t){Rt.add(t)}}};var Bt=()=>`v6-${Date.now()}-${Math.floor(Math.random()*8999999999999)+1e12}`;var S=(e,t=-1,i,n=0,o,r,s)=>{let c=_(),d=c?.navigationId||0,l=\"navigate\";return i?l=i:N()>=0?l=\"back-forward-cache\":c&&(document.prerendering||F()>0?l=\"prerender\":document.wasDiscarded?l=\"restore\":c.type&&(l=c.type.replace(\/_\/g,\"-\"))),{name:e,value:t,rating:\"good\",delta:0,entries:[],id:Bt(),navigationType:l,navigationId:n||d,navigationInteractionId:o,navigationURL:r||c?.name,navigationStartTime:s||0}};var Ot=new WeakMap;function L(e,t){let i=Ot.get(t);return i||(i=new WeakMap,Ot.set(t,i)),i.get(e)||i.set(e,new t),i.get(e)}var G=class{_onAfterProcessingUnexpectedShift;_sessionValue=0;_sessionEntries=[];_processEntry(t){if(t.hadRecentInput)return;let i=this._sessionEntries[0],n=this._sessionEntries.at(-1);this._sessionValue&&i&&n&&t.startTime-n.startTime<1e3&&t.startTime-i.startTime<5e3?(this._sessionValue+=t.value,this._sessionEntries.push(t)):(this._sessionValue=t.value,this._sessionEntries=[t]),this._onAfterProcessingUnexpectedShift?.(t)}};var b=(e,t,i={})=>{try{let n=e.filter(o=>PerformanceObserver.supportedEntryTypes.includes(o));if(n.length>0){let o=new PerformanceObserver(r=>{queueMicrotask(()=>{let s=r.getEntries();n.length>1&&s.sort((c,d)=>{let l=c.startTime+c.duration,v=d.startTime+d.duration;return l-v}),t(s)})});for(let r of n)o.observe({type:r,buffered:!0,...i});return o}}catch{}};var x=e=>globalThis.PerformanceObserver?.supportedEntryTypes?.includes(\"soft-navigation\")&&typeof globalThis.PerformanceSoftNavigation?.prototype?.getLargestInteractionContentfulPaint==\"function\"&&e&&e.reportSoftNavs,at=(e,t)=>{if(e.set(t.navigationId,t),e.size>2){let i=e.keys().next().value;i!==void 0&&e.delete(i)}};var st=e=>{let t=!1;return()=>{t||(e(),t=!0)}};var j=class{_softNavigationEntryMap};var B=e=>{document.prerendering?addEventListener(\"prerenderingchange\",e,!0):e()};var z=[1800,3e3],et=(e,t={})=>{let i=x(t);B(()=>{let n=L(t,j),o=R(),r=S(\"FCP\"),s,d=b([\"paint\"],l=>{for(let v of l)v.name===\"first-contentful-paint\"&&(d.disconnect(),v.startTime<o.firstHiddenTime&&(r.value=Math.max(v.startTime-F(),0),r.entries.push(v),r.navigationId=v.navigationId||r.navigationId,s(!0)))});d&&(s=E(e,r,z,t.reportAllChanges),C(l=>{r=S(\"FCP\",-1,\"back-forward-cache\",r.navigationId,r.navigationInteractionId,r.navigationURL,N()),s=E(e,r,z,t.reportAllChanges),H(()=>{r.value=performance.now()-l.timeStamp,s(!0)})})),i&&b([\"soft-navigation\"],v=>{v.forEach(T=>{n._softNavigationEntryMap&&T.navigationId&&at(n._softNavigationEntryMap,T);let f=Math.max((T.presentationTime||T.paintTime||0)-T.startTime,0);r=S(\"FCP\",f,\"soft-navigation\",T.navigationId,T.interactionId,T.name,T.startTime),s=E(e,r,z,t.reportAllChanges),s(!0)})},t)})};var nt=[.1,.25],gt=(e,t={})=>{let i=R();et(st(()=>{let n=S(\"CLS\",0),o,r=L(t,G),s=(f,u,p,h,P)=>{n=S(\"CLS\",0,f,u,p,h,P),r._sessionValue=0,o=E(e,n,nt,t.reportAllChanges)},c=(f=!1)=>{r._sessionValue>n.value&&(n.value=r._sessionValue,n.entries=r._sessionEntries),o(f)},d=f=>{c(!0),s(\"soft-navigation\",f.navigationId,f.interactionId,f.name,f.startTime)},l=f=>{for(let u of f){if(u.entryType===\"soft-navigation\"){d(u);continue}r._processEntry(u)}c()},v=[\"layout-shift\"];x(t)&&v.push(\"soft-navigation\");let T=b(v,l);T&&(o=E(e,n,nt,t.reportAllChanges),i.onHidden(()=>{l(T.takeRecords()),o(!0)}),C(()=>{s(\"back-forward-cache\",n.navigationId,n.navigationInteractionId,n.navigationURL,N()),H(o)}),setTimeout(o))}))};var Wt=0,vt=1\/0,ct=0,ie=e=>{for(let t of e)t.interactionId&&(vt=Math.min(vt,t.interactionId),ct=Math.max(ct,t.interactionId),Wt=ct?(ct-vt)\/7+1:0)},Tt,ht=()=>Tt?Wt:performance.interactionCount??0,kt=()=>{\"interactionCount\"in performance||Tt||(Tt=b([\"event\"],ie,{durationThreshold:0}))};var yt=10,J=class{_prevInteractionCount=0;_longestInteractionList=[];_longestInteractionMap=new Map;_onBeforeProcessingEntry;_onAfterProcessingINPCandidate;_getInteractionCountForNavigation(){return ht()-this._prevInteractionCount}_resetInteractions(){this._prevInteractionCount=ht(),this._longestInteractionList.length=0,this._longestInteractionMap.clear()}_estimateP98LongestInteraction(t){let i=this._getInteractionCountForNavigation(),n=Math.min(this._longestInteractionList.length-1,Math.floor(i\/50));return i&&n===-1&&(t===\"soft-navigation\"||t===\"back-forward-cache\")?{_latency:8,id:-1,entries:[]}:this._longestInteractionList[n]}_processEntry(t){if(this._onBeforeProcessingEntry?.(t),!t.interactionId)return;let i=this._longestInteractionList.at(-1),n=this._longestInteractionMap.get(t.interactionId);if(n||this._longestInteractionList.length<yt||t.duration>i._latency){if(n?t.duration>n._latency?(n.entries=[t],n._latency=t.duration):t.duration===n._latency&&t.startTime===n.entries[0].startTime&&n.entries.push(t):(n={id:t.interactionId,entries:[t],_latency:t.duration},this._longestInteractionMap.set(n.id,n),this._longestInteractionList.push(n)),this._longestInteractionList.sort((o,r)=>r._latency-o._latency),this._longestInteractionList.length>yt){let o=this._longestInteractionList.splice(yt);for(let r of o)this._longestInteractionMap.delete(r.id)}this._onAfterProcessingINPCandidate?.(n)}}};var K=e=>{let t=\"requestIdleCallback\"in globalThis?1e3:0,i=globalThis.requestIdleCallback||setTimeout,n=globalThis.cancelIdleCallback||clearTimeout;if(document.visibilityState===\"hidden\")e();else{let o=st(e),r=-1,s=()=>{n(r),o()};addEventListener(\"visibilitychange\",s,{once:!0,capture:!0}),r=i(()=>{removeEventListener(\"visibilitychange\",s,{capture:!0}),o()},{timeout:t})}};var it=[200,500],re=40,It=(e,t={})=>{if(!(globalThis.PerformanceEventTiming&&\"interactionId\"in PerformanceEventTiming.prototype))return;let i=R();B(()=>{kt();let n=S(\"INP\"),o,r=L(t,J),s=(f,u,p,h,P)=>{r._resetInteractions(),n=S(\"INP\",-1,f,u,p,h,P),o=E(e,n,it,t.reportAllChanges)},c=()=>{let f=r._estimateP98LongestInteraction(n.navigationType);f&&f._latency!==n.value&&(n.value=f._latency,n.entries=f.entries,o())},d=f=>{c(),o(!0),s(\"soft-navigation\",f.navigationId,f.interactionId,f.name,f.startTime)},l=(f,u=!1)=>{K(()=>{for(let p of f){if(p.entryType===\"soft-navigation\"){d(p);continue}r._processEntry(p)}c(),u&&o(!0)})},v=[\"event\",\"first-input\"];x(t)&&v.push(\"soft-navigation\");let T=b(v,l,{...t,durationThreshold:t.durationThreshold??re});o=E(e,n,it,t.reportAllChanges),T&&(i.onHidden(()=>{l(T.takeRecords(),!0)}),C(()=>{s(\"back-forward-cache\",n.navigationId,n.navigationInteractionId,n.navigationURL,N())}))})};var $=class{_onBeforeProcessingEntry;_softNavigationEntryMap;_processEntry(t){this._onBeforeProcessingEntry?.(t)}};var X=[2500,4e3],Et=(e,t={})=>{let i=!1,n=x(t);B(()=>{let o=R(),r=S(\"LCP\"),s,c=L(t,$),d=(u,p,h,P,A)=>{r=S(\"LCP\",-1,u,p,h,P,A),s=E(e,r,X,t.reportAllChanges),i=!1,u===\"soft-navigation\"&&(o=R(!0))},l=u=>{c._softNavigationEntryMap&&u.navigationId&&at(c._softNavigationEntryMap,u),i||s(!0),d(\"soft-navigation\",u.navigationId,u.interactionId,u.name,u.startTime);let p=u.getLargestInteractionContentfulPaint?.();p&&v([p])},v=u=>{!t.reportAllChanges&&!n&&(u=u.slice(-1));for(let p of u){if(!p)continue;if(p.entryType===\"soft-navigation\"){l(p);continue}let h=0,P=[],A=p.startTime;if(p.entryType===\"largest-contentful-paint\")h=Math.max(p.startTime-F(),0),c._processEntry(p),P=[p];else if(p.entryType===\"interaction-contentful-paint\"){let a=p;if(!r.navigationId||\"interactionId\"in a&&a.interactionId!=r.navigationInteractionId)continue;A=a.largestContentfulPaint?.renderTime||0,h=Math.max(A-p.startTime,0),a.largestContentfulPaint&&(c._processEntry(a.largestContentfulPaint),P=[a.largestContentfulPaint])}A<o.firstHiddenTime&&(r.value=h,r.entries=P,s())}},T=[\"largest-contentful-paint\"];n&&T.push(\"interaction-contentful-paint\",\"soft-navigation\");let f=b(T,v);if(f){s=E(e,r,X,t.reportAllChanges);let u=[\"keydown\",\"click\",\"visibilitychange\"],p=h=>{if(h.isTrusted&&!i){let P=r.id;K(()=>{if(!i){if(!n){f.disconnect();for(let A of u)removeEventListener(A,p,{capture:!0})}P===r.id&&(i=!0,s(!0))}})}};for(let h of u)addEventListener(h,p,{capture:!0});C(h=>{d(\"back-forward-cache\",r.navigationId,r.navigationInteractionId,r.navigationURL,N()),s=E(e,r,X,t.reportAllChanges),H(()=>{r.value=performance.now()-h.timeStamp,i=!0,s(!0)})})}})};var Z=[800,1800],St=e=>{document.prerendering?B(()=>St(e)):document.readyState!==\"complete\"?addEventListener(\"load\",()=>St(e),!0):setTimeout(e)},bt=(e,t={})=>{let i=x(t),n=S(\"TTFB\"),o=E(e,n,Z,t.reportAllChanges);St(()=>{let r=_();if(r){let s=r.responseStart;n.value=Math.max(s-F(),0),n.entries=[r],o(!0),C(()=>{n=S(\"TTFB\",0,\"back-forward-cache\",n.navigationId,n.navigationInteractionId,n.navigationURL,N()),o=E(e,n,Z,t.reportAllChanges),o(!0)}),i&&b([\"soft-navigation\"],d=>{d.forEach(l=>{l.navigationId&&(n=S(\"TTFB\",0,\"soft-navigation\",l.navigationId,l.interactionId,l.name,l.startTime),n.entries=[l],o=E(e,n,Z,t.reportAllChanges),o(!0))})},t)}})};var ut={};Ft(ut,{CLSThresholds:()=>nt,FCPThresholds:()=>z,INPThresholds:()=>it,LCPThresholds:()=>X,TTFBThresholds:()=>Z,onCLS:()=>Vt,onFCP:()=>qt,onINP:()=>Gt,onLCP:()=>zt,onTTFB:()=>Jt});var O=e=>{if(document.readyState===\"loading\")return\"loading\";let t=_();if(t){if(e<t.domInteractive)return\"loading\";if(t.domContentLoadedEventStart===0||e<t.domContentLoadedEventStart)return\"dom-interactive\";if(t.domComplete===0||e<t.domComplete)return\"dom-content-loaded\"}return\"complete\"};var oe=e=>{let t=e.nodeName;return e.nodeType===1?t.toLowerCase():t.toUpperCase().replace(\/^#\/,\"\")};var Q=e=>{let t=\"\";try{for(;e?.nodeType!==9;){let i=e,n=i.id?\"#\"+i.id:[oe(i),...Array.from(i.classList??[]).sort()].join(\".\");if(t.length+n.length>99)return t||n;if(t=t?n+\">\"+t:n,i.id)break;e=i.parentNode}}catch{}return t};var ae=e=>e.reduce((t,i)=>t.value>i.value?t:i),Ut=e=>e.find(t=>t.node?.nodeType===1)||e[0],Vt=(e,t={})=>{t=Object.assign({},t);let i=L(t,G),n=new WeakMap;i._onAfterProcessingUnexpectedShift=r=>{if(r?.sources?.length){let s=Ut(r.sources),c=s?.node;if(c){let d=t.generateTarget?.(c)??Q(c);n.set(s,d)}}};let o=r=>{let s={};if(r.entries.length){let c=ae(r.entries);if(c?.sources?.length){let d=Ut(c.sources);d&&(s={largestShiftTarget:n.get(d),largestShiftTime:c.startTime,largestShiftValue:c.value,largestShiftSource:d,largestShiftEntry:c,loadState:O(c.startTime)})}}return Object.assign(r,{attribution:s})};gt(r=>{e(o(r))},t)};var qt=(e,t={})=>{t=Object.assign({},t);let i=L(t,j);x(t)&&(i._softNavigationEntryMap=new Map);let n=o=>{let r={timeToFirstByte:0,firstByteToFCP:o.value,loadState:O(N())};if(o.navigationType!==\"soft-navigation\"){if(o.entries.length){let c=_(),d=o.entries.at(-1);if(c){let l=c.responseStart,v=c.activationStart||0,T=Math.max(0,l-v);r={timeToFirstByte:T,firstByteToFCP:o.value-T,loadState:O(o.entries[0].startTime),navigationEntry:c,fcpEntry:d}}}}else{let c=i._softNavigationEntryMap?.get(o.navigationId);c&&(r={timeToFirstByte:0,firstByteToFCP:o.value,loadState:\"complete\",navigationEntry:c})}return Object.assign(o,{attribution:r})};et(o=>{e(n(o))},t)};var Ht=10,Gt=(e,t={})=>{t=Object.assign({},t);let i=L(t,J),n=[],o=[],r=0,s=new WeakMap,c=new WeakMap,d=!1,l=a=>{n=n.concat(a),f()},v=a=>{if(!c.get(a)){let g=a.entries.find(m=>m.target)?.target;if(g){let m=t.generateTarget?.(g)??Q(g);c.set(a,m)}else{let m=a.entries.find(y=>y.targetSelector)?.targetSelector;m&&c.set(a,m)}}},T=a=>{let g=a.startTime+a.duration,m;r=Math.max(r,a.processingEnd);for(let y=o.length-1;y>=0;y--){let I=o[y];if(Math.abs(g-I.renderTime)<=8){m=I,m.startTime=Math.min(a.startTime,m.startTime),m.processingStart=Math.min(a.processingStart,m.processingStart),m.processingEnd=Math.max(a.processingEnd,m.processingEnd),t.includeProcessedEventEntries&&m.entries.push(a);break}}m||(m={startTime:a.startTime,processingStart:a.processingStart,processingEnd:a.processingEnd,renderTime:g,entries:t.includeProcessedEventEntries?[a]:[]},o.push(m)),a.interactionId&&s.set(a,m),f()},f=()=>{d||(d=!0,K(u))},u=()=>{let a=new Set(i._longestInteractionList.map(I=>s.get(I.entries[0]))),g=o.length-Ht;o=o.filter((I,M)=>M>=g||a.has(I));let m=new Set;for(let I of o){let M=h(I.startTime,I.processingEnd);for(let D of M)m.add(D)}let y=n.length-Ht;n=n.filter((I,M)=>m.has(I)||M>=y&&I.startTime>r),d=!1};async function p(a){if(!t.onEachInteraction||(await Promise.resolve(),!a.interactionId))return;let g=A({entries:[a],name:\"INP\",rating:\"good\",value:a.duration,delta:a.duration,navigationId:a.navigationId,navigationType:\"navigate\",id:\"N\/A\"});t.onEachInteraction(g)}i._onBeforeProcessingEntry=a=>{p(a),T(a)},i._onAfterProcessingINPCandidate=v;let h=(a,g)=>{let m=[];for(let y of n)if(!(y.startTime+y.duration<a)){if(y.startTime>g)break;m.push(y)}return m},P=a=>{let g=a.interactionTime,m=a.nextPaintTime;if(!a.longAnimationFrameEntries?.length||!g||!m)return;let y=a.inputDelay,I=a.processingDuration,M=0,D=0,Y=0,tt=0,q,k;for(let rt of a.longAnimationFrameEntries){D=D+rt.startTime+rt.duration-rt.styleAndLayoutStart;for(let w of rt.scripts){let _t=w.startTime+w.duration;if(_t<g)continue;let ot=_t-Math.max(g,w.startTime),At=w.duration?ot\/w.duration*w.forcedStyleAndLayoutDuration:0;M+=ot-At,D+=At,ot>tt&&(k=w.startTime<g+y?\"input-delay\":w.startTime>=g+y+I?\"presentation-delay\":\"processing-duration\",q=w,tt=ot)}}let U=a.longAnimationFrameEntries.at(-1),Mt=U?U.startTime+U.duration:0;Mt>=g+y+I&&(Y=m-Mt),q&&k&&(a.longestScript={entry:q,subpart:k,intersectingDuration:tt}),a.totalScriptDuration=M,a.totalStyleAndLayoutDuration=D,a.totalPaintDuration=Y,a.totalUnattributedDuration=m-g-M-D-Y},A=a=>{if(a.entries.length===0){let k=a.navigationStartTime||0,U={processedEventEntries:[],longAnimationFrameEntries:[],inputDelay:0,processingDuration:0,presentationDelay:a.value,loadState:O(k)};return Object.assign(a,{attribution:U})}let g=a.entries[0],m=s.get(g),y=Math.max(m.processingStart,g.startTime),I=Math.max(g.startTime+g.duration,y),M=Math.min(m.processingEnd,I),D=m.entries.sort((k,U)=>k.processingStart-U.processingStart),Y=h(g.startTime,M),tt=i._longestInteractionMap.get(g.interactionId),q={interactionTarget:c.get(tt),interactionType:g.name.startsWith(\"key\")?\"keyboard\":\"pointer\",interactionTime:g.startTime,nextPaintTime:I,processedEventEntries:D,longAnimationFrameEntries:Y,inputDelay:y-g.startTime,processingDuration:M-y,presentationDelay:I-M,loadState:O(g.startTime),longestScript:void 0,totalScriptDuration:void 0,totalStyleAndLayoutDuration:void 0,totalPaintDuration:void 0,totalUnattributedDuration:void 0};return P(q),Object.assign(a,{attribution:q})};b([\"long-animation-frame\"],l,t),It(a=>{e(A(a))},t)};var se=50,jt=se,lt=[];b([\"resource\"],e=>{for(let t of e)lt.push(t),lt.length>jt&&lt.shift()});var zt=(e,t={})=>{t=Object.assign({},t),t.resourceBufferSize!=null&&(jt=t.resourceBufferSize);let i=L(t,$),n=new WeakMap;x(t)&&(i._softNavigationEntryMap=new Map),i._onBeforeProcessingEntry=r=>{let s=r.element;if(s){let c=t.generateTarget?.(s)??Q(s);n.set(r,c)}else r.id&&n.set(r,`#${r.id}`)};let o=r=>{let s={timeToFirstByte:0,resourceLoadDelay:0,resourceLoadDuration:0,elementRenderDelay:r.value};if(r.entries.length){let c=r.entries.at(-1),d=u=>u.name===c.url&&(u.requestStart||u.startTime)<=c.startTime,l=c.url&&(lt.findLast(d)||performance.getEntriesByType(\"resource\").findLast(d));s.target=n.get(c),s.lcpEntry=c,c.url&&(s.url=c.url),l&&(s.lcpResourceEntry=l);let v,T=0,f=0;if(r.navigationType!==\"soft-navigation\"?(v=_(),T=v?.activationStart??0,f=v?.responseStart??0):(T=r.navigationStartTime||0,v=i._softNavigationEntryMap?.get(r.navigationId)),v){let u=Math.max(0,f-T),p=Math.max(u,l?(l.requestStart||l.startTime)-T:0),h=Math.min(r.value,Math.max(p,l?l.responseEnd-T:0));s={...s,timeToFirstByte:u,resourceLoadDelay:p-u,resourceLoadDuration:h-p,elementRenderDelay:r.value-h,navigationEntry:v}}}return Object.assign(r,{attribution:s})};Et(r=>{e(o(r))},t)};var ce=e=>{let t=e.entries[0],i={waitingDuration:0,cacheDuration:0,dnsDuration:0,connectionDuration:0,requestDuration:0,navigationEntry:t};if(e.entries.length&&t instanceof PerformanceNavigationTiming){let o=t.activationStart||0,r=Math.max((t.workerStart||t.fetchStart||0)-o,0),s=Math.max(t.domainLookupStart-o,0),c=Math.max(t.connectStart-o,0),d=Math.max(t.connectEnd-o,0);i={waitingDuration:r,cacheDuration:s-r,dnsDuration:c-s,connectionDuration:d-c,requestDuration:e.value-d,navigationEntry:t}}return Object.assign(e,{attribution:i})},Jt=(e,t={})=>{bt(i=>{e(ce(i))},t)};var Lt={};Ft(Lt,{onEachLayoutShift:()=>ue});function ue(e){new PerformanceObserver(i=>{let n=i.getEntries().filter(o=>\"hadRecentInput\"in o);for(let o of n){if(o.hadRecentInput)continue;let r=o.sources.map(s=>s.node).filter(s=>s instanceof Node);e({attribution:{affectedNodes:r},entry:o,value:o.value})}}).observe({type:\"layout-shift\",buffered:!0})}var Kt=\"__chromium_devtools_metrics_reporter\",$t=\"__chromium_devtools_kill_live_metrics\";function Ct(e){return`layout-shift-${e.value}-${e.startTime}`}function fe(e){return e.map(t=>(t.scripts=t.scripts.slice().sort((i,n)=>n.duration-i.duration).slice(0,10).sort((i,n)=>i.startTime-n.startTime),t))}function Xt(e){let t={name:\"InteractionEntry\",duration:e.value,subparts:{inputDelay:e.attribution.inputDelay,processingDuration:e.attribution.processingDuration,presentationDelay:e.attribution.presentationDelay},startTime:e.entries?.[0]?.startTime,navigationId:e.navigationId,entryGroupId:e.entries?.[0]?.interactionId,nextPaintTime:e.attribution.nextPaintTime,interactionType:e.attribution.interactionType,eventName:e.entries?.[0]?.name,longAnimationFrameEntries:fe(e.attribution.longAnimationFrameEntries?.slice(-5).map(n=>n.toJSON())??[])},i=e.attribution.interactionTarget;return i&&(t.nodeIndex=Number(i)),t}function Zt(e){return{name:\"INP\",value:e.value,subparts:{inputDelay:e.attribution.inputDelay,processingDuration:e.attribution.processingDuration,presentationDelay:e.attribution.presentationDelay},startTime:e.entries?.[0]?.startTime,entryGroupId:e.entries?.[0]?.interactionId,interactionType:e.attribution.interactionType}}var{onLCP:pe,onCLS:me,onINP:ge}=ut,{onEachLayoutShift:ve}=Lt,xt=new AbortController,te=e=>{let t=e.addEventListener;e.addEventListener=function(i,n,o){let r=typeof o==\"boolean\"?{capture:o}:{...o};return r.signal?r.signal=AbortSignal.any([r.signal,xt.signal]):r.signal=xt.signal,t.call(this,i,n,r)}};te(Window.prototype);te(Document.prototype);var dt=new Set,Pt=class extends globalThis.PerformanceObserver{constructor(t){super(t),dt.add(this)}disconnect(){super.disconnect(),dt.delete(this)}},pt=[],Qt=new WeakMap;function Nt(e){let t=Qt.get(e);return t!==void 0||(t=pt.length,pt.push(new WeakRef(e)),Qt.set(e,t)),t}globalThis.PerformanceObserver=Pt;var Yt=!1;window[$t]=()=>{if(!Yt){for(let e of dt)e.disconnect();dt.clear(),xt.abort(),pt.length=0,Yt=!0}};function W(e){let t=JSON.stringify(e);window[Kt]?.(t)}window.getNodeForIndex=e=>pt[e].deref();function Te(){if(document.prerendering)return!0;let e=self.performance.getEntriesByType?.(\"navigation\")[0]?.activationStart;return e!==void 0&&e>0}var ft=null;function he(){W({name:\"reset\"}),new PerformanceObserver(i=>{for(let n of i.getEntries())ft===null&&!Te()&&(ft=n.name===\"hidden\")}).observe({type:\"visibility-state\",buffered:!0}),C(()=>{ft=!1,W({name:\"reset\",navigationType:\"back-forward-cache\"})});let e;pe(i=>{e&&i.navigationId&&i.navigationId!==e&&W({name:\"reset\",url:window.location.href,navigationType:i.navigationType}),e=i.navigationId;let n={name:\"LCP\",value:i.value,startedHidden:!!ft,subparts:{timeToFirstByte:i.attribution.timeToFirstByte,resourceLoadDelay:i.attribution.resourceLoadDelay,resourceLoadTime:i.attribution.resourceLoadDuration,elementRenderDelay:i.attribution.elementRenderDelay}},o=i.attribution.lcpEntry?.element;o&&(n.nodeIndex=Nt(o)),W(n)},{reportAllChanges:!0,reportSoftNavs:window.devToolsReportSoftNavs}),me(i=>{let n={name:\"CLS\",value:i.value,clusterShiftIds:i.entries.map(Ct)};W(n)},{reportAllChanges:!0,reportSoftNavs:window.devToolsReportSoftNavs});function t(i){W(Xt(i))}ge(i=>{W(Zt(i))},{reportAllChanges:!0,durationThreshold:0,includeProcessedEventEntries:!1,reportSoftNavs:window.devToolsReportSoftNavs,onEachInteraction:t,generateTarget(i){if(i)return String(Nt(i))}}),ve(i=>{let n={name:\"LayoutShift\",score:i.value,uniqueLayoutShiftId:Ct(i.entry),affectedNodeIndices:i.attribution.affectedNodes.map(Nt)};W(n)})}he();})();\n","worldName":"DevTools Performance Metrics"}},"t":517}
+{"kind":"in","message":{"error":{"code":-32601,"message":"'Page.addScriptToEvaluateOnNewDocument' wasn't found"},"id":43},"t":517}
+{"kind":"console","level":"error","t":517,"text":"Request Page.addScriptToEvaluateOnNewDocument failed. {\"code\":-32601,\"message\":\"'Page.addScriptToEvaluateOnNewDocument' wasn't found\"}"}
+{"args":["[function]"],"kind":"host","name":"setAddExtensionCallback","t":608}
+{"args":["releaseNoteVersionSeen","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":609}
+{"args":["help.show-release-note","{\"synced\":false}"],"kind":"host","name":"registerPreference","t":609}
+{"args":["releaseNoteVersionSeen","158"],"kind":"host","name":"setPreference","t":609}
+{"args":["{\"name\":1185885807,\"numeric_value\":0}"],"kind":"host","name":"recordSettingAccess","t":610}
+{"args":["{\"name\":821792956,\"numeric_value\":1}"],"kind":"host","name":"recordSettingAccess","t":610}
+{"args":["{\"name\":1185885807,\"numeric_value\":158}"],"kind":"host","name":"recordSettingAccess","t":610}
