@@ -44,6 +44,9 @@ enum WebInspector {
     /// Connects the inspector without showing it, `-[_WKInspector connect]`.
     static func connect(_ webView: WKWebView?) { of(webView)?.inspectorCall("connect") }
 
+    /// Closes the inspector and its connection, `-[_WKInspector close]`.
+    static func close(_ webView: WKWebView?) { of(webView)?.inspectorCall("close") }
+
     /// Hides the inspector's interface without closing it, `-[_WKInspector hide]`.
     static func hide(_ webView: WKWebView?) { of(webView)?.inspectorCall("hide") }
 

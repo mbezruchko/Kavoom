@@ -9,6 +9,7 @@ import WebKit
 ///   state                 the inspector's state for the tab in front
 ///   connect               -[_WKInspector connect], then how the state settles
 ///   show, hide, showhide  -[_WKInspector show] / hide, or both at once
+///   close                 -[_WKInspector close]
 ///   tap                   wraps the frontend's two ends of the channel and relays to Mn
 ///   silence on|off        keeps WebKit's interface from sending or receiving
 ///   targets               the targets WebKit's interface knows
@@ -19,6 +20,10 @@ import WebKit
 ///   embed [clear]         puts it in the tab's own window, 1×1 pt (alpha 0 with clear)
 ///   poke <seconds>|0      evaluates nothing in it on a timer, to see whether that wakes delivery
 ///   burst <n>             n evaluations at once in the page target, then how many answers came
+///   pids                  the page's and the inspector frontend's process IDs
+///   cover on|off          an opaque window over the tab's window
+///   minimize on|off       miniaturizes the tab's window, or brings it back
+///   stress on|off         DOM churn and console.log in the page, 2,000 of each a second
 ///   host [hidden]         puts the inspector's web view in a window off screen (or one ordered out)
 ///   trace                 ⌥⌘I's toggle, with the state sampled every 100 ms for 3 s
 @MainActor
@@ -28,6 +33,7 @@ enum DevToolsSpike {
     private static let handler = TapHandler()
     private static var hostWindow: NSWindow?
     private static var pokeTimer: Timer?
+    private static var coverWindow: NSWindow?
 
     static func run(_ arg: String, webView: WKWebView?) {
         let parts = arg.split(separator: " ", maxSplits: 1).map(String.init)
@@ -45,6 +51,9 @@ enum DevToolsSpike {
         case "hide":
             WebInspector.hide(webView)
             sample("hide", webView)
+        case "close":
+            WebInspector.close(webView)
+            sample("close", webView)
         case "showhide":
             WebInspector.show(webView)
             WebInspector.hide(webView)
@@ -98,6 +107,29 @@ enum DevToolsSpike {
                     handler.burst = nil
                 }
             }
+        case "pids":
+            let front = WebInspector.frontend(forPage: webView).flatMap { EnergyWatch.processID(of: $0) }
+            debugLog("spike pids: page=\(EnergyWatch.processID(of: webView).map(String.init) ?? "nil") frontend=\(front.map(String.init) ?? "nil")")
+        case "cover":
+            coverWindow?.orderOut(nil)
+            coverWindow = nil
+            if rest == "on", let window = webView.window {
+                let cover = NSWindow(contentRect: window.frame.insetBy(dx: -40, dy: -40), styleMask: [.borderless], backing: .buffered, defer: false)
+                cover.isReleasedWhenClosed = false
+                cover.backgroundColor = .black
+                cover.isOpaque = true
+                cover.level = .floating
+                cover.orderFrontRegardless()
+                coverWindow = cover
+            }
+            log("cover \(rest)", webView)
+        case "minimize":
+            if rest == "on" { webView.window?.miniaturize(nil) } else { webView.window?.deminiaturize(nil) }
+            log("minimize \(rest)", webView)
+        case "stress":
+            let script = rest == "off" ? "clearInterval(window.__mnStress), 'stopped'"
+                : "window.__mnStress = setInterval(() => { for (let i = 0; i < 100; i++) { const d = document.createElement('div'); d.textContent = i; document.body.append(d); d.remove(); console.log('mn stress', i); } }, 50), 'started'"
+            sendToPage("Runtime.evaluate", params: ["expression": script, "returnByValue": true], webView)
         case "host":
             guard let frontend = WebInspector.frontend(forPage: webView) else { debugLog("spike host: no frontend"); return }
             let window = hostWindow ?? NSWindow(contentRect: NSRect(x: -30_000, y: -30_000, width: 800, height: 600), styleMask: [.borderless],
@@ -120,7 +152,7 @@ enum DevToolsSpike {
     private static func describe(_ webView: WKWebView) -> String {
         let frontend = WebInspector.frontend(forPage: webView)
         let frontendState = frontend.map { "url=\($0.url?.absoluteString ?? "nil") loading=\($0.isLoading) window=\($0.window.map { "\($0.windowNumber) visible=\($0.isVisible)" } ?? "nil")" } ?? "none"
-        return "visible=\(WebInspector.isVisible(webView)) connected=\(WebInspector.isConnected(webView)) page=\(webView.url?.host() ?? "nil") pageLoading=\(webView.isLoading) pageWindow=\(webView.window?.windowNumber ?? -1) frontend[\(frontendState)]"
+        return "visible=\(WebInspector.isVisible(webView)) connected=\(WebInspector.isConnected(webView)) page=\(webView.url?.host() ?? "nil") pageLoading=\(webView.isLoading) pageWindow=\(webView.window?.windowNumber ?? -1) occluded=\(webView.window.map { !$0.occlusionState.contains(.visible) } ?? true) frontend[\(frontendState)]"
     }
 
     private static func log(_ label: String, _ webView: WKWebView) {
@@ -147,7 +179,8 @@ enum DevToolsSpike {
               if (window.__mnTap) return "already";
               const host = window.InspectorFrontendHost, api = window.InspectorFrontendAPI;
               if (!host || !api || typeof host.sendMessageToBackend !== "function") return "missing host or api";
-              const tap = window.__mnTap = { silenced: false, sent: 0, received: 0, minID: \(firstID) };
+              const tap = window.__mnTap = { silenced: false, sent: 0, received: 0, minID: \(firstID),
+                target: WI.pageTarget ? WI.pageTarget.identifier : (WI.mainTarget ? WI.mainTarget.identifier : null) };
               const post = (text) => { try { window.webkit.messageHandlers.mnTap.postMessage(text); } catch (e) { tap.postError = String(e); } };
               const originalSend = host.sendMessageToBackend;
               tap.send = (text) => originalSend.call(host, text);
@@ -171,7 +204,11 @@ enum DevToolsSpike {
                   if (typeof message === "string") { try { object = JSON.parse(message); } catch (e) {} }
                   const text = typeof message === "string" ? message : JSON.stringify(message);
                   if (object && ours(object)) { post(text); return; }
-                  if (object && watched.has(object.method)) post(text);
+                  if (object && watched.has(object.method)) {
+                    post(text);
+                    if (object.method === "Target.didCommitProvisionalTarget") tap.target = object.params.newTargetId;
+                    if (object.method === "Target.targetCreated" && !object.params.targetInfo.isProvisional && object.params.targetInfo.type === "page") tap.target = object.params.targetInfo.targetId;
+                  }
                   if (!tap.silenced) return original.call(this, message);
                 };
               }
@@ -187,7 +224,7 @@ enum DevToolsSpike {
     /// A command for the page target, wrapped in Target.sendMessageToTarget, as WebKit's own interface sends them.
     private static func sendToPage(_ method: String, params: [String: Any], _ webView: WKWebView) {
         guard let frontend = WebInspector.frontend(forPage: webView) else { debugLog("spike \(method): no frontend"); return }
-        frontend.evaluateJavaScript("WI.pageTarget ? WI.pageTarget.identifier : (WI.mainTarget ? WI.mainTarget.identifier : null)") { result, error in
+        frontend.evaluateJavaScript("(window.__mnTap && window.__mnTap.target) || (WI.pageTarget ? WI.pageTarget.identifier : null)") { result, error in
             MainActor.assumeIsolated {
                 guard let target = result as? String else { debugLog("spike \(method): no page target (\(String(describing: error)))"); return }
                 nextID += 1
