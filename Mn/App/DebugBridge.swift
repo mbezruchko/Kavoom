@@ -2008,6 +2008,8 @@ enum DebugBridge {
             }
         // spike <command>: Spike 0 of docs/devtools-adapter-plan.md (DevToolsSpike).
         case "spike": DevToolsSpike.run(arg, webView: controller.selectedWebView)
+        // devtools <command>: Spike 1, Chrome's DevTools frontend in a window of Mn's own (DevToolsFrontendSpike).
+        case "devtools": DevToolsFrontendSpike.run(arg)
         case "inspector":
             // inspector [toggle|console|pick|themeon|themeoff|css <path>]: does it, then logs whether the inspector shows,
             // is picking an element and has Mn's theme in it. css puts that file's CSS in place of the app's copy.
