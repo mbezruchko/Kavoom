@@ -17,10 +17,23 @@ enum WebInspector {
 
     static func isPickingElement(_ webView: WKWebView?) -> Bool { of(webView)?.inspectorFlag("isElementSelectionActive") ?? false }
 
-    /// Shows the inspector, or puts it away when it already shows (⌥⌘I again, as in Safari and Chrome).
+    /// Shows the inspector, or puts it away when it's on screen (⌥⌘I again, as in Safari and Chrome).
     static func toggle(_ webView: WKWebView?) {
         guard let webView, let inspector = of(webView) else { return }
-        if inspector.inspectorFlag("isVisible") { inspector.inspectorCall("close") } else { run("show", on: webView) }
+        if isOnScreen(inspector) { inspector.inspectorCall("close") } else { showAfresh(inspector, on: webView) }
+    }
+
+    /// Whether the inspector's interface is really showing: WebKit's `isVisible` and a frontend in a visible window.
+    /// Going by `isVisible` alone, a flag left true with nothing on screen would make ⌥⌘I close instead of open.
+    private static func isOnScreen(_ inspector: NSObject) -> Bool {
+        guard inspector.inspectorFlag("isVisible"), let frontend = frontend(of: inspector), let window = frontend.window else { return false }
+        return window.isVisible && !frontend.isHiddenOrHasHiddenAncestor
+    }
+
+    /// Shows the inspector, closing it first when WebKit thinks it's already showing but it isn't.
+    private static func showAfresh(_ inspector: NSObject, on webView: WKWebView) {
+        if inspector.inspectorFlag("isVisible") { inspector.inspectorCall("close") }
+        run("show", on: webView)
     }
 
     static func show(_ webView: WKWebView?) { run("show", on: webView) }
@@ -30,7 +43,7 @@ enum WebInspector {
     /// Pick an element on the page to see it in the inspector, shown first if need be. Again, and picking stops.
     static func toggleElementSelection(_ webView: WKWebView?) {
         guard let webView, let inspector = of(webView) else { return }
-        if !inspector.inspectorFlag("isVisible") { run("show", on: webView) }
+        if !isOnScreen(inspector) { showAfresh(inspector, on: webView) }
         inspector.inspectorCall("toggleElementSelection")
     }
 
