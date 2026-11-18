@@ -2007,21 +2007,22 @@ enum DebugBridge {
                 try? info.write(toFile: String(arg[arg.index(after: space)...]), atomically: true, encoding: .utf8)
             }
         case "inspector":
-            // inspector [toggle|console|pick]: does it, then logs whether the inspector shows and is picking an element.
+            // inspector [toggle|console|pick|themeon|themeoff|css <path>]: does it, then logs whether the inspector shows,
+            // is picking an element and has Mn's theme in it. css puts that file's CSS in place of the app's copy.
+            if arg.hasPrefix("css ") { InspectorTheming.reload(from: String(arg.dropFirst(4))) }
             switch arg {
             case "toggle": controller.showWebInspector(nil)
+            case "themeon": DeveloperTools.themesInspector = true
+            case "themeoff": DeveloperTools.themesInspector = false
             case "console": controller.showJavaScriptConsole(nil)
             case "pick": controller.inspectElement(nil)
             default: break
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-                guard let webView = controller.selectedWebView,
-                      let inspector = webView.perform(NSSelectorFromString("_inspector"))?.takeUnretainedValue() as? NSObject else { return }
-                func flag(_ name: String) -> Bool {
-                    typealias Getter = @convention(c) (AnyObject, Selector) -> Bool
-                    return unsafeBitCast(inspector.method(for: NSSelectorFromString(name)), to: Getter.self)(inspector, NSSelectorFromString(name))
-                }
-                debugLog("inspector \(arg) => visible=\(flag("isVisible")) picking=\(flag("isElementSelectionActive"))")
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1))
+                let webView = controller.selectedWebView
+                let themed = await InspectorTheming.isThemed(webView).map(String.init) ?? "unknown"
+                debugLog("inspector \(arg) => visible=\(WebInspector.isVisible(webView)) picking=\(WebInspector.isPickingElement(webView)) themed=\(themed)")
             }
         case "altsvc":
             // altsvc [forget]: the sites WebKit keeps HTTP/3 for, and the other data they have, before and after forgetting.

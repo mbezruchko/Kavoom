@@ -784,10 +784,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
     }
 
     @objc func showWebInspector(_ sender: Any?) {
-        guard let webView = tab.webView, webView.responds(to: NSSelectorFromString("_inspector")),
-              let inspector = webView.perform(NSSelectorFromString("_inspector"))?.takeUnretainedValue() as? NSObject,
-              inspector.responds(to: NSSelectorFromString("show")) else { return }
-        inspector.perform(NSSelectorFromString("show"))
+        WebInspector.show(tab.webView)
     }
 
     // MARK: Closing

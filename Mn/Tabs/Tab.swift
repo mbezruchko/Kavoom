@@ -556,6 +556,7 @@ final class Tab: NSObject {
         webView.allowsBackForwardNavigationGestures = false
         webView.allowsMagnification = true
         webView.isInspectable = true
+        InspectorTheming.watch(webView)
         Self.stopsAutomaticInsets(webView)
         #if DEBUG
         // Lets scripted screenshots capture pages while the window is behind other apps.
@@ -1911,6 +1912,7 @@ extension Tab: WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        InspectorTheming.watch(webView)
         isLeavingPage = false
         // Page committed: no fallback needed.
         pendingHTTPFallback = nil

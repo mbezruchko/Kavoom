@@ -1,0 +1,207 @@
+/*
+ * Mn's look for WebKit's Web Inspector (InspectorTheming.swift injects it), modeled on Chrome DevTools. It overrides
+ * the variables and a few rules of the inspector's own Main.css, so light and dark follow the system, as the
+ * inspector itself does. The dark colors are Chrome's own, read off a screenshot; the light ones are Chrome's
+ * light theme. Settings › Developer › Custom DevTools theme turns it off.
+ */
+
+:root {
+    --mn-surface: #FFFFFF;
+    --mn-toolbar: #F1F3F4;
+    --mn-section: #F1F3F4;
+    --mn-divider: #CACDD1;
+    --mn-hairline: #E3E5E8;
+    --mn-text: #1F1F1F;
+    --mn-text-secondary: #474747;
+    --mn-text-tertiary: #757575;
+    --mn-accent: #0B57D0;
+    --mn-selection: #D3E3FD;
+    --mn-selection-unfocused: #E8EAED;
+    --mn-tag: #881280;
+    --mn-attribute: #994500;
+    --mn-value: #1A1AA6;
+    --mn-property: #C80000;
+
+    --mn-ui-font: -apple-system, BlinkMacSystemFont, sans-serif;
+    --mn-code-font: ui-monospace, "SF Mono", Menlo, monospace;
+    --mn-font-size: 12px;
+}
+
+/* On the Mac the inspector sets its colors again on body.mac-platform, so they're mapped there too. */
+:root,
+body.mac-platform,
+body:not(.mac-platform) {
+    --background-color: var(--mn-surface);
+    --background-color-content: var(--mn-surface);
+    --background-color-secondary: var(--mn-section);
+    --panel-background-color: var(--mn-surface);
+    --panel-background-color-light: var(--mn-surface);
+    --border-color: var(--mn-divider);
+    --border-color-secondary: var(--mn-hairline);
+    --text-color: var(--mn-text);
+    --text-color-secondary: var(--mn-text-secondary);
+    --text-color-tertiary: var(--mn-text-tertiary);
+    --selected-background-color: var(--mn-selection);
+    --selected-background-color-unfocused: var(--mn-selection-unfocused);
+    --selected-foreground-color: var(--mn-text);
+    --glyph-color-active: var(--mn-accent);
+    --syntax-highlight-boolean-color: var(--mn-tag);
+    --syntax-highlight-string-color: var(--mn-value);
+    --navigation-bar-height: 28px;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --mn-surface: #282828;
+        --mn-toolbar: #3C3C3C;
+        --mn-section: #2D2E31;
+        --mn-divider: #5E5E5E;
+        --mn-hairline: #3C3C3C;
+        --mn-text: #E3E3E3;
+        --mn-text-secondary: #C7C7C7;
+        --mn-text-tertiary: #8F8F8F;
+        --mn-accent: #ADC6F8;
+        --mn-selection: #194975;
+        --mn-selection-unfocused: #3C3C3C;
+        --mn-tag: #86AAF5;
+        --mn-attribute: #ADC6F8;
+        --mn-value: #F89260;
+        --mn-property: #6ED2F9;
+    }
+}
+
+body {
+    font-family: var(--mn-ui-font);
+    font-size: var(--mn-font-size);
+}
+
+/* Code in SF Mono, at Chrome's size. */
+.CodeMirror,
+.source-code,
+.syntax-highlighted,
+.tree-outline.dom,
+.spreadsheet-css-declaration,
+.console-messages .console-message-text,
+.console-prompt {
+    font-family: var(--mn-code-font) !important;
+    font-size: var(--mn-font-size) !important;
+}
+
+/* The tab bar: flat, a quiet name for each tab, and the one in front in the accent with a line under it. */
+/* The inspector sets these for every platform, window state and hover, so !important is the one way past all of them. */
+.tab-bar {
+    --tab-bar-background: var(--mn-toolbar) !important;
+    --tab-item-light-border-color: transparent !important;
+    --tab-item-medium-border-color: transparent !important;
+    --tab-item-dark-border-color: var(--mn-hairline) !important;
+}
+
+.tab-bar > .tabs > .item {
+    --tab-item-background: var(--mn-toolbar) !important;
+    padding: 0 10px;
+}
+
+.tab-bar > .tabs > .item:not(.disabled).selected {
+    box-shadow: inset 0 -2px 0 var(--mn-accent);
+}
+
+.tab-bar > .tabs > .item:not(.selected, .disabled):hover > .name {
+    color: var(--mn-text);
+}
+
+.tab-bar > .tabs > .item > .name,
+body.window-inactive .tab-bar > .tabs > .item > .name {
+    color: var(--mn-text-secondary);
+}
+
+.tab-bar > .tabs > .item:not(.disabled).selected > .name,
+body.window-inactive .tab-bar > .tabs > .item:not(.disabled).selected > .name {
+    color: var(--mn-accent);
+}
+
+/* The sidebar's own tabs (Styles, Computed, Layout…) the same way, instead of filled pills. */
+.navigation-bar .item.radio.button.text-only {
+    color: var(--mn-text-secondary);
+    padding: 4px 8px 6px;
+}
+
+.navigation-bar .item.radio.button.text-only::before {
+    display: none;
+}
+
+.navigation-bar .item.radio.button.text-only:is(.selected, :hover) {
+    color: var(--mn-accent);
+}
+
+.navigation-bar .item.radio.button.text-only.selected {
+    box-shadow: inset 0 -2px 0 var(--mn-accent);
+}
+
+/* The DOM tree's colors: tags, attribute names, attribute values, as Chrome has them. */
+.syntax-highlighted .html-tag {
+    color: var(--mn-tag);
+}
+
+.syntax-highlighted .html-attribute-name {
+    color: var(--mn-attribute);
+}
+
+.syntax-highlighted .html-attribute-value {
+    color: var(--mn-value);
+}
+
+.syntax-highlighted :is(.html-doctype, .html-processing-instruction) {
+    color: var(--mn-text-tertiary);
+}
+
+.tree-outline.dom li > span > .html-text-node {
+    color: var(--mn-text);
+}
+
+/* Styles: Chrome's spacing, property names in their own color, values in the text color, and each rule's source
+ * on the right as an underlined link. */
+.spreadsheet-css-declaration {
+    --css-declaration-vertical-padding: 6px;
+    --css-declaration-horizontal-padding: 8px;
+    color: var(--mn-text);
+    border-bottom: 1px solid var(--mn-hairline);
+}
+
+.spreadsheet-css-declaration .header {
+    padding-top: 4px;
+}
+
+body:not(.meta-key-pressed) .spreadsheet-style-declaration-editor > .property:not(.disabled, .invalid-name, .invalid-value, .other-vendor, .overridden) > .content .name:not(.editing),
+body.meta-key-pressed .spreadsheet-style-declaration-editor > .property:not(.disabled, .invalid-name, .invalid-value, .other-vendor, .overridden) > .content .name:not(:hover, .editing) {
+    color: var(--mn-property);
+}
+
+.spreadsheet-style-declaration-editor > .property {
+    line-height: 18px;
+}
+
+.spreadsheet-css-declaration .origin,
+.spreadsheet-css-declaration .origin .go-to-link {
+    font: var(--mn-font-size) var(--mn-code-font);
+    color: var(--mn-text);
+}
+
+.spreadsheet-css-declaration .origin .go-to-link {
+    text-decoration: underline;
+    text-decoration-color: var(--mn-text-tertiary);
+}
+
+.spreadsheet-css-declaration .origin .go-to-link:hover {
+    color: var(--mn-accent);
+}
+
+.spreadsheet-css-declaration .selector.style-attribute {
+    font: var(--mn-font-size) var(--mn-code-font);
+    color: var(--mn-text-tertiary);
+}
+
+.details-section > .header {
+    color: var(--mn-text-secondary);
+    background-color: var(--mn-section);
+    font-weight: 500;
+}

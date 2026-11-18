@@ -958,6 +958,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private let developerToolsToggle = Toggle()
     private let developerBarToggle = Toggle()
     private let developerTrustToggle = Toggle()
+    private let developerInspectorThemeToggle = Toggle()
     private let localServersGroup = FormGroup()
     private let addSiteButton = PillButton(title: String(localized: "Add Site…", comment: "Button beside Sites in Developer Mode in Settings › Developer: opens the sheet that turns Developer Mode on for a site."))
     private var developerToken: SignalToken?
@@ -1377,6 +1378,11 @@ final class SettingsView: NSView, NSTextFieldDelegate {
                                         detail: String(localized: "In the bar above a page in Developer Mode: its full address, the console, inspecting an element, the page’s look and size, and more. Off, they’re in the site’s controls.",
                                                        comment: "Explanation under “Tools above the page” in Settings › Developer."),
                                         control: developerBarToggle))
+        developerInspectorThemeToggle.onChange = { on in DeveloperTools.themesInspector = on }
+        developerToolsGroup.add(FormRow(title: String(localized: "Custom DevTools theme", comment: "A setting in Settings › Developer: the Web Inspector in Mn's own colors and type."),
+                                        detail: String(localized: "The Web Inspector in Mn’s colors and type, light or dark as your Mac is. Off, it looks as WebKit draws it.",
+                                                       comment: "Explanation under “Custom DevTools theme” in Settings › Developer."),
+                                        control: developerInspectorThemeToggle))
         developerTrustToggle.onChange = { on in DeveloperTools.trustsLocalServers = on }
         localServersGroup.add(FormRow(title: String(localized: "Trust certificates of servers on this Mac", comment: "A setting in Settings › Developer, under Local Servers: a development site served from this Mac over https with a certificate of its own opens without the warning."),
                                       detail: String(localized: "A development site at localhost or 127.0.0.1 that uses its own certificate for https opens without the warning. Only for servers on this Mac, and only the certificate first shown.",
@@ -1390,6 +1396,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
             if self.developerToolsToggle.isOn != DeveloperTools.isOn { self.developerToolsToggle.isOn = DeveloperTools.isOn }
             if self.developerBarToggle.isOn != DeveloperTools.showsInBar { self.developerBarToggle.isOn = DeveloperTools.showsInBar }
             if self.developerTrustToggle.isOn != DeveloperTools.trustsLocalServers { self.developerTrustToggle.isOn = DeveloperTools.trustsLocalServers }
+            if self.developerInspectorThemeToggle.isOn != DeveloperTools.themesInspector { self.developerInspectorThemeToggle.isOn = DeveloperTools.themesInspector }
             self.reloadDevelopmentSites()
             self.reloadPageSizes()
             if self.pane == .developer || self.isSearching { self.layoutDocument() }
@@ -3554,6 +3561,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         developerToolsToggle.isOn = DeveloperTools.isOn
         developerBarToggle.isOn = DeveloperTools.showsInBar
         developerTrustToggle.isOn = DeveloperTools.trustsLocalServers
+        developerInspectorThemeToggle.isOn = DeveloperTools.themesInspector
         refreshAIApps()
         newTabPlace.selectedIndex = TabManager.NewTabPlace.allCases.firstIndex(of: TabManager.newTabPlace) ?? 0
         refreshNewTabPlace()

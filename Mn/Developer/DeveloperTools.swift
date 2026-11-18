@@ -36,6 +36,20 @@ enum DeveloperTools {
         }
     }
 
+    private static let inspectorThemeKey = "DeveloperInspectorTheme"
+
+    /// Settings › Developer › Custom DevTools theme: the Web Inspector in Mn's colors and type (`InspectorTheming`).
+    /// On until you turn it off.
+    static var themesInspector: Bool {
+        get { defaults.object(forKey: inspectorThemeKey) as? Bool ?? true }
+        set {
+            guard newValue != themesInspector else { return }
+            defaults.set(newValue, forKey: inspectorThemeKey)
+            InspectorTheming.refresh()
+            changed.send()
+        }
+    }
+
     private static let trustKey = "DeveloperTrustsLocalServers"
 
     /// Settings › Developer › Trust certificates of servers on this Mac. Off until you turn it on.

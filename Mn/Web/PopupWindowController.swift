@@ -243,6 +243,7 @@ final class PopupWindowController: NSWindowController, NSWindowDelegate, WKUIDel
         webView.uiDelegate = self
         webView.navigationDelegate = self
         webView.isInspectable = true
+        InspectorTheming.watch(webView)
 
         observations = [
             // A change of address while nothing loads is the page's own (a sign-in moving on with pushState); one
@@ -490,6 +491,7 @@ final class PopupWindowController: NSWindowController, NSWindowDelegate, WKUIDel
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        InspectorTheming.watch(webView)
         openedByRule = false
         PageDialogs.pageLoaded(webView)
         shownURL = webView.url

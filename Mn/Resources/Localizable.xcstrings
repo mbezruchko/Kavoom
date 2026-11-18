@@ -3792,6 +3792,17 @@
         }
       }
     },
+    "Custom DevTools theme" : {
+      "comment" : "A setting in Settings › Developer: the Web Inspector in Mn's own colors and type.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自定义开发者工具主题"
+          }
+        }
+      }
+    },
     "Follow Setting" : {
       "comment" : "A choice for JavaScript in Settings › Privacy › Sites: the site follows Settings › Privacy › JavaScript.",
       "localizations" : {
@@ -3810,6 +3821,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "网站图标"
+          }
+        }
+      }
+    },
+    "The Web Inspector in Mn’s colors and type, light or dark as your Mac is. Off, it looks as WebKit draws it." : {
+      "comment" : "Explanation under “Custom DevTools theme” in Settings › Developer.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网页检查器使用 Mn 的颜色和字体，随你的 Mac 显示浅色或深色。关闭后，它保持 WebKit 原本的样子。"
           }
         }
       }

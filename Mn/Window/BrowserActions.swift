@@ -268,28 +268,18 @@ extension BrowserWindowController: NSMenuItemValidation {
         Toast.show(ZoomLevels.percent(zoom), symbol: zoom < 1 ? "minus.magnifyingglass" : zoom > 1 ? "plus.magnifyingglass" : "magnifyingglass", in: self)
     }
 
-    /// The page in front's Web Inspector. There is no public API to open it; WebKit's private one is stable and widely used.
-    private var selectedInspector: NSObject? {
-        let inspectorSelector = NSSelectorFromString("_inspector")
-        guard let webView = selectedWebView, webView.responds(to: inspectorSelector) else { return nil }
-        return webView.perform(inspectorSelector)?.takeUnretainedValue() as? NSObject
-    }
-
-    /// ⌥⌘I again puts it away, as in Safari and Chrome.
+    /// The page in front's Web Inspector (`WebInspector`). ⌥⌘I again puts it away, as in Safari and Chrome.
     @objc func showWebInspector(_ sender: Any?) {
-        guard let inspector = selectedInspector else { return }
-        inspector.callIfPresent(inspector.inspectorFlag("isVisible") ? "close" : "show")
+        WebInspector.toggle(selectedWebView)
     }
 
     @objc func showJavaScriptConsole(_ sender: Any?) {
-        selectedInspector?.callIfPresent("showConsole")
+        WebInspector.showConsole(selectedWebView)
     }
 
     /// Pick an element on the page to see it in the inspector, as Chrome's ⌥⌘C does. Again, and picking stops.
     @objc func inspectElement(_ sender: Any?) {
-        guard let inspector = selectedInspector else { return }
-        if !inspector.inspectorFlag("isVisible") { inspector.callIfPresent("show") }
-        inspector.callIfPresent("toggleElementSelection")
+        WebInspector.toggleElementSelection(selectedWebView)
     }
 
     // MARK: Developer tools (#141)
@@ -797,20 +787,5 @@ enum ZoomLevels {
         // The default isn't stored; anything else (100% too, if not default) is the site's.
         if abs(zoom - defaultZoom) < 0.001 { levels[host] = nil } else { levels[host] = Double(zoom) }
         UserDefaults.standard.set(levels, forKey: key)
-    }
-}
-
-/// Calls on WebKit's private inspector object, each checked first, so a name WebKit drops does nothing rather than crash.
-private extension NSObject {
-    func callIfPresent(_ name: String) {
-        let selector = NSSelectorFromString(name)
-        if responds(to: selector) { perform(selector) }
-    }
-
-    func inspectorFlag(_ name: String) -> Bool {
-        let selector = NSSelectorFromString(name)
-        guard responds(to: selector) else { return false }
-        typealias Getter = @convention(c) (AnyObject, Selector) -> Bool
-        return unsafeBitCast(method(for: selector), to: Getter.self)(self, selector)
     }
 }
