@@ -5,11 +5,11 @@
   "chrome": "159.0.8154.13 (Stable, macOS, chromiumdash, 2026-11-18)",
   "build": "scripts/build-devtools-frontend.sh",
   "changes": "the import of panels/lighthouse/lighthouse-meta.js removed from entrypoints/devtools_app/devtools_app.ts",
-  "files": "every resource_path in devtools_resources.grd except Lighthouse's (854 files)",
+  "files": "every resource_path in devtools_resources.grd except Lighthouse's engine: third_party/lighthouse/lighthouse-dt-bundle (axe-core, MPL-2.0) and entrypoints/lighthouse_worker (859 files)",
   "archive": {
     "path": "Mn/Resources/DevTools/devtools-frontend.tar.xz",
-    "sha256": "6ab3d10f0680a0186464e3298ea352ce00962d1a578bba6aa8afa3a7c4edadfc",
-    "bytes": 2665032,
+    "sha256": "1d14064ad7595d7ba56df86f070d07c87c3d7aafe7862f1e9a4332af412e6be5",
+    "bytes": 2736572,
     "reproducible": "GNU tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode=a+rX,u+w,go-w --format=gnu, then xz -9e -T1"
   }
 }

@@ -53,14 +53,38 @@ gen, dest = sys.argv[1], sys.argv[2]
 paths = re.findall(r'resource_path="([^"]+)"', open(os.path.join(gen, "devtools_resources.grd")).read())
 kept = 0
 for path in paths:
-    if path.startswith(("third_party/lighthouse/", "panels/lighthouse/", "models/lighthouse/", "entrypoints/lighthouse_worker/")) \
-            or path == "Images/lighthouse_logo.svg":
+    # Lighthouse's engine (the bundle with axe-core in it, its locales and the worker that runs it) stays out. Its panel
+    # code and report renderer stay: AI assistance imports them, though with the tab gone nothing opens them.
+    if path.startswith(("third_party/lighthouse/lighthouse-dt-bundle", "third_party/lighthouse/locales/",
+                        "entrypoints/lighthouse_worker/")):
         continue
     target = os.path.join(dest, path)
     os.makedirs(os.path.dirname(target), exist_ok=True)
     shutil.copyfile(os.path.join(gen, path), target)
     kept += 1
 print(f"{kept} files (of {len(paths)} in the grd)")
+
+# Every relative import must resolve, or the frontend's module graph fails to load as a whole.
+pattern = re.compile(r"""(?:import|export)\s*(?:[^'"()]*?\sfrom\s*)?["'](\.{1,2}/[^"']+)["']|import\(\s*["'](\.{1,2}/[^"']+)["']\s*\)""")
+missing = []
+for folder, _, names in os.walk(dest):
+    for name in names:
+        if not name.endswith(".js") or name == "devtools_compatibility.js":
+            continue
+        text = open(os.path.join(folder, name), encoding="utf-8", errors="ignore").read()
+        for match in pattern.finditer(text):
+            target = os.path.normpath(os.path.join(folder, match.group(1) or match.group(2)))
+            if not os.path.exists(target):
+                missing.append(f"{os.path.relpath(os.path.join(folder, name), dest)} -> {match.group(1) or match.group(2)}")
+if missing:
+    sys.exit("Imports with nothing behind them:\n  " + "\n  ".join(missing))
+
+# No MPL code: axe-core defines itself as an AMD module, and its license text names Mozilla.
+for folder, _, names in os.walk(dest):
+    for name in names:
+        text = open(os.path.join(folder, name), encoding="utf-8", errors="ignore").read()
+        if 'define("axe-core"' in text or "Mozilla Public License" in text:
+            sys.exit(f"MPL-licensed code in {os.path.relpath(os.path.join(folder, name), dest)}")
 EOF
 
 # Reproducible: names sorted, fixed time, owner and modes, single-threaded xz.
