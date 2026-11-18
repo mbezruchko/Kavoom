@@ -20,14 +20,32 @@ Flags: `target`, `page`. Status: done, waiting for review.
 - Page: `enable`, `getResourceTree`, `getFrameTree`, `getResourceContent`, `reload`, `navigate`,
   `getNavigationHistory`, `frameNavigated`, `frameDetached`, `domContentEventFired`, `loadEventFired`;
   `Emulation.setEmulatedMedia` → `Page.setEmulatedMedia`; `Storage.getStorageKey` from the frame's origin.
-- Crash: `webViewWebContentProcessDidTerminate` (or no answer to a page command in 8 s) shows "Page crashed —
-  reconnecting…". Mn reloads the page in a new process; when that load ends, the WebKit connection is closed and opened
-  again (reusing the old one leaves WebKit's interface on the dead target) and the translator starts over on the new
-  target. A stall with no crash reconnects at once.
+- Crash: `webViewWebContentProcessDidTerminate` shows "Page crashed — reconnecting…". Mn reloads the page in a new
+  process; when that load ends, the WebKit connection is closed and opened again (reusing the old one leaves WebKit's
+  interface on the dead target) and the translator starts over on the new target. Commands left waiting on the old
+  connection are answered with an error.
+- Heartbeat (replaced "any command unanswered for 8 s"): every 2 s the translator sends the page
+  `Console.getLoggingChannels`, which runs no page script. Unanswered for 5 s, it reports a stall, unless an evaluation
+  for the frontend is running (`Runtime.evaluate`, `callFunctionOn`, `awaitPromise`) or the page is paused in its
+  debugger (`Debugger.paused`/`resumed`; no probes at all while paused). On a stall Mn asks the page's own scripts
+  (`callAsyncJavaScript` in Mn's world): if they answer, the inspector connection broke and is opened again
+  ("Reconnecting…"); if not, the page is busy or hung, and the window says "Page isn’t responding" until the heartbeat
+  is answered again. No reconnect for a busy page.
+- A command that meets "Missing target for given targetId" (sent as a process swap commits) is sent once more when the
+  next target is attached; an evaluation goes to the new page's main world, since context ids don't carry over.
 
 Manual check in Mn (Debug, 2026-11-19): attached on example.com; cross-site navigation to en.wikipedia.org (new
 process, new target) kept working; killed the page's process twice in a row, the window reconnected each time and
-evaluation worked afterwards.
+evaluation worked afterwards. A 15 s evaluation in the console: no status, no reconnect. A page that blocks its own
+main thread for 14 s: "Page isn’t responding" after about 9 s, gone when it answered again, no reconnect.
+
+Hidden panels: Lighthouse's registration (`panels/lighthouse/lighthouse-meta.js`) isn't imported by
+`devtools_app.ts` in the build (scripts/build-devtools-frontend.sh), so its tab and commands never exist; its panel
+code stays in the archive for AI assistance's static imports. AI assistance, console insights, the AI settings tab and
+the global AI button are hidden by the host config Mn's `InspectorFrontendHost.getHostConfig` returns: AIDA not
+available and blocked by policy, every AI feature off. Their registrations' conditions are false, so they never appear.
+Checked in Mn: the main tabs are Elements, Console, Sources, Network, Performance, Memory, Application, Security,
+Recorder, and no AI or Lighthouse view is registered.
 
 ## 2. Runtime + Console
 
@@ -57,12 +75,49 @@ context picker lists `top` and Mn's worlds; after a process swap and after a cra
 
 - `getProperties` with `ownProperties: false` returns WebKit's flattened list (own and prototype properties together),
   not Chrome's per-prototype layout.
-- An evaluation sent in the moment a cross-site navigation commits can fail with WebKit's "Missing target for given
-  targetId" instead of Chrome's "context destroyed"; evaluating again works.
 - Breakpoints and stepping: Debugger is answered locally (`enable`, blackboxing) and nothing more, so `debugger;`
   doesn't pause. Sources is the next stage after the MVP.
-- Network, DOM and CSS commands are answered `-32601` (flags off): the Elements and Network panels stay empty.
+- CSS commands are answered `-32601` (flag off): the Styles and Computed panes stay empty.
+
+## 3. DOM (Elements tree)
+
+Flag: `dom` (now on by default). Status: done.
+
+- `DOM.getDocument`, `requestChildNodes` and WebKit's `setChildNodes`, `childNodeInserted`/`Removed`/`CountUpdated`,
+  `attributeModified`/`Removed`, `characterDataModified`, `inlineStyleInvalidated`, shadow roots and pseudo-elements.
+  WebKit has no backend node ids; its node ids last as long as the document, so they serve as both. WebKit leaves text
+  and comment node names empty (filled in as `#text`, `#comment`) and puts `frameId` on every node (CDP's means the frame
+  a frame owner holds, so only that is kept).
+- DOM events reach the frontend only after it asked for the document: WebKit's own (silenced) interface may have asked
+  for one earlier. A process swap or a new connection sends `DOM.documentUpdated`, and the frontend asks again.
+- Editing: `setAttributeValue`, `setAttributesAsText`, `removeAttribute`, `setNodeValue`, `setNodeName`, `setOuterHTML`,
+  `removeNode`, `moveTo`, `undo`/`redo`/`markUndoableState`; `getOuterHTML`, `querySelector(All)`, search
+  (`performSearch`/`getSearchResults`/`discardSearchResults`), `resolveNode`, `requestNode`, `setInspectedNode` ($0),
+  `focus`. Commands naming a node by `objectId` or `backendNodeId` are resolved first.
+- `describeNode` and `pushNodesByBackendIdsToFrontend` answer from the nodes the frontend has been told about.
+- WebKit has no box model command: `getBoxModel`, `getContentQuads`, `scrollIntoViewIfNeeded` and `getNodeForLocation`
+  run a small function on the node in the page.
+- Overlay: `highlightNode`, `hideHighlight`, `highlightRect`, `highlightFrame` go to WebKit's DOM highlighting with the
+  colors it knows (content, padding, border, margin, info). Element picker: `Overlay.setInspectMode` →
+  `DOM.setInspectModeEnabled`; WebKit reports the pick as `Inspector.inspect` (a node object), which becomes
+  `Overlay.inspectNodeRequested`. With no picker on, `Inspector.inspect` is the console's `inspect()` and becomes
+  `Runtime.inspectRequested`.
+
+Tests: 11 unit tests (`test/dom.test.mjs`) and a replay of `fixtures/sessions/mvp-dom.jsonl` (example.com: Elements
+opened, a node expanded, an attribute set, a node appended by the page, `setOuterHTML`, search, box model and
+highlight, the picker, `$0`, then a cross-site navigation to en.wikipedia.org and the document again). Recordings now
+start with the domain flags they were made with, and the replay sends heartbeat probes where the recording has them.
+61 tests pass.
+
+Manual check in Mn (Debug, 2026-11-19): the Elements tree on example.com matches the page (doctype, `<html lang="en">`,
+head, body with its paragraphs, link and script); expanding, editing an attribute and `setOuterHTML` change the page;
+nodes the page adds and removes show and go; search finds the text; hover highlights in the page; the picker selects
+the clicked node and `$0` follows; after the swap to Wikipedia the tree is the new page's.
+
+Known gaps: Event Listeners (`DOMDebugger.getEventListeners`), DOM breakpoints, grid/flex overlays, "Capture node
+screenshot" and `copyTo` aren't there; the box model is computed in the page and doesn't account for transforms or
+nested frames.
 
 ## Next
 
-3 DOM, 4 Network, 5 CSS, after review.
+4 Network, then 5 CSS after review.
