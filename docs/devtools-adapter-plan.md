@@ -251,26 +251,30 @@ and Mn can do the same. The exact call is confirmed in spike 1 against the pinne
 
 ### How the frontend is shipped, and pinned
 
-- **One exact version, pinned: one commit of devtools-frontend, on a `chromium/<branch>` branch** (decision 5). Mn builds it once with depot_tools
-  (`gclient sync`, `gn gen`, `autoninja`;
-  [get_the_code.md](https://chromium.googlesource.com/devtools/devtools-frontend/+/refs/heads/chromium/7398/docs/get_the_code.md)),
-  takes the built `out/Default/gen/front_end`, and publishes it as an archive. The `chrome-devtools-frontend` npm
-  package is no shortcut. Checked here: version 1.0.1745488, a 19.6 MB tarball, 68 MB unpacked, 4,860 files of which
-  2,233 are `.ts`. It holds the sources (`entrypoint_template.html`, no built `devtools_app.html`), not a build. The
-  branch, the build's revision and the SHA-256 of the archive live in Mn's source, next to the adapter. Updating is a
-  deliberate change made together with the adapter's tests: never automatic, never "latest". Each new frontend
-  expects protocol methods the adapter may not know.
-- **Loaded lazily, on first open.** The base Mn app doesn't carry it. The first time DevTools opens, Mn downloads the
-  pinned archive, checks the SHA-256, unpacks it into `Application Support/Mn/DevTools/<version>/` and serves it
-  from there through its own `mn-devtools://` URL scheme handler, with no network access from that web view. Where
-  to host the archive: GitHub Releases of mbezruchko/mn-browser, since Mn has no website yet. Offline on first use:
-  a clear message, and WebKit's Web Inspector still works. Size of the built frontend: **unknown**. For scale, the
-  sources are 68 MB unpacked, a 19.6 MB tarball. Spike 1 measures the build before choosing between downloading it
-  and shipping it.
-- **Alternative:** ship it inside the app as a separate resource and load it lazily, without downloading. This keeps
-  memory and launch light but not the download size.
-- **Trimmed build:** only `devtools_app` and the panels the MVP supports, if the package allows it, to cut size and
-  surface.
+- **One exact version, pinned:** devtools-frontend `chromium/8154` at `3d48567555b6795967c376050698efe2bf4f0f98`
+  (Chrome 159 Stable on 2026-11-18), recorded in `DevToolsAdapter/frontend-pin.json`. Updating it is a deliberate change
+  made together with the adapter's tests: never automatic, never "latest". Each new frontend expects protocol methods
+  the adapter may not know. (The `chrome-devtools-frontend` npm package is no shortcut: it holds the sources, not a
+  build.)
+- **Built by `scripts/build-devtools-frontend.sh`:**
+  1. checks out the pinned commit with depot_tools, in a directory outside the repository;
+  2. builds it in release mode (`is_official_build=true`);
+  3. takes exactly the files Chrome packs into itself (`devtools_resources.grd`);
+  4. leaves Lighthouse out;
+  5. writes a reproducible `tar.xz`: sorted names, mtime 0, owner and group 0, fixed modes, single-threaded xz;
+  6. prints its SHA-256, which goes into `frontend-pin.json`.
+- **Bundled inside Mn.app** as `Mn/Resources/DevTools/devtools-frontend.tar.xz` (about 2.8 MB). No download and no
+  hosting. The first time DevTools opens, Mn checks the archive's SHA-256 against the pin, unpacks it into
+  `Application Support/Mn/DevTools/<commit>/`, and serves it from there through `mn-devtools://`. That web view has no
+  network access.
+  - If the hash doesn't match, or unpacking fails, Mn falls back to WebKit's Web Inspector and says why, in one clear
+    message.
+  - The unpacked copy is reused until the pin changes.
+- **No Lighthouse:** the build script drops the one import that registers its panel (the only change to Chrome's code)
+  and its files. It bundles axe-core (MPL-2.0) and needs protocol domains WebKit doesn't have.
+- **Before the first release:** audit the license of every nested npm dependency inside each shipped bundle, and put
+  all license texts into THIRD_PARTY_NOTICES.md and the archive. Spike 1 checked only each `third_party` package's
+  declared license and scanned for license markers.
 
 ### How it opens
 
@@ -331,13 +335,26 @@ Open points the spikes settle:
 1. **Way in:** the tab's own inspector connection, in-process (option A). Spike 0 confirmed it; see
    [devtools-spike0-report.md](devtools-spike0-report.md).
 2. **Translator:** JavaScript, tested in Node on recorded sessions.
-3. **Frontend delivery:** downloaded on first open. When offline, or when the archive's hash doesn't match, Mn falls
-   back to WebKit's Web Inspector and says why, in one clear message.
+3. **Frontend delivery** (changed after spike 1): bundled inside Mn.app as a compressed archive and unpacked into
+   Application Support on first open, after its SHA-256 is checked. No download, no hosting. If the hash doesn't match,
+   Mn falls back to WebKit's Web Inspector and says why, in one clear message.
 4. **Opening:** v1 is its own window on ⌥⇧⌘I; WebKit's Web Inspector stays on ⌥⌘I.
 5. **Pin:** the devtools-frontend branch of the Chrome that is Stable on [chromiumdash](https://chromiumdash.appspot.com)
    on the day spike 1 starts, at a single commit.
 
-## 7. Design rules
+## 7. MVP order
+
+Each domain sits behind its own feature flag in the translator, and lands in this order:
+1. Target attach;
+2. Runtime + Console;
+3. DOM;
+4. Network;
+5. CSS.
+
+After each one: the translator's tests on recorded sessions pass, it's checked by hand in Mn, and a short note goes
+into [devtools-mvp-progress.md](devtools-mvp-progress.md). Review stops after Target attach and Runtime/Console.
+
+## 8. Design rules
 
 - **The hidden connection exists only for the tab whose Chrome DevTools window is open.** Opening DevTools on a tab
   creates that tab's hidden connection, its WebKit frontend (inside the DevTools window, 1×1 pt, alpha 0) and the tap.
@@ -349,3 +366,10 @@ Open points the spikes settle:
   WebKit's context-menu inspect go to Chrome DevTools, or close it first. WebKit's UI on that connection stays
   silenced from the start and is never un-silenced.
 - **The tapped frontend is never themed.** Mn's inspector CSS is only for WebKit's Web Inspector when it's shown.
+- **A crashed page is noticed and reconnected.** The protocol doesn't say when the page's process dies (spike 0.5).
+  The adapter treats either of these as a crash:
+  - Mn's `webViewWebContentProcessDidTerminate` for the tab;
+  - a command to the page that gets no reply within N ms. N is set in the MVP from measured reply times.
+
+  Then it reconnects: `close`, `connect`, re-hook (tap, silence, pause-on-start off, embed). Meanwhile the Chrome
+  DevTools window shows a visible status, "Page crashed — reconnecting…", until the new target answers.
