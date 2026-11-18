@@ -1,0 +1,665 @@
+// Mn's translator between the Chrome DevTools Protocol (CDP), which Chrome's DevTools frontend speaks, and the WebKit
+// Inspector Protocol, which a tab's WebKit backend speaks. See docs/devtools-adapter-plan.md.
+//
+// It runs inside Mn's Chrome DevTools window (loaded as a user script) and in Node for the tests
+// (DevToolsAdapter/test). It knows nothing of Mn or WebKit's frontend: messages come in as JSON strings from both ends,
+// and go out through the two functions it's given.
+//
+// The frontend talks to its root target, the page, with no session. WebKit puts the page behind a target of its own
+// (`page-123`), reached with Target.sendMessageToTarget, and replaces that target whenever the page moves to another
+// web content process. The translator keeps one page for the frontend across those swaps.
+//
+// Each domain is behind its own flag, as the MVP adds them one at a time. A method whose domain is off is answered as
+// Chrome answers one it doesn't know.
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === "object" && module.exports) module.exports = api;
+  else root.MnDevToolsTranslator = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  "use strict";
+
+  const DEFAULT_DOMAINS = Object.freeze({
+    target: true,
+    page: true,
+    runtime: true,
+    console: true,
+    dom: false,
+    network: false,
+    css: false,
+  });
+
+  const NOT_FOUND = -32601;
+  const SERVER_ERROR = -32000;
+
+  /// The flag each CDP domain is behind.
+  const FLAG_OF_DOMAIN = {
+    Target: "target", Inspector: "target", Overlay: "target", Emulation: "target", Accessibility: "target",
+    Animation: "target", Autofill: "target", Audits: "target", ServiceWorker: "target", Profiler: "target",
+    Debugger: "target", DOMDebugger: "target",
+    Page: "page", Storage: "page",
+    Runtime: "runtime",
+    Log: "console", Console: "console",
+    DOM: "dom", Network: "network", CSS: "css",
+  };
+
+  /// What the frontend calls at startup and the MVP doesn't do yet (spike 1): answered here, with no effect.
+  const LOCAL_ANSWERS = {
+    "Target.setAutoAttach": {},
+    "Target.setDiscoverTargets": {},
+    "Target.setRemoteLocations": {},
+    "Inspector.enable": {},
+    "Profiler.enable": {},
+    "Debugger.enable": { debuggerId: "mn" },
+    "Debugger.setPauseOnExceptions": {},
+    "Debugger.setAsyncCallStackDepth": {},
+    "Debugger.setBlackboxPatterns": {},
+    "Debugger.setBlackboxExecutionContexts": {},
+    "DOMDebugger.setBreakOnCSPViolation": {},
+    "Overlay.enable": {},
+    "Overlay.setShowViewportSizeOnResize": {},
+    "Overlay.setShowGridOverlays": {},
+    "Overlay.setShowFlexOverlays": {},
+    "Overlay.setShowScrollSnapOverlays": {},
+    "Overlay.setShowContainerQueryOverlays": {},
+    "Overlay.setShowIsolatedElements": {},
+    "Emulation.setEmulatedVisionDeficiency": {},
+    "Emulation.setFocusEmulationEnabled": {},
+    "Accessibility.enable": {},
+    "Animation.enable": {},
+    "Autofill.enable": {},
+    "Autofill.setAddresses": {},
+    "Audits.enable": {},
+    "ServiceWorker.enable": {},
+    "Page.setAdBlockingEnabled": {},
+    "Page.addScriptToEvaluateOnNewDocument": { identifier: "mn-1" },
+    "Page.removeScriptToEvaluateOnNewDocument": {},
+    "Page.setLifecycleEventsEnabled": {},
+    "Runtime.runIfWaitingForDebugger": {},
+    "Runtime.addBinding": {},
+    "Runtime.removeBinding": {},
+    "Runtime.getIsolateId": { id: "mn" },
+    "Runtime.setAsyncCallStackDepth": {},
+    "Runtime.getHeapUsage": { usedSize: 0, totalSize: 0 },
+    "Runtime.globalLexicalScopeNames": { names: [] },
+    "Log.startViolationsReport": {},
+    "Log.stopViolationsReport": {},
+  };
+
+  /// WebKit domains its own interface turned on before Mn silenced it. Turned off at attach, so each comes back on
+  /// only when the frontend asks, and replays what it has then.
+  const WEBKIT_DOMAINS_TO_RESET = ["Runtime", "Console", "Page", "Network", "CSS", "Debugger", "Heap", "Timeline",
+    "DOMStorage", "Animation", "Canvas", "LayerTree", "Memory", "Worker", "IndexedDB"];
+
+  function createTranslator(options) {
+    const sendToBackend = options.sendToBackend;
+    const sendToFrontend = options.sendToFrontend;
+    const onStall = options.onStall || (() => {});
+    const stallTimeout = options.stallTimeout || 0;
+    const domains = Object.assign({}, DEFAULT_DOMAINS, options.domains || {});
+
+    let nextId = 1;
+    const waiting = new Map(); // backend id -> {resolve, reject, method, timer}
+    let pageTarget = null;
+    const enabled = new Set(); // CDP domains the frontend turned on: "Page", "Runtime", "Log"
+    const webkitEnabled = new Set(); // WebKit domains Mn turned on for the page: "Page", "Runtime", "Console"
+    const frames = new Map(); // frame id -> CDP frame
+    let mainFrameId = null;
+    const contexts = new Map(); // context id -> CDP context
+    let lastConsoleEvent = null;
+    let exceptionId = 0;
+
+    // MARK: Sending
+
+    function frontend(message) { sendToFrontend(JSON.stringify(message)); }
+    function event(method, params) { frontend({ method, params }); }
+    function reply(command, result) {
+      const message = { id: command.id, result: result || {} };
+      if (command.sessionId) message.sessionId = command.sessionId;
+      frontend(message);
+    }
+    function fail(command, code, text) {
+      const message = { id: command.id, error: { code, message: text } };
+      if (command.sessionId) message.sessionId = command.sessionId;
+      frontend(message);
+    }
+
+    /// An answer to wait for. Only commands to the page count towards a stall: WebKit's top level and the wrapper around
+    /// each page command answer at once, from Mn's own process.
+    function wait(id, method, stalls) {
+      return new Promise((resolve, reject) => {
+        const entry = { resolve, reject, method, timer: null };
+        if (stalls && stallTimeout > 0) {
+          entry.timer = setTimeout(() => {
+            waiting.delete(id);
+            onStall(method);
+            reject(new BackendError(SERVER_ERROR, `${method}: no answer from the page`));
+          }, stallTimeout);
+        }
+        waiting.set(id, entry);
+      });
+    }
+
+    /// A command for WebKit's top level (the Target domain itself).
+    function top(method, params) {
+      const id = nextId++;
+      sendToBackend(JSON.stringify({ id, method, params: params || {} }));
+      return wait(id, method, false);
+    }
+
+    /// A command for the page target, wrapped as WebKit's own interface sends them.
+    function page(method, params, target) {
+      const to = target || pageTarget;
+      if (!to) return Promise.reject(new BackendError(SERVER_ERROR, "No page target"));
+      const inner = nextId++;
+      const outer = nextId++;
+      sendToBackend(JSON.stringify({
+        id: outer,
+        method: "Target.sendMessageToTarget",
+        params: { targetId: to, message: JSON.stringify({ id: inner, method, params: params || {} }) },
+      }));
+      // The outer answer says only that the message was passed on; an error there is the inner command's.
+      wait(outer, "Target.sendMessageToTarget", false).then(() => {}, (error) => {
+        const entry = waiting.get(inner);
+        if (entry) { waiting.delete(inner); clearTimeout(entry.timer); entry.reject(error); }
+      });
+      return wait(inner, method, true);
+    }
+
+    /// Turns a WebKit domain on for the page, once, remembering it for the page's next target.
+    function enableOnPage(domain) {
+      webkitEnabled.add(domain);
+      return page(`${domain}.enable`, {});
+    }
+
+    // MARK: Receiving
+
+    function fromFrontend(text) {
+      let command;
+      try { command = JSON.parse(text); } catch (error) { return; }
+      if (typeof command.id !== "number" || typeof command.method !== "string") return;
+      if (command.sessionId) return fail(command, NOT_FOUND, `'${command.method}' wasn't found`);
+      const domain = command.method.split(".")[0];
+      const flag = FLAG_OF_DOMAIN[domain];
+      const handler = handlers[command.method];
+      if (!flag || !domains[flag] || (!handler && !(command.method in LOCAL_ANSWERS))) {
+        return fail(command, NOT_FOUND, `'${command.method}' wasn't found`);
+      }
+      if (!handler) return reply(command, LOCAL_ANSWERS[command.method]);
+      let result;
+      try { result = handler(command.params || {}, command); } catch (error) { return fail(command, SERVER_ERROR, String(error.message || error)); }
+      Promise.resolve(result).then(
+        (value) => reply(command, value),
+        (error) => fail(command, error.code || SERVER_ERROR, String(error.message || error)));
+    }
+
+    function fromBackend(text) {
+      let message;
+      try { message = JSON.parse(text); } catch (error) { return; }
+      if (typeof message.id === "number") return settle(message);
+      if (message.method === "Target.dispatchMessageFromTarget") {
+        let inner;
+        try { inner = JSON.parse(message.params.message); } catch (error) { return; }
+        if (typeof inner.id === "number") return settle(inner);
+        return fromPage(inner, message.params.targetId);
+      }
+      if (message.method && message.method.startsWith("Target.")) return fromTargets(message);
+    }
+
+    function settle(message) {
+      const entry = waiting.get(message.id);
+      if (!entry) return;
+      waiting.delete(message.id);
+      clearTimeout(entry.timer);
+      if (message.error) entry.reject(new BackendError(message.error.code || SERVER_ERROR, message.error.message || "Error"));
+      else entry.resolve(message.result || {});
+    }
+
+    // MARK: Target
+
+    /// The page target WebKit has now, when Mn attaches: everything WebKit's own interface turned on goes off. Attached
+    /// again (a new connection after the page crashed), the domains the frontend uses come back on, its contexts are
+    /// cleared, and it's told about the page it missed loading.
+    function attach(target, options) {
+      // Told again about the page it's already on, on the same connection: nothing to do. A new connection to the
+      // same target (the page reloaded in a new process keeps its target) starts over.
+      if (target && target === pageTarget && !(options && options.fresh)) return;
+      pageTarget = target || null;
+      if (!pageTarget) return;
+      top("Target.setPauseOnStart", { pauseOnStart: false }).catch(() => {});
+      for (const domain of WEBKIT_DOMAINS_TO_RESET) page(`${domain}.disable`, {}).catch(() => {});
+      if (!webkitEnabled.size) return;
+      if (enabled.has("Runtime") && domains.runtime) clearContexts();
+      for (const domain of webkitEnabled) page(`${domain}.enable`, {}).catch(() => {});
+      if (enabled.has("Page") && domains.page) {
+        page("Page.getResourceTree").then((result) => {
+          const tree = cdpFrameTree(result.frameTree);
+          event("Page.frameNavigated", { frame: tree.frame, type: "Navigation" });
+        }, () => {});
+      }
+    }
+
+    function fromTargets(message) {
+      const params = message.params || {};
+      switch (message.method) {
+        case "Target.targetCreated": {
+          const info = params.targetInfo || {};
+          if (info.type !== "page") return;
+          // Attached before WebKit had a page (a new connection after a crash): the page's first target is the one.
+          if (!pageTarget && !info.isProvisional) return attach(info.targetId);
+          // A provisional page (the next process) gets the same domains before it commits, as WebKit's UI does.
+          if (info.isProvisional) for (const domain of webkitEnabled) page(`${domain}.enable`, {}, info.targetId).catch(() => {});
+          if (info.isPaused) top("Target.resume", { targetId: info.targetId }).catch(() => {});
+          return;
+        }
+        case "Target.didCommitProvisionalTarget":
+          if (params.oldTargetId === pageTarget || !pageTarget) {
+            pageTarget = params.newTargetId;
+            if (enabled.has("Runtime")) clearContexts();
+          }
+          return;
+        case "Target.targetDestroyed":
+          if (params.targetId === pageTarget) pageTarget = null;
+          return;
+      }
+    }
+
+    function fromPage(message, target) {
+      if (target !== pageTarget) return;
+      const handle = events[message.method];
+      if (handle) handle(message.params || {});
+    }
+
+    // MARK: Page
+
+    function cdpFrame(frame) {
+      const url = frame.url || "";
+      const result = {
+        id: frame.id,
+        loaderId: frame.loaderId || "",
+        url,
+        domainAndRegistry: "",
+        securityOrigin: frame.securityOrigin || "",
+        mimeType: frame.mimeType || "text/html",
+        secureContextType: /^https:|^wss:|^file:|^about:|^data:/.test(url) || /^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(url) ? "Secure" : "InsecureScheme",
+        crossOriginIsolatedContextType: "NotIsolated",
+        gatedAPIFeatures: [],
+      };
+      if (frame.parentId) result.parentId = frame.parentId;
+      if (frame.name) result.name = frame.name;
+      return result;
+    }
+
+    const RESOURCE_TYPES = { StyleSheet: "Stylesheet", Beacon: "Ping" };
+
+    function cdpFrameTree(tree) {
+      const frame = cdpFrame(tree.frame);
+      frames.set(frame.id, frame);
+      if (!frame.parentId) mainFrameId = frame.id;
+      const result = {
+        frame,
+        resources: (tree.resources || []).map((resource) => {
+          const item = { url: resource.url, type: RESOURCE_TYPES[resource.type] || resource.type || "Other", mimeType: resource.mimeType || "" };
+          if (resource.failed) item.failed = true;
+          if (resource.canceled) item.canceled = true;
+          return item;
+        }),
+      };
+      if (tree.childFrames && tree.childFrames.length) result.childFrames = tree.childFrames.map(cdpFrameTree);
+      return result;
+    }
+
+    // MARK: Runtime
+
+    const SUBTYPES_CDP_KNOWS = new Set(["array", "null", "node", "regexp", "date", "map", "set", "weakmap", "weakset",
+      "iterator", "generator", "error", "proxy", "promise", "typedarray", "arraybuffer", "dataview", "weakref"]);
+    const UNSERIALIZABLE = new Set(["NaN", "Infinity", "-Infinity", "-0"]);
+
+    /// WebKit says "Array" and gives the size apart; CDP says "Array(2)", as the frontend shows it.
+    function describe(object) {
+      const description = object.description;
+      if (description === undefined || typeof object.size !== "number" || /\(\d+\)$/.test(description)) return description;
+      return ["array", "map", "set", "weakmap", "weakset"].includes(object.subtype) ? `${description}(${object.size})` : description;
+    }
+
+    function remoteObject(object) {
+      if (!object) return object;
+      const result = { type: object.type };
+      if (object.subtype && SUBTYPES_CDP_KNOWS.has(object.subtype)) result.subtype = object.subtype;
+      if (object.className) result.className = object.className;
+      if (object.description !== undefined) result.description = describe(object);
+      if (object.objectId) result.objectId = object.objectId;
+      if (object.type === "bigint") result.unserializableValue = object.description;
+      else if (object.type === "number" && object.value === undefined && UNSERIALIZABLE.has(object.description)) result.unserializableValue = object.description;
+      else if ("value" in object) result.value = object.value;
+      if (object.preview) result.preview = objectPreview(object.preview);
+      return result;
+    }
+
+    function objectPreview(preview) {
+      const result = { type: preview.type, overflow: !!preview.overflow, properties: (preview.properties || []).map(propertyPreview) };
+      if (preview.subtype && SUBTYPES_CDP_KNOWS.has(preview.subtype)) result.subtype = preview.subtype;
+      if (preview.description !== undefined) result.description = describe(preview);
+      if (preview.entries) {
+        result.entries = preview.entries.map((entry) => {
+          const item = { value: objectPreview(entry.value) };
+          if (entry.key) item.key = objectPreview(entry.key);
+          return item;
+        });
+      }
+      return result;
+    }
+
+    function propertyPreview(property) {
+      const result = { name: property.name, type: property.type };
+      if (property.subtype && SUBTYPES_CDP_KNOWS.has(property.subtype)) result.subtype = property.subtype;
+      if (property.value !== undefined) result.value = property.value;
+      if (property.valuePreview) {
+        result.valuePreview = objectPreview(property.valuePreview);
+        if (result.value === undefined) result.value = result.valuePreview.description;
+      }
+      return result;
+    }
+
+    function evaluation(result) {
+      const answer = { result: remoteObject(result.result) };
+      if (result.wasThrown) {
+        exceptionId += 1;
+        answer.exceptionDetails = {
+          exceptionId,
+          text: "Uncaught",
+          lineNumber: 0,
+          columnNumber: 0,
+          exception: answer.result,
+        };
+      }
+      return answer;
+    }
+
+    function contextIdFrom(params) {
+      if (typeof params.contextId === "number") return params.contextId;
+      if (typeof params.uniqueContextId === "string") {
+        const id = Number(params.uniqueContextId.split(":").pop());
+        if (Number.isFinite(id)) return id;
+      }
+      return undefined;
+    }
+
+    function cdpContext(context) {
+      const frame = frames.get(context.frameId);
+      const isDefault = context.type === "normal";
+      return {
+        id: context.id,
+        origin: frame ? frame.securityOrigin : "",
+        name: isDefault ? "" : (context.name || ""),
+        uniqueId: `${pageTarget}:${context.id}`,
+        auxData: { isDefault, type: isDefault ? "default" : "isolated", frameId: context.frameId },
+      };
+    }
+
+    function clearContexts() {
+      contexts.clear();
+      event("Runtime.executionContextsCleared", {});
+    }
+
+    function defaultContextId() {
+      for (const context of contexts.values()) {
+        if (context.auxData.isDefault && context.auxData.frameId === mainFrameId) return context.id;
+      }
+      const first = contexts.values().next().value;
+      return first ? first.id : 0;
+    }
+
+    // MARK: Console
+
+    const CONSOLE_TYPES = { log: "log", dir: "dir", dirxml: "dirxml", table: "table", trace: "trace", clear: "clear",
+      startGroup: "startGroup", startGroupCollapsed: "startGroupCollapsed", endGroup: "endGroup", assert: "assert",
+      timing: "timeEnd", profile: "profile", profileEnd: "profileEnd", image: "log" };
+    const LOG_LEVELS = { log: "info", info: "info", warning: "warning", error: "error", debug: "verbose" };
+    const LOG_SOURCES = { xml: "xml", javascript: "javascript", network: "network", storage: "storage",
+      rendering: "rendering", security: "security", "console-api": "other" };
+
+    function milliseconds(timestamp) {
+      if (typeof timestamp !== "number") return Date.now();
+      return timestamp < 1e11 ? timestamp * 1000 : timestamp;
+    }
+
+    function stackTrace(trace) {
+      const frames = trace && (trace.callFrames || (Array.isArray(trace) ? trace : null));
+      if (!frames || !frames.length) return undefined;
+      return {
+        callFrames: frames.map((frame) => ({
+          functionName: frame.functionName || "",
+          scriptId: String(frame.scriptId || "0"),
+          url: frame.url || "",
+          lineNumber: Math.max(0, (frame.lineNumber || 1) - 1),
+          columnNumber: Math.max(0, (frame.columnNumber || 1) - 1),
+        })),
+      };
+    }
+
+    function consoleEvent(message) {
+      const timestamp = milliseconds(message.timestamp);
+      const trace = stackTrace(message.stackTrace);
+      if (message.source === "console-api") {
+        if (!enabled.has("Runtime")) return null;
+        let type = CONSOLE_TYPES[message.type] || "log";
+        if (message.type === "log" || !message.type) {
+          type = { log: "log", info: "info", warning: "warning", error: "error", debug: "debug" }[message.level] || "log";
+        }
+        const args = (message.parameters && message.parameters.length)
+          ? message.parameters.map(remoteObject)
+          : [{ type: "string", value: message.text || "" }];
+        const params = { type, args, executionContextId: defaultContextId(), timestamp };
+        if (trace) params.stackTrace = trace;
+        return { method: "Runtime.consoleAPICalled", params };
+      }
+      if (message.source === "javascript" && message.level === "error") {
+        if (!enabled.has("Runtime")) return null;
+        exceptionId += 1;
+        const first = trace && trace.callFrames[0];
+        const details = {
+          exceptionId,
+          text: message.text || "Uncaught",
+          lineNumber: first ? first.lineNumber : Math.max(0, (message.line || 1) - 1),
+          columnNumber: first ? first.columnNumber : Math.max(0, (message.column || 1) - 1),
+          executionContextId: defaultContextId(),
+        };
+        if (message.url) details.url = message.url;
+        if (trace) details.stackTrace = trace;
+        return { method: "Runtime.exceptionThrown", params: { timestamp, exceptionDetails: details } };
+      }
+      if (!enabled.has("Log")) return null;
+      const entry = {
+        source: LOG_SOURCES[message.source] || "other",
+        level: LOG_LEVELS[message.level] || "info",
+        text: message.text || "",
+        timestamp,
+      };
+      if (message.url) entry.url = message.url;
+      if (message.line) entry.lineNumber = message.line - 1;
+      if (trace) entry.stackTrace = trace;
+      if (message.networkRequestId) entry.networkRequestId = message.networkRequestId;
+      return { method: "Log.entryAdded", params: { entry } };
+    }
+
+    // MARK: Handlers, by CDP method
+
+    const handlers = {
+      "Page.enable": () => { enabled.add("Page"); return enableOnPage("Page").then(() => ({})); },
+      "Page.disable": () => { enabled.delete("Page"); return {}; },
+      "Page.getResourceTree": () => page("Page.getResourceTree").then((result) => ({ frameTree: cdpFrameTree(result.frameTree) })),
+      "Page.getResourceContent": (params) => page("Page.getResourceContent", { frameId: params.frameId, url: params.url }),
+      "Page.reload": (params) => page("Page.reload", { ignoreCache: !!params.ignoreCache }).then(() => ({})),
+      "Page.navigate": (params) => page("Runtime.evaluate", { expression: `location.href = ${JSON.stringify(params.url)}` })
+        .then(() => ({ frameId: mainFrameId || "", loaderId: "" })),
+      "Page.getNavigationHistory": () => {
+        const frame = frames.get(mainFrameId);
+        const url = frame ? frame.url : "";
+        return { currentIndex: 0, entries: [{ id: 0, url, userTypedURL: url, title: "", transitionType: "typed" }] };
+      },
+      "Page.getFrameTree": () => page("Page.getResourceTree").then((result) => {
+        const strip = (tree) => {
+          const item = { frame: tree.frame };
+          if (tree.childFrames) item.childFrames = tree.childFrames.map(strip);
+          return item;
+        };
+        return { frameTree: strip(cdpFrameTree(result.frameTree)) };
+      }),
+      "Storage.getStorageKey": (params) => {
+        const frame = frames.get(params.frameId || mainFrameId);
+        const origin = frame && frame.securityOrigin;
+        if (!origin || origin === "null") return Promise.reject(new BackendError(SERVER_ERROR, "Frame has no storage key"));
+        return { storageKey: `${origin}/` };
+      },
+      "Emulation.setEmulatedMedia": (params) => page("Page.setEmulatedMedia", { media: params.media || "" }).then(() => ({})),
+
+      "Runtime.enable": () => {
+        enabled.add("Runtime");
+        const steps = [enableOnPage("Runtime")];
+        if (domains.console) steps.push(enableOnPage("Console"));
+        return Promise.all(steps).then(() => ({}));
+      },
+      "Runtime.disable": () => { enabled.delete("Runtime"); return {}; },
+      "Runtime.evaluate": (params) => {
+        // Eager evaluation as you type: WebKit can't promise no side effects, so nothing runs.
+        if (params.throwOnSideEffect) return Promise.reject(new BackendError(SERVER_ERROR, "Side-effect-free evaluation isn't available"));
+        const request = { expression: params.expression };
+        const contextId = contextIdFrom(params);
+        if (contextId !== undefined) request.contextId = contextId;
+        if (params.objectGroup) request.objectGroup = params.objectGroup;
+        if (params.includeCommandLineAPI) request.includeCommandLineAPI = true;
+        if (params.silent) request.doNotPauseOnExceptionsAndMuteConsole = true;
+        if (params.returnByValue) request.returnByValue = true;
+        if (params.generatePreview) request.generatePreview = true;
+        if (params.userGesture) request.emulateUserGesture = true;
+        return page("Runtime.evaluate", request).then((result) => {
+          const objectId = result.result && result.result.objectId;
+          if (params.awaitPromise && !result.wasThrown && objectId && result.result.className === "Promise") {
+            return page("Runtime.awaitPromise", { promiseObjectId: objectId, returnByValue: !!params.returnByValue, generatePreview: !!params.generatePreview });
+          }
+          return result;
+        }).then(evaluation);
+      },
+      "Runtime.callFunctionOn": (params) => {
+        const call = (objectId) => {
+          const request = { objectId, functionDeclaration: params.functionDeclaration };
+          if (params.arguments) {
+            request.arguments = params.arguments.map((argument) => {
+              if (argument.objectId) return { objectId: argument.objectId };
+              if (argument.unserializableValue !== undefined) return { value: Number(argument.unserializableValue) };
+              return { value: argument.value };
+            });
+          }
+          if (params.silent) request.doNotPauseOnExceptionsAndMuteConsole = true;
+          if (params.returnByValue) request.returnByValue = true;
+          if (params.generatePreview) request.generatePreview = true;
+          if (params.userGesture) request.emulateUserGesture = true;
+          if (params.awaitPromise) request.awaitPromise = true;
+          return page("Runtime.callFunctionOn", request).then(evaluation);
+        };
+        if (params.objectId) return call(params.objectId);
+        // No object: call it with the context's global object as `this`, which WebKit needs an object for.
+        const request = { expression: "globalThis", objectGroup: params.objectGroup || "mn-call" };
+        const contextId = typeof params.executionContextId === "number" ? params.executionContextId : contextIdFrom(params);
+        if (contextId !== undefined) request.contextId = contextId;
+        return page("Runtime.evaluate", request).then((result) => call(result.result.objectId));
+      },
+      "Runtime.getProperties": (params) => {
+        const request = { objectId: params.objectId };
+        if (params.ownProperties) request.ownProperties = true;
+        if (params.generatePreview) request.generatePreview = true;
+        return page("Runtime.getProperties", request).then((result) => {
+          let properties = (result.properties || []).map((property) => {
+            const item = { name: property.name, configurable: !!property.configurable, enumerable: !!property.enumerable };
+            if (property.value) item.value = remoteObject(property.value);
+            if (property.get) item.get = remoteObject(property.get);
+            if (property.set) item.set = remoteObject(property.set);
+            if (property.writable !== undefined) item.writable = property.writable;
+            if (property.wasThrown) item.wasThrown = true;
+            if (property.isOwn !== undefined) item.isOwn = property.isOwn;
+            if (property.symbol) item.symbol = remoteObject(property.symbol);
+            return item;
+          });
+          if (params.accessorPropertiesOnly) properties = properties.filter((property) => property.get || property.set);
+          const answer = { result: properties };
+          if (result.internalProperties) {
+            answer.internalProperties = result.internalProperties.map((property) => ({ name: property.name, value: remoteObject(property.value) }));
+          }
+          return answer;
+        });
+      },
+      "Runtime.awaitPromise": (params) => page("Runtime.awaitPromise", {
+        promiseObjectId: params.promiseObjectId, returnByValue: !!params.returnByValue, generatePreview: !!params.generatePreview,
+      }).then(evaluation),
+      "Runtime.releaseObject": (params) => page("Runtime.releaseObject", { objectId: params.objectId }).then(() => ({})),
+      "Runtime.releaseObjectGroup": (params) => page("Runtime.releaseObjectGroup", { objectGroup: params.objectGroup }).then(() => ({})),
+      "Runtime.compileScript": (params) => page("Runtime.parse", { source: params.expression }).then((result) => {
+        if (result.result === "none") return {};
+        exceptionId += 1;
+        const start = (result.range && result.range.startOffset) || 0;
+        return { exceptionDetails: { exceptionId, text: result.message || "SyntaxError", lineNumber: 0, columnNumber: start } };
+      }),
+      "Runtime.discardConsoleEntries": () => page("Console.clearMessages").then(() => ({})),
+
+      "Log.enable": () => { enabled.add("Log"); return enableOnPage("Console").then(() => ({})); },
+      "Log.disable": () => { enabled.delete("Log"); return {}; },
+      "Log.clear": () => page("Console.clearMessages").then(() => ({})),
+    };
+
+    // MARK: Events, by WebKit method
+
+    const events = {
+      "Page.frameNavigated": (params) => {
+        if (!domains.page) return;
+        const frame = cdpFrame(params.frame);
+        frames.set(frame.id, frame);
+        if (!frame.parentId) {
+          mainFrameId = frame.id;
+          if (enabled.has("Runtime") && domains.runtime) clearContexts();
+        }
+        if (enabled.has("Page")) event("Page.frameNavigated", { frame, type: "Navigation" });
+      },
+      "Page.frameDetached": (params) => {
+        frames.delete(params.frameId);
+        if (enabled.has("Page") && domains.page) event("Page.frameDetached", { frameId: params.frameId, reason: "remove" });
+      },
+      "Page.domContentEventFired": (params) => {
+        if (enabled.has("Page") && domains.page) event("Page.domContentEventFired", { timestamp: params.timestamp });
+      },
+      "Page.loadEventFired": (params) => {
+        if (enabled.has("Page") && domains.page) event("Page.loadEventFired", { timestamp: params.timestamp });
+      },
+      "Runtime.executionContextCreated": (params) => {
+        // WebKit's own internal worlds stay out of sight; Mn's and extensions' worlds show, as in WebKit's inspector.
+        if (!enabled.has("Runtime") || !domains.runtime || params.context.type === "internal") return;
+        const context = cdpContext(params.context);
+        contexts.set(context.id, context);
+        event("Runtime.executionContextCreated", { context });
+      },
+      "Console.messageAdded": (params) => {
+        if (!domains.console) return;
+        const translated = consoleEvent(params.message || {});
+        lastConsoleEvent = translated;
+        if (translated) event(translated.method, translated.params);
+      },
+      "Console.messageRepeatCountUpdated": () => {
+        // CDP has no repeat count: the frontend folds identical messages itself, so the message comes again.
+        if (lastConsoleEvent && domains.console) event(lastConsoleEvent.method, lastConsoleEvent.params);
+      },
+    };
+
+    return {
+      fromFrontend,
+      fromBackend,
+      attach,
+      get pageTarget() { return pageTarget; },
+      get domains() { return Object.assign({}, domains); },
+    };
+  }
+
+  class BackendError extends Error {
+    constructor(code, message) { super(message); this.code = code; }
+  }
+
+  return { createTranslator, DEFAULT_DOMAINS };
+});

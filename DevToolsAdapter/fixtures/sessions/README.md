@@ -1,7 +1,32 @@
 # Recorded DevTools sessions
 
-Sessions recorded from Chrome's DevTools frontend running in Mn (spike 1, `Mn/Developer/DevToolsFrontendSpike.swift`),
-for the translator's tests. One JSON object per line, in order:
+Sessions recorded from Chrome's DevTools frontend running in Mn, for the translator's tests. One JSON object per line,
+in order, with `t` in milliseconds since recording started.
+
+## Translator sessions
+
+Recorded with `mnctl cdt record <path>` … `mnctl cdt stop` (Debug builds, `Mn/DevTools/ChromeDevToolsWindowController.swift`).
+`test/replay.test.mjs` replays every file that has `attach` rows: `attach`, `cdp-out` and `webkit-in` go into the
+translator again in order, and what it sends must match the recorded `webkit-out` and `cdp-in`.
+
+| `kind` | `message` |
+|---|---|
+| `attach` | The page target Mn attached the translator to, as a string; `new:` in front when it came with a new WebKit connection, empty for none. |
+| `cdp-out` | A CDP message from Chrome's frontend to the translator. |
+| `cdp-in` | A CDP message from the translator to the frontend. |
+| `webkit-out` | A WebKit protocol message from the translator to the page's backend. |
+| `webkit-in` | A WebKit protocol message from the backend to the translator. |
+
+Strings over 4096 characters (page sources, large scripts) are trimmed when saved; a string holding JSON is trimmed
+inside, so it stays valid.
+
+| File | Recorded |
+|---|---|
+| `mvp-target-runtime-console.jsonl` | Target, Page, Runtime and Console on: example.com, evaluations, `console.log`/`warn`, an uncaught `TypeError`, object properties; a cross-site navigation to en.wikipedia.org (process swap); the page's process killed and the reconnect; evaluation and `console.log` after it. |
+
+## Spike 1 sessions
+
+From spike 1 (`Mn/Developer/DevToolsFrontendSpike.swift`), with no backend behind the frontend:
 
 | `kind` | What it is |
 |---|---|
