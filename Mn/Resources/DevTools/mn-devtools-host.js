@@ -90,7 +90,22 @@
     clearPreferences() { localStorage.clear(); },
     registerPreference: noop,
     getSyncInformation(callback) { callback({ isSyncActive: false, arePreferencesSynced: false }); },
-    getHostConfig(callback) { callback({}); },
+    // AI assistance, console insights and the AI settings show only when AIDA is available; it isn't, and an
+    // administrator's policy says so, which hides what's left (the global AI button).
+    getHostConfig(callback) {
+      callback({
+        aidaAvailability: { enabled: false, blockedByAge: false, blockedByEnterprisePolicy: true, blockedByGeo: false, disallowLogging: true },
+        devToolsConsoleInsights: { enabled: false },
+        devToolsFreestyler: { enabled: false },
+        devToolsAiAssistanceNetworkAgent: { enabled: false },
+        devToolsAiAssistancePerformanceAgent: { enabled: false },
+        devToolsAiAssistanceFileAgent: { enabled: false },
+        devToolsAiAssistanceStorageAgent: { enabled: false },
+        devToolsAiCodeCompletion: { enabled: false },
+        devToolsAiCodeGeneration: { enabled: false },
+        devToolsGlobalAiButton: { enabled: false },
+      });
+    },
 
     // The window and the page it inspects.
     loadCompleted: noop, bringToFront() { post({ kind: "bringToFront" }); }, closeWindow() { post({ kind: "close" }); },
