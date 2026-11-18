@@ -1537,7 +1537,8 @@ enum DebugBridge {
             cg.location = CGPoint(x: screen.x, y: (NSScreen.screens.first?.frame.height ?? 0) - screen.y)
             if let event = NSEvent(cgEvent: cg) { window.sendEvent(event) }
         case "mouse":
-            // mouse <down|drag|up|move|click|rclick> x y [shift|cmd|opt]  (window points, top-left origin)
+            // mouse <down|drag|up|move|moved|click|rclick> x y [shift|cmd|opt]  (window points, top-left origin; `moved`
+            // posts a real mouse-moved event, which web content sees, where `move` only tells Mn's own views)
             let f = arg.split(separator: " ").map(String.init)
             guard f.count >= 3, let x = Double(f[1]), let y = Double(f[2]), let window = controller.window else { break }
             var flags: NSEvent.ModifierFlags = []
@@ -1554,6 +1555,7 @@ enum DebugBridge {
             switch f[0] {
             case "down": post(.leftMouseDown)
             case "drag": post(.leftMouseDragged)
+            case "moved": post(.mouseMoved)
             case "up": post(.leftMouseUp)
             case "click": post(.leftMouseDown); post(.leftMouseUp)
             case "dclick": post(.leftMouseDown, clicks: 2); post(.leftMouseUp, clicks: 2)
