@@ -725,7 +725,7 @@ final class WordmarkView: NSView {
     /// The same drawing as SVG, for Mn's HTML pages, in `currentColor` on the 100 grid. Made from the same paths as
     /// the view, so the page and the app can never differ.
     static func svg(class name: String, label: String? = "Mn") -> String {
-        func n(_ v: CGFloat) -> String { String(format: "%.2f", v) }
+        let n = Self.svgNumber
         var data = ""
         let letters = CGMutablePath()
         letters.addPath(Brand.number)
@@ -748,6 +748,8 @@ final class WordmarkView: NSView {
             + "height=\"\(n(100 - w))\" rx=\"\(n(corner))\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"\(n(w))\"/>"
             + "<path fill=\"currentColor\" d=\"\(data)\"/></svg>"
     }
+
+    private nonisolated static func svgNumber(_ v: CGFloat) -> String { String(format: "%.2f", v) }
 
     /// The square the cell takes in `rect`, its frame's stroke inside it.
     private static func cellRect(in rect: CGRect) -> CGRect {
