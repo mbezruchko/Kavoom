@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes Zigzag/Resources/hsts_preload.txt from Chromium's HSTS preload list.
+"""Makes Mn/Resources/hsts_preload.txt from Chromium's HSTS preload list.
 
 Only the host names of `force-https` entries are kept (no pins, no test entries), one a line: a name alone covers its
 subdomains too, `=name` covers that name only. Run from the repository root:
@@ -13,7 +13,7 @@ import pathlib
 import urllib.request
 
 SOURCE = "https://raw.githubusercontent.com/chromium/chromium/main/net/http/transport_security_state_static.json"
-OUT = pathlib.Path(__file__).resolve().parent.parent / "Zigzag" / "Resources" / "hsts_preload.txt"
+OUT = pathlib.Path(__file__).resolve().parent.parent / "Mn" / "Resources" / "hsts_preload.txt"
 
 
 def main():
@@ -26,7 +26,7 @@ def main():
             continue
         name = entry["name"].lower().strip(".")
         (covers if entry.get("include_subdomains") else alone).add(name)
-    # One list sorted byte by byte, which Zigzag searches in place without reading it into memory.
+    # One list sorted byte by byte, which Mn searches in place without reading it into memory.
     lines = sorted(list(covers) + ["=" + name for name in alone - covers], key=lambda line: line.encode("utf-8"))
     OUT.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"{len(covers)} with subdomains, {len(alone - covers)} alone")

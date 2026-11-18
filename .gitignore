@@ -6,8 +6,6 @@ DerivedData/
 *.dSYM.zip
 *.ipa
 /releases/
-/site/releases/
-/site/updates/
 .build/
 .swiftpm/
 
@@ -56,9 +54,8 @@ CLAUDE.local.md
 .LSOverride
 ._*
 
-# Kept on the maintainer's Mac only: internal notes, the server deploy script, and a third-party test package.
+# Kept on the maintainer's Mac only: internal notes and a third-party test package.
 /PASSWORDS.md
 /EXTENSIONS.md
-/site/deploy.sh
-/ZigzagTests/Fixtures/custom-progress-bar.crx
-/ZigzagTests/Fixtures/ublock-scriptlets.json
+/MnTests/Fixtures/custom-progress-bar.crx
+/MnTests/Fixtures/ublock-scriptlets.json

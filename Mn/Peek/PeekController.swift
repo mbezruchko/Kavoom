@@ -1,0 +1,295 @@
+import AppKit
+import WebKit
+
+/// The peek's top strip, on the panel's glass: the site, then "Open as Tab" and close. As slim as a split view pane's
+/// strip (`Tokens.Pane`), so the page gets the room.
+final class PeekHeaderView: NSView {
+    let icon = FaviconView()
+    let host = Label("", font: .systemFont(ofSize: Tokens.Pane.addressText), color: Tokens.Color.textPrimary)
+    let expandButton = PeekHeaderView.button("arrow.up.left.and.arrow.down.right", toolTip: String(localized: "Open Peek as Tab", comment: "Tooltip of the button in Peek's top strip that keeps the page as a tab."))
+    let closeButton = PeekHeaderView.button("xmark", toolTip: String(localized: "Close Peek", comment: "Tooltip of the close button in Peek's top strip."))
+
+    private static func button(_ symbol: String, toolTip: String) -> IconButton {
+        IconButton(symbol: symbol, size: Tokens.Pane.button, symbolSize: Tokens.Pane.glyph, toolTip: toolTip)
+    }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        [icon, host, expandButton, closeButton].forEach { addSubview($0) }
+        // Out of the strip, "Close" alone doesn't say what closes.
+        expandButton.setAccessibilityLabel(String(localized: "Open Peek as Tab", comment: "Tooltip of the button in Peek's top strip that keeps the page as a tab."))
+        closeButton.setAccessibilityLabel(String(localized: "Close Peek", comment: "Tooltip of the close button in Peek's top strip."))
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+        setAccessibilityLabel(String(localized: "Peek", comment: "Accessibility label of Peek's top strip. Peek shows a link's page in a panel over the current one."))
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+
+    /// The color under the strip: the peeked page's (nil: the panel's own surface). Its icons and text turn light or
+    /// dark, whichever reads more clearly on it, as a split view pane's strip does (`PaneHeaderView.ground`).
+    var ground: NSColor? {
+        didSet {
+            guard ground != oldValue else { return }
+            appearance = PageBar.inkAppearance(on: ground).flatMap(NSAppearance.init(named:))
+            [expandButton, closeButton].forEach { $0.isOnPage = ground != nil }
+        }
+    }
+
+    override func layout() {
+        super.layout()
+        // Close sits as far from the panel's side as from its top, so its corner runs with the panel's
+        // (`FloatingPanelView` fits it); the favicon mirrors it at the leading end, where a button would be.
+        let b = Tokens.Pane.button
+        let edge = (bounds.height - b) / 2
+        closeButton.frame = NSRect(x: bounds.width - edge - b, y: edge, width: b, height: b)
+        expandButton.frame = NSRect(x: closeButton.frame.minX - b, y: edge, width: b, height: b)
+        [expandButton, closeButton].forEach { $0.radius = max(Tokens.Radius.control, Tokens.Radius.large - edge) }
+        let iconSize = Tokens.Pane.favicon
+        icon.frame = NSRect(x: edge + (b - iconSize) / 2, y: (bounds.height - iconSize) / 2, width: iconSize, height: iconSize)
+        let x = icon.frame.maxX + Tokens.Space.x2 - Label.inset
+        let h = host.lineHeight
+        host.frame = NSRect(x: x, y: (bounds.height - h) / 2, width: max(0, expandButton.frame.minX - x - Tokens.Space.x2), height: h)
+    }
+}
+
+/// Peek: a page in a floating card over the current one. Close it and it's gone; one click makes it a real tab.
+final class PeekController {
+    private weak var controller: BrowserWindowController?
+    private let scrim = ScrimView()
+    private let panel = FloatingPanelView()
+    /// Clips the strip and the page to the card's rounded corners.
+    private let clip = FlippedView()
+    /// The peek's window, for pointing at it (the Getting started guide).
+    var panelView: NSView { panel }
+    private let header = PeekHeaderView()
+    private let content = NSView()
+    private(set) var tab: Tab?
+    private var token: SignalToken?
+    private(set) var isVisible = false {
+        didSet {
+            // A translation's toasts are for the page in view: the peeked one now, or the tab under it again.
+            if isVisible != oldValue { controller?.translationViewChanged() }
+            guard !isVisible else { return }
+            stopEsc()
+            // Getting started's Peek step is done once a peek closes again, in whichever window it was.
+            if oldValue { Tutorial.complete("peek") }
+        }
+    }
+    private var escMonitor: Any?
+
+    private func stopEsc() {
+        if let escMonitor { NSEvent.removeMonitor(escMonitor) }
+        escMonitor = nil
+    }
+
+    init(controller: BrowserWindowController) {
+        self.controller = controller
+        // A big floating surface holding a rounded page: the large radius, the page inset in it concentrically.
+        panel.radius = Tokens.Radius.large
+        content.wantsLayer = true
+        content.layer?.masksToBounds = true
+        content.layer?.cornerCurve = .continuous
+        clip.addSubview(header)
+        clip.addSubview(content)
+        panel.addSubview(clip)
+        // A firmer dim than other panels: the peek is a layer above the page, and should read as one.
+        scrim.color = Tokens.Color.peekScrim
+        panel.onLayout = { [weak self] in self?.layoutPanel() }
+        scrim.onClick = { [weak self] in self?.close() }
+        header.closeButton.onClick = { [weak self] _ in self?.close() }
+        header.expandButton.onClick = { [weak self] _ in self?.openAsTab() }
+    }
+
+    private var headerHeight: CGFloat { Tokens.Metric.peekHeaderHeight }
+    /// From the glass's edge to the page in it, at the sides and bottom.
+    static let inset = Tokens.Metric.peekInset
+
+    private func panelFrame() -> NSRect {
+        guard let controller else { return .zero }
+        let card = controller.root.cardFrame
+        let dx = max(Tokens.Space.x8, Tokens.Space.snap(card.width * Tokens.Metric.peekInsetRatio))
+        let dy = max(Tokens.Space.x6, Tokens.Space.snap(card.height * Tokens.Metric.peekInsetRatio * 0.6))
+        return card.insetBy(dx: dx, dy: dy)
+    }
+
+    private func layoutPanel() {
+        clip.frame = panel.bounds
+        header.frame = NSRect(x: 0, y: 0, width: panel.bounds.width, height: headerHeight)
+        let inset = Self.inset
+        content.frame = NSRect(x: inset, y: headerHeight, width: panel.bounds.width - inset * 2, height: panel.bounds.height - headerHeight - inset)
+        content.layer?.cornerRadius = panel.radius - inset
+        if let holder = tab?.pageHolder, holder.superview === content { holder.frame = content.bounds }
+    }
+
+    /// Shows a URL in peek. With a configuration (from window.open), the page keeps its opener.
+    @discardableResult
+    func show(url: URL?, configuration: WKWebViewConfiguration?, opener: Tab?, by sender: Tab.LoadSender = .mn) -> WKWebView? {
+        guard let controller else { return nil }
+        // A new peek replaces the old one rather than stacking.
+        if let existing = tab { existing.close() }
+        // With a configuration from the page that opened it, it's in that page's profile, so in its space.
+        let spaceID = (configuration != nil ? opener?.spaceID : nil) ?? controller.tabManager.currentSpaceID
+        let tab = Tab(url: url, spaceID: spaceID, configuration: configuration)
+        // A peek in a private window is private too: its own store, nothing written down.
+        tab.privateStore = controller.tabManager.privateStore
+        tab.host = controller
+        tab.opener = opener
+        tab.isPeek = true
+        tab.firstLoad.sender = sender
+        self.tab = tab
+        token = tab.changed.observe { [weak self] change in self?.tabChanged(change) }
+        let webView = tab.ensureWebView()
+        // Until the new page paints, show the colour of the page you came from, not a flash of white.
+        let behind = opener?.webView.flatMap { $0.themeColor ?? $0.underPageBackgroundColor }
+        content.layer?.backgroundColor = behind?.cgColor
+        webView.setValue(false, forKey: "drawsBackground")
+        content.subviews.forEach { $0.removeFromSuperview() }
+        if let holder = tab.pageHolder {
+            holder.frame = content.bounds
+            holder.autoresizingMask = [.width, .height]
+            content.addSubview(holder)
+        }
+        refreshHeader()
+        refreshGround()
+
+        if !isVisible {
+            isVisible = true
+            scrim.frame = controller.root.cardFrame
+            controller.root.overlay.addSubview(scrim)
+            controller.root.overlay.addSubview(panel)
+            panel.frame = panelFrame()
+            // The scrim comes with the card even from a key, as it leaves with it.
+            scrim.show(evenFromKeyboard: true)
+            grow()
+            // Esc puts the peek away, the way it does a sheet; other keys go to the page as usual.
+            escMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self, self.isVisible, event.keyCode == 53, event.window === self.controller?.window,
+                      event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty else { return event }
+                self.close()
+                return nil
+            }
+        }
+        controller.window?.makeFirstResponder(webView)
+        return webView
+    }
+
+    private func tabChanged(_ change: Tab.Change) {
+        switch change {
+        case .url, .favicon, .title, .loading: refreshHeader()
+        default: break
+        }
+        switch change {
+        case .loading, .themeColor, .darkPage, .pdf, .settings: refreshGround()
+        default: break
+        }
+        // Painted: pages that leave their background to the browser get white again.
+        if change == .loading, let tab, !tab.isLoading, let webView = tab.webView {
+            webView.setValue(true, forKey: "drawsBackground")
+            // Unless dark pages keep it clear, so the dark under it shows (#134).
+            DarkPages.restoreGround(of: webView)
+            content.layer?.backgroundColor = nil
+        }
+    }
+
+    private func refreshHeader() {
+        guard let tab else { return }
+        header.host.stringValue = tab.url.map(HistoryStore.normalizedHost) ?? tab.displayTitle
+        // Cut from the start, so the domain that says whose site it is stays whole (#189).
+        header.host.lineBreakMode = AddressView.lineBreak(forName: header.host.stringValue)
+        header.icon.image = tab.favicon
+        header.icon.isLoading = tab.isLoading
+    }
+
+    /// The panel and its strip in the page's own color, as a split view pane's card and strip are (and a zoomed
+    /// pane, in Peek's look): over a page drawn dark, no light band across its top. Until the page has a color,
+    /// the panel's own surface.
+    private func refreshGround() {
+        let color = tab?.pageColor
+        panel.tintStrength = color == nil ? nil : 1
+        panel.surfaceTint = color
+        header.ground = color
+    }
+
+    /// The link you clicked, if the pointer is over the page: the peek opens from there.
+    private func clickPoint() -> NSPoint? {
+        guard let controller, let window = controller.window else { return nil }
+        let point = controller.root.overlay.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        return controller.root.cardFrame.contains(point) ? point : nil
+    }
+
+    /// Where the link you clicked is on the card (0 to 1 from its top left), for the card to open out of; its middle
+    /// when the pointer isn't over the page.
+    private func growPoint() -> CGPoint {
+        let b = panel.bounds
+        guard let point = clickPoint(), b.width > 0, b.height > 0 else { return CGPoint(x: 0.5, y: 0.5) }
+        let local = panel.convert(point, from: panel.superview)
+        let y = panel.isFlipped ? local.y : b.height - local.y
+        return CGPoint(x: min(max(local.x / b.width, 0), 1), y: min(max(y / b.height, 0), 1))
+    }
+
+    /// Opens out of the link, so you see where it came from: from a little smaller, never from nothing, as a menu
+    /// grows out of its button.
+    private func grow() {
+        panel.layoutSubtreeIfNeeded()
+        panel.growsFrom = growPoint()
+        panel.present()
+    }
+
+    /// Settles back a touch, in place, and fades: quick and quiet, nothing flying across the page. Peeked again
+    /// meanwhile, the card turns around and stays.
+    private func shrink(_ done: @escaping () -> Void) {
+        panel.growsFrom = CGPoint(x: 0.5, y: 0.5)
+        panel.dismiss(completion: done)
+    }
+
+    func reposition() {
+        guard isVisible, let controller else { return }
+        scrim.frame = controller.root.cardFrame
+        panel.frame = panelFrame()
+    }
+
+    func close() {
+        guard isVisible else { return }
+        isVisible = false
+        token = nil
+        // Esc too: the dimming goes with the card, as the card leaves.
+        scrim.hide(evenFromKeyboard: true)
+        let closing = tab
+        tab = nil
+        shrink { closing?.close() }
+        if let controller, let webView = controller.selectedWebView { controller.window?.makeFirstResponder(webView) }
+    }
+
+    /// Promotes the peeked page to a real tab, without reloading it.
+    func openAsTab() {
+        guard isVisible, let controller, let tab else { return }
+        isVisible = false
+        token = nil
+        self.tab = nil
+        tab.isPeek = false
+        // Promoted before it finished loading: it never gets the peek's "painted" step, so it draws its own
+        // background from here on, like any tab.
+        tab.webView?.setValue(true, forKey: "drawsBackground")
+        if let webView = tab.webView { DarkPages.restoreGround(of: webView) }
+        content.layer?.backgroundColor = nil
+        let target = controller.root.cardFrame
+        scrim.hide()
+        Tokens.Motion.animate(Tokens.Motion.snappy, moves: true, {
+            self.panel.animator().frame = target
+        }, completion: {
+            if !self.isVisible { self.panel.removeFromSuperview() }
+            self.panel.alphaValue = 1
+            // The window closed while it grew: the page goes with it, rather than living on with no window.
+            guard WindowManager.shared.controllers.contains(where: { $0 === controller }) else { tab.close(); return }
+            controller.tabManager.insert(tab)
+        })
+    }
+
+    var contentFrame: NSRect { panel.frame }
+
+    func goBack() { tab?.goBack() }
+    func goForward() { tab?.goForward() }
+}

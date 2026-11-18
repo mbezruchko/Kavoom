@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Writes Zigzag/Resources/Extensions/chrome-api.json: every Chrome extension API, from Chrome's own definitions.
+"""Writes Mn/Resources/Extensions/chrome-api.json: every Chrome extension API, from Chrome's own definitions.
 
 Chrome publishes its extension APIs as TypeScript types built from Chromium's API schemas (the `chrome-types` package
 on npm). This reads them and keeps what an extension can reach at run time: per namespace, its functions, events,
 constants, enums and objects (`storage.local`, `privacy.network.webRTCIPHandlingPolicy`), and the permissions it
-needs. Zigzag fills in from this whatever WebKit doesn't have (Resources/Extensions/api-surface.js), so an extension
+needs. Mn fills in from this whatever WebKit doesn't have (Resources/Extensions/api-surface.js), so an extension
 never meets an `undefined` where Chrome has something.
 
     scripts/chrome-api.py [path/to/chrome-types/index.d.ts]
@@ -22,7 +22,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parent.parent / "Zigzag/Resources/Extensions/chrome-api.json"
+OUT = Path(__file__).resolve().parent.parent / "Mn/Resources/Extensions/chrome-api.json"
 CHROME_TYPES_VERSION = "0.1.464"
 
 

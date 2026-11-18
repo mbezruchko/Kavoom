@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Builds ZigzagTests/Fixtures/firefox-profile: a tiny Firefox profile with known keys, written from NSS's documented
-formats with Python's hashlib and the openssl command (not Zigzag's code), so the importer is tested against
-an outside answer. Primary password: "" (none). One login: https://example.com / octocat / zigzag-firefox-test."""
+"""Builds MnTests/Fixtures/firefox-profile: a tiny Firefox profile with known keys, written from NSS's documented
+formats with Python's hashlib and the openssl command (not Mn's code), so the importer is tested against
+an outside answer. Primary password: "" (none). One login: https://example.com / octocat / mn-firefox-test."""
 import base64, hashlib, json, os, sqlite3, subprocess, sys
 
 out = sys.argv[1]
@@ -58,7 +58,7 @@ def field(text, iv):
 
 json.dump({'nextId': 2, 'logins': [{
     'id': 1, 'hostname': 'https://example.com', 'httpRealm': None, 'formSubmitURL': 'https://example.com',
-    'encryptedUsername': field('octocat', bytes(range(8))), 'encryptedPassword': field('zigzag-firefox-test', bytes(range(8, 16))),
+    'encryptedUsername': field('octocat', bytes(range(8))), 'encryptedPassword': field('mn-firefox-test', bytes(range(8, 16))),
     'timeCreated': 1767225600000, 'timeLastUsed': 1767225600000, 'timePasswordChanged': 1767225600000, 'timesUsed': 1}]},
     open(os.path.join(out, 'logins.json'), 'w'))
 print('wrote', out)

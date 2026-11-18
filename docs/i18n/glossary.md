@@ -1,13 +1,13 @@
 # Simplified Chinese glossary
 
-The words Zigzag uses most, and what they become in Simplified Chinese (zh-Hans). Translating the catalog
-(`Zigzag/Resources/Localizable.xcstrings`) starts from this table, so one English word is one Chinese word everywhere.
+The words Mn uses most, and what they become in Simplified Chinese (zh-Hans). Translating the catalog
+(`Mn/Resources/Localizable.xcstrings`) starts from this table, so one English word is one Chinese word everywhere.
 
-Where macOS or Safari already has a word for the same thing, Zigzag uses Apple's, so it reads like the rest of the Mac:
+Where macOS or Safari already has a word for the same thing, Mn uses Apple's, so it reads like the rest of the Mac:
 边栏, not 侧边栏; 共享, not 分享; 重新载入, not 刷新. Every term here is decided; the last column keeps the words
 considered and not used, so a translator doesn't bring them back.
 
-Brand and product names stay as they are in every sentence: Zigzag, Arc, Chrome, Safari, Firefox, Brave, Edge,
+Brand and product names stay as they are in every sentence: Mn, Arc, Chrome, Safari, Firefox, Brave, Edge,
 macOS, iCloud, Google, 1Password.
 
 ## Typography
@@ -21,11 +21,11 @@ The rules the catalog follows, checked by `LocalizationTests`:
   Latin or a number, so it gets spaces (已清除 %@ 的 Cookie); a weekday or a language is Chinese, so none
   (%@下午, 此页面为%@).
 - **Full-width punctuation** in Chinese sentences: ，。：；？！（）. A sentence that is all Latin keeps its own
-  (© 2026 Zigao Wang. Apache License 2.0.). Lists of short items join with 、 (6 个密码、历史记录).
-- **Quotes** “” around names the person gave (a space, a file) and around Zigzag's and macOS's own buttons and
+  (© 2026 Michael Bezruchko. Apache License 2.0.). Lists of short items join with 、 (6 个密码、历史记录).
+- **Quotes** “” around names the person gave (a space, a file) and around Mn's and macOS's own buttons and
   places named in a sentence (点按“始终允许”, “系统设置 › 隐私与安全性”). Not around an extension's name: when it
   has none, the sentence gets 一个扩展 or 此扩展 in its place.
-- Menu paths keep Zigzag's ›, inside one pair of quotes: “设置 › 扩展”.
+- Menu paths keep Mn's ›, inside one pair of quotes: “设置 › 扩展”.
 - Times of day in History's session names: 上午 (5–12), 下午 (12–17), 晚上 (17–21), 夜里 (21–24), 凌晨 (0–5).
 - Plurals: Chinese has one form, so one reads like many (关闭 1 个标签页). Sentences that said “it” for one and
   “they” for many are worded to fit both.
@@ -41,7 +41,7 @@ The rules the catalog follows, checked by `LocalizationTests`:
 | Pinned (the section) | 已固定 | 固定标签页 | Safari's Pin Tab is 固定标签页; as a heading 已固定 is shorter. |
 | Pin Tab | 固定标签页 | | Safari's menu item. |
 | Back to Pinned Page | 回到固定的页面 | 返回固定页面 | Plain and short; 回到 reads warmer than 返回. |
-| Favorites | 收藏 | 个人收藏, 常用 | Zigzag's Favorites are the row of icons on top, and 收藏 fits it and tight places. Safari's 个人收藏 is longer and names a different thing; 常用 sounds like most visited. |
+| Favorites | 收藏 | 个人收藏, 常用 | Mn's Favorites are the row of icons on top, and 收藏 fits it and tight places. Safari's 个人收藏 is longer and names a different thing; 常用 sounds like most visited. |
 | Bookmarks | 书签 | | Safari, Chrome. |
 | Folder | 文件夹 | | macOS. |
 | Group (tabs grouped in the sidebar) | 分组 | | Short beside 文件夹 in the sidebar: 新建分组, 取消分组, 关闭分组, and 编组 as the verb (将 3 个标签页编组). Chrome's tab groups API, named in an extension's limits, is 标签页组, as Safari names its Tab Groups. |
@@ -50,19 +50,19 @@ The rules the catalog follows, checked by `LocalizationTests`:
 | Private window | 无痕浏览窗口 | 隐私浏览窗口, 无痕窗口 | Safari's New Private Window is 新建无痕浏览窗口. |
 | Split View | 分屏浏览 | 分栏 | macOS calls its Split View 分屏浏览. |
 | Peek | 速览 | 预览, keep "Peek" | No Apple word; Quick Look is 快速查看, so 速览 is close without clashing. 预览 clashes with the Preview app; English would read as untranslated. |
-| Zigzag Mini | Zigzag Mini | 迷你窗口, 小窗口, 迷你 Arc | A name, like the app's, so it stays in Latin letters (新建 Zigzag Mini). Arc called it Little Arc. Where a plain noun reads better in a sentence, 迷你窗口. |
+| Mn Mini | Mn Mini | 迷你窗口, 小窗口, 迷你 Arc | A name, like the app's, so it stays in Latin letters (新建 Mn Mini). Arc called it Little Arc. Where a plain noun reads better in a sentence, 迷你窗口. |
 | Mini player (a video that follows you) | 小播放器 | | Plain and short; not 画中画, which is macOS's Picture in Picture and a separate thing. |
 | App (a site installed as one, an app on the Mac) | App | 应用, 应用程序 | As Apple's zh-Hans writes it (App Store): 安装为 App, 打开 App. |
 | Command Bar | 命令栏 | 指令栏 | Arc's Chinese users say 命令栏; 指令栏 is seen less. |
 | Site controls (the site panel) | 网站设置 | 网站控制 | Safari's per-site settings are 网站设置; "控制" sounds technical. |
-| Address (field) | 地址栏 | 智能搜索栏 | Safari calls it 智能搜索栏, but Zigzag's field is plainer; 地址栏 is what people say. |
+| Address (field) | 地址栏 | 智能搜索栏 | Safari calls it 智能搜索栏, but Mn's field is plainer; 地址栏 is what people say. |
 | Downloads | 下载 | 下载项 | Safari's list is 下载项; as a title and button, 下载 is enough. |
 | History | 历史记录 | | Safari. |
 | Settings | 设置 | | macOS since Ventura. |
-| Extensions | 扩展 | 扩展程序 | Safari says 扩展; Chrome says 扩展程序. Zigzag runs Chrome extensions, but on a Mac 扩展 reads native. |
+| Extensions | 扩展 | 扩展程序 | Safari says 扩展; Chrome says 扩展程序. Mn runs Chrome extensions, but on a Mac 扩展 reads native. |
 | Passwords | 密码 | | macOS Passwords app. |
 | Passkeys | 通行密钥 | | Apple's term. |
-| Sign-ins (staying signed in, imported) | 登录状态 | 登录信息 | Zigzag means "you stay signed in to your sites"; 登录状态 says that, 登录信息 sounds like saved passwords. |
+| Sign-ins (staying signed in, imported) | 登录状态 | 登录信息 | Mn means "you stay signed in to your sites"; 登录状态 says that, 登录信息 sounds like saved passwords. |
 | Reader | 阅读器 | | Safari's 显示阅读器 / 隐藏阅读器. |
 | Cookie banners (a site's consent pop-up) | Cookie 弹窗 | Cookie 横幅, Cookie 提示, 同意弹窗 | Cookie stays Latin, as in 已清除 %@ 的 Cookie; 弹窗 is what people call these. Its choices: 尽可能拒绝, 不处理. |
 | Dark pages, Dark page (one site's) | 深色网页 | 暗色网页, 夜间模式 | macOS says 深色 for Dark Mode. |
@@ -114,8 +114,8 @@ The rules the catalog follows, checked by `LocalizationTests`:
 | AutoFill (the feature, as a heading) | 自动填充 | 自动填写 | Apple's own name for it in Safari and macOS; only as that name, never as the verb in a sentence. |
 | Developer tools | 开发者工具 | 开发工具 | Safari's and Chrome's word for them, beside 开发者 for the Developer menu and section. |
 | Developer Mode | 开发者模式 | 开发模式, 开发人员模式 | As macOS and Arc name it: a site's state with the developer tools, and the main switch in Settings › Developer. |
-| Development site | 开发网站 | 开发站点, 本地网站 | A site you build, listed in Settings › Developer: 网站 as everywhere else in Zigzag, and not 本地, since a listed site needn't be on this Mac. |
-| Feature Flags (WebKit's, in Settings › Developer) | 功能标志 | 功能开关, 实验性功能 | Safari's Develop › Feature Flags. Each flag's own name and line are WebKit's and stay in English; only Zigzag's words around them are translated. |
+| Development site | 开发网站 | 开发站点, 本地网站 | A site you build, listed in Settings › Developer: 网站 as everywhere else in Mn, and not 本地, since a listed site needn't be on this Mac. |
+| Feature Flags (WebKit's, in Settings › Developer) | 功能标志 | 功能开关, 实验性功能 | Safari's Develop › Feature Flags. Each flag's own name and line are WebKit's and stay in English; only Mn's words around them are translated. |
 | Disable Images, Disable Styles (developer tools) | 停用图像, 停用样式 | 关闭图片, 禁用样式 | Safari's Develop menu, beside 停用 JavaScript: 图像 as macOS says it, and 停用 for every one of these switches. |
 
 ## How it reads
@@ -125,4 +125,4 @@ The rules the catalog follows, checked by `LocalizationTests`:
 - Counts take a measure word: 3 个标签页, 2 个空间, 5 个密码. Chinese has one plural form, so the catalog's
   plural variations need only "other".
 - Keyboard keys stay as symbols (⌘T). The space bar's name is 空格键, never 空间.
-- 你, not 您, matching Apple's zh-Hans voice and Zigzag's warm, plain English.
+- 你, not 您, matching Apple's zh-Hans voice and Mn's warm, plain English.

@@ -1,13 +1,18 @@
 import AppKit
-// The icon this draws is a trademark of Zigao Wang and isn't covered by the Apache license; see TRADEMARKS.md.
-// Zigzag's icon: one pale sky ribbon on a night-blue tile, folding back on itself four times. It reads as
-// a Z, and it is a zigzag. The colors are the Sky space, deepened. Flat, two colors, no gradients or
-// shadows; macOS adds its own depth.
+// Mn's icon: manganese's cell from the periodic table on a paper tile. The same geometry as `Brand` and
+// `WordmarkView` (a 100 × 100 grid, y up): a rounded frame, "25" at the top left, "Mn" in the middle. Flat, no
+// gradients or shadows; macOS adds its own depth.
+//
+//   swift scripts/make_icon.swift Mn/Resources/Assets.xcassets/AppIcon.appiconset
 let size: CGFloat = 1024
 
 func color(_ hex: UInt32) -> NSColor {
     NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
 }
+
+let paper = color(0xF3F0EA)
+let ink = color(0x24211D)
+let permanganate = color(0x6B3E9B)
 
 /// Apple's continuous-corner tile is a superellipse, not a rounded rectangle.
 func squircle(_ rect: NSRect, exponent n: CGFloat = 5) -> NSBezierPath {
@@ -24,27 +29,54 @@ func squircle(_ rect: NSRect, exponent n: CGFloat = 5) -> NSBezierPath {
     return path
 }
 
+/// `text` as glyph outlines on the 100 grid, moved to where `place` puts its bounds.
+func lettering(_ text: String, size: CGFloat, weight: NSFont.Weight, place: (CGRect) -> CGPoint) -> CGPath {
+    let font = NSFont.systemFont(ofSize: size, weight: weight)
+    let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
+    let glyphs = CGMutablePath()
+    for run in CTLineGetGlyphRuns(line) as! [CTRun] {
+        let count = CTRunGetGlyphCount(run)
+        var ids = [CGGlyph](repeating: 0, count: count), origins = [CGPoint](repeating: .zero, count: count)
+        CTRunGetGlyphs(run, CFRange(location: 0, length: count), &ids)
+        CTRunGetPositions(run, CFRange(location: 0, length: count), &origins)
+        let runFont = (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName] as! CTFont
+        for (glyph, origin) in zip(ids, origins) {
+            guard let outline = CTFontCreatePathForGlyph(runFont, glyph, nil) else { continue }
+            glyphs.addPath(outline, transform: CGAffineTransform(translationX: origin.x, y: origin.y))
+        }
+    }
+    let offset = place(glyphs.boundingBoxOfPath)
+    var move = CGAffineTransform(translationX: offset.x, y: offset.y)
+    return glyphs.copy(using: &move) ?? glyphs
+}
+
+let number = lettering("25", size: 19, weight: .medium) { b in CGPoint(x: 15 - b.minX, y: 85 - b.maxY) }
+let symbol = lettering("Mn", size: 46, weight: .semibold) { b in CGPoint(x: 50 - b.midX, y: 40 - b.midY) }
+
 let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { _ in
     // The standard macOS icon grid: an 824pt tile centered on the 1024pt canvas.
     let tile = NSRect(x: 100, y: 100, width: 824, height: 824)
-    color(0x1E3A5F).setFill()   // night blue
+    paper.setFill()
     squircle(tile).fill()
 
-    // Fat, with clear space between the runs and plenty of tile around it.
-    let left: CGFloat = 328, right: CGFloat = 696, top: CGFloat = 684, bottom: CGFloat = 340
-    let middle = (top + bottom) / 2, fold: CGFloat = 150
-    let ribbon = NSBezierPath()
-    ribbon.move(to: NSPoint(x: left, y: top))
-    ribbon.line(to: NSPoint(x: right, y: top))
-    ribbon.line(to: NSPoint(x: 512 - fold, y: middle))
-    ribbon.line(to: NSPoint(x: 512 + fold, y: middle))
-    ribbon.line(to: NSPoint(x: left, y: bottom))
-    ribbon.line(to: NSPoint(x: right, y: bottom))
-    ribbon.lineWidth = 100
-    ribbon.lineCapStyle = .round
-    ribbon.lineJoinStyle = .round
-    color(0xDAE5F2).setStroke()   // sky
-    ribbon.stroke()
+    guard let context = NSGraphicsContext.current?.cgContext else { return false }
+    let cell: CGFloat = 600, scale = cell / 100
+    context.translateBy(x: (size - cell) / 2, y: (size - cell) / 2)
+    context.scaleBy(x: scale, y: scale)
+
+    let weight: CGFloat = 6
+    let frame = CGRect(x: 0, y: 0, width: 100, height: 100).insetBy(dx: weight / 2, dy: weight / 2)
+    context.addPath(CGPath(roundedRect: frame, cornerWidth: 0.2 * (100 - weight), cornerHeight: 0.2 * (100 - weight), transform: nil))
+    context.setStrokeColor(ink.cgColor)
+    context.setLineWidth(weight)
+    context.strokePath()
+
+    context.addPath(symbol)
+    context.setFillColor(ink.cgColor)
+    context.fillPath()
+    context.addPath(number)
+    context.setFillColor(permanganate.cgColor)
+    context.fillPath()
     return true
 }
 

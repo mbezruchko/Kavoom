@@ -1,4 +1,4 @@
-# Contributing to Zigzag
+# Contributing to Mn
 
 Thanks for helping. Bug reports, fixes and ideas are all welcome. For anything bigger than a small fix, please
 open an issue first so we can agree on the shape of it before you spend time on code.
@@ -15,39 +15,39 @@ says.
 ```sh
 brew install xcodegen
 xcodegen generate
-open Zigzag.xcodeproj
+open Mn.xcodeproj
 ```
 
-Run the **Zigzag** scheme. Debug builds are a separate app, "Zigzag Dev", with their own bundle ID, settings,
-data and saved logins, so they never touch the Zigzag you use every day.
+Run the **Mn** scheme. Debug builds are a separate app, "Mn Dev", with their own bundle ID, settings,
+data and saved logins, so they never touch the Mn you use every day.
 
-`project.yml` is the source of truth. `Zigzag.xcodeproj` is generated from it: run `xcodegen generate` after
+`project.yml` is the source of truth. `Mn.xcodeproj` is generated from it: run `xcodegen generate` after
 cloning and after adding, removing or renaming files, and change build settings in `project.yml`, not in Xcode.
 
 ## Tests
 
 ```sh
-TEST_RUNNER_ZIGZAG_TEST_VAULT=memory xcodebuild test -project Zigzag.xcodeproj -scheme Zigzag
+TEST_RUNNER_MN_TEST_VAULT=memory xcodebuild test -project Mn.xcodeproj -scheme Mn
 ```
 
-The tests run inside a Debug build of Zigzag. `ZIGZAG_TEST_VAULT=memory`, which xcodebuild passes on through its
+The tests run inside a Debug build of Mn. `MN_TEST_VAULT=memory`, which xcodebuild passes on through its
 `TEST_RUNNER_` prefix, gives that build a password vault held in memory for the run, so it never reads, writes or
 asks for passwords in your keychain. It works the same when you launch a Debug build by hand.
 
-Logic you add or change needs tests in `ZigzagTests`, especially importing, passwords, extensions and anything
+Logic you add or change needs tests in `MnTests`, especially importing, passwords, extensions and anything
 that parses data from outside. Test fixtures must be made up: never commit real logins, browsing data or
 profiles.
 
-Two fixtures aren't in the repository, and `.gitignore` keeps them out: `ZigzagTests/Fixtures/custom-progress-bar.crx`,
+Two fixtures aren't in the repository, and `.gitignore` keeps them out: `MnTests/Fixtures/custom-progress-bar.crx`,
 a real Chrome Web Store package that a few `CRXPackageTests` use (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)),
-and `ZigzagTests/Fixtures/ublock-scriptlets.json`, uBlock Origin's scriptlets for one `AdFiltersTests` test. Without
+and `MnTests/Fixtures/ublock-scriptlets.json`, uBlock Origin's scriptlets for one `AdFiltersTests` test. Without
 them those tests are skipped and everything else runs. Don't commit them.
 
 ## Code style
 
 - **Match the surrounding code.** Read the file you're changing and follow its naming, structure and comments.
   Comments say why, in plain sentences.
-- **Zigzag's own drawn controls.** New UI uses the controls in `Zigzag/Design` (`Controls.swift`,
+- **Mn's own drawn controls.** New UI uses the controls in `Mn/Design` (`Controls.swift`,
   `ConfirmSheet.swift` and friends) and the values in `Tokens.swift` for spacing, type, color and motion, not
   stock AppKit buttons, alerts or sheets.
 - **Light and dark.** Every screen must look right in both. Use the dynamic colors in `Tokens.Color`.
@@ -57,12 +57,12 @@ them those tests are skipped and everything else runs. Don't commit them.
 
 ## Localization
 
-Zigzag speaks English and Simplified Chinese. Every word people read goes through
+Mn speaks English and Simplified Chinese. Every word people read goes through
 `String(localized: "…", comment: "…")`, with a comment that says where it appears. After adding or changing
-strings, build, bring the catalog in step and add the Chinese in `Zigzag/Resources/Localizable.xcstrings`:
+strings, build, bring the catalog in step and add the Chinese in `Mn/Resources/Localizable.xcstrings`:
 
 ```sh
-xcodebuild -project Zigzag.xcodeproj -scheme Zigzag -derivedDataPath build/dev build
+xcodebuild -project Mn.xcodeproj -scheme Mn -derivedDataPath build/dev build
 scripts/sync-strings.sh build/dev
 ```
 
@@ -73,13 +73,13 @@ Release notes are localized too. Each release adds its section to [CHANGELOG.md]
 section in Chinese to [CHANGELOG.zh-Hans.md](CHANGELOG.zh-Hans.md), with the same version heading and date,
 `### 新功能` and `### 修复` for New and Fixed, the same number of points in each, in the same order, and the issue
 links and credited names left as they are. `WhatsNewTests` fails when the two don't match. What's New
-and the update window show the Chinese notes when Zigzag is in Chinese, and the English ones for a version that
-has none; `scripts/release.sh` warns when the version it releases has no Chinese section.
+and the update window show the Chinese notes when Mn is in Chinese, and the English ones for a version that
+has none.
 
 ## Commits and pull requests
 
 - [Conventional Commits](https://www.conventionalcommits.org) without a scope: `feat: …`, `fix: …`, `docs: …`,
-  `test: …`, `chore: …`. Subjects are short and plain, and say what changed for the person using Zigzag. `style:`
+  `test: …`, `chore: …`. Subjects are short and plain, and say what changed for the person using Mn. `style:`
   is for code formatting only, never for how something looks.
 - Add `(#N)` to the subject when the commit is for an issue, as in `fix: scripts check the page again once it has loaded (#26)`.
 - No trailers: no `Co-Authored-By` or other lines at the end of the message.
@@ -95,7 +95,7 @@ has none; `scripts/release.sh` warns when the version it releases has no Chinese
 
 ## License of contributions
 
-Zigzag's code is licensed under the Apache License, Version 2.0; see [LICENSE](LICENSE). By contributing, you
+Mn's code is licensed under the Apache License, Version 2.0; see [LICENSE](LICENSE). By contributing, you
 agree that your contribution is licensed under the same terms, as described in section 5 of the license, and that
-you have the right to contribute it. The Zigzag name, icon and logo stay outside the license; see
+you have the right to contribute it. Mn is based on Zigzag; see [NOTICE](NOTICE) and
 [TRADEMARKS.md](TRADEMARKS.md).

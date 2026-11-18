@@ -1,6 +1,6 @@
 ## What and why
 
-<!-- What this changes for the person using Zigzag, and why. One change per pull request. -->
+<!-- What this changes for the person using Mn, and why. One change per pull request. -->
 
 Fixes #
 
@@ -14,7 +14,7 @@ Fixes #
 
 ## Checklist
 
-- [ ] The app builds and `xcodebuild test -project Zigzag.xcodeproj -scheme Zigzag` passes.
-- [ ] Logic I changed has tests in `ZigzagTests`.
+- [ ] The app builds and `xcodebuild test -project Mn.xcodeproj -scheme Mn` passes.
+- [ ] Logic I changed has tests in `MnTests`.
 - [ ] New or changed strings use `String(localized:comment:)` and have Chinese in `Localizable.xcstrings`.
-- [ ] New UI uses Zigzag's own controls from `Zigzag/Design` and looks right in light and dark.
+- [ ] New UI uses Mn's own controls from `Mn/Design` and looks right in light and dark.

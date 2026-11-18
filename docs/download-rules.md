@@ -4,7 +4,7 @@ Settings › Downloads decides where a file goes after Save downloads to. It has
 
 - **File Types** send files of a type to a folder of their own, or open them in your Mac's app once they're saved.
 - **Hand Off Downloads and Links** hand a download, or a link you click, to another app or service instead of saving
-  it in Zigzag.
+  it in Mn.
 
 Both are one list underneath, tried from the top, and the first entry that fits takes the file. File types always
 come first: Settings shows them above the handoff rules, and a new file type goes after the other file types and
@@ -25,7 +25,7 @@ Add File Type… asks for one or more extensions, like `pdf, epub`, and what hap
 
 Open works only for safe types. Apps, scripts, installers, disk images, archives, plug-ins, web pages and links to
 other places (`.webloc`, `.inetloc` and the like), Office files with macros and `.mobileconfig` profiles are always
-just saved, never opened. A file with no extension is never opened either. Zigzag checks the extension against its
+just saved, never opened. A file with no extension is never opened either. Mn checks the extension against its
 own list and against what macOS says the type is, and a name like `file.tar.gz` counts as an archive. An Open entry
 for one of these types, from a hand-edited rules file say, doesn't run: the file is saved as if the entry weren't
 there, and a later entry can still decide where it goes.
@@ -46,7 +46,7 @@ A rule applies to downloads only, or to links and downloads. It matches the addr
   but never matches, so a half-written rule can't catch anything.
 - **Any address**, the catch-all at the bottom of a list when it is used at all.
 
-With several rules, the first match wins. Whatever no rule matches is saved by Zigzag exactly as before.
+With several rules, the first match wins. Whatever no rule matches is saved by Mn exactly as before.
 
 The ready-made rules for aria2, Motrix, rTorrent and yt-dlp catch **downloads only**: a file a page sends, or one you
 download, is handed to the service. A link you merely click is not, even if it is a magnet or a video page. Make a
@@ -63,8 +63,8 @@ Add Rule lists the ready-made rules first. **Custom…** holds the four actions 
 - **Open URL** opens a URL the rule builds, such as `mpv://{encoded_link}`. This is how a scheme another app handles is
   reached.
 - **Run Script** runs an executable, with every value as its own argument or environment variable. A `.sh` file is run
-  by `/bin/sh`; anything else must be executable. Zigzag never builds a shell line, so `&`, `;`, `$()` and quotes in a
-  URL arrive as part of one argument, not as commands. Scripts can live in Zigzag's Scripts folder, which **Choose… ›
+  by `/bin/sh`; anything else must be executable. Mn never builds a shell line, so `&`, `;`, `$()` and quotes in a
+  URL arrive as part of one argument, not as commands. Scripts can live in Mn's Scripts folder, which **Choose… ›
   Show Scripts Folder** opens: a script there is named in the rule by its file name, like `yt-dlp.sh`, and any other
   script by its full path.
 - **JSON-RPC** or **XML-RPC** sends the link to a service such as aria2, Motrix or rTorrent. The endpoint and method
@@ -91,8 +91,8 @@ An Open URL template, a script's arguments and a service's parameters may use:
 | `{mime}` | The file's media type, where there is one. |
 | `{space}` | The name of the space the tab is in. |
 
-A script also gets `ZIGZAG_LINK`, `ZIGZAG_REFERRER`, `ZIGZAG_FILENAME`, `ZIGZAG_MIME`, `ZIGZAG_SPACE`,
-`ZIGZAG_COOKIES` and `ZIGZAG_COOKIE_HEADER` where they apply. A JSON-RPC or XML-RPC rule may use `{secret}` in its
+A script also gets `MN_LINK`, `MN_REFERRER`, `MN_FILENAME`, `MN_MIME`, `MN_SPACE`,
+`MN_COOKIES` and `MN_COOKIE_HEADER` where they apply. A JSON-RPC or XML-RPC rule may use `{secret}` in its
 parameters for the token kept in the Keychain; a script is not given the token.
 
 ### Cookies
@@ -110,14 +110,14 @@ has had its moment to read it.
 ### Before a handoff
 
 A rule asks before it hands anything off, on the same card over the page that a site's other questions use:
-**Hand Off**, **Open in Browser** (or **Save in Zigzag** for a download), or **Don't Allow**, with a close button for
-"not now". The answer holds for the page that asked, so a link and the download it starts ask once. Open in Browser, or Save in Zigzag, leaves the link or download exactly as it would have
+**Hand Off**, **Open in Browser** (or **Save in Mn** for a download), or **Don't Allow**, with a close button for
+"not now". The answer holds for the page that asked, so a link and the download it starts ask once. Open in Browser, or Save in Mn, leaves the link or download exactly as it would have
 been without the rule. Don't Allow refuses it: a link goes nowhere, and a download is not saved.
 
 A question is only asked where it can be seen: in the page in front, in a window that is visible and front. A page's
 earlier answer still holds in a background tab or a window behind another; where it has no earlier answer, a new
 question is not asked there, and the link or download carries on as if no rule had matched. A pop-up window never asks:
-its links and downloads are always handled by Zigzag itself.
+its links and downloads are always handled by Mn itself.
 
 ### Private windows
 

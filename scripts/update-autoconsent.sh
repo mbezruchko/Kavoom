@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Refreshes the engine behind Settings › Privacy › Cookie banners (#175): DuckDuckGo's Autoconsent
 # (github.com/duckduckgo/autoconsent, MPL-2.0), the library DuckDuckGo's browsers use to answer cookie consent pop-ups,
-# from its `@duckduckgo/autoconsent` npm package, into Zigzag/Resources/Autoconsent. Every file is copied unchanged.
+# from its `@duckduckgo/autoconsent` npm package, into Mn/Resources/Autoconsent. Every file is copied unchanged.
 #
 #   scripts/update-autoconsent.sh            the version pinned below
 #   scripts/update-autoconsent.sh 18.3.0     another one (pick one that's been out a couple of weeks: it's released daily)
@@ -9,8 +9,8 @@
 # It writes:
 #   autoconsent.playwright.js        the package's dist/autoconsent.playwright.js: the whole content script as one plain
 #                                    script, talking to its background through window.autoconsentSendMessage and
-#                                    window.autoconsentReceiveMessage. Zigzag runs it in a script world of its own and
-#                                    is its background (Zigzag/Web/CookieBanners.swift).
+#                                    window.autoconsentReceiveMessage. Mn runs it in a script world of its own and
+#                                    is its background (Mn/Web/CookieBanners.swift).
 #   autoconsent-compact-rules.json   rules/compact-rules.json: the rules for each consent pop-up, in their compact form.
 #   autoconsent-LICENSE.txt          the package's LICENSE (the MPL-2.0).
 #   autoconsent.info.json            the version and where it came from.
@@ -18,7 +18,7 @@
 set -euo pipefail
 
 repo=${0:A:h:h}
-out=$repo/Zigzag/Resources/Autoconsent
+out=$repo/Mn/Resources/Autoconsent
 version=${1:-16.63.0}
 
 work=$(mktemp -d)
@@ -37,7 +37,7 @@ grep -q '"license": "MPL-2.0"' $work/package/package.json || { echo "The package
 
 script=$work/package/dist/autoconsent.playwright.js
 rules=$work/package/rules/compact-rules.json
-# What Zigzag's side counts on: the two globals the script talks through, and rules in the compact form, version 1,
+# What Mn's side counts on: the two globals the script talks through, and rules in the compact form, version 1,
 # with the index that says which rules are generic, for frames, or for given sites.
 grep -q 'new AutoConsent(window.autoconsentSendMessage' $script || { echo "The content script talks another way now: update CookieBanners.swift" >&2; exit 1; }
 grep -q 'window.autoconsentReceiveMessage = ' $script || { echo "The content script hears another way now: update CookieBanners.swift" >&2; exit 1; }

@@ -1,20 +1,20 @@
 #!/bin/zsh
-# Refreshes Zigzag's built-in ad and tracker blocking from EasyList, EasyPrivacy and EasyList China (the Chinese
+# Refreshes Mn's built-in ad and tracker blocking from EasyList, EasyPrivacy and EasyList China (the Chinese
 # supplement every major blocker ships; its rules only match Chinese sites).
 #
 # The lists are converted to WebKit content-blocker rules with AdGuard's SafariConverterLib, run here as a
 # separate tool (it is GPL-3.0; only its output ships in the app). The result is one rule list, compressed,
-# in Zigzag/Resources/Blocklists. Run it before a release; commit what it writes.
+# in Mn/Resources/Blocklists. Run it before a release; commit what it writes.
 #
 #   scripts/update_blocklists.sh
 set -euo pipefail
 
 repo=${0:A:h:h}
-out=$repo/Zigzag/Resources/Blocklists
-tools=${ZIGZAG_TOOLS:-$HOME/Library/Caches/Zigzag-build}
+out=$repo/Mn/Resources/Blocklists
+tools=${MN_TOOLS:-$HOME/Library/Caches/Mn-build}
 converter_version=v4.3.1
 converter=$tools/SafariConverterLib-$converter_version/.build/release/ConverterTool
-# Zigzag's minimum macOS is 15.4, which ships Safari 18.4's content blocker.
+# Mn's minimum macOS is 15.4, which ships Safari 18.4's content blocker.
 safari_version=18.4
 # WebKit refuses a rule list longer than this.
 max_rules=150000
