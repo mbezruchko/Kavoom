@@ -514,6 +514,7 @@ final class PopupWindowController: NSWindowController, NSWindowDelegate, WKUIDel
 
     /// The page's process crashed: load it again rather than leave a blank window, unless it just did the same.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        ChromeDevTools.pageProcessTerminated(webView)
         let again = lastCrash.map { Date().timeIntervalSince($0) < 10 } ?? false
         Diagnostics.note("Pop-up page stopped", site: webView.url?.host(), isPrivate: isPrivate)
         lastCrash = Date()

@@ -695,6 +695,7 @@ final class Tab: NSObject {
         for tab in openedHere.allObjects where !tab.canGoBack { tab.changed.send(.navigation) }
         // Sound stops the moment it closes, whatever may still hold the page for a moment.
         webView?.pauseAllMediaPlayback(completionHandler: nil)
+        ChromeDevTools.pageClosing(webView)
         if let webView { tearDown(webView) }
         // Its holder leaves whatever was showing it (the page card, Peek, a card it stayed in during a video's full
         // screen), as its page does.
@@ -2116,6 +2117,7 @@ extension Tab: WKNavigationDelegate {
     }
 
     private func pageStopped(_ webView: WKWebView, reason: Int?) {
+        ChromeDevTools.pageProcessTerminated(webView)
         let stop = PageStop(webKitReason: reason, lowOnMemoryAgo: MemoryPressure.shared.warningAgo)
         let site = (url ?? webView.url)?.host()
         stoppedFor = stop

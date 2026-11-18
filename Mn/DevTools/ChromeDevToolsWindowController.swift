@@ -1,0 +1,275 @@
+import AppKit
+import UniformTypeIdentifiers
+import WebKit
+
+/// One page's Chrome DevTools window. The frontend runs in its web view from `mn-devtools://`, with Mn's host and the
+/// translator in front of it (mn-devtools-host.js, translator.js). The page's hidden inspector connection
+/// (`InspectorBackendChannel`) lives in this window, so it has a window to run in, and goes when the window does.
+@MainActor
+final class ChromeDevToolsWindowController: NSWindowController, NSWindowDelegate, WKScriptMessageHandler {
+    private weak var page: WKWebView?
+    private let pageID: ObjectIdentifier
+    private let frontendView: WKWebView
+    private let channel: InspectorBackendChannel
+    private let status = NSTextField(labelWithString: "")
+    private var frontendReady = false
+    private var waitingForFrontend: [String] = []
+    private var target: String?
+    private var reconnecting = false
+
+    init(page: WKWebView, frontend folder: URL) {
+        self.page = page
+        pageID = ObjectIdentifier(page)
+
+        let configuration = WKWebViewConfiguration()
+        configuration.setURLSchemeHandler(FrontendFiles(root: folder), forURLScheme: "mn-devtools")
+        // A store of its own, apart from every profile's sites: the frontend's settings, kept between launches.
+        configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: Self.dataStoreID)
+        let controller = configuration.userContentController
+        let domains = (try? JSONSerialization.data(withJSONObject: ChromeDevTools.domainFlags)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+        controller.addUserScript(WKUserScript(source: "window.__mnDevToolsDomains = \(domains);", injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
+        for name in ["translator", "mn-devtools-host"] {
+            guard let url = Bundle.main.url(forResource: name, withExtension: "js"), let source = try? String(contentsOf: url, encoding: .utf8) else {
+                debugLog("chrome devtools: \(name).js is missing from the app")
+                continue
+            }
+            controller.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
+        }
+        frontendView = WKWebView(frame: NSRect(x: 0, y: 0, width: 1100, height: 760), configuration: configuration)
+        frontendView.autoresizingMask = [.width, .height]
+        #if DEBUG
+        frontendView.isInspectable = true
+        #endif
+
+        let content = NSView(frame: frontendView.frame)
+        content.addSubview(frontendView)
+        channel = InspectorBackendChannel(page: page, host: content)
+
+        let window = NSWindow(contentRect: content.frame, styleMask: [.titled, .closable, .resizable, .miniaturizable],
+                              backing: .buffered, defer: false)
+        window.contentView = content
+        window.isReleasedWhenClosed = false
+        window.setFrameAutosaveName("ChromeDevTools")
+        window.minSize = NSSize(width: 480, height: 300)
+        super.init(window: window)
+        window.delegate = self
+        updateTitle(page.url)
+
+        status.isHidden = true
+        status.font = Tokens.Font.small(.medium)
+        status.textColor = .white
+        status.alignment = .center
+        status.wantsLayer = true
+        status.drawsBackground = true
+        status.backgroundColor = NSColor.black.withAlphaComponent(0.72)
+        status.layer?.cornerRadius = 6
+        content.addSubview(status)
+
+        controller.add(self, contentWorld: .page, name: "mnDevTools")
+        channel.onMessages = { [weak self] batch in self?.toFrontend(batch) }
+        channel.onAttached = { [weak self] target, fresh in self?.attached(target, fresh: fresh) }
+        channel.open()
+        if window.frame.origin == .zero { window.center() }
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    private static let dataStoreID = UUID(uuidString: "5C1A2F0E-6D3B-4F7A-9E21-0D7C4B8E25A1")!
+
+    private func updateTitle(_ url: URL?) {
+        let host = url?.host() ?? url?.absoluteString ?? ""
+        window?.title = host.isEmpty ? "Chrome DevTools" : "Chrome DevTools – \(host)"
+    }
+
+    // MARK: Connection
+
+    private func attached(_ target: String?, fresh: Bool) {
+        self.target = target
+        freshConnection = freshConnection || fresh
+        if reconnecting {
+            reconnecting = false
+            showStatus(nil)
+        }
+        if frontendReady {
+            attachTranslator()
+        } else if frontendView.url == nil {
+            // The frontend starts only once the page is reachable, so its first commands have somewhere to go.
+            frontendView.load(URLRequest(url: URL(string: "mn-devtools://frontend/devtools_app.html")!))
+        }
+    }
+
+    private var freshConnection = false
+
+    private func attachTranslator() {
+        let target = target ?? ""
+        let fresh = freshConnection
+        freshConnection = false
+        frontendView.callAsyncJavaScript("window.__mnDevTools.attach(target || null, fresh)", arguments: ["target": target, "fresh": fresh],
+                                         in: nil, in: .page, completionHandler: nil)
+    }
+
+    private func toFrontend(_ batch: [String]) {
+        guard frontendReady else {
+            waitingForFrontend += batch
+            return
+        }
+        frontendView.callAsyncJavaScript("window.__mnDevTools.fromBackend(batch)", arguments: ["batch": batch], in: nil, in: .page, completionHandler: nil)
+    }
+
+    /// The page's process ended (or stopped answering): a new connection once the page is back, and a word meanwhile.
+    func pageCrashed() {
+        guard !reconnecting else { return }
+        reconnecting = true
+        showStatus(String(localized: "Page crashed — reconnecting…", comment: "Status in the Chrome DevTools window while its page's process restarts."))
+        // Off the dead target at once, so nothing waits on it; the new one comes with the new connection.
+        target = nil
+        if frontendReady { frontendView.callAsyncJavaScript("window.__mnDevTools.attach(null)", arguments: [:], in: nil, in: .page, completionHandler: nil) }
+        // Mn reloads the page in its new process at once (or when its tab is next shown); connect once that load ends.
+        loadingWatch = page?.observe(\.isLoading, options: [.new]) { [weak self] page, _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if page.isLoading { self.sawReload = true } else if self.sawReload { self.reconnectNow() }
+            }
+        }
+        sawReload = page?.isLoading ?? false
+    }
+
+    /// No answer in time with no crash reported: a page that won't reload by itself, so a new connection right away.
+    private func pageStalled() {
+        guard !reconnecting else { return }
+        pageCrashed()
+        if page?.isLoading == false { reconnectNow() }
+    }
+
+    private var loadingWatch: NSKeyValueObservation?
+    private var sawReload = false
+
+    private func reconnectNow() {
+        loadingWatch = nil
+        sawReload = false
+        channel.reconnect()
+    }
+
+    private func showStatus(_ text: String?) {
+        guard let content = window?.contentView else { return }
+        status.isHidden = text == nil
+        status.stringValue = text.map { "  \($0)  " } ?? ""
+        status.sizeToFit()
+        status.frame = NSRect(x: (content.bounds.width - status.frame.width) / 2, y: content.bounds.height - status.frame.height - 12,
+                              width: status.frame.width, height: status.frame.height)
+        status.autoresizingMask = [.minXMargin, .maxXMargin, .minYMargin]
+    }
+
+    // MARK: From the frontend's page
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let body = message.body as? [String: Any], let kind = body["kind"] as? String else { return }
+        switch kind {
+        case "ready":
+            frontendReady = true
+            #if DEBUG
+            if ChromeDevToolsRecorder.isRecording { setRecording(true) }
+            #endif
+            attachTranslator()
+            if !waitingForFrontend.isEmpty {
+                let batch = waitingForFrontend
+                waitingForFrontend = []
+                toFrontend(batch)
+            }
+        case "backend": channel.send(body["messages"] as? [String] ?? [])
+        case "stall": pageStalled()
+        case "inspectedURL": updateTitle((body["url"] as? String).flatMap(URL.init(string:)))
+        case "openInNewTab":
+            if let url = (body["url"] as? String).flatMap(URL.init(string:)), ["http", "https"].contains(url.scheme) {
+                WindowManager.shared.openFromMn(url)
+            }
+        case "bringToFront": showWindow(nil)
+        case "error": debugLog("chrome devtools frontend: \(String(String(describing: body["text"] ?? "").prefix(600)))")
+        case "close": close()
+        #if DEBUG
+        case "record": ChromeDevToolsRecorder.write(body)
+        #endif
+        default: break
+        }
+    }
+
+    // MARK: Window
+
+    func windowWillClose(_ notification: Notification) {
+        channel.close()
+        frontendView.configuration.userContentController.removeScriptMessageHandler(forName: "mnDevTools", contentWorld: .page)
+        ChromeDevTools.windowClosed(for: pageID)
+    }
+
+    #if DEBUG
+    func evaluate(_ script: String) {
+        frontendView.callAsyncJavaScript("return await (\(script))", arguments: [:], in: nil, in: .page) { result in
+            switch result {
+            case .success(let value): debugLog("cdt js => \(String(describing: value))")
+            case .failure(let error): debugLog("cdt js => error: \(error)")
+            }
+        }
+    }
+
+    func setRecording(_ on: Bool) {
+        frontendView.evaluateJavaScript("window.__mnDevTools && window.__mnDevTools.record(\(on))")
+    }
+    #endif
+}
+
+/// Serves the frontend's files from its folder, and nothing outside it.
+private final class FrontendFiles: NSObject, WKURLSchemeHandler {
+    private let root: URL
+
+    init(root: URL) { self.root = root.standardizedFileURL }
+
+    func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
+        guard let url = task.request.url else { return }
+        let file = root.appendingPathComponent(url.path).standardizedFileURL
+        guard file.path.hasPrefix(root.path + "/"), let data = try? Data(contentsOf: file) else {
+            task.didReceive(HTTPURLResponse(url: url, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: [:])!)
+            task.didFinish()
+            return
+        }
+        let mime = ["js", "mjs"].contains(file.pathExtension) ? "text/javascript"
+            : UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+        task.didReceive(HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",
+                                        headerFields: ["Content-Type": mime, "Content-Length": String(data.count)])!)
+        task.didReceive(data)
+        task.didFinish()
+    }
+
+    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+}
+
+#if DEBUG
+/// Records Chrome DevTools sessions for the translator's tests (`mnctl cdt record <path>`): every message in each
+/// direction, as JSON lines, in DevToolsAdapter/fixtures/sessions' format.
+@MainActor
+enum ChromeDevToolsRecorder {
+    private static var file: FileHandle?
+    private static let started = Date()
+
+    static func start(_ path: String) {
+        try? file?.close()
+        FileManager.default.createFile(atPath: path, contents: nil)
+        file = FileHandle(forWritingAtPath: path)
+        for window in ChromeDevTools.allWindows { window.setRecording(file != nil) }
+    }
+
+    static func stop() {
+        try? file?.close()
+        file = nil
+        for window in ChromeDevTools.allWindows { window.setRecording(false) }
+    }
+
+    static var isRecording: Bool { file != nil }
+
+    static func write(_ body: [String: Any]) {
+        guard let file, let direction = body["direction"] as? String, let text = body["text"] as? String else { return }
+        let message = direction == "attach" ? text : (try? JSONSerialization.jsonObject(with: Data(text.utf8))) ?? text
+        let line: [String: Any] = ["t": Int(Date().timeIntervalSince(started) * 1000), "kind": direction, "message": message]
+        if let data = try? JSONSerialization.data(withJSONObject: line, options: [.sortedKeys]) { file.write(data + Data("\n".utf8)) }
+    }
+}
+#endif

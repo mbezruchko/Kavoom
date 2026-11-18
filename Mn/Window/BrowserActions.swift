@@ -270,16 +270,26 @@ extension BrowserWindowController: NSMenuItemValidation {
 
     /// The page in front's Web Inspector (`WebInspector`). ⌥⌘I again puts it away, as in Safari and Chrome.
     @objc func showWebInspector(_ sender: Any?) {
+        // One inspector per page: with Chrome DevTools open on it, that comes forward instead.
+        if ChromeDevTools.bringForward(for: selectedWebView) { return }
         WebInspector.toggle(selectedWebView)
     }
 
     @objc func showJavaScriptConsole(_ sender: Any?) {
+        if ChromeDevTools.bringForward(for: selectedWebView) { return }
         WebInspector.showConsole(selectedWebView)
     }
 
     /// Pick an element on the page to see it in the inspector, as Chrome's ⌥⌘C does. Again, and picking stops.
     @objc func inspectElement(_ sender: Any?) {
+        if ChromeDevTools.bringForward(for: selectedWebView) { return }
         WebInspector.toggleElementSelection(selectedWebView)
+    }
+
+    /// ⌥⇧⌘I: Chrome's DevTools for the page in front, while it's being built (`ChromeDevTools.isEnabled`).
+    @objc func showChromeDevTools(_ sender: Any?) {
+        guard ChromeDevTools.isEnabled else { return }
+        ChromeDevTools.open(for: selectedWebView, in: self)
     }
 
     // MARK: Developer tools (#141)
@@ -630,6 +640,9 @@ extension BrowserWindowController: NSMenuItemValidation {
              #selector(viewSource(_:)), #selector(duplicateTab(_:)),
              #selector(useSelectionForFind(_:)), #selector(jumpToSelection(_:)):
             return tab != nil
+        case #selector(showChromeDevTools(_:)):
+            item.isHidden = !ChromeDevTools.isEnabled
+            return tab != nil && ChromeDevTools.isEnabled
         case #selector(findNextMatch(_:)), #selector(findPreviousMatch(_:)):
             return tab != nil && findBar.hasQuery
         case #selector(stopLoading(_:)): return tab?.isLoading ?? false

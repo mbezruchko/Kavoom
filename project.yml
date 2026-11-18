@@ -63,6 +63,9 @@ targets:
         buildPhase: resources
       - path: CHANGELOG.zh-Hans.md
         buildPhase: resources
+      # Chrome DevTools' translator, the same file its tests in Node load (DevToolsAdapter/test).
+      - path: DevToolsAdapter/translator.js
+        buildPhase: resources
       # The licenses About Mn › Acknowledgments shows: the same files as the repository's, never a copy.
       - path: LICENSE
         buildPhase: resources

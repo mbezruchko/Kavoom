@@ -179,6 +179,9 @@ enum MainMenu {
             .separator(),
             submenu(String(localized: "Developer", comment: "Submenu of the View menu."), [
                 item(String(localized: "Web Inspector", comment: "View › Developer menu item."), #selector(C.showWebInspector(_:)), "i", [.command, .option]),
+                // Shown only while Chrome DevTools is switched on (ChromeDevTools.isEnabled).
+                item(String(localized: "Chrome DevTools", comment: "View › Developer menu item: Chrome's developer tools for the page, a product name."),
+                     #selector(C.showChromeDevTools(_:)), "i", [.command, .option, .shift]),
                 // Chrome's keys, so its habits work here too.
                 item(DeveloperTool.console.title, #selector(C.showJavaScriptConsole(_:)), "j", [.command, .option]),
                 item(DeveloperTool.inspect.title, #selector(C.inspectElement(_:)), "c", [.command, .option]),

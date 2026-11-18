@@ -2008,6 +2008,19 @@ enum DebugBridge {
             }
         // spike <command>: Spike 0 of docs/devtools-adapter-plan.md (DevToolsSpike).
         case "spike": DevToolsSpike.run(arg, webView: controller.selectedWebView)
+        // cdt open|close|record <path>|stop|js <expression>: Chrome DevTools for the tab in front (ChromeDevTools).
+        case "cdt":
+            let parts = arg.split(separator: " ", maxSplits: 1).map(String.init)
+            let rest = parts.count > 1 ? parts[1] : ""
+            switch parts.first ?? "" {
+            case "open": ChromeDevTools.open(for: controller.selectedWebView, in: controller)
+            case "close": ChromeDevTools.pageClosing(controller.selectedWebView)
+            case "record": ChromeDevToolsRecorder.start(rest)
+            case "stop": ChromeDevToolsRecorder.stop()
+            case "js": ChromeDevTools.allWindows.first?.evaluate(rest)
+            case "crash": if let page = controller.selectedWebView { ChromeDevTools.pageProcessTerminated(page) }
+            default: break
+            }
         // devtools <command>: Spike 1, Chrome's DevTools frontend in a window of Mn's own (DevToolsFrontendSpike).
         case "devtools": DevToolsFrontendSpike.run(arg)
         case "inspector":

@@ -3781,6 +3781,28 @@
         }
       }
     },
+    "Chrome DevTools" : {
+      "comment" : "View › Developer menu item: Chrome's developer tools for the page, a product name.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chrome DevTools"
+          }
+        }
+      }
+    },
+    "Chrome DevTools couldn’t be set up, so the Web Inspector opened instead" : {
+      "comment" : "Toast when Chrome DevTools can't start (its files in Mn are damaged); Mn's own Web Inspector opens.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法设置 Chrome DevTools，已改为打开网页检查器"
+          }
+        }
+      }
+    },
     "Clear %@" : {
       "comment" : "Tooltip of the × on a site's row in Settings › Privacy › Sites: forgets that one choice for the site.",
       "localizations" : {
@@ -3810,6 +3832,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "跟随设置"
+          }
+        }
+      }
+    },
+    "Page crashed — reconnecting…" : {
+      "comment" : "Status in the Chrome DevTools window while its page's process restarts.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "页面已崩溃，正在重新连接…"
           }
         }
       }

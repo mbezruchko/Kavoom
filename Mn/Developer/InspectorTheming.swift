@@ -78,6 +78,13 @@ enum WebInspector {
         return inspector.perform(selector)?.takeUnretainedValue() as? WKWebView
     }
 
+    /// The page an inspector belongs to, `-[_WKInspector webView]`.
+    static func page(of inspector: NSObject) -> WKWebView? {
+        let selector = NSSelectorFromString("webView")
+        guard inspector.responds(to: selector) else { return nil }
+        return inspector.perform(selector)?.takeUnretainedValue() as? WKWebView
+    }
+
     /// Makes `delegate` the inspector's `_WKInspectorDelegate` (`-[_WKInspector setDelegate:]`), unless it already has
     /// another one.
     static func setDelegate(_ delegate: NSObject, of webView: WKWebView) {
@@ -100,6 +107,17 @@ enum InspectorTheming {
     private static let frontends = NSHashTable<WKWebView>.weakObjects()
     /// WebKit holds its inspector's delegate weakly.
     private static let watcher = FrontendWatcher()
+    /// Frontends Chrome DevTools holds as its hidden connection: never seen, so never themed.
+    private static let hidden = NSHashTable<WKWebView>.weakObjects()
+    /// Posted when a page's inspector interface has loaded (or loaded again), with that page's web view as the object.
+    static let frontendLoadedNotification = Notification.Name("MnInspectorFrontendLoaded")
+
+    /// Leaves a frontend out of the theme from now on, and takes it off if it's there.
+    static func leaveUnthemed(_ frontend: WKWebView) {
+        hidden.add(frontend)
+        frontend.callAsyncJavaScript("document.getElementById(id)?.remove()", arguments: ["id": styleID], in: nil,
+                                     in: .defaultClient, completionHandler: nil)
+    }
 
     /// Hears when the page's inspector interface loads, however it was opened: Mn's menus, WebKit's own Inspect
     /// Element, or docking it elsewhere, which loads it again. Called as each page commits, since a new web content
@@ -126,6 +144,7 @@ enum InspectorTheming {
     fileprivate static func frontendLoaded(_ inspector: NSObject) {
         debugLog("inspector frontend loaded")
         if let frontend = WebInspector.frontend(of: inspector) { apply(to: frontend) }
+        NotificationCenter.default.post(name: frontendLoadedNotification, object: WebInspector.page(of: inspector))
     }
 
     /// The setting changed: every open inspector takes the theme or drops it.
@@ -134,6 +153,7 @@ enum InspectorTheming {
     }
 
     private static func apply(to frontend: WKWebView) {
+        guard !hidden.contains(frontend) else { return }
         frontends.add(frontend)
         guard DeveloperTools.themesInspector, let css else {
             frontend.callAsyncJavaScript("document.getElementById(id)?.remove()", arguments: ["id": styleID], in: nil,
