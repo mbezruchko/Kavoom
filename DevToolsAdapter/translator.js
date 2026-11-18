@@ -31,6 +31,9 @@
   const NOT_FOUND = -32601;
   const SERVER_ERROR = -32000;
 
+  /// How long a command that met a target in the middle of being replaced waits for the next one.
+  const TARGET_WAIT = 10000;
+
   /// The flag each CDP domain is behind.
   const FLAG_OF_DOMAIN = {
     Target: "target", Inspector: "target", Overlay: "target", Emulation: "target", Accessibility: "target",
@@ -90,16 +93,26 @@
   const WEBKIT_DOMAINS_TO_RESET = ["Runtime", "Console", "Page", "Network", "CSS", "Debugger", "Heap", "Timeline",
     "DOMStorage", "Animation", "Canvas", "LayerTree", "Memory", "Worker", "IndexedDB"];
 
+  const LONG = Object.freeze({ long: true });
+
   function createTranslator(options) {
     const sendToBackend = options.sendToBackend;
     const sendToFrontend = options.sendToFrontend;
     const onStall = options.onStall || (() => {});
-    const stallTimeout = options.stallTimeout || 0;
+    const onRecover = options.onRecover || (() => {});
+    const heartbeatInterval = options.heartbeatInterval || 0;
+    const heartbeatTimeout = options.heartbeatTimeout || 5000;
     const domains = Object.assign({}, DEFAULT_DOMAINS, options.domains || {});
 
     let nextId = 1;
-    const waiting = new Map(); // backend id -> {resolve, reject, method, timer}
+    const waiting = new Map(); // backend id -> {resolve, reject, method}
     let pageTarget = null;
+    const targetWaiters = []; // commands waiting for the page's next target
+    let busy = 0; // page commands that run as long as the page's own code does (evaluations)
+    let paused = false; // the page is stopped in its debugger
+    let probe = null; // the heartbeat's command in flight: {timer}
+    let stalled = false;
+    let heartbeatTimer = null;
     const enabled = new Set(); // CDP domains the frontend turned on: "Page", "Runtime", "Log"
     const webkitEnabled = new Set(); // WebKit domains Mn turned on for the page: "Page", "Runtime", "Console"
     const frames = new Map(); // frame id -> CDP frame
@@ -123,31 +136,22 @@
       frontend(message);
     }
 
-    /// An answer to wait for. Only commands to the page count towards a stall: WebKit's top level and the wrapper around
-    /// each page command answer at once, from Mn's own process.
-    function wait(id, method, stalls) {
-      return new Promise((resolve, reject) => {
-        const entry = { resolve, reject, method, timer: null };
-        if (stalls && stallTimeout > 0) {
-          entry.timer = setTimeout(() => {
-            waiting.delete(id);
-            onStall(method);
-            reject(new BackendError(SERVER_ERROR, `${method}: no answer from the page`));
-          }, stallTimeout);
-        }
-        waiting.set(id, entry);
-      });
+    function wait(id, method) {
+      return new Promise((resolve, reject) => waiting.set(id, { resolve, reject, method }));
     }
 
     /// A command for WebKit's top level (the Target domain itself).
     function top(method, params) {
       const id = nextId++;
       sendToBackend(JSON.stringify({ id, method, params: params || {} }));
-      return wait(id, method, false);
+      return wait(id, method);
     }
 
-    /// A command for the page target, wrapped as WebKit's own interface sends them.
-    function page(method, params, target) {
+    /// A command for the page target, wrapped as WebKit's own interface sends them. `how.long`: it may run as long as
+    /// the page's code does, so the heartbeat waits. Sent to the page's target of the moment (no `target`), a command
+    /// that meets that target being replaced (a process swap) is sent once more to the next one.
+    function page(method, params, target, how) {
+      how = how || {};
       const to = target || pageTarget;
       if (!to) return Promise.reject(new BackendError(SERVER_ERROR, "No page target"));
       const inner = nextId++;
@@ -158,11 +162,109 @@
         params: { targetId: to, message: JSON.stringify({ id: inner, method, params: params || {} }) },
       }));
       // The outer answer says only that the message was passed on; an error there is the inner command's.
-      wait(outer, "Target.sendMessageToTarget", false).then(() => {}, (error) => {
+      wait(outer, "Target.sendMessageToTarget").then(() => {}, (error) => {
         const entry = waiting.get(inner);
-        if (entry) { waiting.delete(inner); clearTimeout(entry.timer); entry.reject(error); }
+        if (entry) { waiting.delete(inner); entry.reject(error); }
       });
-      return wait(inner, method, true);
+      let answer = wait(inner, method);
+      if (how.long) {
+        busy += 1;
+        answer = answer.finally(() => { busy -= 1; });
+      }
+      if (target || how.retried) return answer;
+      return answer.catch((error) => {
+        if (!/Missing target/.test(error.message)) throw error;
+        return nextTarget(to, error).then(() => page(method, againOnNewTarget(params), undefined, Object.assign({}, how, { retried: true })));
+      });
+    }
+
+    /// Execution contexts don't outlive their target: sent again, an evaluation runs in the new page's main world.
+    function againOnNewTarget(params) {
+      if (!params || params.contextId === undefined) return params;
+      const copy = Object.assign({}, params);
+      delete copy.contextId;
+      return copy;
+    }
+
+    /// Settles once the page has a target other than `old`, or fails with `error` if none comes.
+    function nextTarget(old, error) {
+      if (pageTarget && pageTarget !== old) return Promise.resolve();
+      return new Promise((resolve, reject) => {
+        const waiter = { old, resolve, timer: null };
+        waiter.timer = later(() => {
+          const index = targetWaiters.indexOf(waiter);
+          if (index >= 0) targetWaiters.splice(index, 1);
+          reject(error);
+        }, TARGET_WAIT);
+        targetWaiters.push(waiter);
+      });
+    }
+
+    function targetChanged() {
+      if (!pageTarget) return;
+      for (const waiter of targetWaiters.slice()) {
+        if (waiter.old === pageTarget) continue;
+        targetWaiters.splice(targetWaiters.indexOf(waiter), 1);
+        clearTimeout(waiter.timer);
+        waiter.resolve();
+      }
+    }
+
+    /// A timer that doesn't keep Node running (the tests), as nothing in the browser does.
+    function later(callback, delay) {
+      const timer = setTimeout(callback, delay);
+      if (timer && typeof timer.unref === "function") timer.unref();
+      return timer;
+    }
+
+    // MARK: Heartbeat
+
+    /// A crash is reported by Mn (the web content process ended). The heartbeat catches a page that stops answering
+    /// without one: a cheap command every `heartbeatInterval`, and `onStall` if it goes unanswered for
+    /// `heartbeatTimeout`, unless the page is busy evaluating for the frontend or paused in its debugger, which hold
+    /// every answer back legitimately. `onRecover` when it answers again.
+    function beat() {
+      heartbeatTimer = later(beat, heartbeatInterval);
+      if (!pageTarget || probe || paused) return;
+      const current = probe = { timer: null };
+      current.timer = later(() => overdue(current), heartbeatTimeout);
+      const done = () => answered(current);
+      page("Console.getLoggingChannels", {}, pageTarget).then(done, done);
+    }
+
+    function overdue(current) {
+      if (probe !== current) return;
+      if (busy > 0 || paused) {
+        current.timer = later(() => overdue(current), heartbeatTimeout);
+        return;
+      }
+      if (!stalled) {
+        stalled = true;
+        onStall();
+      }
+    }
+
+    function answered(current) {
+      clearTimeout(current.timer);
+      if (probe !== current) return;
+      probe = null;
+      if (stalled) {
+        stalled = false;
+        onRecover();
+      }
+    }
+
+    function stopProbe() {
+      if (probe) clearTimeout(probe.timer);
+      probe = null;
+      stalled = false;
+    }
+
+    /// The connection the commands went out on is gone: nothing will answer them.
+    function abandonWaiting() {
+      const entries = Array.from(waiting.values());
+      waiting.clear();
+      for (const entry of entries) entry.reject(new BackendError(SERVER_ERROR, "The page went away"));
     }
 
     /// Turns a WebKit domain on for the page, once, remembering it for the page's next target.
@@ -209,7 +311,6 @@
       const entry = waiting.get(message.id);
       if (!entry) return;
       waiting.delete(message.id);
-      clearTimeout(entry.timer);
       if (message.error) entry.reject(new BackendError(message.error.code || SERVER_ERROR, message.error.message || "Error"));
       else entry.resolve(message.result || {});
     }
@@ -222,9 +323,17 @@
     function attach(target, options) {
       // Told again about the page it's already on, on the same connection: nothing to do. A new connection to the
       // same target (the page reloaded in a new process keeps its target) starts over.
-      if (target && target === pageTarget && !(options && options.fresh)) return;
+      const fresh = !!(options && options.fresh);
+      if (target && target === pageTarget && !fresh) return;
+      if (fresh || !target) {
+        abandonWaiting();
+        stopProbe();
+        paused = false;
+      }
       pageTarget = target || null;
       if (!pageTarget) return;
+      targetChanged();
+      if (heartbeatInterval > 0 && !heartbeatTimer) heartbeatTimer = later(beat, heartbeatInterval);
       top("Target.setPauseOnStart", { pauseOnStart: false }).catch(() => {});
       for (const domain of WEBKIT_DOMAINS_TO_RESET) page(`${domain}.disable`, {}).catch(() => {});
       if (!webkitEnabled.size) return;
@@ -254,7 +363,9 @@
         case "Target.didCommitProvisionalTarget":
           if (params.oldTargetId === pageTarget || !pageTarget) {
             pageTarget = params.newTargetId;
+            stopProbe();
             if (enabled.has("Runtime")) clearContexts();
+            targetChanged();
           }
           return;
         case "Target.targetDestroyed":
@@ -532,10 +643,10 @@
         if (params.returnByValue) request.returnByValue = true;
         if (params.generatePreview) request.generatePreview = true;
         if (params.userGesture) request.emulateUserGesture = true;
-        return page("Runtime.evaluate", request).then((result) => {
+        return page("Runtime.evaluate", request, undefined, LONG).then((result) => {
           const objectId = result.result && result.result.objectId;
           if (params.awaitPromise && !result.wasThrown && objectId && result.result.className === "Promise") {
-            return page("Runtime.awaitPromise", { promiseObjectId: objectId, returnByValue: !!params.returnByValue, generatePreview: !!params.generatePreview });
+            return page("Runtime.awaitPromise", { promiseObjectId: objectId, returnByValue: !!params.returnByValue, generatePreview: !!params.generatePreview }, undefined, LONG);
           }
           return result;
         }).then(evaluation);
@@ -555,7 +666,7 @@
           if (params.generatePreview) request.generatePreview = true;
           if (params.userGesture) request.emulateUserGesture = true;
           if (params.awaitPromise) request.awaitPromise = true;
-          return page("Runtime.callFunctionOn", request).then(evaluation);
+          return page("Runtime.callFunctionOn", request, undefined, LONG).then(evaluation);
         };
         if (params.objectId) return call(params.objectId);
         // No object: call it with the context's global object as `this`, which WebKit needs an object for.
@@ -590,7 +701,7 @@
       },
       "Runtime.awaitPromise": (params) => page("Runtime.awaitPromise", {
         promiseObjectId: params.promiseObjectId, returnByValue: !!params.returnByValue, generatePreview: !!params.generatePreview,
-      }).then(evaluation),
+      }, undefined, LONG).then(evaluation),
       "Runtime.releaseObject": (params) => page("Runtime.releaseObject", { objectId: params.objectId }).then(() => ({})),
       "Runtime.releaseObjectGroup": (params) => page("Runtime.releaseObjectGroup", { objectGroup: params.objectGroup }).then(() => ({})),
       "Runtime.compileScript": (params) => page("Runtime.parse", { source: params.expression }).then((result) => {
@@ -609,6 +720,8 @@
     // MARK: Events, by WebKit method
 
     const events = {
+      "Debugger.paused": () => { paused = true; },
+      "Debugger.resumed": () => { paused = false; },
       "Page.frameNavigated": (params) => {
         if (!domains.page) return;
         const frame = cdpFrame(params.frame);
@@ -648,10 +761,18 @@
       },
     };
 
+    function dispose() {
+      clearTimeout(heartbeatTimer);
+      heartbeatTimer = null;
+      stopProbe();
+    }
+
     return {
       fromFrontend,
       fromBackend,
       attach,
+      dispose,
+      get busy() { return busy; },
       get pageTarget() { return pageTarget; },
       get domains() { return Object.assign({}, domains); },
     };

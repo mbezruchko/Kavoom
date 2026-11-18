@@ -10,10 +10,12 @@ export function harness(options = {}) {
   const toBackend = [];
   const toFrontend = [];
   const stalls = [];
+  const recoveries = [];
   const translator = createTranslator({
     sendToBackend: (text) => toBackend.push(JSON.parse(text)),
     sendToFrontend: (text) => toFrontend.push(JSON.parse(text)),
-    onStall: (method) => stalls.push(method),
+    onStall: () => stalls.push(Date.now()),
+    onRecover: () => recoveries.push(Date.now()),
     ...options,
   });
   let nextCommand = 1;
@@ -23,6 +25,7 @@ export function harness(options = {}) {
     toBackend,
     toFrontend,
     stalls,
+    recoveries,
 
     /// A command from the frontend, as JSON.
     command(method, params = {}, extra = {}) {

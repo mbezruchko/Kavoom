@@ -102,15 +102,6 @@ test("events from a target that isn't the page are ignored", async () => {
   assert.equal(h.eventsNamed("Page.loadEventFired").length, 1);
 });
 
-test("a command the page never answers counts as a stall", async () => {
-  const h = harness({ stallTimeout: 10 });
-  h.translator.attach("page-7");
-  const id = h.command("Page.reload", {});
-  await new Promise((resolve) => setTimeout(resolve, 30));
-  assert.ok(h.stalls.includes("Page.reload"));
-  assert.equal(h.answerFor(id).error.code, -32000);
-});
-
 test("the resource tree comes back in CDP's shape", async () => {
   const h = harness();
   h.translator.attach("page-7");
@@ -190,4 +181,48 @@ test("a new connection to the same target sets the page up again", async () => {
   h.translator.attach("page-7", { fresh: true });
   const again = h.pageCommands("page-7").slice(before).map((command) => command.inner.method);
   assert.ok(again.includes("Runtime.disable") && again.includes("Runtime.enable"));
+});
+
+const missingTarget = { code: -32000, message: "Missing target for given targetId" };
+
+test("a command that meets its target being replaced goes again to the new one, in the new page's main world", async () => {
+  const h = harness();
+  h.translator.attach("page-1");
+  const id = h.command("Runtime.evaluate", { expression: "document.title", contextId: 4 });
+  h.answerPage("Runtime.evaluate", null, { error: missingTarget });
+  await flush();
+  assert.equal(h.answerFor(id), undefined, "it waits for the next target");
+  h.targetEvent("Target.targetCreated", { targetInfo: { targetId: "page-2", type: "page", isProvisional: true } });
+  h.targetEvent("Target.didCommitProvisionalTarget", { oldTargetId: "page-1", newTargetId: "page-2" });
+  await flush();
+  const again = h.pageCommands("page-2").filter((command) => command.inner.method === "Runtime.evaluate");
+  assert.equal(again.length, 1);
+  assert.deepEqual(again[0].inner.params, { expression: "document.title" });
+  h.answerPage("Runtime.evaluate", { result: { type: "string", value: "New" }, wasThrown: false }, { target: "page-2" });
+  await flush();
+  assert.equal(h.answerFor(id).result.result.value, "New");
+});
+
+test("a command whose target was already replaced when the error came goes again at once", async () => {
+  const h = harness();
+  h.translator.attach("page-1");
+  const id = h.command("Page.reload", {});
+  h.targetEvent("Target.didCommitProvisionalTarget", { oldTargetId: "page-1", newTargetId: "page-2" });
+  h.answerPage("Page.reload", null, { error: missingTarget, target: "page-1" });
+  await flush();
+  h.answerPage("Page.reload", {}, { target: "page-2" });
+  await flush();
+  assert.deepEqual(h.answerFor(id).result, {});
+});
+
+test("a command is sent again only once", async () => {
+  const h = harness();
+  h.translator.attach("page-1");
+  const id = h.command("Page.reload", {});
+  h.targetEvent("Target.didCommitProvisionalTarget", { oldTargetId: "page-1", newTargetId: "page-2" });
+  h.answerPage("Page.reload", null, { error: missingTarget, target: "page-1" });
+  await flush();
+  h.answerPage("Page.reload", null, { error: missingTarget, target: "page-2" });
+  await flush();
+  assert.equal(h.answerFor(id).error.message, missingTarget.message);
 });
