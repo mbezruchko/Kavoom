@@ -15,8 +15,10 @@ Flags: `target`, `page`. Status: done, waiting for review.
   `setDiscoverTargets` and the rest itself: Chrome's frontend sees one page target, the connection it opened.
 - On attach it turns off whatever WebKit's own (silenced) interface had enabled, so events come only for what Chrome's
   frontend asked for, and `Target.setPauseOnStart(false)`.
-- Process swaps: a provisional target gets the enabled domains before it commits; `didCommitProvisionalTarget`
-  moves everything to the new target and clears execution contexts. Paused provisional targets are resumed.
+- Process swaps: new targets start paused (`Target.setPauseOnStart(true)`, as WebKit's own interface does); a
+  provisional page target gets the enabled domains, then `Target.resume`, so the navigation's document request is
+  already seen by Network there. Workers are resumed at once. `didCommitProvisionalTarget` moves everything to the new
+  target and clears execution contexts.
 - Page: `enable`, `getResourceTree`, `getFrameTree`, `getResourceContent`, `reload`, `navigate`,
   `getNavigationHistory`, `frameNavigated`, `frameDetached`, `domContentEventFired`, `loadEventFired`;
   `Emulation.setEmulatedMedia` → `Page.setEmulatedMedia`; `Storage.getStorageKey` from the frame's origin.
@@ -54,7 +56,8 @@ Flags: `runtime`, `console`. Status: done, waiting for review.
 - `Runtime.enable` also enables WebKit's `Console`. Contexts: WebKit `normal` → default context, `user` (Mn's own
   worlds and extensions) → isolated contexts with their names, `internal` hidden.
 - `evaluate`: `silent` → `doNotPauseOnExceptionsAndMuteConsole`, `userGesture` → `emulateUserGesture`,
-  `awaitPromise` via `Runtime.awaitPromise`, `wasThrown` → `exceptionDetails`; `throwOnSideEffect` (eager evaluation
+  `awaitPromise` via `Runtime.awaitPromise` (with `returnByValue`, the promise comes back as an object first, then its
+  value; fixed during the Network stage, where awaited fetches came back as `{}`), `wasThrown` → `exceptionDetails`; `throwOnSideEffect` (eager evaluation
   as you type) is refused, so the frontend shows no preview rather than running code.
 - `callFunctionOn` (with no `objectId`, on the context's `globalThis`), `getProperties`, `releaseObject`,
   `releaseObjectGroup`, `compileScript` → `Runtime.parse`, `discardConsoleEntries`.
@@ -118,6 +121,49 @@ Known gaps: Event Listeners (`DOMDebugger.getEventListeners`), DOM breakpoints, 
 screenshot" and `copyTo` aren't there; the box model is computed in the page and doesn't account for transforms or
 nested frames.
 
+## 4. Network
+
+Flag: `network` (now on by default). Status: done, waiting for review.
+
+- Requests: `requestWillBeSent` (type `StyleSheet` → `Stylesheet`, `Beacon` → `Ping`; initiator and its stack 0-based;
+  post data kept for `getRequestPostData`; redirects carry the previous response), `responseReceived`, `dataReceived`,
+  `loadingFinished` (size on the wire from WebKit's metrics, else the encoded bytes received), `loadingFailed` (with the
+  type CDP wants). `requestServedFromMemoryCache` becomes a whole request served from cache (`requestWillBeSent`,
+  `requestServedFromCache`, `responseReceived`, `loadingFinished`).
+- Timing: WebKit gives fetch start in seconds and the rest in milliseconds after it (0 or less for "didn't happen");
+  CDP's `ResourceTiming` takes `requestTime` and milliseconds after it, -1 for "didn't happen". TLS ends with the
+  connection. Response source → `fromDiskCache` (disk or memory cache) / `fromServiceWorker`.
+- A navigation to another process: network events from the provisional target pass (only those), so the document
+  request shows.
+- WebSockets: created, handshake request and response, frames sent and received, errors, closed.
+- Commands: `getResponseBody`, `getRequestPostData`, `setCacheDisabled` → `Network.setResourceCachingDisabled`,
+  `setExtraHTTPHeaders`, `setUserAgentOverride` (Network and Emulation) → `Page.overrideUserAgent`, `getCookies` and
+  `getAllCookies` → `Page.getCookies`, `deleteCookies` → `Page.deleteCookie`.
+- Request blocking, throttling and bypassing service workers aren't there: refused with a message when turned on,
+  answered when off (the frontend sends them off at startup).
+
+Tests: 12 unit tests (`test/network.test.mjs`) and a replay of `fixtures/sessions/mvp-network.jsonl` (example.com:
+Network opened, a reload, a fetch, a cross-origin POST with a JSON body, a request to a host that doesn't exist, a
+WebSocket echo, cookies, then a cross-site navigation to en.wikipedia.org). The three MVP recordings were made again
+with this build. The replay now pairs recorded and replayed commands by what they say, so a frontend command sent from
+inside an event the translator is still emitting can't send WebKit's answers to the wrong command. 78 tests pass.
+
+Manual check in Mn (Debug, 2026-11-19): the Network panel on en.wikipedia.org lists the document (200, 164 kB, with
+its body in Response and its timing) and the page's 40 subresources with status, type, initiator (`Manganese:2348`),
+size or "(disk cache)", time, and the DOMContentLoaded and Load lines; on example.com the fetch (200), the POST (200,
+its payload shown), the failed request ("A server with the specified hostname could not be found."), and the WebSocket
+with its frames.
+
+Known gaps: no protocol or remote address column (WebKit gives them only when loading finishes, after CDP's response
+is out), no security details beyond protocol and cipher, no request blocking or throttling, no "Clear browser cache"
+or "Clear browser cookies", no HAR import of WebKit's own format, `Initiator` chains for scripts depend on WebKit's
+stack, and response bodies come only for resources WebKit kept.
+
+## Testing tools
+
+`mnctl mouse moved x y` (Debug) posts a real mouse-moved event, which web content sees; the element picker needs one
+before the click, since WebKit picks the node the mouse last moved over.
+
 ## Next
 
-4 Network, then 5 CSS after review.
+5 CSS, after review of DOM and Network.
