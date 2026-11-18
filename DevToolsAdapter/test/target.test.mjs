@@ -33,10 +33,10 @@ test("commands in a child session aren't supported yet", () => {
   assert.equal(answer.sessionId, "child");
 });
 
-test("attaching turns pause-on-start off and every domain WebKit's own interface turned on", () => {
+test("attaching has new targets wait to be set up, and turns off every domain WebKit's own interface turned on", () => {
   const h = harness();
   h.translator.attach("page-7");
-  assert.deepEqual(h.toBackend[0], { id: 1, method: "Target.setPauseOnStart", params: { pauseOnStart: false } });
+  assert.deepEqual(h.toBackend[0], { id: 1, method: "Target.setPauseOnStart", params: { pauseOnStart: true } });
   const disabled = h.pageCommands("page-7").map((command) => command.inner.method);
   assert.ok(disabled.includes("Runtime.disable"));
   assert.ok(disabled.includes("Console.disable"));
@@ -225,4 +225,25 @@ test("a command is sent again only once", async () => {
   h.answerPage("Page.reload", null, { error: missingTarget, target: "page-2" });
   await flush();
   assert.equal(h.answerFor(id).error.message, missingTarget.message);
+});
+
+test("a paused provisional page gets its domains before it's resumed", async () => {
+  const h = harness();
+  h.translator.attach("page-1");
+  h.command("Network.enable");
+  h.command("Runtime.enable");
+  h.answerAllPage();
+  await flush();
+  const before = h.toBackend.length;
+  h.targetEvent("Target.targetCreated", { targetInfo: { targetId: "page-2", type: "page", isProvisional: true, isPaused: true } });
+  const sent = h.toBackend.slice(before).map((message) => message.method === "Target.sendMessageToTarget" ? JSON.parse(message.params.message).method : message.method);
+  assert.deepEqual(sent.slice(-1), ["Target.resume"]);
+  assert.ok(sent.indexOf("Network.enable") >= 0 && sent.indexOf("Network.enable") < sent.indexOf("Target.resume"));
+});
+
+test("a paused worker goes on at once", () => {
+  const h = harness();
+  h.translator.attach("page-1");
+  h.targetEvent("Target.targetCreated", { targetInfo: { targetId: "worker-3", type: "worker", isPaused: true } });
+  assert.ok(h.toBackend.some((message) => message.method === "Target.resume" && message.params.targetId === "worker-3"));
 });

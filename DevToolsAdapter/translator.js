@@ -24,7 +24,7 @@
     runtime: true,
     console: true,
     dom: true,
-    network: false,
+    network: true,
     css: false,
   });
 
@@ -101,6 +101,10 @@
     "DOM.getNodesForSubtreeByStyle": { nodeIds: [] },
     "DOM.collectClassNamesFromSubtree": { classNames: [] },
     "DOM.getDetachedDomNodes": { detachedNodes: [] },
+    "Network.setAttachDebugStack": {},
+    "Network.overrideNetworkState": {},
+    "Network.enableReportingApi": {},
+    "Network.setCookieControls": {},
   };
 
   /// WebKit domains its own interface turned on before Mn silenced it. Turned off at attach, so each comes back on
@@ -138,6 +142,8 @@
     const nodes = new Map(); // node id -> CDP node, without children: every node the frontend has been told about
     let documentRequested = false; // the frontend asked for the document: DOM events are for it from then on
     let inspectMode = false; // the frontend's element picker is on
+    const requests = new Map(); // request id -> {type, postData, encoded}: what CDP asks for later that WebKit said once
+    const provisional = new Set(); // page targets not yet committed: their network events count (the navigation itself)
 
     // MARK: Sending
 
@@ -357,7 +363,9 @@
       if (!pageTarget) return;
       targetChanged();
       if (heartbeatInterval > 0 && !heartbeatTimer) heartbeatTimer = later(beat, heartbeatInterval);
-      top("Target.setPauseOnStart", { pauseOnStart: false }).catch(() => {});
+      // New targets wait, as WebKit's own interface has them wait, until their domains are on: a navigation to another
+      // process would otherwise load its document before Network is on there.
+      top("Target.setPauseOnStart", { pauseOnStart: true }).catch(() => {});
       for (const domain of WEBKIT_DOMAINS_TO_RESET) page(`${domain}.disable`, {}).catch(() => {});
       resetDocument();
       if (!webkitEnabled.size) return;
@@ -365,9 +373,10 @@
       for (const domain of webkitEnabled) page(`${domain}.enable`, {}).catch(() => {});
       if (enabled.has("Page") && domains.page) {
         page("Page.getResourceTree").then((result) => {
+          if (!result.frameTree) return;
           const tree = cdpFrameTree(result.frameTree);
           event("Page.frameNavigated", { frame: tree.frame, type: "Navigation" });
-        }, () => {});
+        }).catch(() => {});
       }
     }
 
@@ -376,15 +385,24 @@
       switch (message.method) {
         case "Target.targetCreated": {
           const info = params.targetInfo || {};
-          if (info.type !== "page") return;
+          const resume = () => { if (info.isPaused) top("Target.resume", { targetId: info.targetId }).catch(() => {}); };
+          // Workers aren't the frontend's yet: they go on at once.
+          if (info.type !== "page") return resume();
           // Attached before WebKit had a page (a new connection after a crash): the page's first target is the one.
-          if (!pageTarget && !info.isProvisional) return attach(info.targetId);
-          // A provisional page (the next process) gets the same domains before it commits, as WebKit's UI does.
-          if (info.isProvisional) for (const domain of webkitEnabled) page(`${domain}.enable`, {}, info.targetId).catch(() => {});
-          if (info.isPaused) top("Target.resume", { targetId: info.targetId }).catch(() => {});
-          return;
+          if (!pageTarget && !info.isProvisional) {
+            attach(info.targetId);
+            return resume();
+          }
+          // A provisional page (the next process) gets the same domains before it commits, then goes on, as in
+          // WebKit's own interface: the commands reach it before the resume does.
+          if (info.isProvisional) {
+            provisional.add(info.targetId);
+            for (const domain of webkitEnabled) page(`${domain}.enable`, {}, info.targetId).catch(() => {});
+          }
+          return resume();
         }
         case "Target.didCommitProvisionalTarget":
+          provisional.delete(params.newTargetId);
           if (params.oldTargetId === pageTarget || !pageTarget) {
             pageTarget = params.newTargetId;
             stopProbe();
@@ -394,13 +412,16 @@
           }
           return;
         case "Target.targetDestroyed":
+          provisional.delete(params.targetId);
           if (params.targetId === pageTarget) pageTarget = null;
           return;
       }
     }
 
     function fromPage(message, target) {
-      if (target !== pageTarget) return;
+      // A navigation to another process loads its document in the provisional target, before it commits.
+      const navigating = provisional.has(target) && typeof message.method === "string" && message.method.startsWith("Network.");
+      if (target !== pageTarget && !navigating) return;
       const handle = events[message.method];
       if (handle) handle(message.params || {});
     }
@@ -661,17 +682,18 @@
       if (enabled.has("DOM") && domains.dom) event("DOM.documentUpdated", {});
     }
 
-    /// The node a command is about, by any of the ways CDP names one.
-    function nodeIdFrom(params) {
-      if (typeof params.nodeId === "number" && params.nodeId) return Promise.resolve(params.nodeId);
-      if (typeof params.backendNodeId === "number" && params.backendNodeId) return Promise.resolve(params.backendNodeId);
-      if (params.objectId) return page("DOM.requestNode", { objectId: params.objectId }).then((result) => result.nodeId);
+    /// Calls `use` with the node a command is about, by any of the ways CDP names one. Named by id, at once, so the
+    /// command goes to WebKit in the order the frontend sent it; named by object, once WebKit has said which node.
+    function withNode(params, use) {
+      if (typeof params.nodeId === "number" && params.nodeId) return use(params.nodeId);
+      if (typeof params.backendNodeId === "number" && params.backendNodeId) return use(params.backendNodeId);
+      if (params.objectId) return page("DOM.requestNode", { objectId: params.objectId }).then((result) => use(result.nodeId));
       return Promise.reject(new BackendError(SERVER_ERROR, "Either nodeId, backendNodeId or objectId must be specified"));
     }
 
     /// A DOM command WebKit has as it is, about one node.
     function onNode(method, extra) {
-      return (params) => nodeIdFrom(params).then((nodeId) => {
+      return (params) => withNode(params, (nodeId) => {
         const request = { nodeId };
         for (const key of extra || []) if (params[key] !== undefined) request[key] = params[key];
         return page(method, request);
@@ -688,8 +710,7 @@
 
     /// Runs `declaration` on the node, in its page, for what WebKit has no command for.
     function callOnNode(params, declaration) {
-      return nodeIdFrom(params)
-        .then((nodeId) => page("DOM.resolveNode", { nodeId, objectGroup: "mn-dom" }))
+      return Promise.resolve(withNode(params, (nodeId) => page("DOM.resolveNode", { nodeId, objectGroup: "mn-dom" })))
         .then((resolved) => page("Runtime.callFunctionOn", {
           objectId: resolved.object.objectId,
           functionDeclaration: declaration,
@@ -713,6 +734,130 @@
       const margin = quad(x - px("marginLeft"), y - px("marginTop"), x + rect.width + px("marginRight"), y + rect.height + px("marginBottom"));
       return { content, padding, border, margin, width: Math.round(rect.width), height: Math.round(rect.height) };
     }`;
+
+    // MARK: Network
+
+    const NETWORK_TYPES = { StyleSheet: "Stylesheet", Beacon: "Ping" };
+    const networkType = (type) => NETWORK_TYPES[type] || type || "Other";
+
+    function securityState(url) {
+      if (/^(https|wss):/.test(url)) return "secure";
+      if (/^(http|ws):/.test(url)) return /^(http|ws):\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(url) ? "secure" : "insecure";
+      return "neutral";
+    }
+
+    /// WebKit's timing: start, fetch and redirect times in seconds, the rest in milliseconds after fetchStart (0 or less
+    /// when it didn't happen). CDP's: everything in milliseconds after requestTime, -1 when it didn't happen.
+    function cdpTiming(timing) {
+      if (!timing || typeof timing.fetchStart !== "number" && typeof timing.startTime !== "number") return undefined;
+      const at = (value) => (typeof value === "number" && value > 0 ? value : -1);
+      const requestTime = typeof timing.fetchStart === "number" && timing.fetchStart > 0 ? timing.fetchStart : timing.startTime;
+      const sslStart = at(timing.secureConnectionStart);
+      const sendStart = Math.max(0, at(timing.requestStart));
+      const headers = Math.max(sendStart, at(timing.responseStart));
+      return {
+        requestTime,
+        proxyStart: -1, proxyEnd: -1,
+        dnsStart: at(timing.domainLookupStart), dnsEnd: at(timing.domainLookupEnd),
+        connectStart: at(timing.connectStart), connectEnd: at(timing.connectEnd),
+        sslStart, sslEnd: sslStart >= 0 ? at(timing.connectEnd) : -1,
+        workerStart: -1, workerReady: -1, workerFetchStart: -1, workerRespondWithSettled: -1,
+        sendStart, sendEnd: sendStart,
+        pushStart: 0, pushEnd: 0,
+        receiveHeadersStart: headers, receiveHeadersEnd: headers,
+      };
+    }
+
+    function cdpResponse(response) {
+      const url = response.url || "";
+      const source = response.source || "unknown";
+      const result = {
+        url,
+        status: response.status || 0,
+        statusText: response.statusText || "",
+        headers: response.headers || {},
+        mimeType: response.mimeType || "",
+        charset: "",
+        connectionReused: false,
+        connectionId: 0,
+        fromDiskCache: source === "disk-cache" || source === "memory-cache",
+        fromServiceWorker: source === "service-worker",
+        fromPrefetchCache: false,
+        encodedDataLength: 0,
+        securityState: securityState(url),
+      };
+      if (response.requestHeaders) result.requestHeaders = response.requestHeaders;
+      const timing = cdpTiming(response.timing);
+      if (timing) result.timing = timing;
+      if (response.security && response.security.connection && response.security.connection.protocol) {
+        result.securityDetails = {
+          protocol: response.security.connection.protocol,
+          keyExchange: "",
+          cipher: response.security.connection.cipher || "",
+          certificateId: 0,
+          subjectName: "",
+          sanList: [],
+          issuer: "",
+          validFrom: 0,
+          validTo: 0,
+          signedCertificateTimestampList: [],
+          certificateTransparencyCompliance: "unknown",
+          encryptedClientHello: false,
+        };
+      }
+      return result;
+    }
+
+    function cdpInitiator(initiator) {
+      if (!initiator) return { type: "other" };
+      const type = ["parser", "script", "preload", "other"].includes(initiator.type) ? initiator.type : "other";
+      const result = { type };
+      const trace = stackTrace(initiator.stackTrace);
+      if (trace) result.stack = trace;
+      if (initiator.url) result.url = initiator.url;
+      if (typeof initiator.lineNumber === "number") result.lineNumber = Math.max(0, initiator.lineNumber - 1);
+      if (typeof initiator.columnNumber === "number") result.columnNumber = Math.max(0, initiator.columnNumber - 1);
+      return result;
+    }
+
+    function cdpRequest(request) {
+      const result = {
+        url: request.url,
+        method: request.method || "GET",
+        headers: request.headers || {},
+        initialPriority: "Medium",
+        referrerPolicy: request.referrerPolicy || "strict-origin-when-cross-origin",
+      };
+      if (typeof request.postData === "string") {
+        result.hasPostData = true;
+        result.postData = request.postData;
+      }
+      if (request.integrity) result.integrity = request.integrity;
+      return result;
+    }
+
+    function cdpCookie(cookie) {
+      const result = {
+        name: cookie.name,
+        value: cookie.value,
+        domain: cookie.domain,
+        path: cookie.path,
+        expires: cookie.session ? -1 : (cookie.expires > 1e11 ? cookie.expires / 1000 : cookie.expires),
+        size: (cookie.name || "").length + (cookie.value || "").length,
+        httpOnly: !!cookie.httpOnly,
+        secure: !!cookie.secure,
+        session: !!cookie.session,
+        priority: "Medium",
+        sameParty: false,
+        sourceScheme: cookie.secure ? "Secure" : "NonSecure",
+        sourcePort: cookie.secure ? 443 : 80,
+      };
+      if (cookie.sameSite && cookie.sameSite !== "None") result.sameSite = cookie.sameSite;
+      else if (cookie.sameSite === "None") result.sameSite = "None";
+      return result;
+    }
+
+    function networkOn() { return domains.network && enabled.has("Network"); }
 
     // MARK: Handlers, by CDP method
 
@@ -761,15 +906,18 @@
         if (params.objectGroup) request.objectGroup = params.objectGroup;
         if (params.includeCommandLineAPI) request.includeCommandLineAPI = true;
         if (params.silent) request.doNotPauseOnExceptionsAndMuteConsole = true;
-        if (params.returnByValue) request.returnByValue = true;
+        // Awaited, the promise has to come back as an object to wait on; its value by value comes after.
+        if (params.returnByValue && !params.awaitPromise) request.returnByValue = true;
         if (params.generatePreview) request.generatePreview = true;
         if (params.userGesture) request.emulateUserGesture = true;
         return page("Runtime.evaluate", request, undefined, LONG).then((result) => {
           const objectId = result.result && result.result.objectId;
-          if (params.awaitPromise && !result.wasThrown && objectId && result.result.className === "Promise") {
+          if (!params.awaitPromise || result.wasThrown || !objectId) return result;
+          if (result.result.className === "Promise") {
             return page("Runtime.awaitPromise", { promiseObjectId: objectId, returnByValue: !!params.returnByValue, generatePreview: !!params.generatePreview }, undefined, LONG);
           }
-          return result;
+          if (!params.returnByValue) return result;
+          return page("Runtime.callFunctionOn", { objectId, functionDeclaration: "function () { return this; }", returnByValue: true });
         }).then(evaluation);
       },
       "Runtime.callFunctionOn": (params) => {
@@ -846,12 +994,12 @@
         if (typeof params.depth === "number") request.depth = params.depth;
         return page("DOM.requestChildNodes", request).then(() => ({}));
       },
-      "DOM.describeNode": (params) => nodeIdFrom(params).then((nodeId) => {
+      "DOM.describeNode": (params) => withNode(params, (nodeId) => {
         const node = nodes.get(nodeId);
         if (!node) throw new BackendError(SERVER_ERROR, "Could not find node with given id");
         return { node: Object.assign({}, node) };
       }),
-      "DOM.resolveNode": (params) => nodeIdFrom(params).then((nodeId) => {
+      "DOM.resolveNode": (params) => withNode(params, (nodeId) => {
         const request = { nodeId };
         if (params.objectGroup) request.objectGroup = params.objectGroup;
         return page("DOM.resolveNode", request).then((result) => ({ object: remoteObject(result.object) }));
@@ -922,12 +1070,80 @@
         return page("DOM.highlightFrame", request).then(() => ({}));
       },
 
+      "Network.enable": () => {
+        enabled.add("Network");
+        return enableOnPage("Network").then(() => ({}));
+      },
+      "Network.disable": () => {
+        enabled.delete("Network");
+        requests.clear();
+        return {};
+      },
+      "Network.getResponseBody": (params) => page("Network.getResponseBody", { requestId: params.requestId }).then((result) => ({
+        body: result.body, base64Encoded: !!result.base64Encoded,
+      })),
+      "Network.getRequestPostData": (params) => {
+        const request = requests.get(params.requestId);
+        if (!request || request.postData === undefined) return Promise.reject(new BackendError(SERVER_ERROR, "No post data available for the request"));
+        return { postData: request.postData };
+      },
+      "Network.setCacheDisabled": (params) => page("Network.setResourceCachingDisabled", { disabled: !!params.cacheDisabled }).then(() => ({})),
+      "Network.setExtraHTTPHeaders": (params) => page("Network.setExtraHTTPHeaders", { headers: params.headers || {} }).then(() => ({})),
+      "Network.setUserAgentOverride": (params) => page("Page.overrideUserAgent", params.userAgent ? { value: params.userAgent } : {}).then(() => ({})),
+      "Emulation.setUserAgentOverride": (params) => page("Page.overrideUserAgent", params.userAgent ? { value: params.userAgent } : {}).then(() => ({})),
+      // Request blocking and throttling aren't there yet: said so when asked for, answered when turned off.
+      "Network.setBlockedURLs": (params) => {
+        const urls = params.urls || params.urlPatterns || [];
+        if (urls.length) return Promise.reject(new BackendError(SERVER_ERROR, "Request blocking isn't available in Mn yet"));
+        return {};
+      },
+      "Network.emulateNetworkConditions": (params) => {
+        if (params.offline || params.latency > 0 || params.downloadThroughput > 0 || params.uploadThroughput > 0) {
+          return Promise.reject(new BackendError(SERVER_ERROR, "Network throttling isn't available in Mn yet"));
+        }
+        return {};
+      },
+      "Network.emulateNetworkConditionsByRule": (params) => {
+        const rules = params.matchedNetworkConditions || [];
+        const throttled = params.offline || rules.some((rule) => rule.latency > 0 || rule.downloadThroughput > 0 || rule.uploadThroughput > 0 || rule.offline);
+        if (throttled) return Promise.reject(new BackendError(SERVER_ERROR, "Network throttling isn't available in Mn yet"));
+        return { ruleIds: rules.map((_, index) => `mn-${index}`) };
+      },
+      "Network.setBypassServiceWorker": (params) => {
+        if (params.bypass) return Promise.reject(new BackendError(SERVER_ERROR, "Bypassing service workers isn't available in Mn yet"));
+        return {};
+      },
+      "Network.getCookies": (params) => page("Page.getCookies").then((result) => {
+        let cookies = (result.cookies || []).map(cdpCookie);
+        const urls = params.urls || [];
+        if (urls.length) {
+          const hosts = urls.map((url) => { try { return new URL(url).hostname; } catch (error) { return ""; } }).filter(Boolean);
+          cookies = cookies.filter((cookie) => hosts.some((host) => {
+            const domain = cookie.domain.replace(/^\./, "");
+            return host === domain || host.endsWith(`.${domain}`);
+          }));
+        }
+        return { cookies };
+      }),
+      "Network.getAllCookies": () => page("Page.getCookies").then((result) => ({ cookies: (result.cookies || []).map(cdpCookie) })),
+      "Network.deleteCookies": (params) => {
+        let url = params.url;
+        if (!url && params.domain) url = `https://${params.domain.replace(/^\./, "")}${params.path || "/"}`;
+        if (!url) return Promise.reject(new BackendError(SERVER_ERROR, "At least one of the url or domain needs to be specified"));
+        return page("Page.deleteCookie", { cookieName: params.name, url }).then(() => ({}));
+      },
+
       "Log.enable": () => { enabled.add("Log"); return enableOnPage("Console").then(() => ({})); },
       "Log.disable": () => { enabled.delete("Log"); return {}; },
       "Log.clear": () => page("Console.clearMessages").then(() => ({})),
     };
 
     // MARK: Events, by WebKit method
+
+    function webSocketFrame(frame) {
+      frame = frame || {};
+      return { opcode: frame.opcode, mask: !!frame.mask, payloadData: frame.payloadData || "" };
+    }
 
     /// DOM events are for the document the frontend asked for: WebKit's own interface may have asked for one earlier.
     function domEvents() { return domains.dom && enabled.has("DOM") && documentRequested; }
@@ -1007,6 +1223,130 @@
         if (enabled.has("Runtime") && domains.runtime) {
           event("Runtime.inspectRequested", { object: remoteObject(object), hints: params.hints || {}, executionContextId: defaultContextId() });
         }
+      },
+
+      "Network.requestWillBeSent": (params) => {
+        if (!networkOn()) return;
+        const type = networkType(params.type);
+        const previous = requests.get(params.requestId);
+        requests.set(params.requestId, { type, postData: params.request && params.request.postData, encoded: 0 });
+        const result = {
+          requestId: params.requestId,
+          loaderId: params.loaderId || "",
+          documentURL: params.documentURL || "",
+          request: cdpRequest(params.request || {}),
+          timestamp: params.timestamp,
+          wallTime: params.walltime,
+          initiator: cdpInitiator(params.initiator),
+          redirectHasExtraInfo: false,
+          type,
+        };
+        if (params.frameId) result.frameId = params.frameId;
+        if (params.redirectResponse) {
+          const response = cdpResponse(params.redirectResponse);
+          if (previous) response.encodedDataLength = previous.encoded;
+          result.redirectResponse = response;
+        }
+        event("Network.requestWillBeSent", result);
+      },
+      "Network.responseReceived": (params) => {
+        if (!networkOn()) return;
+        const type = networkType(params.type);
+        const request = requests.get(params.requestId);
+        if (request) request.type = type;
+        const result = {
+          requestId: params.requestId,
+          loaderId: params.loaderId || "",
+          timestamp: params.timestamp,
+          type,
+          response: cdpResponse(params.response || {}),
+          hasExtraInfo: false,
+        };
+        if (params.frameId) result.frameId = params.frameId;
+        event("Network.responseReceived", result);
+      },
+      "Network.dataReceived": (params) => {
+        if (!networkOn()) return;
+        const request = requests.get(params.requestId);
+        const encoded = typeof params.encodedDataLength === "number" && params.encodedDataLength >= 0 ? params.encodedDataLength : params.dataLength;
+        if (request) request.encoded += encoded;
+        event("Network.dataReceived", { requestId: params.requestId, timestamp: params.timestamp, dataLength: params.dataLength, encodedDataLength: encoded });
+      },
+      "Network.loadingFinished": (params) => {
+        if (!networkOn()) return;
+        const request = requests.get(params.requestId);
+        const metrics = params.metrics || {};
+        let encodedDataLength = request ? request.encoded : 0;
+        if (typeof metrics.responseBodyBytesReceived === "number" && metrics.responseBodyBytesReceived >= 0) {
+          encodedDataLength = metrics.responseBodyBytesReceived + Math.max(0, metrics.responseHeaderBytesReceived || 0);
+        }
+        event("Network.loadingFinished", { requestId: params.requestId, timestamp: params.timestamp, encodedDataLength });
+      },
+      "Network.loadingFailed": (params) => {
+        if (!networkOn()) return;
+        const request = requests.get(params.requestId);
+        const result = {
+          requestId: params.requestId,
+          timestamp: params.timestamp,
+          type: request ? request.type : "Other",
+          errorText: params.errorText || "",
+        };
+        if (params.canceled) result.canceled = true;
+        event("Network.loadingFailed", result);
+      },
+      // A resource taken from the page's memory cache: CDP tells it as a request served from cache, start to finish.
+      "Network.requestServedFromMemoryCache": (params) => {
+        if (!networkOn()) return;
+        const resource = params.resource || {};
+        const type = networkType(resource.type);
+        requests.set(params.requestId, { type, encoded: 0 });
+        const base = { requestId: params.requestId, loaderId: params.loaderId || "" };
+        const started = {
+          ...base,
+          documentURL: params.documentURL || "",
+          request: cdpRequest({ url: resource.url, method: "GET" }),
+          timestamp: params.timestamp,
+          wallTime: Date.now() / 1000,
+          initiator: cdpInitiator(params.initiator),
+          redirectHasExtraInfo: false,
+          type,
+        };
+        if (params.frameId) started.frameId = params.frameId;
+        event("Network.requestWillBeSent", started);
+        event("Network.requestServedFromCache", { requestId: params.requestId });
+        const response = cdpResponse(Object.assign({ url: resource.url, source: "memory-cache" }, resource.response || {}));
+        response.fromDiskCache = true;
+        const received = { ...base, timestamp: params.timestamp, type, response, hasExtraInfo: false };
+        if (params.frameId) received.frameId = params.frameId;
+        event("Network.responseReceived", received);
+        event("Network.loadingFinished", { requestId: params.requestId, timestamp: params.timestamp, encodedDataLength: 0 });
+      },
+      "Network.webSocketCreated": (params) => {
+        if (networkOn()) event("Network.webSocketCreated", { requestId: params.requestId, url: params.url });
+      },
+      "Network.webSocketWillSendHandshakeRequest": (params) => {
+        if (networkOn()) event("Network.webSocketWillSendHandshakeRequest", {
+          requestId: params.requestId, timestamp: params.timestamp, wallTime: params.walltime, request: { headers: (params.request && params.request.headers) || {} },
+        });
+      },
+      "Network.webSocketHandshakeResponseReceived": (params) => {
+        const response = params.response || {};
+        if (networkOn()) event("Network.webSocketHandshakeResponseReceived", {
+          requestId: params.requestId, timestamp: params.timestamp,
+          response: { status: response.status || 0, statusText: response.statusText || "", headers: response.headers || {} },
+        });
+      },
+      "Network.webSocketFrameSent": (params) => {
+        if (networkOn()) event("Network.webSocketFrameSent", { requestId: params.requestId, timestamp: params.timestamp, response: webSocketFrame(params.response) });
+      },
+      "Network.webSocketFrameReceived": (params) => {
+        if (networkOn()) event("Network.webSocketFrameReceived", { requestId: params.requestId, timestamp: params.timestamp, response: webSocketFrame(params.response) });
+      },
+      "Network.webSocketFrameError": (params) => {
+        if (networkOn()) event("Network.webSocketFrameError", { requestId: params.requestId, timestamp: params.timestamp, errorMessage: params.errorMessage || "" });
+      },
+      "Network.webSocketClosed": (params) => {
+        if (networkOn()) event("Network.webSocketClosed", { requestId: params.requestId, timestamp: params.timestamp });
       },
 
       "Console.messageAdded": (params) => {

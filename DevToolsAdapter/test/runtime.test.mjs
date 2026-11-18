@@ -226,3 +226,27 @@ test("arrays and maps say their size the way CDP does, in previews too", async (
   assert.equal(property.value, "Array(2)");
   assert.equal(property.valuePreview.description, "Array(2)");
 });
+
+test("an awaited evaluation by value waits on the promise first, then takes its value", async () => {
+  const h = harness();
+  h.translator.attach("page-1");
+  const id = h.command("Runtime.evaluate", { expression: "fetch('/')", awaitPromise: true, returnByValue: true });
+  const sent = h.answerPage("Runtime.evaluate", { result: { type: "object", className: "Promise", objectId: "p1", description: "Promise" }, wasThrown: false });
+  assert.equal(sent.params.returnByValue, undefined);
+  await flush();
+  const awaited = h.answerPage("Runtime.awaitPromise", { result: { type: "string", value: "done" }, wasThrown: false });
+  assert.deepEqual(awaited.params, { promiseObjectId: "p1", returnByValue: true, generatePreview: false });
+  await flush();
+  assert.equal(h.answerFor(id).result.result.value, "done");
+});
+
+test("an awaited evaluation of something that isn't a promise still comes back by value", async () => {
+  const h = harness();
+  h.translator.attach("page-1");
+  const id = h.command("Runtime.evaluate", { expression: "({a: 1})", awaitPromise: true, returnByValue: true });
+  h.answerPage("Runtime.evaluate", { result: { type: "object", className: "Object", objectId: "o1", description: "Object" }, wasThrown: false });
+  await flush();
+  h.answerPage("Runtime.callFunctionOn", { result: { type: "object", value: { a: 1 } }, wasThrown: false });
+  await flush();
+  assert.deepEqual(h.answerFor(id).result.result.value, { a: 1 });
+});

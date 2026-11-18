@@ -1,7 +1,8 @@
 // Replays sessions recorded in Mn (DevToolsAdapter/fixtures/sessions, `mnctl cdt record`) through the translator: what
 // came in from the frontend and from WebKit goes in again, in order, and what the translator sent each way must match
 // what it sent then. Internal ids, exception numbers and timestamps are left out of the comparison: they follow the
-// order async answers happened to arrive in, not what the translator does.
+// order async answers happened to arrive in, not what the translator does. WebKit's recorded answers reach the replayed
+// commands through the pairing in idMap.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -48,14 +49,55 @@ const sessions = readdirSync(folder).filter((name) => name.endsWith(".jsonl"))
   .map((name) => ({ name, rows: readFileSync(new URL(name, folder), "utf8").trim().split("\n").map((line) => JSON.parse(line)) }))
   .filter((session) => session.rows.some((row) => row.kind === "attach"));
 
+/// What a message to WebKit says, without its ids: the key that pairs a recorded message with its replayed twin.
+function keyOf(message) {
+  const object = typeof message === "string" ? JSON.parse(message) : message;
+  if (object.method !== "Target.sendMessageToTarget") return normalize(object);
+  const inner = JSON.parse(object.params.message);
+  return `${object.params.targetId} ${normalize(inner)}`;
+}
+
+/// Pairs the translator's messages to WebKit with the recorded ones by what they say, so WebKit's recorded answers can
+/// go to the replayed commands even where the order differs (a frontend command sent synchronously from inside an event
+/// the translator is still emitting is recorded among the translator's own).
+function idMap(recordedOut) {
+  const unmatched = recordedOut.map((message) => ({ message, key: keyOf(message) }));
+  const outer = new Map();
+  const inner = new Map();
+  return {
+    sent(message) {
+      const key = keyOf(message);
+      const index = unmatched.findIndex((entry) => entry.key === key);
+      if (index < 0) return;
+      const recorded = unmatched.splice(index, 1)[0].message;
+      outer.set(recorded.id, message.id);
+      if (message.method === "Target.sendMessageToTarget") inner.set(JSON.parse(recorded.params.message).id, JSON.parse(message.params.message).id);
+    },
+    /// A recorded answer from WebKit, with the replay's ids.
+    answer(message) {
+      if (typeof message.id === "number") return { ...message, id: outer.has(message.id) ? outer.get(message.id) : -message.id };
+      if (message.method !== "Target.dispatchMessageFromTarget") return message;
+      const innerMessage = JSON.parse(message.params.message);
+      if (typeof innerMessage.id !== "number") return message;
+      innerMessage.id = inner.has(innerMessage.id) ? inner.get(innerMessage.id) : -innerMessage.id;
+      return { ...message, params: { ...message.params, message: JSON.stringify(innerMessage) } };
+    },
+  };
+}
+
 for (const session of sessions) {
   test(`replays ${session.name}`, async () => {
     const toBackend = [];
     const toFrontend = [];
+    const ids = idMap(session.rows.filter((row) => row.kind === "webkit-out").map((row) => row.message));
     const domains = session.rows.find((row) => row.kind === "domains");
     const translator = createTranslator({
       domains: domains ? domains.message : {},
-      sendToBackend: (text) => toBackend.push(trim(JSON.parse(text))),
+      sendToBackend: (text) => {
+        const message = JSON.parse(text);
+        ids.sent(message);
+        toBackend.push(trim(message));
+      },
       sendToFrontend: (text) => toFrontend.push(trim(JSON.parse(text))),
     });
     for (const row of session.rows) {
@@ -65,7 +107,7 @@ for (const session of sessions) {
       } else if (row.kind === "cdp-out") {
         translator.fromFrontend(JSON.stringify(row.message));
       } else if (row.kind === "webkit-in") {
-        translator.fromBackend(JSON.stringify(row.message));
+        translator.fromBackend(JSON.stringify(ids.answer(row.message)));
       } else if (row.kind === "webkit-out" && /Console\.getLoggingChannels/.test(row.message.params && row.message.params.message)) {
         // The heartbeat runs on a timer: its probes go out where the recording has them.
         translator.probeNow();
@@ -75,6 +117,7 @@ for (const session of sessions) {
       await flush();
     }
     await flush();
+    translator.dispose();
 
     const recordedBackend = session.rows.filter((row) => row.kind === "webkit-out").map((row) => normalize(row.message)).sort();
     const recordedFrontend = session.rows.filter((row) => row.kind === "cdp-in").map((row) => normalizeForFrontend(row.message)).sort();
