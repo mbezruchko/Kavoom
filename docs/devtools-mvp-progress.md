@@ -4,7 +4,7 @@ Plan: `docs/devtools-adapter-plan.md`, section 7. Each domain sits behind its ow
 (`DEFAULT_DOMAINS` in `DevToolsAdapter/translator.js`); `defaults write com.mbezruchko.mn.dev ChromeDevToolsDomains -dict-add <domain> -bool <on>`
 overrides one. The whole feature is off unless `ChromeDevTools` is set; then Developer › Chrome DevTools (⌥⇧⌘I).
 
-How to check: `node --test DevToolsAdapter/test` (no dependencies, Node 22+).
+How to check: `node --test 'DevToolsAdapter/test/*.test.mjs'` (no dependencies, Node 22+).
 
 ## 1. Target attach
 
@@ -27,6 +27,12 @@ Flags: `target`, `page`. Status: done, waiting for review.
   example.org, iana.org): each page loaded, the frontend came back and evaluated; the frontend frozen for 6 s as a
   navigation started: Mn resumed the target after 1.5 s and the page loaded; the window closed, then a cross-site
   navigation: loaded; a second tab without DevTools: never paused.
+- Every time the fail-safe resumes a target it's logged, in every build (`Logger` category `devtools`, and Mn's debug
+  log): the target, how long it had waited, and the page's address without query; if the translator's own resume
+  comes later, that's logged too, with how long it took. Debug builds also log each resume the translator sends in time,
+  with its delay. In normal use it never fired: 0 of 15 cross-process navigations (the four MVP sessions and 10
+  cross-site loads in a row), the translator resuming each in 0–23 ms. It fired only where it was made to, with the
+  frontend frozen for 6 s.
 - Page: `enable`, `getResourceTree`, `getFrameTree`, `getResourceContent`, `reload`, `navigate`,
   `getNavigationHistory`, `frameNavigated`, `frameDetached`, `domContentEventFired`, `loadEventFired`;
   `Emulation.setEmulatedMedia` → `Page.setEmulatedMedia`; `Storage.getStorageKey` from the frame's origin.
@@ -193,7 +199,7 @@ Flag: `css` (now on by default). Status: done, waiting for review.
   given them), `getStyleSheetText`, `setStyleSheetText`.
 - `:hov`: `forcePseudoState`, limited to what WebKit forces (active, focus, focus-visible, focus-within, hover,
   target, visited).
-- Computed tab and its box model diagram: `getComputedStyleForNode`. Rendered Fonts: `getFontDataForNode`.
+- Computed tab and its box model diagram: `getComputedStyleForNode`.
 - Grid and flex overlays (the `grid` / `flex` badges): `Overlay.setShowGridOverlays` / `setShowFlexOverlays` →
   WebKit's `DOM.showGridOverlay` / `showFlexOverlay` one node at a time, hidden when the frontend drops a node.
 - Layout badges' updates: `takeComputedStyleUpdates` (the frontend asks once a second) answers with the nodes whose
@@ -204,8 +210,11 @@ Flag: `css` (now on by default). Status: done, waiting for review.
   script adds a small one (without it every Styles update failed).
 
 What doesn't map, and what the frontend does:
-- Rendered Fonts: WebKit gives the node's primary font only, with no glyph count and no origin, so the section shows one
-  font, "0 glyphs", "Local file".
+- Rendered Fonts: WebKit gives the node's primary font only (`getFontDataForNode`), with no glyph count and no origin,
+  and the frontend shows both for every font it lists. Rather than show made-up numbers, `getPlatformFontsForNode`
+  answers an empty list, and the frontend leaves the section out.
+- Editing a whole style sheet (`setStyleSheetText`, what the Sources panel uses for CSS files) is passed to WebKit but
+  untested and stays a known gap until the Sources stage.
 - Each selector's own source range: WebKit gives the selector list's range, so every selector gets that. Editing the
   selector works; nothing in the pane depends on single selectors' ranges.
 - Grid and flex overlays draw with WebKit's options: one color, line names and numbers, track sizes, area names,
@@ -234,7 +243,7 @@ their lines, "Layer base", user agent rules, "Inherited from body" and "Inherite
 element"; the tree shows `inline-size`, `grid` and `flex` badges and `::before`; every edit changed the page
 (padding 20px, border gone, green dashed outline, width 260px, uppercase from the new rule, the media query at 300px);
 `:hover` forced turned the background to `rgb(255, 240, 200)` and showed the `.card:hover` rule; the Computed tab
-lists 522 properties under the box model diagram; Rendered Fonts shows Georgia; after a cross-site navigation the new
+lists 522 properties under the box model diagram (no Rendered Fonts section, as above); after a cross-site navigation the new
 page's style sheets and rules are there. No frontend errors.
 
 ## Docking, next
