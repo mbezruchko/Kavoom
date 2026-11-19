@@ -247,3 +247,17 @@ test("a paused worker goes on at once", () => {
   h.targetEvent("Target.targetCreated", { targetInfo: { targetId: "worker-3", type: "worker", isPaused: true } });
   assert.ok(h.toBackend.some((message) => message.method === "Target.resume" && message.params.targetId === "worker-3"));
 });
+
+test("a command naming a node or object of the old target isn't sent to the new one", async () => {
+  const h = harness();
+  h.translator.attach("page-1");
+  const removed = h.command("DOM.removeNode", { nodeId: 12 });
+  const props = h.command("Runtime.getProperties", { objectId: "{\"injectedScriptId\":1,\"id\":4}" });
+  h.targetEvent("Target.didCommitProvisionalTarget", { oldTargetId: "page-1", newTargetId: "page-2" });
+  h.answerPage("DOM.removeNode", null, { error: missingTarget, target: "page-1" });
+  h.answerPage("Runtime.getProperties", null, { error: missingTarget, target: "page-1" });
+  await flush();
+  assert.equal(h.pageCommands("page-2").length, 0);
+  assert.equal(h.answerFor(removed).error.message, missingTarget.message);
+  assert.equal(h.answerFor(props).error.message, missingTarget.message);
+});

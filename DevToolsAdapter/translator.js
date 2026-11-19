@@ -195,11 +195,20 @@
         busy += 1;
         answer = answer.finally(() => { busy -= 1; });
       }
-      if (target || how.retried) return answer;
+      if (target || how.retried || namesOldTarget(params)) return answer;
       return answer.catch((error) => {
         if (!/Missing target/.test(error.message)) throw error;
         return nextTarget(to, error).then(() => page(method, againOnNewTarget(params), undefined, Object.assign({}, how, { retried: true })));
       });
+    }
+
+    /// Ids WebKit hands out per target: on the next target the same number can be another node or object, so a command
+    /// naming one is never sent there again.
+    const PER_TARGET_IDS = ["nodeId", "targetNodeId", "insertBeforeNodeId", "nodeIds", "objectId", "promiseObjectId",
+      "searchId", "requestId", "styleSheetId", "eventListenerId"];
+
+    function namesOldTarget(params) {
+      return !!params && PER_TARGET_IDS.some((key) => params[key] !== undefined);
     }
 
     /// Execution contexts don't outlive their target: sent again, an evaluation runs in the new page's main world.
@@ -843,7 +852,7 @@
         domain: cookie.domain,
         path: cookie.path,
         expires: cookie.session ? -1 : (cookie.expires > 1e11 ? cookie.expires / 1000 : cookie.expires),
-        size: (cookie.name || "").length + (cookie.value || "").length,
+        size: typeof cookie.size === "number" ? cookie.size : (cookie.name || "").length + (cookie.value || "").length,
         httpOnly: !!cookie.httpOnly,
         secure: !!cookie.secure,
         session: !!cookie.session,
