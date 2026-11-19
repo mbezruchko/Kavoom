@@ -18,8 +18,10 @@ translator again in order, and what it sends must match the recorded `webkit-out
 | `webkit-out` | A WebKit protocol message from the translator to the page's backend. |
 | `webkit-in` | A WebKit protocol message from the backend to the translator. |
 
-Strings over 4096 characters (page sources, large scripts) are trimmed when saved; a string holding JSON is trimmed
-inside, so it stays valid.
+Save a recording with `node DevToolsAdapter/save-session.mjs <recorded.jsonl> <fixture.jsonl>`, never by copying it:
+recordings hold what pages sent. The script replaces cookies (headers and cookie values), client addresses servers
+echo back (`x-client-ip` and the like), authorization and any other IP address with `<redacted>`, and cuts strings over
+4096 characters (page sources, large scripts). A string holding JSON is cleaned inside, so it stays valid.
 
 | File | Recorded |
 |---|---|
