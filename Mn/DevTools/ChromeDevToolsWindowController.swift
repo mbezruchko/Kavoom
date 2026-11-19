@@ -6,7 +6,7 @@ import WebKit
 /// translator in front of it (mn-devtools-host.js, translator.js). The page's hidden inspector connection
 /// (`InspectorBackendChannel`) lives in this window, so it has a window to run in, and goes when the window does.
 @MainActor
-final class ChromeDevToolsWindowController: NSWindowController, NSWindowDelegate, WKScriptMessageHandler {
+final class ChromeDevToolsWindowController: NSWindowController, NSWindowDelegate, WKScriptMessageHandler, WKNavigationDelegate {
     private weak var page: WKWebView?
     private let pageID: ObjectIdentifier
     private let frontendView: WKWebView
@@ -16,6 +16,8 @@ final class ChromeDevToolsWindowController: NSWindowController, NSWindowDelegate
     private var waitingForFrontend: [String] = []
     private var target: String?
     private var reconnecting = false
+    private var pausedTargets = PausedTargets()
+    private var pauseCheckScheduled = false
 
     init(page: WKWebView, frontend folder: URL) {
         self.page = page
@@ -53,6 +55,7 @@ final class ChromeDevToolsWindowController: NSWindowController, NSWindowDelegate
         window.minSize = NSSize(width: 480, height: 300)
         super.init(window: window)
         window.delegate = self
+        frontendView.navigationDelegate = self
         updateTitle(page.url)
 
         status.isHidden = true
@@ -66,7 +69,7 @@ final class ChromeDevToolsWindowController: NSWindowController, NSWindowDelegate
         content.addSubview(status)
 
         controller.add(self, contentWorld: .page, name: "mnDevTools")
-        channel.onMessages = { [weak self] batch in self?.toFrontend(batch) }
+        channel.onMessages = { [weak self] batch in self?.fromBackend(batch) }
         channel.onAttached = { [weak self] target, fresh in self?.attached(target, fresh: fresh) }
         channel.open()
         if window.frame.origin == .zero { window.center() }
@@ -108,12 +111,45 @@ final class ChromeDevToolsWindowController: NSWindowController, NSWindowDelegate
                                          in: nil, in: .page, completionHandler: nil)
     }
 
+    private func fromBackend(_ batch: [String]) {
+        if pausedTargets.fromBackend(batch) { schedulePauseCheck() }
+        toFrontend(batch)
+    }
+
     private func toFrontend(_ batch: [String]) {
         guard frontendReady else {
             waitingForFrontend += batch
             return
         }
         frontendView.callAsyncJavaScript("window.__mnDevTools.fromBackend(batch)", arguments: ["batch": batch], in: nil, in: .page, completionHandler: nil)
+    }
+
+    // MARK: Paused targets
+
+    /// A target the translator hasn't resumed in time is resumed here: whatever happened to the translator or the
+    /// frontend, the tab goes on.
+    private func schedulePauseCheck() {
+        guard !pauseCheckScheduled else { return }
+        pauseCheckScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + PausedTargets.timeout) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.pauseCheckScheduled = false
+                let overdue = self.pausedTargets.overdue()
+                if !overdue.isEmpty {
+                    debugLog("chrome devtools: resumed \(overdue.joined(separator: ", ")) the translator left paused")
+                    self.channel.send(self.pausedTargets.resume(overdue))
+                }
+                if !self.pausedTargets.paused.isEmpty { self.schedulePauseCheck() }
+            }
+        }
+    }
+
+    /// The translator can't be counted on (it threw, or its page crashed or is loading again): every paused target goes
+    /// on, and nothing pauses until a translator turns it on again.
+    private func resumeEverything(_ reason: String, then: (() -> Void)? = nil) {
+        debugLog("chrome devtools: \(reason): resuming paused targets")
+        channel.send(pausedTargets.resumeAll(), completion: then)
     }
 
     /// The page's process ended: a new connection once the page is back, and a word meanwhile.
@@ -210,7 +246,13 @@ final class ChromeDevToolsWindowController: NSWindowController, NSWindowDelegate
                 waitingForFrontend = []
                 toFrontend(batch)
             }
-        case "backend": channel.send(body["messages"] as? [String] ?? [])
+        case "backend":
+            let messages = body["messages"] as? [String] ?? []
+            pausedTargets.toBackend(messages)
+            channel.send(messages)
+        case "translatorError":
+            debugLog("chrome devtools translator: \(String(String(describing: body["text"] ?? "").prefix(600)))")
+            resumeEverything("the translator threw")
         case "stall": pageStalled()
         case "recover": pageRecovered()
         case "inspectedURL": updateTitle((body["url"] as? String).flatMap(URL.init(string:)))
@@ -231,9 +273,40 @@ final class ChromeDevToolsWindowController: NSWindowController, NSWindowDelegate
     // MARK: Window
 
     func windowWillClose(_ notification: Notification) {
-        channel.close()
         frontendView.configuration.userContentController.removeScriptMessageHandler(forName: "mnDevTools", contentWorld: .page)
         ChromeDevTools.windowClosed(for: pageID)
+        // The connection closes once the resumes are through to WebKit, or after half a second at most.
+        var closed = false
+        let close = { [channel] in
+            guard !closed else { return }
+            closed = true
+            channel.close()
+        }
+        resumeEverything("the window closed", then: close)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { MainActor.assumeIsolated { close() } }
+    }
+
+    // MARK: The frontend's own page
+
+    /// The frontend's web content process ended: its translator with it. Paused targets go on, and it starts again.
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        guard webView === frontendView else { return }
+        resumeEverything("the frontend's process ended")
+        restartFrontend()
+    }
+
+    /// The frontend loading again (after its first load) leaves its translator behind.
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        guard webView === frontendView, frontendReady else { return }
+        resumeEverything("the frontend is loading again")
+        frontendReady = false
+        waitingForFrontend = []
+    }
+
+    private func restartFrontend() {
+        frontendReady = false
+        waitingForFrontend = []
+        frontendView.load(URLRequest(url: URL(string: "mn-devtools://frontend/devtools_app.html")!))
     }
 
     #if DEBUG
@@ -245,6 +318,8 @@ final class ChromeDevToolsWindowController: NSWindowController, NSWindowDelegate
             }
         }
     }
+
+    var frontendProcessID: pid_t { EnergyWatch.processID(of: frontendView) ?? -1 }
 
     func setRecording(_ on: Bool) {
         frontendView.evaluateJavaScript("window.__mnDevTools && window.__mnDevTools.record(\(on))")

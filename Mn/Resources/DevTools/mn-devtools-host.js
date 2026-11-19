@@ -52,13 +52,18 @@
     domains: window.__mnDevToolsDomains || {},
   });
 
+  // A translator that throws may leave a target paused: Mn resumes them all when told.
+  const guarded = (work) => {
+    try { work(); } catch (error) { post({ kind: "translatorError", text: describe(error) }); }
+  };
+
   // Called by Mn.
   window.__mnDevTools = {
-    attach(target, fresh) { record("attach", (fresh ? "new:" : "") + (target || "")); translator.attach(target, { fresh: !!fresh }); },
+    attach(target, fresh) { record("attach", (fresh ? "new:" : "") + (target || "")); guarded(() => translator.attach(target, { fresh: !!fresh })); },
     fromBackend(batch) {
       for (const text of batch) {
         record("webkit-in", text);
-        translator.fromBackend(text);
+        guarded(() => translator.fromBackend(text));
       }
     },
     record(on) {
@@ -74,7 +79,7 @@
     sendMessageToBackend(message) {
       deliverWaiting();
       record("cdp-out", message);
-      translator.fromFrontend(message);
+      guarded(() => translator.fromFrontend(message));
     },
     connectionReady: noop,
     isHostedMode() { return false; },

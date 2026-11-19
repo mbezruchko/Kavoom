@@ -72,11 +72,11 @@ final class InspectorBackendChannel: NSObject, WKScriptMessageHandler {
         if let page { WebInspector.close(page) }
     }
 
-    /// Sends messages to the page's backend, in order.
-    func send(_ messages: [String]) {
-        guard let frontend, !messages.isEmpty else { return }
+    /// Sends messages to the page's backend, in order; `completion` once WebKit's frontend has passed them on.
+    func send(_ messages: [String], completion: (() -> Void)? = nil) {
+        guard let frontend, !messages.isEmpty else { completion?(); return }
         frontend.callAsyncJavaScript("window.__mnTap && window.__mnTap.send(batch)", arguments: ["batch": messages], in: nil,
-                                     in: .page, completionHandler: nil)
+                                     in: .page) { _ in completion?() }
     }
 
     private func tapWhenLoaded() {

@@ -406,7 +406,13 @@
           // WebKit's own interface: the commands reach it before the resume does.
           if (info.isProvisional) {
             provisional.add(info.targetId);
-            for (const domain of webkitEnabled) page(`${domain}.enable`, {}, info.targetId).catch(() => {});
+            // Whatever goes wrong setting it up, the target goes on: a paused one would hang the tab.
+            try {
+              for (const domain of webkitEnabled) page(`${domain}.enable`, {}, info.targetId).catch(() => {});
+            } catch (error) {
+              resume();
+              throw error;
+            }
           }
           return resume();
         }

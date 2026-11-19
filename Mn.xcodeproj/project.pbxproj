@@ -193,6 +193,7 @@
 		5AD4C28375CD22EA37CE5836 /* HistoryPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F354B71ED00705117B6F376 /* HistoryPage.swift */; };
 		5AFC3F489B6113813043390F /* InlineCompletionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44629992A48E26AC6E5DE32C /* InlineCompletionTests.swift */; };
 		5B03163B28B334C83E288B64 /* mn-devtools-host.js in Resources */ = {isa = PBXBuildFile; fileRef = C555B7B5636A2B313D15FC02 /* mn-devtools-host.js */; };
+		5B272D200A40AEF324158ED7 /* PausedTargetsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52CB8C6516D2FE969956E88D /* PausedTargetsTests.swift */; };
 		5B69828B3CB52F64AD5604B5 /* ContentBlocker.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDC34F7C2FF50AA108076BED /* ContentBlocker.swift */; };
 		5B7ABFF345D48AF977F931C7 /* CommandBarRankingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A040221830807CC5EB5BBD0 /* CommandBarRankingTests.swift */; };
 		5C3DC5A8E1AAAD7B71AEB026 /* ExtensionHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24A59CC967DBF299B2A2D149 /* ExtensionHost.swift */; };
@@ -367,6 +368,7 @@
 		AF71A94D108E8979644D5EC1 /* SitePanelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F673AAA7629E507D75D302C1 /* SitePanelTests.swift */; };
 		AF995322AB3DABE48AA8E7E5 /* CRXPackageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5CFDCF8FFEEC4F6157CF5FA /* CRXPackageTests.swift */; };
 		B09499774FC5F936A394E3B6 /* LocalizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B7F9D6DFD7476C310AECDF6 /* LocalizationTests.swift */; };
+		B0969336A4AAEDD8C1578D47 /* PausedTargets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BC9A2F445B6EC969EB6F4B1 /* PausedTargets.swift */; };
 		B18E1E26811D718342068C02 /* MotionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 470C9527067B917CE774C394 /* MotionTests.swift */; };
 		B19BB54F966EF6C6A489F3C1 /* ExtensionSidePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77B1D5099286A96BAE7F3B53 /* ExtensionSidePanel.swift */; };
 		B1DC4E9183AE479A11DBC492 /* SettingsPageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5EADE1E0306184CDB468616 /* SettingsPageTests.swift */; };
@@ -685,6 +687,7 @@
 		2A323463540E52DCE8B8C40C /* MCPEndpoint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPEndpoint.swift; sourceTree = "<group>"; };
 		2A4A8A139BD9F42A8DE54955 /* SavePasswordPrompt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavePasswordPrompt.swift; sourceTree = "<group>"; };
 		2B7F9D6DFD7476C310AECDF6 /* LocalizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizationTests.swift; sourceTree = "<group>"; };
+		2BC9A2F445B6EC969EB6F4B1 /* PausedTargets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PausedTargets.swift; sourceTree = "<group>"; };
 		2D3726E3B3BCDDEAD3423B42 /* PageVideos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageVideos.swift; sourceTree = "<group>"; };
 		2D65628AF87A42820EF00C68 /* SharedTabsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedTabsTests.swift; sourceTree = "<group>"; };
 		2DAF78197E0874B3EAB89D27 /* AgentControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentControl.swift; sourceTree = "<group>"; };
@@ -765,6 +768,7 @@
 		5186EB8B882285DF4AAE7AD0 /* PasswordHealth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasswordHealth.swift; sourceTree = "<group>"; };
 		51A69601488599E0A6DFAE7B /* MiniPlayerPageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiniPlayerPageTests.swift; sourceTree = "<group>"; };
 		52967BFD1DBE729EE870655E /* CommandBarPlacementTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandBarPlacementTests.swift; sourceTree = "<group>"; };
+		52CB8C6516D2FE969956E88D /* PausedTargetsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PausedTargetsTests.swift; sourceTree = "<group>"; };
 		52E4D86C14AB9C76F59689AA /* TabDropIndexTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabDropIndexTests.swift; sourceTree = "<group>"; };
 		5306A6AD3FB2E4323E082596 /* SpaceColor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceColor.swift; sourceTree = "<group>"; };
 		549496AA95E7DE0FE28991D4 /* Paths.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Paths.swift; sourceTree = "<group>"; };
@@ -1352,6 +1356,7 @@
 				82C29A48B5F64D53C30301DE /* PasswordHealthTests.swift */,
 				FC26E230821363D7DD6A968C /* PasswordMenuTests.swift */,
 				BF4166143BF557A3BE49762A /* PasswordStoreTests.swift */,
+				52CB8C6516D2FE969956E88D /* PausedTargetsTests.swift */,
 				D23EC7C118A7C0A2D07B56C6 /* PDFSelectAllTests.swift */,
 				C95A7BA1F14A1759847493FF /* PendingQuestionsTests.swift */,
 				92752352F1571F28F798DAFF /* PermissionPromptTests.swift */,
@@ -1752,6 +1757,7 @@
 				A26985D698F11922CA6CD412 /* ChromeDevTools.swift */,
 				FC8620F6E810EDCE6E1EEBB6 /* ChromeDevToolsWindowController.swift */,
 				32135B3893DA7B957F0D1EE2 /* InspectorBackendChannel.swift */,
+				2BC9A2F445B6EC969EB6F4B1 /* PausedTargets.swift */,
 			);
 			path = DevTools;
 			sourceTree = "<group>";
@@ -2451,6 +2457,7 @@
 				7BA9AA468F039F6CD08F40AB /* PasswordStore.swift in Sources */,
 				BE721F1DAFE2E1BEC0DADFC0 /* PasswordsWindow.swift in Sources */,
 				3C000F0C1A96E130A2602FF1 /* Paths.swift in Sources */,
+				B0969336A4AAEDD8C1578D47 /* PausedTargets.swift in Sources */,
 				2B49F8FAA2C73906311D0F36 /* PeekController.swift in Sources */,
 				7234A983C15D701745FB9609 /* PendingQuestions.swift in Sources */,
 				EAFB7BCE12F70B8AA788189E /* PermissionPolicy.swift in Sources */,
@@ -2689,6 +2696,7 @@
 				33727026955BA17A19BECB6C /* PasswordHealthTests.swift in Sources */,
 				04FA087E90AE8BA24AB38057 /* PasswordMenuTests.swift in Sources */,
 				BE6D5DD3CD89EB65B2C6037E /* PasswordStoreTests.swift in Sources */,
+				5B272D200A40AEF324158ED7 /* PausedTargetsTests.swift in Sources */,
 				2AB5FA2790CC6AC6E4E3D491 /* PendingQuestionsTests.swift in Sources */,
 				B4F23E917C5EE7AD4364B6ED /* PermissionPromptTests.swift in Sources */,
 				102F43961317F7196EE9B4E7 /* PhoneLinkTests.swift in Sources */,

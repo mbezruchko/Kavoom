@@ -261,3 +261,17 @@ test("a command naming a node or object of the old target isn't sent to the new 
   assert.equal(h.answerFor(removed).error.message, missingTarget.message);
   assert.equal(h.answerFor(props).error.message, missingTarget.message);
 });
+
+test("a paused provisional page is resumed even when setting it up throws", async () => {
+  const sent = [];
+  const h = harness({
+    sendToBackend: (text) => {
+      if (text.includes("Network.enable") && text.includes("page-2")) throw new Error("broken");
+      sent.push(JSON.parse(text));
+    },
+  });
+  h.translator.attach("page-1");
+  h.command("Network.enable");
+  assert.throws(() => h.targetEvent("Target.targetCreated", { targetInfo: { targetId: "page-2", type: "page", isProvisional: true, isPaused: true } }));
+  assert.ok(sent.some((message) => message.method === "Target.resume" && message.params.targetId === "page-2"));
+});
