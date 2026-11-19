@@ -18,7 +18,8 @@ translator again in order, and what it sends must match the recorded `webkit-out
 | `webkit-out` | A WebKit protocol message from the translator to the page's backend. |
 | `webkit-in` | A WebKit protocol message from the backend to the translator. |
 
-Save a recording with `node DevToolsAdapter/save-session.mjs <recorded.jsonl> <fixture.jsonl>`, never by copying it:
+Save a recording with `node DevToolsAdapter/save-session.mjs <recorded.jsonl> <fixture.jsonl.gz>`, never by copying it
+(`.gz` keeps large sessions small; plain `.jsonl` works too):
 recordings hold what pages sent. The script replaces cookies (headers and cookie values), client addresses servers
 echo back (`x-client-ip` and the like), authorization and any other IP address with `<redacted>`, and cuts strings over
 4096 characters (page sources, large scripts). A string holding JSON is cleaned inside, so it stays valid. `test/fixtures-privacy.test.mjs` fails
@@ -27,9 +28,10 @@ runs it on the staged fixtures (`git config core.hooksPath scripts/git-hooks`).
 
 | File | Recorded |
 |---|---|
-| `mvp-dom.jsonl` | Every domain but CSS on, Elements open: example.com, a node expanded, an attribute set, a node appended by the page, `setOuterHTML`, search, box model and highlight, the element picker on the link, `$0`; then a cross-site navigation to en.wikipedia.org and its document. |
-| `mvp-network.jsonl` | Every domain but CSS on, Network open: example.com reloaded, a fetch, a cross-origin POST with a JSON body, a request to a host that doesn't exist, a WebSocket echo, cookies; then a cross-site navigation to en.wikipedia.org (the document and its subresources). |
-| `mvp-target-runtime-console.jsonl` | Every domain but CSS on, Console open: example.com, evaluations, `console.log`/`warn`, an uncaught `TypeError`, object properties; a cross-site navigation to en.wikipedia.org (process swap); the page's process killed and the reconnect; evaluation and `console.log` after it. |
+| `mvp-css.jsonl.gz` | Every domain on, Elements open on a local test page (external sheet, `<style>`, style attribute, `@media`, `@supports`, `@container`, `@layer`, `@scope`, nesting, `:hover`, `::before`, grid, flex): edits to properties, the inline style, a selector and a media query, a new rule, `:hover` forced, Computed and fonts, grid and flex overlays; then a cross-site navigation (to localhost) and styles there. |
+| `mvp-dom.jsonl.gz` | Every domain but CSS on, Elements open: example.com, a node expanded, an attribute set, a node appended by the page, `setOuterHTML`, search, box model and highlight, the element picker on the link, `$0`; then a cross-site navigation to en.wikipedia.org and its document. |
+| `mvp-network.jsonl.gz` | Every domain but CSS on, Network open: example.com reloaded, a fetch, a cross-origin POST with a JSON body, a request to a host that doesn't exist, a WebSocket echo, cookies; then a cross-site navigation to en.wikipedia.org (the document and its subresources). |
+| `mvp-target-runtime-console.jsonl.gz` | Every domain but CSS on, Console open: example.com, evaluations, `console.log`/`warn`, an uncaught `TypeError`, object properties; a cross-site navigation to en.wikipedia.org (process swap); the page's process killed and the reconnect; evaluation and `console.log` after it. |
 
 ## Spike 1 sessions
 

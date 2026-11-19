@@ -17,6 +17,16 @@
   const consoleError = console.error;
   console.error = function (...args) { post({ kind: "error", text: args.map(describe).join(" ").slice(0, 2000) }); return consoleError.apply(this, args); };
 
+  // WebKit has no requestIdleCallback, which the Styles pane schedules its work with: a frame's worth of time later.
+  if (typeof window.requestIdleCallback !== "function") {
+    window.requestIdleCallback = (callback, options) => {
+      const start = Date.now();
+      return setTimeout(() => callback({ didTimeout: false, timeRemaining: () => Math.max(0, 50 - (Date.now() - start)) }),
+        Math.min(16, (options && options.timeout) || 16));
+    };
+    window.cancelIdleCallback = (id) => clearTimeout(id);
+  }
+
   // MARK: The translator, between the frontend and the page's WebKit backend
 
   let recording = false;

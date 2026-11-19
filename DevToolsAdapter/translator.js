@@ -25,7 +25,7 @@
     console: true,
     dom: true,
     network: true,
-    css: false,
+    css: true,
   });
 
   const NOT_FOUND = -32601;
@@ -52,6 +52,8 @@
     "Overlay.setInspectMode": "dom",
     "Overlay.highlightRect": "dom",
     "Overlay.highlightFrame": "dom",
+    "Overlay.setShowGridOverlays": "css",
+    "Overlay.setShowFlexOverlays": "css",
   };
 
   /// What the frontend calls at startup and the MVP doesn't do yet (spike 1): answered here, with no effect.
@@ -105,6 +107,10 @@
     "Network.overrideNetworkState": {},
     "Network.enableReportingApi": {},
     "Network.setCookieControls": {},
+    "CSS.trackComputedStyleUpdatesForNode": {},
+    "CSS.getMediaQueries": { medias: [] },
+    "CSS.getEnvironmentVariables": { environmentVariables: {} },
+    "CSS.setLocalFontsEnabled": {},
   };
 
   /// WebKit domains its own interface turned on before Mn silenced it. Turned off at attach, so each comes back on
@@ -144,6 +150,12 @@
     let inspectMode = false; // the frontend's element picker is on
     const requests = new Map(); // request id -> {type, postData, encoded}: what CDP asks for later that WebKit said once
     const provisional = new Set(); // page targets not yet committed: their network events count (the navigation itself)
+    const styleSheets = new Map(); // style sheet id -> CDP header, for sheets the frontend has been told about
+    const editable = new Map(); // style sheet id -> {styles, rules, groupings}: WebKit's ids by CDP's source ranges
+    let computedTracking = false; // the frontend tracks computed style changes (layout badges)
+    const changedNodes = new Set(); // nodes whose style may have changed since the frontend last asked
+    let gridOverlays = new Set(); // nodes with WebKit's grid overlay on
+    let flexOverlays = new Set();
 
     // MARK: Sending
 
@@ -320,11 +332,10 @@
       if (command.sessionId) return fail(command, NOT_FOUND, `'${command.method}' wasn't found`);
       const domain = command.method.split(".")[0];
       const flag = FLAG_OF_METHOD[command.method] || FLAG_OF_DOMAIN[domain];
-      const handler = handlers[command.method];
-      if (!flag || !domains[flag] || (!handler && !(command.method in LOCAL_ANSWERS))) {
-        return fail(command, NOT_FOUND, `'${command.method}' wasn't found`);
-      }
-      if (!handler) return reply(command, LOCAL_ANSWERS[command.method]);
+      const handler = flag && domains[flag] ? handlers[command.method] : undefined;
+      // A method doing another domain's work, with that domain off, is answered as before it was done.
+      if (!handler && command.method in LOCAL_ANSWERS && domains[FLAG_OF_DOMAIN[domain]]) return reply(command, LOCAL_ANSWERS[command.method]);
+      if (!handler) return fail(command, NOT_FOUND, `'${command.method}' wasn't found`);
       let result;
       try { result = handler(command.params || {}, command); } catch (error) { return fail(command, SERVER_ERROR, String(error.message || error)); }
       Promise.resolve(result).then(
@@ -380,6 +391,7 @@
       if (!webkitEnabled.size) return;
       if (enabled.has("Runtime") && domains.runtime) clearContexts();
       for (const domain of webkitEnabled) page(`${domain}.enable`, {}).catch(() => {});
+      refreshStyleSheets();
       if (enabled.has("Page") && domains.page) {
         page("Page.getResourceTree").then((result) => {
           if (!result.frameTree) return;
@@ -423,6 +435,7 @@
             stopProbe();
             if (enabled.has("Runtime")) clearContexts();
             resetDocument();
+            refreshStyleSheets();
             targetChanged();
           }
           return;
@@ -677,7 +690,11 @@
       }
       // WebKit names every node's own frame; CDP names only the frame a frame owner holds.
       if (node.contentDocument && node.contentDocument.frameId) result.frameId = node.contentDocument.frameId;
-      if (node.pseudoType) result.pseudoType = node.pseudoType;
+      if (node.pseudoType) {
+        result.pseudoType = node.pseudoType;
+        // WebKit names a pseudo-element's node `<pseudo>`; CDP names it for what it is.
+        result.nodeName = result.localName = `::${node.pseudoType}`;
+      }
       if (node.shadowRootType) result.shadowRootType = node.shadowRootType;
       if (node.nodeType === 9) result.compatibilityMode = "NoQuirksMode";
       nodes.set(node.nodeId, Object.assign({}, result));
@@ -692,6 +709,11 @@
     /// A new target, with nodes of its own: the frontend's nodes are gone, and it asks for the document again.
     function resetDocument() {
       nodes.clear();
+      styleSheets.clear();
+      editable.clear();
+      changedNodes.clear();
+      gridOverlays = new Set();
+      flexOverlays = new Set();
       if (!documentRequested) return;
       documentRequested = false;
       if (enabled.has("DOM") && domains.dom) event("DOM.documentUpdated", {});
@@ -873,6 +895,191 @@
     }
 
     function networkOn() { return domains.network && enabled.has("Network"); }
+
+    // MARK: CSS
+
+    const ORIGINS = { author: "regular", "user-agent": "user-agent", inspector: "inspector", user: "injected" };
+    const RULE_TYPES = {
+      "media-rule": "MediaRule", "media-import-rule": "MediaRule", "media-link-node": "MediaRule", "media-style-node": "MediaRule",
+      "supports-rule": "SupportsRule", "container-rule": "ContainerRule", "layer-rule": "LayerRule", "layer-import-rule": "LayerRule",
+      "scope-rule": "ScopeRule", "starting-style-rule": "StartingStyleRule", "style-rule": "StyleRule",
+    };
+    const MEDIA_SOURCES = { "media-rule": "mediaRule", "media-import-rule": "importRule", "media-link-node": "linkedSheet", "media-style-node": "inlineSheet" };
+
+    const rangeKey = (range) => (range ? `${range.startLine}:${range.startColumn}-${range.endLine}:${range.endColumn}` : "");
+
+    function index(styleSheetId) {
+      let entry = editable.get(styleSheetId);
+      if (!entry) editable.set(styleSheetId, entry = { styles: new Map(), rules: new Map(), groupings: new Map() });
+      return entry;
+    }
+
+    function cdpHeader(header) {
+      const result = {
+        styleSheetId: header.styleSheetId,
+        frameId: header.frameId,
+        sourceURL: header.sourceURL || "",
+        origin: ORIGINS[header.origin] || "regular",
+        title: header.title || "",
+        disabled: !!header.disabled,
+        isInline: !!header.isInline,
+        isMutable: header.origin === "inspector",
+        isConstructed: false,
+        startLine: header.startLine || 0,
+        startColumn: header.startColumn || 0,
+        length: 0,
+        endLine: header.startLine || 0,
+        endColumn: header.startColumn || 0,
+        hasSourceURL: false,
+      };
+      return result;
+    }
+
+    function styleSheetAdded(header) {
+      if (styleSheets.has(header.styleSheetId)) return;
+      const cdp = cdpHeader(header);
+      styleSheets.set(cdp.styleSheetId, cdp);
+      event("CSS.styleSheetAdded", { header: cdp });
+    }
+
+    function cdpProperty(property) {
+      const result = { name: property.name, value: property.value };
+      if (property.priority === "important") result.important = true;
+      if (property.implicit) result.implicit = true;
+      if (property.text !== undefined) result.text = property.text;
+      if (property.parsedOk !== undefined) result.parsedOk = property.parsedOk;
+      if (property.status === "disabled") result.disabled = true;
+      if (property.range) result.range = property.range;
+      return result;
+    }
+
+    /// WebKit's style, as CDP's; one with an id and a range is remembered, so an edit naming its range finds it.
+    function cdpStyle(style) {
+      const result = {
+        cssProperties: (style.cssProperties || []).map(cdpProperty),
+        shorthandEntries: (style.shorthandEntries || []).map((entry) => {
+          const item = { name: entry.name, value: entry.value };
+          if (entry.priority === "important") item.important = true;
+          return item;
+        }),
+      };
+      if (style.cssText !== undefined) result.cssText = style.cssText;
+      if (style.range) result.range = style.range;
+      if (style.styleId) {
+        result.styleSheetId = style.styleId.styleSheetId;
+        if (style.range) index(style.styleId.styleSheetId).styles.set(rangeKey(style.range), style.styleId);
+      }
+      return result;
+    }
+
+    function cdpGrouping(grouping) {
+      const result = { text: grouping.text || "" };
+      if (grouping.range) result.range = grouping.range;
+      if (grouping.ruleId) {
+        result.styleSheetId = grouping.ruleId.styleSheetId;
+        if (grouping.range) index(grouping.ruleId.styleSheetId).groupings.set(rangeKey(grouping.range), grouping.ruleId);
+      }
+      return result;
+    }
+
+    function cdpRule(rule) {
+      const selectorList = rule.selectorList || { selectors: [], text: "" };
+      const range = selectorList.range;
+      const result = {
+        selectorList: {
+          text: selectorList.text || "",
+          // WebKit has the list's range, not each selector's: the frontend takes the first's start and the last's end.
+          selectors: (selectorList.selectors || []).map((selector) => {
+            const item = { text: selector.text };
+            if (range) item.range = range;
+            if (Array.isArray(selector.specificity)) item.specificity = { a: selector.specificity[0], b: selector.specificity[1], c: selector.specificity[2] };
+            return item;
+          }),
+        },
+        origin: ORIGINS[rule.origin] || "regular",
+        style: cdpStyle(rule.style || {}),
+        media: [], containerQueries: [], supports: [], layers: [], scopes: [], ruleTypes: [], nestingSelectors: [], startingStyles: [],
+      };
+      if (rule.ruleId) {
+        result.styleSheetId = rule.ruleId.styleSheetId;
+        if (range) index(rule.ruleId.styleSheetId).rules.set(rangeKey(range), rule.ruleId);
+      }
+      for (const grouping of rule.groupings || []) {
+        const type = RULE_TYPES[grouping.type];
+        if (!type) continue;
+        result.ruleTypes.push(type);
+        const cdp = cdpGrouping(grouping);
+        if (type === "MediaRule") {
+          cdp.source = MEDIA_SOURCES[grouping.type];
+          if (grouping.sourceURL) cdp.sourceURL = grouping.sourceURL;
+          result.media.push(cdp);
+        } else if (type === "SupportsRule") result.supports.push(Object.assign(cdp, { active: true }));
+        else if (type === "ContainerRule") result.containerQueries.push(cdp);
+        else if (type === "LayerRule") result.layers.push(cdp);
+        else if (type === "ScopeRule") result.scopes.push(cdp);
+        else if (type === "StartingStyleRule") result.startingStyles.push(cdp);
+        else if (type === "StyleRule") result.nestingSelectors.push(cdp.text);
+      }
+      return result;
+    }
+
+    /// The style sheets of a target the frontend hasn't heard of: a new one's were added while it was provisional, when
+    /// only its network events pass.
+    function refreshStyleSheets() {
+      if (!domains.css || !enabled.has("CSS")) return;
+      page("CSS.getAllStyleSheets").then((result) => {
+        for (const header of result.headers || []) styleSheetAdded(header);
+      }).catch(() => {});
+    }
+
+    const PSEUDO_TYPES = {
+      "-webkit-scrollbar": "scrollbar", "-webkit-scrollbar-thumb": "scrollbar-thumb", "-webkit-scrollbar-button": "scrollbar-button",
+      "-webkit-scrollbar-track": "scrollbar-track", "-webkit-scrollbar-track-piece": "scrollbar-track-piece",
+      "-webkit-scrollbar-corner": "scrollbar-corner", "-webkit-resizer": "resizer",
+    };
+
+    const cdpMatch = (match) => ({ rule: cdpRule(match.rule), matchingSelectors: match.matchingSelectors || [] });
+
+    /// WebKit's id for what an edit names by style sheet and range. The frontend shifts the ranges of a sheet's other
+    /// rules after an edit, as WebKit does; one not known by its range is looked for again in the sheet as it is now.
+    function idFor(kind, styleSheetId, range) {
+      const known = editable.get(styleSheetId);
+      const id = known && known[kind].get(rangeKey(range));
+      if (id) return Promise.resolve(id);
+      return page("CSS.getStyleSheet", { styleSheetId }).then((result) => {
+        for (const rule of (result.styleSheet && result.styleSheet.rules) || []) cdpRule(rule);
+        const again = editable.get(styleSheetId);
+        const found = again && again[kind].get(rangeKey(range));
+        if (found) return found;
+        // An inline style (a style attribute) is its sheet's only style.
+        if (kind === "styles" && !(result.styleSheet && result.styleSheet.rules && result.styleSheet.rules.length)) return { styleSheetId, ordinal: 0 };
+        throw new BackendError(SERVER_ERROR, "No style at the given range");
+      }, () => {
+        if (kind === "styles") return { styleSheetId, ordinal: 0 };
+        throw new BackendError(SERVER_ERROR, "No rule at the given range");
+      });
+    }
+
+    function groupingText(params) {
+      return idFor("groupings", params.styleSheetId, params.range)
+        .then((ruleId) => page("CSS.setGroupingHeaderText", { ruleId, headerText: params.text }))
+        .then((result) => cdpGrouping(result.grouping || {}));
+    }
+
+    function webkitColor(color) {
+      return color && typeof color.r === "number" ? { r: color.r, g: color.g, b: color.b, a: color.a === undefined ? 1 : color.a } : undefined;
+    }
+
+    /// WebKit draws one grid or flex overlay per node, and has them hidden one by one: the frontend sends the whole set.
+    function syncOverlays(current, wanted, show, hide) {
+      for (const nodeId of current) if (!wanted.has(nodeId)) page(hide, { nodeId }).catch(() => {});
+      for (const [nodeId, config] of wanted) page(show, Object.assign({ nodeId }, config)).catch(() => {});
+      return new Set(wanted.keys());
+    }
+
+    function noteChangedNode(nodeId) {
+      if (computedTracking && typeof nodeId === "number") changedNodes.add(nodeId);
+    }
 
     // MARK: Handlers, by CDP method
 
@@ -1148,6 +1355,148 @@
         return page("Page.deleteCookie", { cookieName: params.name, url }).then(() => ({}));
       },
 
+      "CSS.enable": () => {
+        enabled.add("CSS");
+        return enableOnPage("CSS")
+          .then(() => page("CSS.getAllStyleSheets"))
+          .then((result) => { for (const header of result.headers || []) styleSheetAdded(header); return {}; });
+      },
+      "CSS.disable": () => { enabled.delete("CSS"); return {}; },
+      "CSS.getMatchedStylesForNode": (params) => Promise.all([
+        page("CSS.getMatchedStylesForNode", { nodeId: params.nodeId, includePseudo: true, includeInherited: true }),
+        page("CSS.getInlineStylesForNode", { nodeId: params.nodeId }),
+      ]).then(([matched, inline]) => {
+        const result = {
+          matchedCSSRules: (matched.matchedCSSRules || []).map(cdpMatch),
+          pseudoElements: (matched.pseudoElements || []).map((entry) => ({ pseudoType: PSEUDO_TYPES[entry.pseudoId] || entry.pseudoId, matches: (entry.matches || []).map(cdpMatch) })),
+          inherited: (matched.inherited || []).map((entry) => {
+            const item = { matchedCSSRules: (entry.matchedCSSRules || []).map(cdpMatch) };
+            if (entry.inlineStyle) item.inlineStyle = cdpStyle(entry.inlineStyle);
+            return item;
+          }),
+          inheritedPseudoElements: [],
+          cssKeyframesRules: [],
+          cssPositionTryRules: [],
+          cssPropertyRules: [],
+          cssPropertyRegistrations: [],
+          cssFunctionRules: [],
+        };
+        if (inline.inlineStyle) result.inlineStyle = cdpStyle(inline.inlineStyle);
+        if (inline.attributesStyle) result.attributesStyle = cdpStyle(inline.attributesStyle);
+        return result;
+      }),
+      "CSS.getInlineStylesForNode": (params) => page("CSS.getInlineStylesForNode", { nodeId: params.nodeId }).then((result) => {
+        const answer = {};
+        if (result.inlineStyle) answer.inlineStyle = cdpStyle(result.inlineStyle);
+        if (result.attributesStyle) answer.attributesStyle = cdpStyle(result.attributesStyle);
+        return answer;
+      }),
+      "CSS.getComputedStyleForNode": (params) => page("CSS.getComputedStyleForNode", { nodeId: params.nodeId }).then((result) => ({
+        computedStyle: (result.computedStyle || []).map((property) => ({ name: property.name, value: property.value })),
+        extraFields: { isAppearanceBase: false },
+      })),
+      "CSS.getPlatformFontsForNode": (params) => page("CSS.getFontDataForNode", { nodeId: params.nodeId }).then((result) => {
+        const font = result.primaryFont;
+        if (!font || !font.displayName) return { fonts: [] };
+        // WebKit names the font the node's text uses first, without counting glyphs.
+        return { fonts: [{ familyName: font.displayName, postScriptName: font.displayName, isCustomFont: false, glyphCount: 0 }] };
+      }, () => ({ fonts: [] })),
+      "CSS.getStyleSheetText": (params) => page("CSS.getStyleSheetText", { styleSheetId: params.styleSheetId }),
+      "CSS.setStyleSheetText": (params) => page("CSS.setStyleSheetText", { styleSheetId: params.styleSheetId, text: params.text }).then(() => {
+        editable.delete(params.styleSheetId);
+        return {};
+      }),
+      "CSS.setStyleTexts": (params) => {
+        const styles = [];
+        let chain = Promise.resolve();
+        for (const edit of params.edits || []) {
+          chain = chain
+            .then(() => idFor("styles", edit.styleSheetId, edit.range))
+            .then((styleId) => page("CSS.setStyleText", { styleId, text: edit.text }))
+            .then((result) => {
+              // The sheet's other ranges moved: they're found again in it when next named.
+              const known = editable.get(edit.styleSheetId);
+              if (known) { known.styles.clear(); known.rules.clear(); known.groupings.clear(); }
+              styles.push(cdpStyle(result.style || {}));
+            });
+        }
+        return chain.then(() => ({ styles }));
+      },
+      "CSS.setRuleSelector": (params) => idFor("rules", params.styleSheetId, params.range)
+        .then((ruleId) => page("CSS.setRuleSelector", { ruleId, selector: params.selector }))
+        .then((result) => {
+          const known = editable.get(params.styleSheetId);
+          if (known) { known.styles.clear(); known.rules.clear(); known.groupings.clear(); }
+          const rule = cdpRule(result.rule || {});
+          return { selectorList: rule.selectorList };
+        }),
+      "CSS.setMediaText": (params) => groupingText(params).then((media) => ({ media: Object.assign(media, { source: "mediaRule" }) })),
+      "CSS.setContainerQueryText": (params) => groupingText(params).then((containerQuery) => ({ containerQuery })),
+      "CSS.setSupportsText": (params) => groupingText(params).then((supports) => ({ supports: Object.assign(supports, { active: true }) })),
+      "CSS.setScopeText": (params) => groupingText(params).then((scope) => ({ scope })),
+      "CSS.createStyleSheet": (params) => page("CSS.createStyleSheet", { frameId: params.frameId || mainFrameId }),
+      "CSS.addRule": (params) => {
+        const text = params.ruleText || "";
+        const open = text.indexOf("{");
+        const selector = (open >= 0 ? text.slice(0, open) : text).trim();
+        const body = open >= 0 ? text.slice(open + 1, text.lastIndexOf("}") > open ? text.lastIndexOf("}") : undefined).trim() : "";
+        return page("CSS.addRule", { styleSheetId: params.styleSheetId, selector }).then((result) => {
+          const rule = result.rule || {};
+          if (!body || !rule.style || !rule.style.styleId) return { rule: cdpRule(rule) };
+          return page("CSS.setStyleText", { styleId: rule.style.styleId, text: body }).then((styled) => {
+            rule.style = styled.style || rule.style;
+            return { rule: cdpRule(rule) };
+          });
+        });
+      },
+      "CSS.forcePseudoState": (params) => withNode(params, (nodeId) => page("CSS.forcePseudoState", {
+        nodeId, forcedPseudoClasses: (params.forcedPseudoClasses || []).filter((name) => ["active", "focus", "focus-visible", "focus-within", "hover", "target", "visited"].includes(name)),
+      })).then(() => ({})),
+      "CSS.trackComputedStyleUpdates": (params) => {
+        computedTracking = (params.propertiesToTrack || []).length > 0;
+        changedNodes.clear();
+        return {};
+      },
+      // The frontend asks again a second after each answer; it hears of nodes whose attributes or inline style changed.
+      "CSS.takeComputedStyleUpdates": () => {
+        const nodeIds = Array.from(changedNodes);
+        changedNodes.clear();
+        return { nodeIds };
+      },
+      "CSS.getBackgroundColors": (params) => callOnNode(params, `function () {
+        const colors = [];
+        for (let element = this; element && element.nodeType === 1; element = element.parentElement) {
+          const style = getComputedStyle(element);
+          if (style.backgroundImage !== "none") return { colors: [], style: getComputedStyle(this) };
+          const color = style.backgroundColor;
+          if (color && color !== "transparent" && !/rgba\([^)]*,\s*0\)$/.test(color)) { colors.push(color); if (!/rgba/.test(color)) break; }
+        }
+        const own = getComputedStyle(this);
+        return { colors: colors.length ? colors : ["rgb(255, 255, 255)"], size: own.fontSize, weight: own.fontWeight };
+      }`).then((value) => ({ backgroundColors: value.colors, computedFontSize: value.size, computedFontWeight: value.weight })),
+
+      "Overlay.setShowGridOverlays": (params) => {
+        const wanted = new Map((params.gridNodeHighlightConfigs || []).map((entry) => {
+          const config = entry.gridHighlightConfig || {};
+          const gridColor = webkitColor(config.gridBorderColor || config.rowLineColor || config.cellBorderColor) || { r: 157, g: 0, b: 255, a: 1 };
+          return [entry.nodeId, { gridOverlayConfig: {
+            gridColor, showLineNames: !!config.showLineNames, showLineNumbers: !!(config.showPositiveLineNumbers || config.showNegativeLineNumbers),
+            showExtendedGridLines: !!config.showGridExtensionLines, showTrackSizes: !!config.showTrackSizes, showAreaNames: !!config.showAreaNames,
+          } }];
+        }));
+        gridOverlays = syncOverlays(gridOverlays, wanted, "DOM.showGridOverlay", "DOM.hideGridOverlay");
+        return {};
+      },
+      "Overlay.setShowFlexOverlays": (params) => {
+        const wanted = new Map((params.flexNodeHighlightConfigs || []).map((entry) => {
+          const config = entry.flexContainerHighlightConfig || {};
+          const border = config.containerBorder || {};
+          return [entry.nodeId, { flexOverlayConfig: { flexColor: webkitColor(border.color) || { r: 157, g: 0, b: 255, a: 1 }, showOrderNumbers: false } }];
+        }));
+        flexOverlays = syncOverlays(flexOverlays, wanted, "DOM.showFlexOverlay", "DOM.hideFlexOverlay");
+        return {};
+      },
+
       "Log.enable": () => { enabled.add("Log"); return enableOnPage("Console").then(() => ({})); },
       "Log.disable": () => { enabled.delete("Log"); return {}; },
       "Log.clear": () => page("Console.clearMessages").then(() => ({})),
@@ -1211,10 +1560,13 @@
         event("DOM.childNodeRemoved", { parentNodeId: params.parentNodeId, nodeId: params.nodeId });
       },
       "DOM.childNodeCountUpdated": (params) => { if (domEvents()) event("DOM.childNodeCountUpdated", params); },
-      "DOM.attributeModified": (params) => { if (domEvents()) event("DOM.attributeModified", params); },
-      "DOM.attributeRemoved": (params) => { if (domEvents()) event("DOM.attributeRemoved", params); },
+      "DOM.attributeModified": (params) => { noteChangedNode(params.nodeId); if (domEvents()) event("DOM.attributeModified", params); },
+      "DOM.attributeRemoved": (params) => { noteChangedNode(params.nodeId); if (domEvents()) event("DOM.attributeRemoved", params); },
       "DOM.characterDataModified": (params) => { if (domEvents()) event("DOM.characterDataModified", params); },
-      "DOM.inlineStyleInvalidated": (params) => { if (domEvents()) event("DOM.inlineStyleInvalidated", params); },
+      "DOM.inlineStyleInvalidated": (params) => {
+        for (const nodeId of params.nodeIds || []) noteChangedNode(nodeId);
+        if (domEvents()) event("DOM.inlineStyleInvalidated", params);
+      },
       "DOM.shadowRootPushed": (params) => { if (domEvents()) event("DOM.shadowRootPushed", { hostId: params.hostId, root: cdpNode(params.root) }); },
       "DOM.shadowRootPopped": (params) => { if (domEvents()) event("DOM.shadowRootPopped", params); },
       "DOM.pseudoElementAdded": (params) => {
@@ -1238,6 +1590,24 @@
         if (enabled.has("Runtime") && domains.runtime) {
           event("Runtime.inspectRequested", { object: remoteObject(object), hints: params.hints || {}, executionContextId: defaultContextId() });
         }
+      },
+
+      "CSS.styleSheetAdded": (params) => {
+        if (domains.css && enabled.has("CSS") && params.header) styleSheetAdded(params.header);
+      },
+      "CSS.styleSheetRemoved": (params) => {
+        if (!domains.css || !enabled.has("CSS")) return;
+        editable.delete(params.styleSheetId);
+        if (styleSheets.delete(params.styleSheetId)) event("CSS.styleSheetRemoved", { styleSheetId: params.styleSheetId });
+      },
+      "CSS.styleSheetChanged": (params) => {
+        if (!domains.css || !enabled.has("CSS")) return;
+        const known = editable.get(params.styleSheetId);
+        if (known) { known.styles.clear(); known.rules.clear(); known.groupings.clear(); }
+        if (styleSheets.has(params.styleSheetId)) event("CSS.styleSheetChanged", { styleSheetId: params.styleSheetId });
+      },
+      "CSS.mediaQueryResultChanged": () => {
+        if (domains.css && enabled.has("CSS")) event("CSS.mediaQueryResultChanged", {});
       },
 
       "Network.requestWillBeSent": (params) => {
