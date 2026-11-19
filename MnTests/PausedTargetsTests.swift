@@ -44,6 +44,16 @@ struct PausedTargetsTests {
         #expect(targets.paused.isEmpty)
     }
 
+    @Test func theTranslatorsResumesSayHowLongTheyTook() {
+        var targets = PausedTargets()
+        targets.fromBackend([created("page-2"), created("page-3")], at: start)
+        let onTime = targets.toBackend([#"{"id":12,"method":"Target.resume","params":{"targetId":"page-2"}}"#], at: start.addingTimeInterval(0.02))
+        #expect(onTime.map(\.target) == ["page-2"] && onTime.allSatisfy { !$0.late && abs($0.after - 0.02) < 0.001 })
+        _ = targets.resume(["page-3"])
+        let late = targets.toBackend([#"{"id":14,"method":"Target.resume","params":{"targetId":"page-3"}}"#], at: start.addingTimeInterval(4))
+        #expect(late == [PausedTargets.Resume(target: "page-3", after: 4, late: true)])
+    }
+
     @Test func resumingAllAlsoTurnsPausingOff() {
         var targets = PausedTargets()
         targets.fromBackend([created("page-2"), created("page-3")], at: start)

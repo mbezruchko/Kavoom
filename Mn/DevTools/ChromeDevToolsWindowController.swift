@@ -1,4 +1,5 @@
 import AppKit
+import os
 import UniformTypeIdentifiers
 import WebKit
 
@@ -126,6 +127,21 @@ final class ChromeDevToolsWindowController: NSWindowController, NSWindowDelegate
 
     // MARK: Paused targets
 
+    /// The page's address for the log, without its query or fragment.
+    private var pageAddress: String {
+        guard let url = page?.url, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return "none" }
+        parts.query = nil
+        parts.fragment = nil
+        return parts.string ?? "none"
+    }
+
+    /// Every time Mn resumes a target itself, in every build: if it fires in normal use, a navigation's first network
+    /// request can go unseen, so it's worth knowing.
+    private static func logFailSafe(_ text: String) {
+        debugLog("chrome devtools: \(text)")
+        Logger.devTools.notice("\(text, privacy: .public)")
+    }
+
     /// A target the translator hasn't resumed in time is resumed here: whatever happened to the translator or the
     /// frontend, the tab goes on.
     private func schedulePauseCheck() {
@@ -135,9 +151,13 @@ final class ChromeDevToolsWindowController: NSWindowController, NSWindowDelegate
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.pauseCheckScheduled = false
-                let overdue = self.pausedTargets.overdue()
+                let now = Date()
+                let overdue = self.pausedTargets.overdue(at: now)
                 if !overdue.isEmpty {
-                    debugLog("chrome devtools: resumed \(overdue.joined(separator: ", ")) the translator left paused")
+                    for target in overdue {
+                        let waited = self.pausedTargets.paused[target].map { now.timeIntervalSince($0) } ?? PausedTargets.timeout
+                        Self.logFailSafe("fail-safe resumed \(target) after \(Int(waited * 1000)) ms, the translator not having resumed it; page \(self.pageAddress)")
+                    }
                     self.channel.send(self.pausedTargets.resume(overdue))
                 }
                 if !self.pausedTargets.paused.isEmpty { self.schedulePauseCheck() }
@@ -248,7 +268,11 @@ final class ChromeDevToolsWindowController: NSWindowController, NSWindowDelegate
             }
         case "backend":
             let messages = body["messages"] as? [String] ?? []
-            pausedTargets.toBackend(messages)
+            for resume in pausedTargets.toBackend(messages) {
+                let ms = Int(resume.after * 1000)
+                if resume.late { Self.logFailSafe("the translator resumed \(resume.target) \(ms) ms after it was created, after the fail-safe had; page \(pageAddress)") }
+                else { debugLog("chrome devtools: the translator resumed \(resume.target) in \(ms) ms") }
+            }
             channel.send(messages)
         case "translatorError":
             debugLog("chrome devtools translator: \(String(String(describing: body["text"] ?? "").prefix(600)))")

@@ -9,7 +9,16 @@ struct PausedTargets {
     static let timeout: TimeInterval = 1.5
 
     private(set) var paused: [String: Date] = [:]
+    /// Targets Mn resumed itself, by when they were created: the translator's own resume, if it comes, comes late.
+    private var resumedByMn: [String: Date] = [:]
     private var nextID = 1_000_000_000
+
+    /// A resume the translator sent: how long after the target was created, and whether Mn had already resumed it.
+    struct Resume: Equatable {
+        let target: String
+        let after: TimeInterval
+        let late: Bool
+    }
 
     /// Messages from the backend: a target created paused is noted; one that committed or went away is done with.
     /// Answers whether one was newly noted.
@@ -28,20 +37,30 @@ struct PausedTargets {
             case "Target.didCommitProvisionalTarget":
                 if let id = params["newTargetId"] as? String { paused[id] = nil }
             case "Target.targetDestroyed":
-                if let id = params["targetId"] as? String { paused[id] = nil }
+                if let id = params["targetId"] as? String {
+                    paused[id] = nil
+                    resumedByMn[id] = nil
+                }
             default: break
             }
         }
         return noted
     }
 
-    /// Messages to the backend: a target the translator resumed is done with.
-    mutating func toBackend(_ messages: [String]) {
+    /// Messages to the backend: a target the translator resumed is done with. Answers the resumes it saw.
+    @discardableResult
+    mutating func toBackend(_ messages: [String], at now: Date = Date()) -> [Resume] {
+        var resumes: [Resume] = []
         for text in messages where text.contains(#""Target.resume""#) {
             guard let message = Self.object(text), message["method"] as? String == "Target.resume",
                   let id = (message["params"] as? [String: Any])?["targetId"] as? String else { continue }
-            paused[id] = nil
+            if let created = paused.removeValue(forKey: id) {
+                resumes.append(Resume(target: id, after: now.timeIntervalSince(created), late: false))
+            } else if let created = resumedByMn.removeValue(forKey: id) {
+                resumes.append(Resume(target: id, after: now.timeIntervalSince(created), late: true))
+            }
         }
+        return resumes
     }
 
     /// Targets paused for longer than `timeout`.
@@ -53,7 +72,7 @@ struct PausedTargets {
     /// translator's, so their answers are ones it doesn't know and leaves alone.
     mutating func resume(_ targets: [String]) -> [String] {
         targets.compactMap { target in
-            paused[target] = nil
+            if let created = paused.removeValue(forKey: target) { resumedByMn[target] = created }
             return command("Target.resume", ["targetId": target])
         }
     }

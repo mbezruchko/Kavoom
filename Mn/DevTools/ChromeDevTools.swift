@@ -1,5 +1,6 @@
 import AppKit
 import CryptoKit
+import os
 import WebKit
 
 /// Chrome's DevTools for a tab, in a window of its own (docs/devtools-adapter-plan.md): Chrome's frontend, built from a
@@ -116,4 +117,9 @@ enum ChromeDevTools {
             return files
         }
     }
+}
+
+extension Logger {
+    /// Chrome DevTools' notable events, in the unified log in every build (`log stream --predicate 'category == "devtools"'`).
+    static let devTools = Logger(subsystem: "com.mbezruchko.mn", category: "devtools")
 }
