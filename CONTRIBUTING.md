@@ -24,10 +24,26 @@ data and saved logins, so they never touch the Mn you use every day.
 `project.yml` is the source of truth. `Mn.xcodeproj` is generated from it: run `xcodegen generate` after
 cloning and after adding, removing or renaming files, and change build settings in `project.yml`, not in Xcode.
 
+Once after cloning, turn on the repository's git hooks:
+
+```sh
+scripts/setup-git-hooks.sh
+```
+
+The pre-commit hook refuses a recorded DevTools session (`DevToolsAdapter/fixtures/sessions`) that still holds a
+cookie, an IP address or authorization. CI runs the same check, with the translator's tests, on every push and pull
+request (`.github/workflows/devtools-adapter.yml`).
+
 ## Tests
 
 ```sh
 TEST_RUNNER_MN_TEST_VAULT=memory xcodebuild test -project Mn.xcodeproj -scheme Mn
+```
+
+The Chrome DevTools translator has its own tests, in Node (24 or later), with no dependencies:
+
+```sh
+node --test 'DevToolsAdapter/test/*.test.mjs'
 ```
 
 The tests run inside a Debug build of Mn. `MN_TEST_VAULT=memory`, which xcodebuild passes on through its

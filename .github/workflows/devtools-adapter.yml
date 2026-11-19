@@ -1,0 +1,24 @@
+# The Chrome DevTools translator's tests, and the check that no recorded session holds cookies, IP addresses or
+# authorization. The pre-commit hook runs the same check locally where it's turned on (scripts/setup-git-hooks.sh);
+# this runs it for every push and pull request, whatever the clone.
+name: DevTools adapter
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Recorded sessions hold no private data
+        run: node --test DevToolsAdapter/test/fixtures-privacy.test.mjs
+      - name: Translator tests
+        run: node --test 'DevToolsAdapter/test/*.test.mjs'
