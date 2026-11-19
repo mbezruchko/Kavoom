@@ -273,6 +273,12 @@ final class ChromeDevToolsWindowController: NSWindowController, NSWindowDelegate
     // MARK: Window
 
     func windowWillClose(_ notification: Notification) {
+        tearDown()
+    }
+
+    /// The end of this page's Chrome DevTools, whatever holds the frontend: paused targets go on, then the hidden
+    /// connection closes.
+    func tearDown() {
         frontendView.configuration.userContentController.removeScriptMessageHandler(forName: "mnDevTools", contentWorld: .page)
         ChromeDevTools.windowClosed(for: pageID)
         // The connection closes once the resumes are through to WebKit, or after half a second at most.
