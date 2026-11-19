@@ -360,16 +360,23 @@ into [devtools-mvp-progress.md](devtools-mvp-progress.md). Review stops after Ta
   creates that tab's hidden connection, its WebKit frontend (inside the DevTools window, 1×1 pt, alpha 0) and the tap.
   Closing the DevTools window, closing the tab, or the tab's web view going away tears all of it down: the tap, the
   frontend and `-[_WKInspector close]`. No other tab has any of it, so tabs without DevTools cost nothing in the
-  background. Pause-on-start, if the adapter turned it off, goes back as WebKit's own UI would expect it when the
-  connection closes.
+  background.
+- **New targets wait until they're set up.** Pause-on-start stays on, as WebKit's own UI has it (spike 0 allowed
+  either turning it off or resuming each target). The translator turns the page's domains on in a new provisional
+  target and then resumes it, so a cross-process navigation's document request is seen; other targets (workers) are
+  resumed at once. Checked with the DevTools window minimized, covered, and closed as a navigation starts: the
+  navigation never waits on it.
 - **One user of the connection at a time.** While Chrome DevTools holds a tab's connection, ⌥⌘I, Inspect Element and
   WebKit's context-menu inspect go to Chrome DevTools, or close it first. WebKit's UI on that connection stays
   silenced from the start and is never un-silenced.
 - **The tapped frontend is never themed.** Mn's inspector CSS is only for WebKit's Web Inspector when it's shown.
 - **A crashed page is noticed and reconnected.** The protocol doesn't say when the page's process dies (spike 0.5).
-  The adapter treats either of these as a crash:
-  - Mn's `webViewWebContentProcessDidTerminate` for the tab;
-  - a command to the page that gets no reply within N ms. N is set in the MVP from measured reply times.
-
-  Then it reconnects: `close`, `connect`, re-hook (tap, silence, pause-on-start off, embed). Meanwhile the Chrome
-  DevTools window shows a visible status, "Page crashed — reconnecting…", until the new target answers.
+  Mn's `webViewWebContentProcessDidTerminate` for the tab is the crash. The window shows "Page crashed —
+  reconnecting…"; once Mn has reloaded the page in its new process, it reconnects (`close`, `connect`, re-hook: tap,
+  silence, embed) and the translator starts over on the new target.
+- **A page that stops answering is told apart from a broken connection.** The translator's heartbeat sends a cheap
+  command (`Console.getLoggingChannels`, no page script) every 2 s. Unanswered for 5 s, it's a stall, unless an
+  evaluation for the frontend is running or the page is paused in its debugger (no probes while paused). On a stall Mn
+  asks the page's own scripts: if they answer, the connection broke and is opened again ("Reconnecting…"); if not, the
+  page is busy or hung, and the window says "Page isn’t responding" until the heartbeat is answered. A long evaluation
+  never reconnects.

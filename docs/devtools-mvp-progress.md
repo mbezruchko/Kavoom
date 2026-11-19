@@ -18,7 +18,8 @@ Flags: `target`, `page`. Status: done, waiting for review.
 - Process swaps: new targets start paused (`Target.setPauseOnStart(true)`, as WebKit's own interface does); a
   provisional page target gets the enabled domains, then `Target.resume`, so the navigation's document request is
   already seen by Network there. Workers are resumed at once. `didCommitProvisionalTarget` moves everything to the new
-  target and clears execution contexts.
+  target and clears execution contexts. Navigation doesn't wait on the DevTools window: checked with it minimized,
+  covered by the browser window, and closed just as a cross-site navigation started.
 - Page: `enable`, `getResourceTree`, `getFrameTree`, `getResourceContent`, `reload`, `navigate`,
   `getNavigationHistory`, `frameNavigated`, `frameDetached`, `domContentEventFired`, `loadEventFired`;
   `Emulation.setEmulatedMedia` → `Page.setEmulatedMedia`; `Storage.getStorageKey` from the frame's origin.
@@ -34,7 +35,9 @@ Flags: `target`, `page`. Status: done, waiting for review.
   ("Reconnecting…"); if not, the page is busy or hung, and the window says "Page isn’t responding" until the heartbeat
   is answered again. No reconnect for a busy page.
 - A command that meets "Missing target for given targetId" (sent as a process swap commits) is sent once more when the
-  next target is attached; an evaluation goes to the new page's main world, since context ids don't carry over.
+  next target is attached; an evaluation goes to the new page's main world, since context ids don't carry over. Only
+  commands that name nothing of the old target's: one with a node, object, search, request, style sheet or listener
+  id fails as before, since the same number can mean something else on the new target.
 
 Manual check in Mn (Debug, 2026-11-19): attached on example.com; cross-site navigation to en.wikipedia.org (new
 process, new target) kept working; killed the page's process twice in a row, the window reconnected each time and
