@@ -1,12 +1,13 @@
 // Saves a session recorded in Mn (`mnctl cdt record <path>` … `mnctl cdt stop`) as a fixture for the replay tests:
 //
-//   node DevToolsAdapter/save-session.mjs <recorded.jsonl> DevToolsAdapter/fixtures/sessions/<name>.jsonl
+//   node DevToolsAdapter/save-session.mjs <recorded.jsonl> DevToolsAdapter/fixtures/sessions/<name>.jsonl[.gz]
 //
 // Recordings hold what the pages sent, so before one is kept: cookies, the client addresses servers echo back
 // (Wikimedia's x-client-ip, for one) and authorization go, IP addresses anywhere else go, and strings over 4096
 // characters are cut (page sources, large scripts). A string holding JSON is redacted and cut inside, so it stays valid.
 // Rows are written with sorted keys, so a fixture made again from the same recording is the same.
 import { readFileSync, writeFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { REDACTED, SECRET_KEYS, redactString } from "./privacy.mjs";
 
 const LIMIT = 4096;
@@ -39,5 +40,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     process.exit(1);
   }
   const rows = readFileSync(source, "utf8").trim().split("\n").map((line) => clean(JSON.parse(line)));
-  writeFileSync(destination, rows.map((row) => JSON.stringify(row)).join("\n") + "\n");
+  const text = rows.map((row) => JSON.stringify(row)).join("\n") + "\n";
+  // `.gz` for the large ones; mtime 0 and no name inside, so the same recording gives the same file.
+  writeFileSync(destination, destination.endsWith(".gz") ? gzipSync(text, { level: 9 }) : text);
 }

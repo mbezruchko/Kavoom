@@ -3,8 +3,8 @@
 // scripts/git-hooks/pre-commit runs it before a commit that touches the fixtures. The rules are in ../privacy.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
 import { REDACTED, SECRET_KEYS, secretsIn } from "../privacy.mjs";
+import { sessionsIn } from "./sessions.mjs";
 
 // The pre-commit hook points this at the staged copies.
 const folder = process.env.MN_FIXTURES_DIR
@@ -43,9 +43,9 @@ export function fixtureProblems(text, name = "fixture") {
   return problems;
 }
 
-for (const name of readdirSync(folder).filter((file) => file.endsWith(".jsonl"))) {
+for (const { name, text } of sessionsIn(folder)) {
   test(`${name} has no cookies, IP addresses or authorization in it`, () => {
-    const problems = fixtureProblems(readFileSync(new URL(name, folder), "utf8"), name);
+    const problems = fixtureProblems(text, name);
     assert.deepEqual(problems.slice(0, 10), [], `${problems.length} found; save recordings with save-session.mjs`);
   });
 }

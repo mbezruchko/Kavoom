@@ -1,7 +1,7 @@
 #!/bin/sh
 # Refuses a commit whose staged DevTools session fixtures still hold cookie values, IP addresses or authorization
 # (DevToolsAdapter/test/fixtures-privacy.test.mjs). Turned on with: git config core.hooksPath scripts/git-hooks
-staged=$(git diff --cached --name-only --diff-filter=ACMR -- 'DevToolsAdapter/fixtures/sessions/*.jsonl')
+staged=$(git diff --cached --name-only --diff-filter=ACMR -- 'DevToolsAdapter/fixtures/sessions/*.jsonl' 'DevToolsAdapter/fixtures/sessions/*.jsonl.gz')
 [ -z "$staged" ] && exit 0
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

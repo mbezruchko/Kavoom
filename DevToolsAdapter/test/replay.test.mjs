@@ -5,8 +5,8 @@
 // commands through the pairing in idMap.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
 import { createTranslator, flush } from "./harness.mjs";
+import { sessionsIn } from "./sessions.mjs";
 
 const folder = new URL("../fixtures/sessions/", import.meta.url);
 const LIMIT = 4096;
@@ -45,8 +45,8 @@ function normalizeForFrontend(message) {
   return (object.id !== undefined ? `#${object.id} ` : "") + normalize(object);
 }
 
-const sessions = readdirSync(folder).filter((name) => name.endsWith(".jsonl"))
-  .map((name) => ({ name, rows: readFileSync(new URL(name, folder), "utf8").trim().split("\n").map((line) => JSON.parse(line)) }))
+const sessions = sessionsIn(folder)
+  .map(({ name, text }) => ({ name, rows: text.trim().split("\n").map((line) => JSON.parse(line)) }))
   .filter((session) => session.rows.some((row) => row.kind === "attach"));
 
 /// What a message to WebKit says, without its ids: the key that pairs a recorded message with its replayed twin.
