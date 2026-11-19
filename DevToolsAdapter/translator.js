@@ -1395,12 +1395,9 @@
         computedStyle: (result.computedStyle || []).map((property) => ({ name: property.name, value: property.value })),
         extraFields: { isAppearanceBase: false },
       })),
-      "CSS.getPlatformFontsForNode": (params) => page("CSS.getFontDataForNode", { nodeId: params.nodeId }).then((result) => {
-        const font = result.primaryFont;
-        if (!font || !font.displayName) return { fonts: [] };
-        // WebKit names the font the node's text uses first, without counting glyphs.
-        return { fonts: [{ familyName: font.displayName, postScriptName: font.displayName, isCustomFont: false, glyphCount: 0 }] };
-      }, () => ({ fonts: [] })),
+      // WebKit names only the node's primary font, with no glyph count and no origin, and the frontend shows both for
+      // every font it lists: an empty list leaves the Rendered Fonts section out rather than show made-up numbers.
+      "CSS.getPlatformFontsForNode": () => ({ fonts: [] }),
       "CSS.getStyleSheetText": (params) => page("CSS.getStyleSheetText", { styleSheetId: params.styleSheetId }),
       "CSS.setStyleSheetText": (params) => page("CSS.setStyleSheetText", { styleSheetId: params.styleSheetId, text: params.text }).then(() => {
         editable.delete(params.styleSheetId);
