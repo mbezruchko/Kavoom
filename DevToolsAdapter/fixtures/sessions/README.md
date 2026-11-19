@@ -23,7 +23,9 @@ inside, so it stays valid.
 
 | File | Recorded |
 |---|---|
-| `mvp-target-runtime-console.jsonl` | Target, Page, Runtime and Console on: example.com, evaluations, `console.log`/`warn`, an uncaught `TypeError`, object properties; a cross-site navigation to en.wikipedia.org (process swap); the page's process killed and the reconnect; evaluation and `console.log` after it. |
+| `mvp-dom.jsonl` | Every domain but CSS on, Elements open: example.com, a node expanded, an attribute set, a node appended by the page, `setOuterHTML`, search, box model and highlight, the element picker on the link, `$0`; then a cross-site navigation to en.wikipedia.org and its document. |
+| `mvp-network.jsonl` | Every domain but CSS on, Network open: example.com reloaded, a fetch, a cross-origin POST with a JSON body, a request to a host that doesn't exist, a WebSocket echo, cookies; then a cross-site navigation to en.wikipedia.org (the document and its subresources). |
+| `mvp-target-runtime-console.jsonl` | Every domain but CSS on, Console open: example.com, evaluations, `console.log`/`warn`, an uncaught `TypeError`, object properties; a cross-site navigation to en.wikipedia.org (process swap); the page's process killed and the reconnect; evaluation and `console.log` after it. |
 
 ## Spike 1 sessions
 
