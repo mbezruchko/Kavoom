@@ -1,0 +1,13 @@
+#!/bin/sh
+# Refuses a commit whose staged DevTools session fixtures still hold cookie values, IP addresses or authorization
+# (DevToolsAdapter/test/fixtures-privacy.test.mjs). Turned on with: git config core.hooksPath scripts/git-hooks
+staged=$(git diff --cached --name-only --diff-filter=ACMR -- 'DevToolsAdapter/fixtures/sessions/*.jsonl')
+[ -z "$staged" ] && exit 0
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+echo "$staged" | git checkout-index --stdin --prefix="$tmp/"
+if ! MN_FIXTURES_DIR="$tmp/DevToolsAdapter/fixtures/sessions" node --test DevToolsAdapter/test/fixtures-privacy.test.mjs > "$tmp/out" 2>&1; then
+  grep -E "^✖|found|not redacted|<redacted>|: " "$tmp/out" | grep -v "^\s*at " | head -20
+  echo "pre-commit: a staged session fixture holds private data. Save recordings with DevToolsAdapter/save-session.mjs."
+  exit 1
+fi

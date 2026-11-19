@@ -21,7 +21,9 @@ translator again in order, and what it sends must match the recorded `webkit-out
 Save a recording with `node DevToolsAdapter/save-session.mjs <recorded.jsonl> <fixture.jsonl>`, never by copying it:
 recordings hold what pages sent. The script replaces cookies (headers and cookie values), client addresses servers
 echo back (`x-client-ip` and the like), authorization and any other IP address with `<redacted>`, and cuts strings over
-4096 characters (page sources, large scripts). A string holding JSON is cleaned inside, so it stays valid.
+4096 characters (page sources, large scripts). A string holding JSON is cleaned inside, so it stays valid. `test/fixtures-privacy.test.mjs` fails
+for any fixture that still holds a cookie value, an IP address or authorization, and `scripts/git-hooks/pre-commit`
+runs it on the staged fixtures (`git config core.hooksPath scripts/git-hooks`).
 
 | File | Recorded |
 |---|---|

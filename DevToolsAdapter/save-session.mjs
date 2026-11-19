@@ -7,17 +7,9 @@
 // characters are cut (page sources, large scripts). A string holding JSON is redacted and cut inside, so it stays valid.
 // Rows are written with sorted keys, so a fixture made again from the same recording is the same.
 import { readFileSync, writeFileSync } from "node:fs";
+import { REDACTED, SECRET_KEYS, redactString } from "./privacy.mjs";
 
 const LIMIT = 4096;
-const REDACTED = "<redacted>";
-const SENSITIVE_HEADERS = /^(cookie|set-cookie|authorization|proxy-authorization|x-client-ip|x-forwarded-for|x-real-ip|cf-connecting-ip|true-client-ip|forwarded)$/i;
-const IPV4 = /(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.])/g;
-const IPV6 = /(?<![0-9a-f:])(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}(?![0-9a-f:])/gi;
-const LOCAL = /^(127\.|0\.0\.0\.0$|10\.|192\.168\.)/;
-
-function redactString(text) {
-  return text.replace(IPV4, (ip) => (LOCAL.test(ip) ? ip : REDACTED)).replace(IPV6, REDACTED);
-}
 
 export function clean(value) {
   if (typeof value === "string") {
@@ -31,7 +23,7 @@ export function clean(value) {
   if (value && typeof value === "object") {
     const result = {};
     for (const key of Object.keys(value).sort()) {
-      if (SENSITIVE_HEADERS.test(key)) result[key] = REDACTED;
+      if (SECRET_KEYS.test(key)) result[key] = REDACTED;
       else if (key === "cookies" && Array.isArray(value[key])) result[key] = value[key].map((cookie) => ({ ...clean(cookie), value: REDACTED }));
       else result[key] = clean(value[key]);
     }
