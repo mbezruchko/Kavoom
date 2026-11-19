@@ -366,6 +366,11 @@ into [devtools-mvp-progress.md](devtools-mvp-progress.md). Review stops after Ta
   target and then resumes it, so a cross-process navigation's document request is seen; other targets (workers) are
   resumed at once. Checked with the DevTools window minimized, covered, and closed as a navigation starts: the
   navigation never waits on it.
+- **A paused target never hangs a tab** (Mn's own fail-safe, `Mn/DevTools/PausedTargets.swift`, independent of the
+  translator and the frontend). Mn reads the messages each way: a target created paused that the translator hasn't
+  resumed within 1.5 s is resumed by Mn. When the window closes, the frontend's process ends, the frontend loads
+  again, or the translator throws, Mn resumes every paused target and turns pause-on-start off until a translator turns
+  it on again. Pause-on-start belongs to the hidden connection, so tabs without Chrome DevTools are never paused.
 - **One user of the connection at a time.** While Chrome DevTools holds a tab's connection, ⌥⌘I, Inspect Element and
   WebKit's context-menu inspect go to Chrome DevTools, or close it first. WebKit's UI on that connection stays
   silenced from the start and is never un-silenced.

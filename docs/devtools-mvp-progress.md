@@ -20,6 +20,13 @@ Flags: `target`, `page`. Status: done, waiting for review.
   already seen by Network there. Workers are resumed at once. `didCommitProvisionalTarget` moves everything to the new
   target and clears execution contexts. Navigation doesn't wait on the DevTools window: checked with it minimized,
   covered by the browser window, and closed just as a cross-site navigation started.
+- Fail-safe in Swift (`PausedTargets`, 6 Swift tests): a target the translator leaves paused for 1.5 s is resumed by
+  Mn; the window closing, the frontend's process ending, the frontend loading again or the translator throwing resume
+  every paused target and turn pausing off. The translator also resumes a new target when setting it up throws (a
+  test). Checked in Mn: the frontend's process killed three times just as a cross-site navigation started (Wikipedia,
+  example.org, iana.org): each page loaded, the frontend came back and evaluated; the frontend frozen for 6 s as a
+  navigation started: Mn resumed the target after 1.5 s and the page loaded; the window closed, then a cross-site
+  navigation: loaded; a second tab without DevTools: never paused.
 - Page: `enable`, `getResourceTree`, `getFrameTree`, `getResourceContent`, `reload`, `navigate`,
   `getNavigationHistory`, `frameNavigated`, `frameDetached`, `domContentEventFired`, `loadEventFired`;
   `Emulation.setEmulatedMedia` → `Page.setEmulatedMedia`; `Storage.getStorageKey` from the frame's origin.
