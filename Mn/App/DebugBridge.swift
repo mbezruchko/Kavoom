@@ -2020,6 +2020,8 @@ enum DebugBridge {
             case "record": ChromeDevToolsRecorder.start(rest)
             case "stop": ChromeDevToolsRecorder.stop()
             case "js": ChromeDevTools.allWindows.first?.evaluate(rest)
+            case "mini": ChromeDevTools.allWindows.first?.window?.miniaturize(nil)
+            case "unmini": ChromeDevTools.allWindows.first?.window?.deminiaturize(nil)
             case "crash": if let page = controller.selectedWebView { ChromeDevTools.pageProcessTerminated(page) }
             default: break
             }
