@@ -3,7 +3,7 @@ import CryptoKit
 import os
 import WebKit
 
-/// Chrome's DevTools for a tab, in a window of its own (docs/devtools-adapter-plan.md): Chrome's frontend, built from a
+/// Chrome's DevTools for a tab (docs/devtools-adapter-plan.md): Chrome's frontend, built from a
 /// pinned devtools-frontend and shipped inside Mn, talking to the tab's WebKit backend through Mn's translator
 /// (DevToolsAdapter/translator.js). WebKit's own Web Inspector stays Mn's ⌥⌘I; this is ⌥⇧⌘I, while it's being built
 /// behind a switch: `defaults write <bundle id> ChromeDevTools -bool true`.
@@ -23,15 +23,23 @@ enum ChromeDevTools {
     static let archiveSHA256 = "1d14064ad7595d7ba56df86f070d07c87c3d7aafe7862f1e9a4332af412e6be5"
     static let archiveName = "devtools-frontend"
 
-    /// One window per inspected page, while it's open: the only tabs with a hidden inspector connection.
-    private static var windows: [ObjectIdentifier: ChromeDevToolsWindowController] = [:]
+    /// Where a page's Chrome DevTools is shown.
+    enum Mode: String, CaseIterable {
+        case window
+    }
+
+    /// One session per inspected page, while its DevTools is open, whichever host shows it: the only tabs with a
+    /// hidden inspector connection.
+    private static var sessions: [ObjectIdentifier: ChromeDevToolsSession] = [:]
+
+    static func session(for page: WKWebView?) -> ChromeDevToolsSession? { page.flatMap { sessions[ObjectIdentifier($0)] } }
 
     /// ⌥⇧⌘I: opens the page's Chrome DevTools, or brings it forward. Falls back to WebKit's Web Inspector, with a word
     /// why, when the frontend can't be set up.
     static func open(for page: WKWebView?, in controller: BrowserWindowController) {
         guard let page else { return }
-        if let window = windows[ObjectIdentifier(page)] {
-            window.showWindow(nil)
+        if let session = sessions[ObjectIdentifier(page)] {
+            reveal(session)
             return
         }
         let folder: URL
@@ -47,38 +55,53 @@ enum ChromeDevTools {
         }
         // One connection per page: WebKit's inspector, if it's open, makes way.
         if WebInspector.isVisible(page) { WebInspector.close(page) }
-        let window = ChromeDevToolsWindowController(page: page, frontend: folder)
-        windows[ObjectIdentifier(page)] = window
-        window.showWindow(nil)
+        let session = ChromeDevToolsSession(page: page, frontend: folder, mode: .window)
+        sessions[ObjectIdentifier(page)] = session
+        show(session)
+        reveal(session)
+    }
+
+    /// Puts the session where its mode says.
+    static func show(_ session: ChromeDevToolsSession) {
+        if session.windowHost == nil { session.windowHost = ChromeDevToolsWindow(session: session) }
+    }
+
+    /// Brings the session's DevTools forward.
+    static func reveal(_ session: ChromeDevToolsSession) {
+        session.windowHost?.showWindow(nil)
     }
 
     /// Brings the page's Chrome DevTools forward if it has one open; ⌥⌘I does this rather than open a second inspector.
     @discardableResult
     static func bringForward(for page: WKWebView?) -> Bool {
-        guard let page, let window = windows[ObjectIdentifier(page)] else { return false }
-        window.showWindow(nil)
+        guard let session = session(for: page) else { return false }
+        reveal(session)
         return true
     }
 
-    static func isOpen(for page: WKWebView?) -> Bool { page.map { windows[ObjectIdentifier($0)] != nil } ?? false }
+    static func isOpen(for page: WKWebView?) -> Bool { session(for: page) != nil }
 
-    /// The page's web content process ended: its window reconnects once the page is back.
+    /// The page's web content process ended: its session reconnects once the page is back.
     static func pageProcessTerminated(_ page: WKWebView) {
-        windows[ObjectIdentifier(page)]?.pageCrashed()
+        sessions[ObjectIdentifier(page)]?.pageCrashed()
     }
 
     /// The page's tab is closing: so does its Chrome DevTools, and the hidden connection with it.
     static func pageClosing(_ page: WKWebView?) {
-        guard let page else { return }
-        windows[ObjectIdentifier(page)]?.close()
+        if let session = session(for: page) { close(session) }
     }
 
-    static func windowClosed(for page: ObjectIdentifier) {
-        windows[page] = nil
+    /// Ends a session: its host goes, then the session itself.
+    static func close(_ session: ChromeDevToolsSession) {
+        guard sessions[session.pageID] === session else { return }
+        sessions[session.pageID] = nil
+        session.windowHost?.release()
+        session.windowHost = nil
+        session.tearDown()
     }
 
     #if DEBUG
-    static var allWindows: [ChromeDevToolsWindowController] { Array(windows.values) }
+    static var allSessions: [ChromeDevToolsSession] { Array(sessions.values) }
     #endif
 
     // MARK: The frontend's files

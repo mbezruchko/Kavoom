@@ -1,4 +1,4 @@
-// Mn's side of Chrome's DevTools frontend, in its window (ChromeDevToolsWindowController): the InspectorFrontendHost the
+// Mn's side of Chrome's DevTools frontend, in its session (ChromeDevToolsSession): the InspectorFrontendHost the
 // frontend expects from its embedder, and the wiring between the frontend, the translator (translator.js, loaded just
 // before this) and Mn. Runs at document start, before any of the frontend's modules.
 //

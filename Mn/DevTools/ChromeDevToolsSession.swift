@@ -3,16 +3,27 @@ import os
 import UniformTypeIdentifiers
 import WebKit
 
-/// One page's Chrome DevTools window. The frontend runs in its web view from `mn-devtools://`, with Mn's host and the
-/// translator in front of it (mn-devtools-host.js, translator.js). The page's hidden inspector connection
-/// (`InspectorBackendChannel`) lives in this window, so it has a window to run in, and goes when the window does.
+/// One page's Chrome DevTools, for as long as it's open, wherever it's shown. The frontend runs in its web view from
+/// `mn-devtools://`, with Mn's host and the translator in front of it (mn-devtools-host.js, translator.js); the page's
+/// hidden inspector connection (`InspectorBackendChannel`) runs beside it. The session lives as long as the page has
+/// DevTools open, not as long as whatever shows it: `view` goes to a window of its own or docked in the browser window
+/// (`ChromeDevTools.Mode`), and while neither shows it (another tab in front), to `ChromeDevToolsParking`, where it
+/// keeps running. Moving it reloads nothing and keeps the connection.
 @MainActor
-final class ChromeDevToolsWindowController: NSWindowController, NSWindowDelegate, WKScriptMessageHandler, WKNavigationDelegate {
-    private weak var page: WKWebView?
-    private let pageID: ObjectIdentifier
+final class ChromeDevToolsSession: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
+    private(set) weak var page: WKWebView?
+    let pageID: ObjectIdentifier
+    /// What a host places: the frontend, with the session's status over it.
+    let view = ChromeDevToolsSessionView()
     private let frontendView: WKWebView
     private let channel: InspectorBackendChannel
-    private let status = NSTextField(labelWithString: "")
+    /// Where it's shown; a host places `view` to match (`ChromeDevTools.show`).
+    var mode: ChromeDevTools.Mode
+    /// The window it's in while `mode` is `.window`.
+    var windowHost: ChromeDevToolsWindow?
+    /// The inspected page's host name, for a window's title; `onTitleChange` when it changes.
+    private(set) var pageHost = ""
+    var onTitleChange: (() -> Void)?
     private var frontendReady = false
     private var waitingForFrontend: [String] = []
     private var target: String?
@@ -20,9 +31,10 @@ final class ChromeDevToolsWindowController: NSWindowController, NSWindowDelegate
     private var pausedTargets = PausedTargets()
     private var pauseCheckScheduled = false
 
-    init(page: WKWebView, frontend folder: URL) {
+    init(page: WKWebView, frontend folder: URL, mode: ChromeDevTools.Mode) {
         self.page = page
         pageID = ObjectIdentifier(page)
+        self.mode = mode
 
         let configuration = WKWebViewConfiguration()
         configuration.setURLSchemeHandler(FrontendFiles(root: folder), forURLScheme: "mn-devtools")
@@ -39,50 +51,29 @@ final class ChromeDevToolsWindowController: NSWindowController, NSWindowDelegate
             controller.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
         }
         frontendView = WKWebView(frame: NSRect(x: 0, y: 0, width: 1100, height: 760), configuration: configuration)
-        frontendView.autoresizingMask = [.width, .height]
         #if DEBUG
         frontendView.isInspectable = true
         #endif
-
-        let content = NSView(frame: frontendView.frame)
-        content.addSubview(frontendView)
-        channel = InspectorBackendChannel(page: page, host: content)
-
-        let window = NSWindow(contentRect: content.frame, styleMask: [.titled, .closable, .resizable, .miniaturizable],
-                              backing: .buffered, defer: false)
-        window.contentView = content
-        window.isReleasedWhenClosed = false
-        window.setFrameAutosaveName("ChromeDevTools")
-        window.minSize = NSSize(width: 480, height: 300)
-        super.init(window: window)
-        window.delegate = self
+        // WebKit's own frontend for the hidden connection needs a window to run in, whichever host shows this one.
+        channel = InspectorBackendChannel(page: page, host: ChromeDevToolsParking.view)
+        super.init()
+        view.frame = frontendView.frame
+        view.setFrontend(frontendView)
         frontendView.navigationDelegate = self
         updateTitle(page.url)
-
-        status.isHidden = true
-        status.font = Tokens.Font.small(.medium)
-        status.textColor = .white
-        status.alignment = .center
-        status.wantsLayer = true
-        status.drawsBackground = true
-        status.backgroundColor = NSColor.black.withAlphaComponent(0.72)
-        status.layer?.cornerRadius = 6
-        content.addSubview(status)
+        ChromeDevToolsParking.park(view)
 
         controller.add(self, contentWorld: .page, name: "mnDevTools")
         channel.onMessages = { [weak self] batch in self?.fromBackend(batch) }
         channel.onAttached = { [weak self] target, fresh in self?.attached(target, fresh: fresh) }
         channel.open()
-        if window.frame.origin == .zero { window.center() }
     }
-
-    required init?(coder: NSCoder) { fatalError() }
 
     private static let dataStoreID = UUID(uuidString: "5C1A2F0E-6D3B-4F7A-9E21-0D7C4B8E25A1")!
 
     private func updateTitle(_ url: URL?) {
-        let host = url?.host() ?? url?.absoluteString ?? ""
-        window?.title = host.isEmpty ? "Chrome DevTools" : "Chrome DevTools – \(host)"
+        pageHost = url?.host() ?? url?.absoluteString ?? ""
+        onTitleChange?()
     }
 
     // MARK: Connection
@@ -241,13 +232,7 @@ final class ChromeDevToolsWindowController: NSWindowController, NSWindowDelegate
     }
 
     private func showStatus(_ text: String?) {
-        guard let content = window?.contentView else { return }
-        status.isHidden = text == nil
-        status.stringValue = text.map { "  \($0)  " } ?? ""
-        status.sizeToFit()
-        status.frame = NSRect(x: (content.bounds.width - status.frame.width) / 2, y: content.bounds.height - status.frame.height - 12,
-                              width: status.frame.width, height: status.frame.height)
-        status.autoresizingMask = [.minXMargin, .maxXMargin, .minYMargin]
+        view.status = text
     }
 
     // MARK: From the frontend's page
@@ -284,9 +269,9 @@ final class ChromeDevToolsWindowController: NSWindowController, NSWindowDelegate
             if let url = (body["url"] as? String).flatMap(URL.init(string:)), ["http", "https"].contains(url.scheme) {
                 WindowManager.shared.openFromMn(url)
             }
-        case "bringToFront": showWindow(nil)
+        case "bringToFront": ChromeDevTools.reveal(self)
         case "error": debugLog("chrome devtools frontend: \(String(String(describing: body["text"] ?? "").prefix(600)))")
-        case "close": close()
+        case "close": ChromeDevTools.close(self)
         #if DEBUG
         case "record": ChromeDevToolsRecorder.write(body)
         #endif
@@ -294,17 +279,13 @@ final class ChromeDevToolsWindowController: NSWindowController, NSWindowDelegate
         }
     }
 
-    // MARK: Window
+    // MARK: The end
 
-    func windowWillClose(_ notification: Notification) {
-        tearDown()
-    }
-
-    /// The end of this page's Chrome DevTools, whatever holds the frontend: paused targets go on, then the hidden
-    /// connection closes.
+    /// The end of this page's Chrome DevTools, whatever showed it (`ChromeDevTools.close` takes the host away): paused
+    /// targets go on, then the hidden connection closes, and the frontend goes.
     func tearDown() {
         frontendView.configuration.userContentController.removeScriptMessageHandler(forName: "mnDevTools", contentWorld: .page)
-        ChromeDevTools.windowClosed(for: pageID)
+        view.removeFromSuperview()
         // The connection closes once the resumes are through to WebKit, or after half a second at most.
         var closed = false
         let close = { [channel] in
@@ -312,7 +293,7 @@ final class ChromeDevToolsWindowController: NSWindowController, NSWindowDelegate
             closed = true
             channel.close()
         }
-        resumeEverything("the window closed", then: close)
+        resumeEverything("DevTools closed", then: close)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { MainActor.assumeIsolated { close() } }
     }
 
@@ -357,6 +338,49 @@ final class ChromeDevToolsWindowController: NSWindowController, NSWindowDelegate
     #endif
 }
 
+/// A session's view: the frontend filling it, and the session's status (reconnecting, not responding) over its top,
+/// wherever it's placed.
+final class ChromeDevToolsSessionView: NSView {
+    private let label = NSTextField(labelWithString: "")
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        label.isHidden = true
+        label.font = Tokens.Font.small(.medium)
+        label.textColor = .white
+        label.alignment = .center
+        label.wantsLayer = true
+        label.drawsBackground = true
+        label.backgroundColor = NSColor.black.withAlphaComponent(0.72)
+        label.layer?.cornerRadius = 6
+        addSubview(label)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+
+    func setFrontend(_ frontend: NSView) {
+        frontend.frame = bounds
+        frontend.autoresizingMask = [.width, .height]
+        addSubview(frontend, positioned: .below, relativeTo: label)
+    }
+
+    var status: String? {
+        didSet {
+            label.isHidden = status == nil
+            label.stringValue = status.map { "  \($0)  " } ?? ""
+            needsLayout = true
+        }
+    }
+
+    override func layout() {
+        super.layout()
+        label.sizeToFit()
+        label.frame = NSRect(x: round((bounds.width - label.frame.width) / 2), y: 12, width: label.frame.width, height: label.frame.height)
+    }
+}
+
 /// Serves the frontend's files from its folder, and nothing outside it.
 private final class FrontendFiles: NSObject, WKURLSchemeHandler {
     private let root: URL
@@ -394,13 +418,13 @@ enum ChromeDevToolsRecorder {
         try? file?.close()
         FileManager.default.createFile(atPath: path, contents: nil)
         file = FileHandle(forWritingAtPath: path)
-        for window in ChromeDevTools.allWindows { window.setRecording(file != nil) }
+        for session in ChromeDevTools.allSessions { session.setRecording(file != nil) }
     }
 
     static func stop() {
         try? file?.close()
         file = nil
-        for window in ChromeDevTools.allWindows { window.setRecording(false) }
+        for session in ChromeDevTools.allSessions { session.setRecording(false) }
     }
 
     static var isRecording: Bool { file != nil }
