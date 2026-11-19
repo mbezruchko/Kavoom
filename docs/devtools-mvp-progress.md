@@ -174,6 +174,84 @@ stack, and response bodies come only for resources WebKit kept.
 `mnctl mouse moved x y` (Debug) posts a real mouse-moved event, which web content sees; the element picker needs one
 before the click, since WebKit picks the node the mouse last moved over.
 
+## 5. CSS
+
+Flag: `css` (now on by default). Status: done, waiting for review.
+
+- Styles pane: `CSS.getMatchedStylesForNode` (WebKit's matched, pseudo-element and inherited styles, plus its inline
+  and attribute styles, which CDP returns together). Rules keep their selectors, specificity, origin (author →
+  regular, user agent, inspector, user → injected) and source (style sheet headers from `CSS.enable` and
+  `styleSheetAdded`, so links read `site.css:5`, `css.html:5`). WebKit's groupings become CDP's at-rule lists with
+  `ruleTypes` in the same inner-to-outer order: `@media` (rule, import, link, style element), `@supports`,
+  `@container`, `@layer`, `@scope`, `@starting-style`, and nesting (parent selectors).
+- Editing: CDP names what it edits by style sheet and source range, WebKit by `{styleSheetId, ordinal}`. The
+  translator keeps WebKit's ids by the ranges it reported; a range not known (the frontend shifts a sheet's ranges after
+  an edit) is looked up again in `CSS.getStyleSheet`; an inline style is its sheet's only style.
+  `setStyleTexts` → `setStyleText` (change, add, toggle: WebKit keeps disabled properties as comments, which become
+  `disabled`), `setRuleSelector`, `setMediaText` / `setContainerQueryText` / `setSupportsText` / `setScopeText` →
+  `setGroupingHeaderText`, `createStyleSheet` + `addRule` (the "+" button; a rule with declarations is added, then
+  given them), `getStyleSheetText`, `setStyleSheetText`.
+- `:hov`: `forcePseudoState`, limited to what WebKit forces (active, focus, focus-visible, focus-within, hover,
+  target, visited).
+- Computed tab and its box model diagram: `getComputedStyleForNode`. Rendered Fonts: `getFontDataForNode`.
+- Grid and flex overlays (the `grid` / `flex` badges): `Overlay.setShowGridOverlays` / `setShowFlexOverlays` →
+  WebKit's `DOM.showGridOverlay` / `showFlexOverlay` one node at a time, hidden when the frontend drops a node.
+- Layout badges' updates: `takeComputedStyleUpdates` (the frontend asks once a second) answers with the nodes whose
+  attributes or inline style changed since.
+- Contrast: `getBackgroundColors` is worked out in the page (background colors up the ancestors, none if an image).
+- Pseudo-element nodes in the Elements tree are named `::before`, as CDP names them (WebKit says `<pseudo>`).
+- The frontend's Styles pane schedules its work with `requestIdleCallback`, which WebKit doesn't have: Mn's host
+  script adds a small one (without it every Styles update failed).
+
+What doesn't map, and what the frontend does:
+- Rendered Fonts: WebKit gives the node's primary font only, with no glyph count and no origin, so the section shows one
+  font, "0 glyphs", "Local file".
+- Each selector's own source range: WebKit gives the selector list's range, so every selector gets that. Editing the
+  selector works; nothing in the pane depends on single selectors' ranges.
+- Grid and flex overlays draw with WebKit's options: one color, line names and numbers, track sizes, area names,
+  extended lines for grids; one color for flex. No per-line colors, gap hatching, area fill or flex item outlines.
+  Scroll-snap, container-query and isolated-element overlays are answered and draw nothing.
+- `@keyframes`, `@property`, `@font-palette-values`, `@position-try` and CSS function rules: WebKit doesn't report
+  them with a node's styles, so those sections don't appear. Inherited pseudo-element styles (`::highlight` from an
+  ancestor) likewise.
+- Layers: rules show under their layer; the layer tree view (`getLayersForNode`) isn't called by the Styles pane here
+  and isn't answered (it would stay empty).
+- CSS source maps (no `sourceMapURL`), style sheet `length`/`endLine` (0: only matters for inline `<style>` in
+  Sources), and computed style changes that come from style sheets or media rather than the node itself.
+- Unknown CSS methods are answered `-32601`; the frontend logs nothing in the Styles pane for them.
+
+Tests: 13 unit tests (`test/css.test.mjs`) and a replay of `fixtures/sessions/mvp-css.jsonl.gz` (a local test page
+with an external sheet, a `<style>`, a style attribute, `@media`, `@supports`, `@container`, `@layer`, `@scope`,
+nesting, `:hover`, `::before`, grid and flex; padding changed, border toggled off, outline added, the inline style
+edited, a selector and a media query edited, a new rule added, `:hover` forced, Computed and fonts read, grid and flex
+overlays shown and hidden, then a cross-site navigation and styles there). The console, DOM and Network sessions were
+recorded again with this build (CSS off, as they test the others). Sessions are kept gzipped (`.jsonl.gz`): the CSS
+one is 3 MB as text, mostly computed styles. 102 tests pass.
+
+Manual check in Mn (Debug, 2026-11-19), on the test page served from localhost: the Styles pane shows
+`element.style`, the `<style>` rule (`css.html:5`), the `@media (min-width: 400px)` rule, the `site.css` rules with
+their lines, "Layer base", user agent rules, "Inherited from body" and "Inherited from html", and "Pseudo ::before
+element"; the tree shows `inline-size`, `grid` and `flex` badges and `::before`; every edit changed the page
+(padding 20px, border gone, green dashed outline, width 260px, uppercase from the new rule, the media query at 300px);
+`:hover` forced turned the background to `rgb(255, 240, 200)` and showed the `.card:hover` rule; the Computed tab
+lists 522 properties under the box model diagram; Rendered Fonts shows Georgia; after a cross-site navigation the new
+page's style sheets and rules are there. No frontend errors.
+
+## Docking, next
+
+Nothing added for CSS assumes the frontend is in a window of its own. What already does:
+- `ChromeDevToolsWindowController` owns everything for a page (frontend web view, hidden connection, status label,
+  paused-target fail-safe) and is an `NSWindowController`: its window, title (`Chrome DevTools – host`), frame autosave
+  and `windowWillClose`. The session's end is in `tearDown()` now, so a docked container can call it; the rest needs
+  splitting into a view-level session and a window or dock host.
+- `ChromeDevTools.windows` keys one window controller per page; `open`, `bringForward`, `isOpen`, `pageClosing` use it.
+- The status label is laid out in the window's content view.
+- The frontend's `bringToFront` and `close` host calls show and close the window.
+- ⌥⌘I, Show JavaScript Console and Inspect Element bring the window forward (`BrowserActions`).
+- The hidden WebKit frontend is embedded in the window's content view; it needs a view in some window, which a docked
+  view in the browser window is.
+- `mnctl cdt mini|unmini` minimize that window (testing only).
+
 ## Next
 
-5 CSS, after review of DOM and Network.
+Review of CSS, then docking.
