@@ -580,6 +580,7 @@ final class Tab: NSObject {
         observe(webView)
         DarkPages.attach(to: webView)
         PageFullScreen.attach(to: webView)
+        VideoUpscale.attach(to: webView)
         PageImages.join(webView)
         // A page opened by another inherits its Disable Images (`shareImagesChoice`).
         if fromWebKit, !developer.imagesOff,

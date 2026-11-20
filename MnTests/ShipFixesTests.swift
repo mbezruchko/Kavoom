@@ -966,3 +966,27 @@ struct ControlMenuTests {
         #expect(button.menu(for: rightClick()) == nil)
     }
 }
+
+@MainActor
+struct VideoUpscaleTests {
+    /// The page script comes with the setting as it is, reaches every frame, and is told from a web view's others.
+    @Test func scriptCarriesTheSetting() throws {
+        let on = try #require(VideoUpscale.script(on: true))
+        let off = try #require(VideoUpscale.script(on: false))
+        #expect(VideoUpscale.isOurs(on) && VideoUpscale.isOurs(off))
+        #expect(on.source.contains("window.__mnUpscaleConfig = {on: true}"))
+        #expect(off.source.contains("window.__mnUpscaleConfig = {on: false}"))
+        #expect(!on.isForMainFrameOnly)
+        #expect(on.injectionTime == .atDocumentStart)
+    }
+
+    /// The script parses, and leaves a page alone where WebGPU or WebCodecs aren't there to draw with.
+    @Test func scriptParsesAndStaysOutWithoutWebGPU() throws {
+        let script = try #require(VideoUpscale.script(on: true))
+        let context = try #require(JSContext())
+        context.evaluateScript("var window = this; var navigator = {};")
+        context.evaluateScript(script.source)
+        #expect(context.exception == nil)
+        #expect(context.evaluateScript("typeof window.__mnUpscale").toString() == "undefined")
+    }
+}

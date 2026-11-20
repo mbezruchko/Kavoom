@@ -2169,6 +2169,17 @@
         }
       }
     },
+    "A video shown larger than it was made gets crisper edges and text, with AMD FidelityFX Super Resolution. Uses more graphics power while it plays." : {
+      "comment" : "Explanation under “Upscale videos” in Settings › Tabs. AMD FidelityFX Super Resolution is a product name, keep it as is.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "视频显示得比原始分辨率大时，借助 AMD FidelityFX Super Resolution 让边缘和文字更清晰。播放时会占用更多图形性能。"
+          }
+        }
+      }
+    },
     "A video you’re watching follows you in a small player over the page. Its right-click menu can turn this off too." : {
       "comment" : "Explanation under “Show a mini player when you switch tabs” in Settings › Tabs.",
       "localizations" : {
@@ -3854,6 +3865,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "触感反馈"
+          }
+        }
+      }
+    },
+    "Upscale videos" : {
+      "comment" : "A setting in Settings › Tabs: a video shown larger than its resolution is drawn sharper with AMD FidelityFX Super Resolution.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "视频超分辨率"
           }
         }
       }
@@ -23908,6 +23930,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "工具栏 顶栏 网址 地址 toolbar top bar url location"
+          }
+        }
+      }
+    },
+    "upscale upscaling super resolution fsr sharpen sharper crisp video quality youtube enhance resolution" : {
+      "comment" : "Words that find the Upscale videos setting with Find a setting in Settings. Not shown.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "超分辨率 放大 锐化 清晰 视频 画质 增强 分辨率 fsr youtube"
           }
         }
       }

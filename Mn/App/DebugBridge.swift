@@ -2869,6 +2869,14 @@ enum DebugBridge {
         case "themefx":
             // themefx on|off: AppKit's own effect view under the content, at the window's root.
             for case let view as NSVisualEffectView in controller.window?.contentView?.superview?.subviews ?? [] { view.isHidden = arg == "off" }
+        case "upscale":
+            // upscale on|off|stats|js <body>: Settings › Tabs › Upscale videos, what the page's upscaler is drawing, or a
+            // function body run in its world (logged).
+            if arg == "on" || arg == "off" { VideoUpscale.isOn = arg == "on"; break }
+            let body = arg.hasPrefix("js ") ? String(arg.dropFirst(3)) : "return JSON.stringify(window.__mnUpscale?.stats() ?? null)"
+            controller.selectedWebView?.runOwnScript(body, asFunction: true, world: VideoUpscale.world) { result in
+                debugLog("upscale stats => \((try? result.get()).map { "\($0 ?? "nil")" } ?? "failed")")
+            }
         case "holdhistory":
             // holdhistory back|forward: what holding Back or Forward down opens.
             let back = arg != "forward"

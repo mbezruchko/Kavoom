@@ -1088,6 +1088,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private let pipToggle = Toggle()
     private let leavePipToggle = Toggle()
     private let fullScreenFill = DropdownButton()
+    private let upscaleToggle = Toggle()
     private let suggestionsToggle = Toggle()
     private let borderlessToggle = Toggle()
     private let addressAboveToggle = Toggle()
@@ -1595,6 +1596,13 @@ final class SettingsView: NSView, NSTextFieldDelegate {
                                     control: fullScreenFill)
         fullScreenRow.keywords = String(localized: "full screen fullscreen window tab pane video youtube in window", comment: "Words that find the Full screen videos fill setting with Find a setting in Settings. Not shown.")
         tabsGroup.add(fullScreenRow)
+        upscaleToggle.onChange = { on in VideoUpscale.isOn = on }
+        let upscaleRow = FormRow(title: String(localized: "Upscale videos", comment: "A setting in Settings › Tabs: a video shown larger than its resolution is drawn sharper with AMD FidelityFX Super Resolution."),
+                                 detail: String(localized: "A video shown larger than it was made gets crisper edges and text, with AMD FidelityFX Super Resolution. Uses more graphics power while it plays.",
+                                                comment: "Explanation under “Upscale videos” in Settings › Tabs. AMD FidelityFX Super Resolution is a product name, keep it as is."),
+                                 control: upscaleToggle)
+        upscaleRow.keywords = String(localized: "upscale upscaling super resolution fsr sharpen sharper crisp video quality youtube enhance resolution", comment: "Words that find the Upscale videos setting with Find a setting in Settings. Not shown.")
+        tabsGroup.add(upscaleRow)
         swipeToggle.onChange = { on in SwipeNavigator.isOn = on }
         tabsGroup.add(FormRow(title: String(localized: "Swipe to go back and forward", comment: "A setting in Settings › Tabs: two fingers sideways on the trackpad go back or forward."),
                               detail: String(localized: "Two fingers sideways on the trackpad. When off, websites get every swipe.", comment: "Explanation under “Swipe to go back and forward” in Settings › Tabs."),
@@ -3556,6 +3564,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         cookieBanners.selectedIndex = CookieBanners.Mode.allCases.firstIndex(of: CookieBanners.mode) ?? 0
         pipToggle.isOn = PictureInPicture.followsTabs
         leavePipToggle.isOn = AutoPictureInPicture.isOn
+        upscaleToggle.isOn = VideoUpscale.isOn
         fullScreenFill.selectedIndex = PageFullScreen.Fill.allCases.firstIndex(of: PageFullScreen.fill) ?? 0
         suggestionsToggle.isOn = SuggestionFetcher.isOn
         borderlessToggle.isOn = BrowserRootView.isBorderless
