@@ -53,6 +53,19 @@ final class SwipeNavigator {
     /// How far to swipe before letting go navigates.
     private static let threshold: CGFloat = 85
 
+    /// The page's history that way, opened from the arrow once the swipe has been held ready a moment: the fingers
+    /// move up and down it, and letting go goes to the page they're on.
+    private var history: MenuPanel?
+    private var historyItems: [WKBackForwardListItem] = []
+    private var historyWait: DispatchWorkItem?
+    /// The item the history opened on (the next page that way), and how far the fingers have gone down since.
+    private var historyStart = 0
+    private var historyTravel: CGFloat = 0
+    private static let historyDwell: TimeInterval = 0.5
+    /// Finger travel from one item to the next.
+    private static let historyStep: CGFloat = 24
+    private static let historyLength = 12
+
     init(webView: BrowserWebView) {
         self.webView = webView
     }
@@ -85,6 +98,7 @@ final class SwipeNavigator {
         switch event.phase {
         case .began:
             // A new gesture: anything left from the last one goes now.
+            closeHistory()
             if let arrow { arrow.removeFromSuperview(); self.arrow = nil }
             watchdog?.cancel()
             stopWatchingRest()
@@ -129,6 +143,15 @@ final class SwipeNavigator {
             case .tracking:
                 // The page answered late that it scrolls this way: hand the swipe back.
                 if page == .took || pageTakes(direction) { cancel(); state = .ignoring; return false }
+                if history != nil {
+                    // Up and down the history; back to where the swipe began calls it off.
+                    if progress >= 0.4 {
+                        followHistory(event)
+                        armWatchdog()
+                        return true
+                    }
+                    closeHistory()
+                }
                 update()
                 armWatchdog()
                 return true
@@ -140,7 +163,7 @@ final class SwipeNavigator {
             watchdog?.cancel()
             stopWatchingRest()
             if wasTracking {
-                if event.phase == .ended, progress >= 1 || isFlick { go() } else { cancel() }
+                if event.phase == .ended, history != nil { goToHistory() } else if event.phase == .ended, progress >= 1 || isFlick { go() } else { cancel() }
                 state = .finishing
             } else {
                 state = .idle
@@ -241,6 +264,7 @@ final class SwipeNavigator {
     /// trackpad (`swipestep back 0.5`). `nil` releases without navigating.
     func debugHold(direction wanted: Int, progress value: CGFloat?) {
         guard let value else {
+            if state == .tracking, history != nil { goToHistory(); state = .idle; return }
             if state == .tracking { cancel() }
             state = .idle
             return
@@ -255,6 +279,12 @@ final class SwipeNavigator {
         dx = CGFloat(-wanted) * value * Self.threshold
         update()
     }
+
+    /// Debug builds: the fingers `steps` items down the history a held swipe opened (up when negative).
+    func debugMoveHistory(_ steps: Int) {
+        historyTravel += CGFloat(steps) * Self.historyStep
+        moveHistory()
+    }
     #endif
 
     // MARK: The arrow
@@ -263,60 +293,138 @@ final class SwipeNavigator {
         guard let webView, let overlay = (webView.window?.windowController as? SwipeArrowHost)?.swipeArrowLayer else { return }
         arrow?.removeFromSuperview()
         let arrow = SwipeArrowView(back: direction < 0)
+        // Glass over the page reads by the page: a dark arrow on a light page, whatever the window's look.
+        arrow.appearance = PageBar.inkAppearance(on: webView.owner?.pageColor).flatMap { NSAppearance(named: $0) }
         overlay.addSubview(arrow)
         self.arrow = arrow
     }
 
-    /// The card that slides this page aside over its own backdrop; nil when the page moves by itself.
-    private var card: PageCardView? {
-        var view = webView?.superview
-        while let current = view, !(current is PageCardView) { view = current.superview }
-        guard let card = view as? PageCardView, card.webView === webView else { return nil }
-        return card
-    }
-
-    /// How far the page has moved with the fingers, at most `maxShift`, with resistance so it slows as it goes.
-    private var shift: CGFloat {
+    /// How far the arrow has come in with the fingers, at most `maxSlide`, with resistance so it slows as it goes.
+    private var slide: CGFloat {
         let pulled = max(0, CGFloat(-direction) * dx)
-        return Self.maxShift * (1 - exp(-pulled / (Self.maxShift * 1.6)))
+        return Self.maxSlide * (1 - exp(-pulled / (Self.maxSlide * 3.2)))
     }
-    private static let maxShift: CGFloat = 72
+    private static let maxSlide: CGFloat = 36
 
     private func update() {
         guard let webView, let arrow, let overlay = arrow.superview else { return }
-        // The page follows the fingers a little, and the arrow waits in the gap that opens at its edge.
-        let offset = shift * CGFloat(-direction)
-        if let card {
-            card.setSwipeOffset(offset)
-        } else {
-            Tokens.Motion.withoutAnimation { webView.layer?.setAffineTransform(CGAffineTransform(translationX: offset, y: 0)) }
-        }
+        // The page stays put; only the arrow comes in from its edge with the fingers.
         let page = overlay.convert(webView.bounds, from: webView)
-        arrow.frame = SwipeArrowView.frame(in: page, offset: offset, back: direction < 0)
+        arrow.frame = SwipeArrowView.frame(in: page, slide: slide, back: direction < 0)
         arrow.progress = min(progress, 1)
         let nowArmed = progress >= 1
         if nowArmed != armed {
             armed = nowArmed
             arrow.isArmed = nowArmed
-            if nowArmed { Haptics.snap() }
+            if nowArmed {
+                Haptics.pageGesture()
+                waitForHistory()
+            } else {
+                historyWait?.cancel()
+            }
         }
     }
 
-    /// The page settles back into place: with the page it went to, or without, if let go too soon.
-    private func settlePage() {
-        if let card { card.settleSwipe(); return }
-        guard let layer = webView?.layer else { return }
-        let from = layer.presentation()?.affineTransform() ?? layer.affineTransform()
-        Tokens.Motion.withoutAnimation { layer.setAffineTransform(.identity) }
-        guard from != .identity, !Tokens.Motion.reduceMotion else { return }
-        // The app's critically damped spring, as stiff as before (a perceptual 0.35 s).
-        let back = Tokens.Motion.springAnimation(keyPath: "transform", duration: Tokens.Motion.large)
-        back.fromValue = NSValue(caTransform3D: CATransform3DMakeAffineTransform(from))
-        back.toValue = NSValue(caTransform3D: CATransform3DIdentity)
-        layer.add(back, forKey: "swipe.settle")
+    // MARK: The history
+
+    /// Held ready a moment, the swipe offers the page's history that way.
+    private func waitForHistory() {
+        historyWait?.cancel()
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.openHistory() } }
+        historyWait = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.historyDwell, execute: work)
+    }
+
+    /// Out of the arrow, the next page that way under it and the rest in the order they were visited; only with more
+    /// than one page to choose from.
+    private func openHistory() {
+        guard state == .tracking, armed, history == nil, let webView, let arrow, arrow.window != nil else { return }
+        let list = webView.backForwardList
+        let items = direction < 0 ? Array(list.backList.suffix(Self.historyLength)) : Array(list.forwardList.prefix(Self.historyLength))
+        guard items.count > 1 else { return }
+        let nearest = direction < 0 ? items.count - 1 : 0
+        let entries = items.map { item in
+            MenuPanel.Entry.item(MenuPanel.Item(title: Self.title(of: item),
+                                                image: FaviconStore.shared.cachedIcon(for: item.url) ?? MenuPanel.placeholder) { [weak self] in
+                // Clicked mid-swipe: that page, and the swipe is over.
+                guard let self, self.state == .tracking else { return }
+                self.history = nil
+                self.historyWait?.cancel()
+                self.navigate(to: item)
+                self.arrow?.removeFromSuperview()
+                self.arrow = nil
+                self.state = .finishing
+            })
+        }
+        let inset = (SwipeArrowView.size - Tokens.Metric.favicon) / 2
+        guard let menu = MenuPanel.show(entries, from: arrow, placement: .over(nearest, textInset: inset), closed: { [weak self] in
+            // Closed from outside (the window went to the back): the arrow is back for the rest of the swipe.
+            guard let self, self.history != nil else { return }
+            self.history = nil
+            self.arrow?.isHidden = false
+        }) else { return }
+        menu.staysOpenWhileScrolling = true
+        history = menu
+        historyItems = items
+        historyStart = nearest
+        historyTravel = 0
+        arrow.isHidden = true
+    }
+
+    private static func title(of item: WKBackForwardListItem) -> String {
+        if let title = item.title, !title.isEmpty { return title }
+        return item.url.host() ?? item.url.absoluteString
+    }
+
+    /// Fingers up and down, the highlight with them, an item for every `historyStep` they go.
+    private func followHistory(_ event: NSEvent) {
+        let down = event.isDirectionInvertedFromDevice ? event.scrollingDeltaY : -event.scrollingDeltaY
+        historyTravel += down
+        moveHistory()
+    }
+
+    private func moveHistory() {
+        guard let history, !historyItems.isEmpty else { return }
+        let steps = Int((historyTravel / Self.historyStep).rounded(.towardZero))
+        let index = min(max(historyStart + steps, 0), historyItems.count - 1)
+        // Held at an end, the fingers needn't come all the way back to move off it.
+        historyTravel = CGFloat(index - historyStart) * Self.historyStep + historyTravel.truncatingRemainder(dividingBy: Self.historyStep)
+        history.highlightItem(index)
+    }
+
+    /// The history goes; the arrow is back for the rest of the swipe unless it's over.
+    private func closeHistory(arrowBack: Bool = true) {
+        historyWait?.cancel()
+        guard let menu = history else { return }
+        history = nil
+        menu.close()
+        arrow?.isHidden = !arrowBack
+    }
+
+    /// Let go on an item: that page. The history fades as the arrow would have.
+    private func goToHistory() {
+        guard let index = history?.highlightedIndex, historyItems.indices.contains(index) else { cancel(); return }
+        let item = historyItems[index]
+        closeHistory(arrowBack: false)
+        navigate(to: item)
+        arrow?.removeFromSuperview()
+        arrow = nil
+    }
+
+    private func navigate(to item: WKBackForwardListItem) {
+        watchdog?.cancel()
+        stopWatchingRest()
+        guard let webView, webView.window != nil else { return }
+        if let owner = webView.owner {
+            owner.host?.tabWantsFocus(owner)
+            owner.go(to: item)
+        } else {
+            webView.go(to: item)
+        }
     }
 
     private func go() {
+        closeHistory()
         watchdog?.cancel()
         stopWatchingRest()
         // Let go after its tab went to the back: it isn't where you're looking, so it doesn't move.
@@ -324,15 +432,14 @@ final class SwipeNavigator {
         // In a split, the page swiped is the one that goes, and the one you're in from now on (#170).
         if let owner = webView.owner { owner.host?.tabWantsFocus(owner) }
         if direction < 0 { if let owner = webView.owner { owner.goBack() } else { webView.goBack() } } else if let owner = webView.owner { owner.goForward() } else { webView.goForward() }
-        settlePage()
         arrow?.leave(toward: direction, navigated: true)
         arrow = nil
     }
 
     private func cancel() {
+        closeHistory()
         watchdog?.cancel()
         stopWatchingRest()
-        settlePage()
         arrow?.leave(toward: -direction, navigated: false)
         arrow = nil
     }
@@ -474,24 +581,23 @@ protocol SwipeArrowHost: AnyObject {
     var swipeArrowLayer: NSView { get }
 }
 
-/// The round arrow at the page's edge during a swipe: a small floating button in the panel's surface while you swipe,
-/// filled in the accent once letting go will navigate.
+/// The round arrow at the page's edge during a swipe: a small floating button of Liquid Glass while you swipe, tinted
+/// in the accent once letting go will navigate. Before macOS 26, the panel's surface, filled in the accent.
 final class SwipeArrowView: NSView {
     static let size = Tokens.Metric.floatingButton
-    /// The panel's surface at rest; the accent once armed.
+    /// The panel's surface at rest; the accent once armed. Only before macOS 26.
     private let fill = ColorView()
+    /// The button's glass, the arrow in it.
+    private var glass: NSView?
     private let symbol = NSImageView()
     var progress: CGFloat = 0 { didSet { refresh() } }
     var isArmed = false { didSet { refresh(animated: true) } }
 
-    /// The arrow, for a page at `page` shifted `offset` points: centered in the gap at its edge, at least a margin
-    /// from that edge so it never overlaps the sidebar, the next pane or the window edge. Floats over the page while
-    /// the gap is narrower than the arrow.
-    static func frame(in page: NSRect, offset: CGFloat, back: Bool) -> NSRect {
+    /// The arrow over the page at `page`, come in `slide` points from its edge: a margin in at first, so it never
+    /// overlaps the sidebar, the next pane or the window edge.
+    static func frame(in page: NSRect, slide: CGFloat, back: Bool) -> NSRect {
         let margin = Tokens.Space.x2
-        let edge = back ? page.minX : page.maxX
-        let middle = edge + offset / 2 - size / 2
-        let x = back ? max(middle, edge + margin) : min(middle, edge - margin - size)
+        let x = back ? page.minX + margin + slide : page.maxX - margin - size - slide
         return NSRect(x: round(x), y: round(page.midY - size / 2), width: size, height: size)
     }
 
@@ -502,10 +608,20 @@ final class SwipeArrowView: NSView {
         fill.wantsLayer = true
         fill.layer?.cornerRadius = Self.size / 2
         fill.layer?.borderWidth = Tokens.Metric.hairline
-        addSubview(fill)
         symbol.image = Tokens.Symbol.image(back ? "arrow.left" : "arrow.right", size: Tokens.Symbol.glyph)
         symbol.imageScaling = .scaleNone
-        addSubview(symbol)
+        if #available(macOS 26.0, *) {
+            let glass = NSGlassEffectView()
+            glass.style = .regular
+            glass.cornerRadius = Self.size / 2
+            // In the glass, not beside it: glass draws over what's next to it.
+            glass.contentView = symbol
+            addSubview(glass)
+            self.glass = glass
+        } else {
+            addSubview(fill)
+            addSubview(symbol)
+        }
         refresh()
     }
 
@@ -514,8 +630,9 @@ final class SwipeArrowView: NSView {
     override func layout() {
         super.layout()
         fill.frame = bounds
+        glass?.frame = bounds
         symbol.frame = bounds
-        layer?.shadowPath = CGPath(ellipseIn: bounds, transform: nil)
+        layer?.shadowPath = glass == nil ? CGPath(ellipseIn: bounds, transform: nil) : nil
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -525,6 +642,21 @@ final class SwipeArrowView: NSView {
 
     private func refresh(animated: Bool = false) {
         let theme = Brand.Theme.for(self)
+        if #available(macOS 26.0, *), let glass = glass as? NSGlassEffectView {
+            // Armed, the space's accent as the window shows it everywhere else, not as the page's look would.
+            var tint: NSColor?, ink = Tokens.Color.icon
+            if isArmed {
+                (window?.effectiveAppearance ?? effectiveAppearance).performAsCurrentDrawingAppearance {
+                    tint = NSColor(cgColor: theme.accent.cgColor)
+                    ink = NSColor(cgColor: theme.onAccent.cgColor) ?? theme.onAccent
+                }
+            }
+            glass.tintColor = tint
+            symbol.contentTintColor = ink
+            // Fades in as you swipe; once letting go will move, it takes the accent.
+            alphaValue = min(1, max(0, (progress - 0.1) * 2))
+            return
+        }
         let apply = {
             self.fill.layer?.backgroundColor = self.cgColor(self.isArmed ? theme.accent : theme.panel)
             self.fill.layer?.borderColor = self.cgColor(self.isArmed ? .clear : Tokens.Color.panelEdge)
@@ -559,5 +691,544 @@ final class SwipeArrowView: NSView {
             context.timingFunction = Tokens.Motion.easeOut
             self.animator().alphaValue = 0
         }, completionHandler: { [weak self] in MainActor.assumeIsolated { self?.removeFromSuperview() } })
+    }
+}
+
+/// At the page's top, pulling further down past the edge reloads the page, as on the iPhone: the page comes down over
+/// a gap in its own color with a spinner filling in it, and the moment it's full the page reloads, the spinner swells
+/// and turns, and the trackpad taps. The page stays where the reload caught it, fingers on the pad or not, until the new
+/// one has loaded (the loading line under the bar goes), then slides back up over the spinner. Once per pull; a flick
+/// counts as far as it carries. Trackpad only.
+///
+/// The page is moved here, not by WebKit's rubber band: that one stiffens so fast a reload took a long pull, and a
+/// reload resets it, so the page snapped up. WebKit still decides whose pull it is: only once it starts stretching the
+/// page itself is it the page's (not a box in it scrolled to its own top). From then on WebKit is told the gesture
+/// ended, lets its stretch go, and sees no more of it, unless the fingers push all the way back, when it's handed the
+/// rest as a gesture of its own and scrolls the page on down.
+@MainActor
+final class PullToRefresh: NSObject {
+    private weak var webView: BrowserWebView?
+    private enum State {
+        case idle
+        /// At the top as the fingers went down: waiting to see whether WebKit stretches the page.
+        case watching
+        case pulling
+        case reloaded
+        /// Let go: the page goes back up, or waits down for its reload first.
+        case settling
+    }
+    private var state = State.idle
+    /// How far the fingers, and a flick's momentum after them, have pulled past the top.
+    private var pulled: CGFloat = 0
+    private var releasedAt: CFTimeInterval?
+    /// A flick's momentum after the fingers left: nil before any, true while it carries the page, false once spent.
+    private var coasting: Bool?
+    private var reloadedAt: CFTimeInterval?
+    private var sawLoading = false
+    private var waitsForLoad = false
+    private var settles = 0
+    /// The gesture under way is the pull's: WebKit was told it ended, and sees none of it, momentum included.
+    private var owns = false
+    /// The reload's page has arrived.
+    private var committed = false
+    private let spinner = PullSpinnerView(frame: NSRect(x: 0, y: 0, width: 26, height: 26))
+    /// Behind the page's top, in its color: what shows as the page comes down, with the spinner in it.
+    private let gap: NSView = {
+        let gap = NSView()
+        gap.wantsLayer = true
+        gap.isHidden = true
+        return gap
+    }()
+    private var link: CADisplayLink?
+    /// Where the page is shown now, eased toward where the fingers have it: a fast pull's events come far apart.
+    private var shown: CGFloat = 0
+    private var lastTick: CFTimeInterval?
+    /// WebKit's scrolled layer for the page, which its rubber band moves: how far it's stretched, read off it.
+    private weak var scrolled: CALayer?
+    private var rest: CGFloat = 0
+
+    /// How far the fingers pull to reload.
+    static let reach: CGFloat = 125
+    /// How far down the page is as it reloads, and stays from then on, the fingers on the pad or not, until it's loaded.
+    static let hold: CGFloat = 78
+    private static let gapHeight: CGFloat = 120
+    private static let topEdge: UInt = 1 << UInt(CGRectEdge.minYEdge.rawValue)
+
+    /// Where the page is for a pull this far: with the fingers at first, slower the further it goes.
+    static func offset(for pulled: CGFloat) -> CGFloat {
+        hold * (1 - exp(-easing * min(max(0, pulled), reach) / reach)) / (1 - exp(-easing))
+    }
+    private static func travel(for offset: CGFloat) -> CGFloat {
+        -reach / easing * log(1 - min(max(0, offset), hold - 1) / hold * (1 - exp(-easing)))
+    }
+    /// About as fast as the fingers at first, a little slower toward `hold`.
+    private static let easing: CGFloat = 0.5
+
+    init(webView: BrowserWebView) {
+        self.webView = webView
+        super.init()
+        gap.addSubview(spinner)
+    }
+
+    /// Takes in a scroll, and says whether it's the pull's alone (true) or WebKit's to have too.
+    func handle(_ event: NSEvent) -> Bool {
+        guard let webView, event.hasPreciseScrollingDeltas else { return false }
+        if !event.momentumPhase.isEmpty { return coast(event) }
+        switch event.phase {
+        case .mayBegin:
+            owns = false
+        case .began:
+            // A gesture whose end never came here (taken by the swipe on the way): let go of it.
+            if owns, state == .pulling || state == .reloaded, releasedAt == nil { releasedAt = CACurrentMediaTime() }
+            owns = false
+            guard state == .idle, Self.canPull(webView) else { return false }
+            pulled = max(0, event.scrollingDeltaY)
+            releasedAt = nil
+            coasting = nil
+            findScrolledLayer()
+            if scrolled != nil { state = .watching }
+        case .changed:
+            let dy = event.scrollingDeltaY
+            switch state {
+            case .watching:
+                pulled += dy
+                if pulled < 0 || !Self.isAtTop(webView) { state = .idle; return false }
+                if layerStretch >= 1 || Self.engagesWithoutRubberBand && pulled >= 12 {
+                    engage(from: event)
+                    return true
+                }
+            case .pulling, .reloaded:
+                guard owns else { return false }
+                if dy < 0, state == .pulling, pulled + dy <= 0 {
+                    // Pushed all the way back: WebKit has the rest as a gesture of its own, and scrolls the page down.
+                    pulled = 0
+                    owns = false
+                    settle()
+                    if let began = Self.rephased(event, as: .began) { webView.passOnScroll(began) }
+                    return false
+                }
+                pulled = max(0, pulled + dy)
+                if state == .pulling, pulled >= Self.reach { reload() }
+                return true
+            case .settling:
+                // Gone back up while the fingers were still down: the rest of their gesture is still the pull's.
+                return owns
+            default:
+                break
+            }
+        case .ended, .cancelled:
+            if state == .watching { state = .idle }
+            if owns, state == .pulling || state == .reloaded { releasedAt = CACurrentMediaTime() }
+            return owns
+        default:
+            break
+        }
+        return false
+    }
+
+    /// A flick: its momentum carries the page on down until it has all but stopped. Says whether it's the pull's.
+    private func coast(_ event: NSEvent) -> Bool {
+        guard owns else { return false }
+        guard state == .pulling || state == .reloaded, releasedAt != nil, coasting != false else { return true }
+        let dy = event.scrollingDeltaY
+        guard event.momentumPhase == .began || event.momentumPhase == .changed, dy >= 1 else { coasting = false; return true }
+        coasting = true
+        // A third as far as it would have scrolled: a short flick alone doesn't reload.
+        pulled = max(pulled, min(pulled + dy / 3, Self.reach))
+        if state == .pulling, pulled >= Self.reach { reload() }
+        return true
+    }
+
+    /// The event as one of another phase, going nowhere: what tells WebKit, there and then, a gesture ended or began.
+    private static func rephased(_ event: NSEvent, as phase: CGScrollPhase) -> NSEvent? {
+        guard let copy = event.cgEvent?.copy() else { return nil }
+        copy.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
+        copy.setIntegerValueField(.scrollWheelEventMomentumPhase, value: 0)
+        for field: CGEventField in [.scrollWheelEventDeltaAxis1, .scrollWheelEventDeltaAxis2, .scrollWheelEventPointDeltaAxis1, .scrollWheelEventPointDeltaAxis2] {
+            copy.setIntegerValueField(field, value: 0)
+        }
+        copy.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: 0)
+        copy.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: 0)
+        return NSEvent(cgEvent: copy)
+    }
+
+    /// The reload's page arrived: the page needn't wait down for the rest of it to load.
+    func pageCommitted() {
+        if reloadedAt != nil { committed = true }
+    }
+
+    /// Off the screen (the tab went to the back, the window closed): the page back in place at once.
+    func cancel() {
+        if state != .idle { finish() }
+    }
+
+    /// A plain page at its top, filling its holder: not one in a device's size or beside the Web Inspector.
+    private static func canPull(_ webView: BrowserWebView) -> Bool {
+        guard webView.fullscreenState == .notInFullscreen, webView.window != nil,
+              let holder = webView.superview as? PageHolder, holder.pageSize == nil, holder.dockedRoom == .zero,
+              webView.layer?.affineTransform() == .identity else { return false }
+        return isAtTop(webView)
+    }
+
+    /// The page is scrolled all the way up: WebKit's own word (`_pinnedState`, the top edge).
+    private static func isAtTop(_ webView: WKWebView) -> Bool {
+        guard webView.responds(to: NSSelectorFromString("_pinnedState")),
+              let pinned = webView.value(forKey: "_pinnedState") as? UInt else { return false }
+        return pinned & topEdge != 0
+    }
+
+    private static func offset(of layer: CALayer) -> CGFloat { layer.bounds.origin.y - layer.position.y }
+
+    private func findScrolledLayer() {
+        guard let root = webView?.layer else { scrolled = nil; return }
+        // The main frame's, the first one from the top down.
+        var queue = [root], found: CALayer?
+        while !queue.isEmpty, found == nil, queue.count < 4000 {
+            let layer = queue.removeFirst()
+            if layer.name?.contains("frame scrolled contents") == true { found = layer } else { queue.append(contentsOf: layer.sublayers ?? []) }
+        }
+        scrolled = found
+        rest = found.map(Self.offset) ?? 0
+    }
+
+    /// How far WebKit's own rubber band has the page down.
+    private var layerStretch: CGFloat {
+        guard let scrolled, let webView, Self.isAtTop(webView) else { return 0 }
+        return max(0, abs(Self.offset(of: scrolled) - rest))
+    }
+
+    /// What's left of WebKit's own stretch since the pull took over: it only lets go from there, so a reading of more
+    /// (the page's layer off somewhere else once a reload replaces it) isn't one.
+    private var residual: CGFloat {
+        residualCap = min(residualCap, layerStretch)
+        return residualCap
+    }
+    private var residualCap: CGFloat = 0
+
+    /// The pull is the page's: from here on it's moved here, and WebKit lets go of its stretch.
+    private func engage(from event: NSEvent?) {
+        guard let webView, let holder = webView.superview as? PageHolder else { state = .idle; return }
+        state = .pulling
+        owns = true
+        committed = false
+        settles += 1
+        if let event, let ended = Self.rephased(event, as: .ended) { webView.passOnScroll(ended) }
+        residualCap = layerStretch
+        pulled = Self.travel(for: residualCap)
+        shown = residualCap
+        lastTick = nil
+        if gap.superview !== holder { holder.addSubview(gap, positioned: .below, relativeTo: webView) }
+        placeGap()
+        holder.wantsLayer = true
+        holder.layer?.masksToBounds = true
+        let color = webView.owner?.pageColor ?? webView.underPageBackgroundColor ?? .white
+        Tokens.Motion.withoutAnimation {
+            gap.layer?.backgroundColor = color.cgColor
+            gap.isHidden = false
+            spinner.layer?.removeAllAnimations()
+        }
+        // Dark ticks on a light page, light on a dark one, whatever the window's look.
+        spinner.isOnDark = PageBar.inkAppearance(on: color) == .darkAqua
+        spinner.progress = 0
+        spinner.isSpinning = false
+        spinner.alphaValue = 0
+        #if DEBUG
+        biggestStep = 0
+        biggestStepWhen = ""
+        lastTop = nil
+        #endif
+        if link == nil {
+            let link = webView.displayLink(target: self, selector: #selector(tick))
+            link.add(to: .main, forMode: .common)
+            self.link = link
+        }
+    }
+
+    /// Full: the page reloads there and then, the spinner swells and turns, and the trackpad taps.
+    private func reload() {
+        state = .reloaded
+        // The page's layer goes with the page.
+        scrolled = nil
+        residualCap = 0
+        reloadedAt = CACurrentMediaTime()
+        sawLoading = false
+        spinner.progress = 1
+        spinner.alphaValue = 1
+        spinner.isSpinning = true
+        spinner.pop()
+        Haptics.pageGesture()
+        if let owner = webView?.owner { owner.reload() } else { webView?.reload() }
+    }
+
+    @objc private func tick() {
+        guard let webView, webView.window != nil, state != .idle else { finish(); return }
+        let now = CACurrentMediaTime()
+        defer { lastTick = now }
+        if reloadedAt != nil, webView.isLoading { sawLoading = true }
+        switch state {
+        case .reloaded where loaded(now):
+            // The new page is in, as the loading line goes: back up, fingers on the pad or not.
+            state = .settling
+            slide(to: 0)
+        case .pulling, .reloaded:
+            let step = min(1.0 / 30, now - (lastTick ?? now - 1.0 / 120))
+            // Reloading, it stays where the reload caught it.
+            let target = state == .reloaded ? Self.hold : Self.offset(for: pulled)
+            shown += (target - shown) * (1 - exp(-step / 0.03))
+            follow(shown)
+            // Let go and no flick to carry it (or one that's spent): back it goes.
+            if let releasedAt, coasting != true, coasting == false || now - releasedAt > 0.06 { settle() }
+        case .settling:
+            if waitsForLoad, loaded(now) {
+                waitsForLoad = false
+                slide(to: 0)
+            }
+        default:
+            break
+        }
+        #if DEBUG
+        noteStep()
+        #endif
+    }
+
+    /// The new page is in, as the loading line under the bar says (it goes when loading stops), or it's been long
+    /// enough to stop waiting.
+    private func loaded(_ now: CFTimeInterval) -> Bool {
+        guard let reloadedAt, let webView else { return true }
+        let since = now - reloadedAt
+        return since >= 3 || (sawLoading || committed) && !webView.isLoading
+    }
+
+    private func transform(_ offset: CGFloat) -> CGAffineTransform {
+        let down = (webView?.superview?.isFlipped ?? false) ? offset : -offset
+        return CGAffineTransform(translationX: 0, y: down)
+    }
+
+    /// The page `offset` down with the fingers, less what WebKit's rubber band still has it down by.
+    private func follow(_ offset: CGFloat) {
+        guard let layer = webView?.layer else { return }
+        Tokens.Motion.withoutAnimation {
+            layer.removeAnimation(forKey: "pull.settle")
+            layer.setAffineTransform(transform(max(0, offset - residual)))
+            spinner.layer?.removeAnimation(forKey: "pull.settle")
+            spinner.frame.origin = spinnerOrigin(for: offset)
+        }
+        if state == .pulling {
+            spinner.progress = min(1, offset / Self.hold)
+            spinner.alphaValue = min(1, max(0, (offset - 8) / 22))
+        }
+    }
+
+    /// In the middle of the gap above the page once it's tall enough; until then at its top, so only the page cuts it.
+    private func spinnerOrigin(for offset: CGFloat) -> NSPoint {
+        let size = spinner.frame.size, room = Self.gapHeight
+        return NSPoint(x: round((gap.bounds.width - size.width) / 2), y: round(min(room - size.height, room - (offset + size.height) / 2)))
+    }
+
+    private func placeGap() {
+        guard let webView, let holder = gap.superview else { return }
+        let page = holder.convert(webView.bounds, from: webView)
+        Tokens.Motion.withoutAnimation {
+            gap.frame = NSRect(x: page.minX, y: holder.isFlipped ? page.minY : page.maxY - Self.gapHeight, width: page.width, height: Self.gapHeight)
+        }
+    }
+
+    /// Let go: up it goes, or, reloading, to where it waits for the page first.
+    private func settle() {
+        let reloading = state == .reloaded
+        state = .settling
+        if reloading, !loaded(CACurrentMediaTime()) {
+            waitsForLoad = true
+            slide(to: Self.hold)
+        } else {
+            slide(to: 0)
+        }
+        #if DEBUG
+        debugLog("pull settles pulled=\(Int(pulled)) offset=\(Int(Self.offset(for: pulled))) shown=\(Int(shown)) reloaded=\(reloading) coasted=\(coasting.map(String.init) ?? "-")")
+        #endif
+    }
+
+    /// The page springs to `offset` down, the spinner with it to the middle of what's left above; at 0, all's done.
+    private func slide(to offset: CGFloat) {
+        guard let layer = webView?.layer else { finish(); return }
+        settles += 1
+        let settle = settles
+        let from = layer.presentation()?.affineTransform() ?? layer.affineTransform()
+        let to = transform(offset)
+        let spinnerFrom = spinner.layer?.presentation()?.position ?? spinner.layer?.position
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.settles == settle, offset == 0 else { return }
+                self.finish()
+            }
+        }
+        Tokens.Motion.withoutAnimation {
+            layer.removeAnimation(forKey: "pull.settle")
+            layer.setAffineTransform(to)
+            if offset > 0 { spinner.frame.origin = spinnerOrigin(for: offset) }
+        }
+        if !Tokens.Motion.reduceMotion, from != to {
+            let back = Tokens.Motion.springAnimation(keyPath: "transform", duration: Tokens.Motion.large)
+            back.fromValue = NSValue(caTransform3D: CATransform3DMakeAffineTransform(from))
+            back.toValue = NSValue(caTransform3D: CATransform3DMakeAffineTransform(to))
+            layer.add(back, forKey: "pull.settle")
+            if offset > 0, let spinnerLayer = spinner.layer, let spinnerFrom, spinnerFrom != spinnerLayer.position {
+                let move = Tokens.Motion.springAnimation(keyPath: "position", duration: Tokens.Motion.large)
+                move.fromValue = NSValue(point: spinnerFrom)
+                move.toValue = NSValue(point: spinnerLayer.position)
+                spinnerLayer.add(move, forKey: "pull.settle")
+            }
+        }
+        CATransaction.commit()
+    }
+
+    private func finish() {
+        #if DEBUG
+        if state != .idle, state != .watching { debugLog("pull done biggestStep=\(String(format: "%.1f", biggestStep)) \(biggestStepWhen)") }
+        #endif
+        state = .idle
+        link?.invalidate()
+        link = nil
+        settles += 1
+        waitsForLoad = false
+        reloadedAt = nil
+        releasedAt = nil
+        coasting = nil
+        if let webView {
+            Tokens.Motion.withoutAnimation {
+                webView.layer?.removeAnimation(forKey: "pull.settle")
+                webView.layer?.setAffineTransform(.identity)
+            }
+        }
+        committed = false
+        if !gap.isHidden { gap.superview?.layer?.masksToBounds = false }
+        spinner.isSpinning = false
+        gap.isHidden = true
+    }
+
+    #if DEBUG
+    /// The biggest jump, in points, of the page's top between two frames of this pull: a smooth one stays small.
+    private var biggestStep: CGFloat = 0
+    private var biggestStepWhen = ""
+    private var lastTop: CGFloat?
+
+    private func noteStep() {
+        guard let layer = webView?.layer else { return }
+        let top = abs((layer.presentation() ?? layer).affineTransform().ty) + residual
+        if let lastTop, abs(top - lastTop) > biggestStep {
+            biggestStep = abs(top - lastTop)
+            biggestStepWhen = "\(state) at \(Int(top)) stretch=\(Int(residual)) coasting=\(coasting.map(String.init) ?? "-")"
+        }
+        lastTop = top
+    }
+
+    /// Debug (`pullshow <points>`): the page held that far down, as a pull shows it; 0 puts it back.
+    func debugShow(_ offset: CGFloat) {
+        guard offset > 0 else { finish(); return }
+        if state == .idle {
+            findScrolledLayer()
+            engage(from: nil)
+            owns = false
+            state = .settling
+        }
+        placeGap()
+        follow(offset)
+        spinner.progress = min(1, offset / Self.hold)
+        spinner.alphaValue = 1
+        spinner.isSpinning = offset >= Self.hold
+    }
+
+    /// Set from `MN_PULL_TEST`: synthetic scrolls seldom get WebKit to stretch the page, so tests start the pull without.
+    private static let engagesWithoutRubberBand = ProcessInfo.processInfo.environment["MN_PULL_TEST"] != nil
+    #else
+    private static let engagesWithoutRubberBand = false
+    #endif
+}
+
+/// Pull to refresh's spinner, as Safari's: eight ticks round a circle that appear one by one as the page is pulled
+/// (`progress`), then turn (`isSpinning`).
+final class PullSpinnerView: NSView {
+    private static let count = 8
+    private let wheel = CALayer()
+    private var ticks: [CALayer] = []
+
+    /// How far round it has filled, 0 to 1.
+    var progress: CGFloat = 0 { didSet { if progress != oldValue { refresh() } } }
+    var isSpinning = false {
+        didSet {
+            guard isSpinning != oldValue else { return }
+            refresh()
+            if isSpinning {
+                // A step at a time, as the Mac's spinner turns.
+                let turn = CAKeyframeAnimation(keyPath: "transform.rotation.z")
+                turn.values = (0...Self.count).map { -CGFloat($0) * 2 * .pi / CGFloat(Self.count) }
+                turn.calculationMode = .discrete
+                turn.duration = 0.8
+                turn.repeatCount = .infinity
+                wheel.add(turn, forKey: "turn")
+            } else {
+                wheel.removeAnimation(forKey: "turn")
+            }
+        }
+    }
+    /// Light ticks, for a dark page.
+    var isOnDark = false { didSet { if isOnDark != oldValue { refresh() } } }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.addSublayer(wheel)
+        for _ in 0..<Self.count {
+            let tick = CALayer()
+            tick.cornerCurve = .continuous
+            wheel.addSublayer(tick)
+            ticks.append(tick)
+        }
+        refresh()
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        Tokens.Motion.withoutAnimation {
+            wheel.bounds = bounds
+            wheel.position = CGPoint(x: bounds.midX, y: bounds.midY)
+            let radius = min(bounds.width, bounds.height) / 2
+            let length = radius * 0.42, width = max(2, radius * 0.17)
+            for (i, tick) in ticks.enumerated() {
+                tick.bounds = CGRect(x: 0, y: 0, width: width, height: length)
+                tick.cornerRadius = width / 2
+                // Clockwise from the top.
+                let angle = -CGFloat(i) * 2 * .pi / CGFloat(Self.count)
+                let mid = radius - length / 2 - 1
+                tick.position = CGPoint(x: bounds.midX + mid * -sin(angle), y: bounds.midY + mid * cos(angle))
+                tick.transform = CATransform3DMakeRotation(angle, 0, 0, 1)
+            }
+        }
+    }
+
+    private func refresh() {
+        Tokens.Motion.withoutAnimation {
+            let color = isOnDark ? NSColor(white: 0.82, alpha: 1) : NSColor(white: 0.36, alpha: 1)
+            let filled = progress * CGFloat(Self.count)
+            for (i, tick) in ticks.enumerated() {
+                tick.backgroundColor = color.cgColor
+                // Turning, they fade behind the lead tick; filling, each shows as the pull reaches it.
+                tick.opacity = isSpinning ? Float(1 - 0.75 * CGFloat((Self.count - i) % Self.count) / CGFloat(Self.count))
+                    : Float(min(1, max(0, filled - CGFloat(i))))
+            }
+        }
+    }
+
+    /// Swells a little and settles: the reload is on.
+    func pop() {
+        let swell = CAKeyframeAnimation(keyPath: "transform.scale")
+        swell.values = [1, 1.3, 1]
+        swell.keyTimes = [0, 0.4, 1]
+        swell.timingFunctions = [CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeInEaseOut)]
+        swell.duration = 0.28
+        wheel.add(swell, forKey: "pop")
     }
 }

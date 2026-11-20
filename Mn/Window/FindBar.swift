@@ -498,6 +498,13 @@ final class FindBarController: NSObject, NSTextFieldDelegate {
     #endif
 }
 
+/// Glass that is only a backdrop. AppKit files it inside the surface, above the panel's rows, and it would take
+/// their clicks.
+@available(macOS 26.0, *)
+private final class BackdropGlass: NSGlassEffectView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
 /// A floating surface (the design's top layer, see Design/DESIGN.md): an opaque surface leaning toward the window's
 /// space (`Brand.Theme.panel`), a crisp hairline edge, one soft small shadow, `Tokens.Radius.panel` corners, and an
 /// eased arrival out of what opened it. Panels that belong to the sidebar (`liftedFrom`) or are tinted (`surfaceTint`)
@@ -517,6 +524,55 @@ class FloatingPanelView: NSView {
         view.layer?.zPosition = -1
         return view
     }()
+    /// Liquid Glass in place of the popover material (`SpaceInfo.glassPanels`): the space's panel color tints it, thick enough that text reads over any page. Made on first use.
+    private var glass: NSView?
+    /// How much of the space's panel color tints the glass, and how thick a wash of it lies over the glass (none:
+    /// the glass alone).
+    nonisolated(unsafe) static var glassTint: CGFloat = 0.8
+    nonisolated(unsafe) static var glassWash: CGFloat = 0
+
+    /// How see-through a plain panel is: its space's See-through. A lifted or tinted one keeps its color, and Reduce
+    /// Transparency or Increase Contrast keeps them all solid.
+    private var seeThrough: Double {
+        guard liftedFrom == nil, surfaceTint == nil, !Tokens.Contrast.isOpaque else { return 0 }
+        return min(max(Brand.Theme.for(self).seeThrough, 0), 1)
+    }
+
+    /// Plain panels on macOS 26 take Liquid Glass where their space is see-through with clear glass (or everywhere,
+    /// with `SpaceInfo.glassPanels`); an arrowed one keeps its shape (glass takes no mask).
+    private var usesGlass: Bool {
+        guard #available(macOS 26.0, *), arrowX == nil, liftedFrom == nil, surfaceTint == nil, !Tokens.Contrast.isOpaque else { return false }
+        return SpaceInfo.glassPanels || (seeThrough > 0.005 && Brand.Theme.for(self).clearGlass)
+    }
+
+    /// How thick the space's panel color lies over the glass or the material: thinning with See-through, never so
+    /// thin that text fights the page.
+    private func cover(solid: CGFloat) -> CGFloat {
+        solid - (solid - Self.leastCover) * CGFloat(seeThrough)
+    }
+    nonisolated(unsafe) static var leastCover: CGFloat = 0.6
+
+    /// Corners no rounder than half its height: past that, continuous corners pinch into a point.
+    private var shapeRadius: CGFloat { max(0, min(radius, bounds.height / 2, bounds.width / 2)) }
+
+    private func refreshGlass() {
+        guard #available(macOS 26.0, *) else { return }
+        guard usesGlass else { glass?.isHidden = true; return }
+        let view = glass as? NSGlassEffectView ?? {
+            let made = BackdropGlass()
+            made.style = .regular
+            made.wantsLayer = true
+            made.layer?.zPosition = -1
+            super.addSubview(made, positioned: .below, relativeTo: surface)
+            glass = made
+            return made
+        }()
+        view.isHidden = false
+        view.frame = bounds
+        view.cornerRadius = shapeRadius
+        view.tintColor = (panelColor ?? Brand.Theme.for(self).panel).withAlphaComponent(cover(solid: Self.glassTint))
+    }
+
     var onLayout: (() -> Void)?
     var radius: CGFloat = Tokens.Radius.panel { didSet { needsLayout = true } }
     /// In a window of its own with nothing else in it (Mn Mini's quick open), the material shows the desktop
@@ -541,6 +597,23 @@ class FloatingPanelView: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     private var themeToken: SignalToken?
+
+    /// Its window went to another space: the panel takes that space's colors, cross-faded into them when `animated`.
+    func refreshTheme(animated: Bool = false) {
+        if animated, window != nil {
+            let fade = CATransition()
+            fade.type = .fade
+            fade.duration = Tokens.Motion.large
+            fade.timingFunction = Tokens.Motion.drawer
+            surface.layer?.add(fade, forKey: "theme")
+        }
+        // Done with any color partway between two spaces.
+        panelColor = nil
+        refreshColors()
+    }
+
+    /// Partway between two spaces' panel colors (a swipe between them): used in place of the window's space's.
+    var panelColor: NSColor? { didSet { if panelColor != oldValue { refreshColors() } } }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -631,6 +704,7 @@ class FloatingPanelView: NSView {
         super.layout()
         surface.frame = bounds
         material.frame = bounds
+        if (glass?.isHidden ?? true) == usesGlass { refreshColors() } else { refreshGlass() }
         if let arrowX {
             let path = arrowPath(at: arrowX)
             surface.layer?.cornerRadius = 0
@@ -658,6 +732,7 @@ class FloatingPanelView: NSView {
             }
             layer?.shadowPath = path
         } else {
+            let radius = shapeRadius
             surface.layer?.cornerRadius = radius
             material.layer?.cornerRadius = radius
             layer?.shadowPath = CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil)
@@ -701,7 +776,9 @@ class FloatingPanelView: NSView {
 
     private func refreshColors() {
         Tokens.Motion.withoutAnimation {
-            material.isHidden = liftedFrom != nil || surfaceTint != nil
+            let glassy = usesGlass
+            material.isHidden = liftedFrom != nil || surfaceTint != nil || glassy
+            refreshGlass()
             if let base = liftedFrom {
                 effectiveAppearance.performAsCurrentDrawingAppearance {
                     let under = base.usingColorSpace(.sRGB) ?? base
@@ -717,10 +794,11 @@ class FloatingPanelView: NSView {
             } else {
                 // The Mac's popover material with the space's panel color thinly over it: native, calm, and opaque
                 // enough that text never fights the page behind. Solid with Reduce Transparency or Increase Contrast.
-                surface.color = Brand.Theme.for(self).panel.withAlphaComponent(Tokens.Contrast.isOpaque ? 1 : 0.88)
+                surface.color = (panelColor ?? Brand.Theme.for(self).panel).withAlphaComponent(glassy ? Self.glassWash : Tokens.Contrast.isOpaque ? 1 : cover(solid: 0.88))
             }
             surface.layer?.borderColor = cgColor(edgeColor ?? Tokens.Color.panelEdge)
-            surface.layer?.borderWidth = arrowX != nil ? 0 : edgeColor == nil ? Tokens.Metric.hairline : 1.5
+            // Glass draws its own edge.
+            surface.layer?.borderWidth = arrowX != nil || (glassy && edgeColor == nil) ? 0 : edgeColor == nil ? Tokens.Metric.hairline : 1.5
             outline.strokeColor = cgColor(edgeColor ?? Tokens.Color.panelEdge)
             layer?.shadowColor = cgColor(Tokens.Color.panelShadow)
             layer?.shadowOpacity = isElevated ? 1 : 0

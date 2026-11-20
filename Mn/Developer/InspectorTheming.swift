@@ -20,7 +20,12 @@ enum WebInspector {
     /// Shows the inspector, or puts it away when it's on screen (⌥⌘I again, as in Safari and Chrome).
     static func toggle(_ webView: WKWebView?) {
         guard let webView, let inspector = of(webView) else { return }
-        if isOnScreen(inspector) { inspector.inspectorCall("close") } else { showAfresh(inspector, on: webView) }
+        if isOnScreen(inspector) {
+            inspector.inspectorCall("close")
+            DispatchQueue.main.async { MainActor.assumeIsolated { InspectorTheming.noteClosed() } }
+        } else {
+            showAfresh(inspector, on: webView)
+        }
     }
 
     /// Whether the inspector's interface is really showing: WebKit's `isVisible` and a frontend in a visible window.
@@ -61,6 +66,13 @@ enum WebInspector {
         return inspector.perform(selector)?.takeUnretainedValue() as? WKWebView
     }
 
+    /// The page the inspector inspects, `-[_WKInspector webView]`.
+    static func inspectedPage(of inspector: NSObject) -> WKWebView? {
+        let selector = NSSelectorFromString("webView")
+        guard inspector.responds(to: selector) else { return nil }
+        return inspector.perform(selector)?.takeUnretainedValue() as? WKWebView
+    }
+
     /// Makes `delegate` the inspector's `_WKInspectorDelegate` (`-[_WKInspector setDelegate:]`), unless it already has
     /// another one.
     static func setDelegate(_ delegate: NSObject, of webView: WKWebView) {
@@ -73,16 +85,29 @@ enum WebInspector {
 }
 
 /// Mn's look for the Web Inspector (Settings › Developer › Custom DevTools theme): Resources/inspector-theme.css, put
-/// into the inspector's interface as one style element, light or dark as the system is. Without the private names
-/// above, or with the setting off, the inspector looks as WebKit draws it.
+/// into the inspector's interface as one style element, light or dark as the system is, and Resources/inspector-tweaks.js,
+/// Chrome DevTools' defaults and shortcuts, run in the inspector's own page. Without the private names above, or with
+/// the setting off, the inspector looks and behaves as WebKit makes it.
 enum InspectorTheming {
     private static var css: String? = Bundle.main.url(forResource: "inspector-theme", withExtension: "css")
+        .flatMap { try? String(contentsOf: $0, encoding: .utf8) }
+    private static var tweaks: String? = Bundle.main.url(forResource: "inspector-tweaks", withExtension: "js")
         .flatMap { try? String(contentsOf: $0, encoding: .utf8) }
     private static let styleID = "mn-inspector-theme"
     /// Every inspector interface seen, so switching the setting reaches the ones open now.
     private static let frontends = NSHashTable<WKWebView>.weakObjects()
     /// WebKit holds its inspector's delegate weakly.
     private static let watcher = FrontendWatcher()
+    /// The page each inspector interface inspects, for what the interface asks of Mn.
+    private static let pages = NSMapTable<WKWebView, WKWebView>.weakToWeakObjects()
+    /// The inspected tab's changes, heard for each interface, so its device button shows whether the page has a size.
+    private static var tabTokens: [ObjectIdentifier: SignalToken] = [:]
+    /// Pages whose inspector is open with Mn's device button, each until its closing is heard (`noteClosed`).
+    private static let inspected = NSHashTable<WKWebView>.weakObjects()
+    private static var windowCloseWatch: NSObjectProtocol?
+    private static let messages = InspectorMessages()
+    private static let listening = NSHashTable<WKUserContentController>.weakObjects()
+    fileprivate static let messageName = "mnInspector"
 
     /// Hears when the page's inspector interface loads, however it was opened: Mn's menus, WebKit's own Inspect
     /// Element, or docking it elsewhere, which loads it again. Called as each page commits, since a new web content
@@ -95,6 +120,7 @@ enum InspectorTheming {
     static func themeWhenLoaded(_ webView: WKWebView, attempts: Int = 30) {
         guard let inspector = WebInspector.of(webView) else { return }
         if let frontend = WebInspector.frontend(of: inspector), frontend.url != nil, !frontend.isLoading {
+            pages.setObject(webView, forKey: frontend)
             apply(to: frontend)
             return
         }
@@ -108,7 +134,9 @@ enum InspectorTheming {
 
     fileprivate static func frontendLoaded(_ inspector: NSObject) {
         debugLog("inspector frontend loaded")
-        if let frontend = WebInspector.frontend(of: inspector) { apply(to: frontend) }
+        guard let frontend = WebInspector.frontend(of: inspector) else { return }
+        if let page = WebInspector.inspectedPage(of: inspector) { pages.setObject(page, forKey: frontend) }
+        apply(to: frontend)
     }
 
     /// The setting changed: every open inspector takes the theme or drops it.
@@ -121,7 +149,20 @@ enum InspectorTheming {
         guard DeveloperTools.themesInspector, let css else {
             frontend.callAsyncJavaScript("document.getElementById(id)?.remove()", arguments: ["id": styleID], in: nil,
                                          in: .defaultClient, completionHandler: nil)
+            frontend.callAsyncJavaScript("window.__mnInspectorTweaks?.setEnabled(false)", arguments: [:], in: nil,
+                                         in: .page, completionHandler: nil)
             return
+        }
+        listen(to: frontend)
+        if let tweaks {
+            // The inspector's objects (WI) live in its page's own world, so the tweaks run there.
+            frontend.callAsyncJavaScript(tweaks + "\nreturn window.__mnInspectorTweaks?.summary ?? null", arguments: [:], in: nil,
+                                         in: .page) { result in
+                debugLog("inspector tweaks => \((try? result.get()).map { "\($0)" } ?? "failed")")
+                showDeviceMode(in: frontend)
+                frontend.callAsyncJavaScript("window.__mnInspectorTweaks?.setIcons?.(icons)", arguments: ["icons": icons], in: nil,
+                                             in: .page, completionHandler: nil)
+            }
         }
         frontend.callAsyncJavaScript("""
             let style = document.getElementById(id);
@@ -134,12 +175,110 @@ enum InspectorTheming {
             """, arguments: ["id": styleID, "css": css], in: nil, in: .defaultClient, completionHandler: nil)
     }
 
+    /// Lets the interface's own page ask Mn for things (`window.webkit.messageHandlers.mnInspector`), and hears the
+    /// inspected tab change so the interface can show it.
+    private static func listen(to frontend: WKWebView) {
+        let controller = frontend.configuration.userContentController
+        if !listening.contains(controller) {
+            listening.add(controller)
+            controller.add(messages, contentWorld: .page, name: messageName)
+        }
+        let tab = (pages.object(forKey: frontend) as? BrowserWebView)?.owner
+        tabTokens[ObjectIdentifier(frontend)] = tab?.changed.observe { [weak frontend, weak tab] change in
+            guard case .developer = change, let frontend else { return }
+            showDeviceMode(in: frontend)
+            // Remembered while the inspector is open, as Chrome remembers its device mode for the next DevTools.
+            if let tab, tab.isDevelopment, let page = tab.webView, WebInspector.isVisible(page) { opensInDeviceMode = tab.developerInEffect.size != nil }
+        }
+        if let page = pages.object(forKey: frontend) { inspected.add(page) }
+        // A detached inspector's own window closing closes it.
+        if windowCloseWatch == nil {
+            windowCloseWatch = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { _ in
+                DispatchQueue.main.async { MainActor.assumeIsolated { noteClosed() } }
+            }
+        }
+        openInDeviceMode(frontend)
+    }
+
+    /// An inspector may have closed: ⌥⌘I, its close button, its window. The page of each that did leaves device mode
+    /// with it, and whether it was in it is remembered for the next inspector, as Chrome's DevTools do.
+    static func noteClosed() {
+        for page in inspected.allObjects where !WebInspector.isVisible(page) {
+            inspected.remove(page)
+            guard let tab = (page as? BrowserWebView)?.owner, tab.isDevelopment else { continue }
+            opensInDeviceMode = tab.developer.size != nil
+            tab.developer.size = nil
+        }
+    }
+
+    private static let deviceModeKey = "InspectorOpensInDeviceMode"
+    /// Whether the inspector opens with the page in device mode (a size of its own, `DeviceToolbar`): as the page last
+    /// was while an inspector was open, or as it closed, as Chrome's DevTools do. Off until device mode is first used.
+    static var opensInDeviceMode: Bool {
+        get { DeveloperTools.defaults.bool(forKey: deviceModeKey) }
+        set { DeveloperTools.defaults.set(newValue, forKey: deviceModeKey) }
+    }
+
+    /// The inspector came up: the page in device mode, if that's how the last one was left. Only on a development site,
+    /// where a page can have a size; elsewhere the device button turns Developer Mode on first, which is yours to ask.
+    private static func openInDeviceMode(_ frontend: WKWebView) {
+        guard opensInDeviceMode, let page = pages.object(forKey: frontend) as? BrowserWebView, let tab = page.owner,
+              tab.isDevelopment, tab.developer.size == nil,
+              let controller = page.window?.windowController as? BrowserWindowController, tab === controller.selectedTab else { return }
+        controller.togglePageSize(nil)
+    }
+
+    /// Mn's own symbols for the inspector's buttons that have one in Mn, as image URLs it masks in its glyphs' color:
+    /// the device button with Page Size's, Inspect Element with Mn's.
+    private static let icons: [String: String] = [
+        "device": DeveloperTool.sizeFill.symbol, "inspect": DeveloperTool.inspect.symbol,
+    ].compactMapValues { symbolURL($0) }
+
+    /// A symbol drawn into a 16-point square at twice the size, as a PNG data URL: only its shape counts, as a mask.
+    private static func symbolURL(_ name: String) -> String? {
+        guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 14, weight: .regular)),
+              let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 32, pixelsHigh: 32, bitsPerSample: 8, samplesPerPixel: 4,
+                                            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
+        bitmap.size = NSSize(width: 16, height: 16)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+        let size = image.size, scale = min(16 / size.width, 16 / size.height, 1)
+        let drawn = NSSize(width: size.width * scale, height: size.height * scale)
+        image.draw(in: NSRect(x: (16 - drawn.width) / 2, y: (16 - drawn.height) / 2, width: drawn.width, height: drawn.height))
+        NSGraphicsContext.restoreGraphicsState()
+        return bitmap.representation(using: .png, properties: [:]).map { "data:image/png;base64," + $0.base64EncodedString() }
+    }
+
+    /// Tells the interface whether its page has a size of its own, for the device button's state.
+    private static func showDeviceMode(in frontend: WKWebView) {
+        let tab = (pages.object(forKey: frontend) as? BrowserWebView)?.owner
+        let on = tab?.developerInEffect.size != nil
+        frontend.callAsyncJavaScript("window.__mnInspectorTweaks?.setDeviceMode?.(on)", arguments: ["on": on], in: nil,
+                                     in: .page, completionHandler: nil)
+    }
+
+    /// What the interface asked: its device button was pressed, as Chrome's device toolbar button.
+    fileprivate static func received(_ body: Any, from frontend: WKWebView?) {
+        guard let frontend, let action = (body as? [String: Any])?["action"] as? String,
+              let page = pages.object(forKey: frontend) as? BrowserWebView, let tab = page.owner,
+              let controller = page.window?.windowController as? BrowserWindowController else { return }
+        if action == "toggleDeviceMode" { controller.toggleDeviceMode(for: tab) }
+    }
+
     #if DEBUG
     /// Puts the CSS at `path` in place of the app's copy in every open inspector, for working on the theme without a
     /// rebuild (`mnctl inspector css <path>`).
     static func reload(from path: String) {
         guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { debugLog("inspector css: can't read \(path)"); return }
         css = text
+        refresh()
+    }
+
+    /// Runs the JS at `path` in every open inspector in place of the app's copy (`mnctl inspector tweaks <path>`).
+    static func reloadTweaks(from path: String) {
+        guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { debugLog("inspector tweaks: can't read \(path)"); return }
+        tweaks = text
         refresh()
     }
 
@@ -151,6 +290,13 @@ enum InspectorTheming {
         return found as? Bool
     }
     #endif
+}
+
+/// Messages from the inspector's interface (`InspectorTheming.listen`).
+private final class InspectorMessages: NSObject, WKScriptMessageHandler {
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        MainActor.assumeIsolated { InspectorTheming.received(message.body, from: message.webView) }
+    }
 }
 
 /// The inspector's delegate: WebKit calls `-[_WKInspectorDelegate inspectorFrontendLoaded:]` once its interface has

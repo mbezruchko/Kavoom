@@ -32,6 +32,11 @@ final class DeveloperBarTools: NSView, TopBarAccessory {
         Part(symbol: "arrow.clockwise", tools: [.reloadIgnoringCache, .clearCache, .clearCookies],
              title: String(localized: "Reload Options", comment: "Tooltip of a button among the developer tools above a development site's page: opens a menu to reload ignoring the cache, or clear this site's cache or cookies."), group: 3),
     ]
+    /// The page's look and size: in the device toolbar above the page while it has a size of its own (`DeviceToolbar`),
+    /// as Chrome's device toolbar has them. The bar holds none of the tools then: reload's and ⋯ are at the device
+    /// toolbar's end, and the console and Inspect Element, which the Web Inspector has, are under its ⋯.
+    static func isDevicePart(_ part: Part) -> Bool { part.tools.contains(.sizeFill) || part.tools.contains(.appearanceFollowsMac) }
+
     /// The address and Copy Link's group, and ⋯'s, which goes with reload's.
     private static let addressGroup = 0, moreGroup = 3
     /// Fixed ⋯ contents after overflowed buttons: toggles, user agent, then whatever this WebKit supports, separated.
@@ -70,7 +75,8 @@ final class DeveloperBarTools: NSView, TopBarAccessory {
     /// The room a line between two groups takes, the line in its middle.
     static let lineRoom = Tokens.Space.x3
 
-    static func layout(width: CGFloat, height: CGFloat = TopBarView.height, address: Bool, readout: (named: CGFloat, bare: CGFloat)? = nil) -> Layout {
+    static func layout(width: CGFloat, height: CGFloat = TopBarView.height, address: Bool, readout: (named: CGFloat, bare: CGFloat)? = nil,
+                       parts: [Part] = DeveloperBarTools.parts) -> Layout {
         let b = Tokens.Sidebar.button, y = round((height - b) / 2)
         let sizeIndex = parts.firstIndex { $0.tools.contains(.sizeFill) }
         // The tools' width with `count` buttons and the size at `words` (0: not said).
@@ -95,7 +101,7 @@ final class DeveloperBarTools: NSView, TopBarAccessory {
         guard address || tools <= width else { return Layout(more: .zero, width: 0) }
         var layout = Layout(more: .zero, width: address ? width : tools)
         var x = width - tools
-        var group = address ? addressGroup : parts.first?.group ?? 0
+        var group = address ? addressGroup : parts.first?.group ?? moreGroup
         func line(before next: Int) {
             guard next != group else { return }
             let h = Tokens.Space.x4
@@ -135,6 +141,13 @@ final class DeveloperBarTools: NSView, TopBarAccessory {
     private var token: SignalToken?
     private var shortcutsToken: SignalToken?
     private(set) var shown = DeveloperBarTools.parts.count
+    /// The parts in the bar, by their place in `parts`, and the ones of them there's room for. None: the bar has
+    /// ⋯ alone, with every part under it, as Chrome's toolbar has its menu; the Web Inspector has the console and
+    /// Inspect Element, and the device toolbar the page's look and size (`DeviceToolbar`).
+    private let barParts: [Int] = []
+    private var shownParts: [Int] = []
+    /// The page's look and size are in the device toolbar above the page.
+    private var devicePartsAbovePage = false
 
     override init(frame: NSRect) {
         buttons = Self.parts.map { SidebarView.chromeButton($0.symbol, toolTip: "") }
@@ -208,7 +221,7 @@ final class DeveloperBarTools: NSView, TopBarAccessory {
         let count = tab?.pageErrorCount ?? 0
         let text = DeveloperTool.errorBadge(count)
         let console = Self.parts.firstIndex { $0.tools == [.console] }
-        let holder: IconButton = console.flatMap { $0 < shown ? buttons[$0] : nil } ?? more
+        let holder: IconButton = console.flatMap { shownParts.contains($0) ? buttons[$0] : nil } ?? more
         if text.isEmpty {
             errorBadge?.removeFromSuperview()
             errorBadge = nil
@@ -227,7 +240,8 @@ final class DeveloperBarTools: NSView, TopBarAccessory {
     /// ⋯ shows when an option under it is on, overflowed buttons included, plus the console count.
     private func refreshMore() {
         let state = tab?.developerInEffect ?? DeveloperState()
-        let hidden = DeveloperTool.hasChoiceInEffect(among: Self.toolsUnderMore(shown: shown), in: state)
+        let overflow = Self.parts.indices.filter { !shownParts.contains($0) }.flatMap { Self.parts[$0].tools }
+        let hidden = DeveloperTool.hasChoiceInEffect(among: overflow + Self.moreTools, in: state)
         let symbol = hidden ? "ellipsis.circle.fill" : "ellipsis"
         if more.symbol != symbol { more.symbol = symbol }
         hiddenChoiceValue = hidden ? String(localized: "Choices in effect", comment: "Spoken by VoiceOver after More Developer Tools while something chosen in its menu is in effect, like JavaScript off, another user agent, or a look the page was asked for while its button is in the menu.") : nil
@@ -289,23 +303,30 @@ final class DeveloperBarTools: NSView, TopBarAccessory {
 
     private var isPrivate: Bool { controller?.tabManager.isPrivate ?? false }
 
-    private func run(_ tool: DeveloperTool) {
-        guard let controller, tool.isOffered(for: tab, isPrivate: isPrivate) else { return }
-        tool.run(in: controller)
+    private func entry(_ tool: DeveloperTool, short: Bool = false) -> MenuPanel.Entry {
+        Self.entry(tool, short: short, tab: tab, controller: controller)
     }
 
-    /// `short`: under a heading that already says what it's about.
-    private func entry(_ tool: DeveloperTool, short: Bool = false) -> MenuPanel.Entry {
+    /// A tool in a menu for `tab`, run in `controller`'s window. `short`: under a heading that already says what it's
+    /// about.
+    static func entry(_ tool: DeveloperTool, short: Bool = false, tab: Tab?, controller: BrowserWindowController?) -> MenuPanel.Entry {
+        let isPrivate = controller?.tabManager.isPrivate ?? false
         let title = tool == .site ? DeveloperTool.siteShortTitle(listed: DevelopmentSites.covers(tab?.url)) : short ? tool.shortTitle : tool.title
         let state = tab?.developerInEffect ?? DeveloperState()
         return .item(.init(title: title, symbol: tool.symbol, isChecked: tab?.isDevelopment == true && tool.isChecked(in: state),
                            isEnabled: tool.isOffered(for: tab, isPrivate: isPrivate) && tool.applies(in: state),
-                           shortcut: Shortcuts.keys(for: tool.action)) { [weak self] in self?.run(tool) })
+                           shortcut: Shortcuts.keys(for: tool.action)) { [weak tab, weak controller] in
+            guard let controller, tool.isOffered(for: tab, isPrivate: controller.tabManager.isPrivate) else { return }
+            tool.run(in: controller)
+        })
     }
 
     private func pressed(_ index: Int) {
         let part = Self.parts[index], button = buttons[index]
-        guard part.tools.count > 1 else { part.tools.first.map(run); return }
+        guard part.tools.count > 1 else {
+            if let tool = part.tools.first, let controller, tool.isOffered(for: tab, isPrivate: isPrivate) { tool.run(in: controller) }
+            return
+        }
         if let open = MenuPanel.current, open.anchor === button { open.close(); return }
         button.isSelected = true
         MenuPanel.show(entries(of: part), from: button) { [weak button] in button?.isSelected = false }
@@ -321,21 +342,25 @@ final class DeveloperBarTools: NSView, TopBarAccessory {
 
     /// A button's menu: its tools in their groups, and for the page's size the listed sizes among them, the one the
     /// page has checked either way up.
-    private func entries(of part: Part) -> [MenuPanel.Entry] {
-        var groups = Self.grouped(part.tools).map { $0.map { entry($0, short: part.title != nil) } }
+    private func entries(of part: Part) -> [MenuPanel.Entry] { Self.entries(of: part, tab: tab, controller: controller) }
+
+    /// A part's menu for `tab`: its tools in their groups, and for the page's size the listed sizes among them, the one
+    /// the page has checked either way up.
+    static func entries(of part: Part, tab: Tab?, controller: BrowserWindowController?) -> [MenuPanel.Entry] {
+        var groups = grouped(part.tools).map { $0.map { entry($0, short: part.title != nil, tab: tab, controller: controller) } }
         if part.tools.contains(.sizeFill), !groups.isEmpty {
             let state = tab?.developerInEffect ?? DeveloperState()
             let now = PageSizes.named(state.size)
             groups[0] += PageSizes.all.map { size in
                 .item(.init(title: PageSizes.menuTitle(size),
-                            isChecked: size == now, isEnabled: tab?.isDevelopment == true) { [weak self] in self?.controller?.setPageSize(size.size) })
+                            isChecked: size == now, isEnabled: tab?.isDevelopment == true) { [weak controller] in controller?.setPageSize(size.size) })
             }
         }
         return (part.title.map { [.header($0)] } ?? []) + groups.joined(separator: [.separator]).map { $0 }
     }
 
     /// Open In: the page in the other browsers on this Mac.
-    private func openInEntries() -> [MenuPanel.Entry] {
+    private static func openInEntries(tab: Tab?) -> [MenuPanel.Entry] {
         guard let url = tab?.url, tab?.isDevelopment == true else { return [] }
         let browsers = OtherBrowsers.all(for: url)
         guard !browsers.isEmpty else { return [] }
@@ -374,6 +399,12 @@ final class DeveloperBarTools: NSView, TopBarAccessory {
     /// The tab's choices, shown on the buttons that hold them.
     private func refreshChoices() {
         let state = tab?.developerInEffect ?? DeveloperState()
+        let above = state.size != nil
+        if above != devicePartsAbovePage {
+            devicePartsAbovePage = above
+            needsLayout = true
+            superview?.needsLayout = true
+        }
         for (part, button) in zip(Self.parts, buttons) {
             let symbol = Self.symbol(of: part, in: state)
             if button.symbol != symbol { button.symbol = symbol }
@@ -392,24 +423,35 @@ final class DeveloperBarTools: NSView, TopBarAccessory {
     /// The buttons there's no room for, then the tools that are always under ⋯.
     private func showMore() {
         if let open = MenuPanel.current, open.anchor === more { open.close(); return }
-        var entries = Self.parts.dropFirst(shown).map(entries(of:)).joined(separator: [.separator]).map { $0 }
-        for group in Self.moreGroups {
+        let overflow = Self.parts.indices.filter { !shownParts.contains($0) }.map { Self.parts[$0] }
+        more.isSelected = true
+        MenuPanel.show(Self.moreEntries(overflow: overflow, tab: tab, controller: controller), from: more) { [weak self] in self?.more.isSelected = false }
+    }
+
+    /// ⋯'s menu: `overflow`'s menus, then the tools that are always under it.
+    static func moreEntries(overflow: [Part], tab: Tab?, controller: BrowserWindowController?) -> [MenuPanel.Entry] {
+        var entries = overflow.map { part -> [MenuPanel.Entry] in
+            // A part of one tool is that tool; of several, its menu.
+            part.tools.count == 1 ? part.tools.map { entry($0, tab: tab, controller: controller) } : entries(of: part, tab: tab, controller: controller)
+        }.joined(separator: [.separator]).map { $0 }
+        for group in moreGroups {
             if !entries.isEmpty { entries.append(.separator) }
             // The choices of one thing under its name.
             let heading = group.first?.group.flatMap { name in group.allSatisfy { $0.group == name } ? name.title : nil }
             if let heading { entries.append(.header(heading)) }
-            entries += group.map { entry($0, short: heading != nil) }
-            if group.contains(.userAgentMn) { entries += openInEntries() }
+            entries += group.map { entry($0, short: heading != nil, tab: tab, controller: controller) }
+            if group.contains(.userAgentMn) { entries += openInEntries(tab: tab) }
         }
-        more.isSelected = true
-        MenuPanel.show(entries, from: more) { [weak self] in self?.more.isSelected = false }
+        return entries
     }
 
     private var sizeIndex: Int? { Self.parts.firstIndex { $0.tools.contains(.sizeFill) } }
 
     private func currentLayout(width: CGFloat) -> Layout {
-        let readout = sizeReadout.size == nil ? nil : (named: sizeReadout.width(withName: true), bare: sizeReadout.width(withName: false))
-        return Self.layout(width: width, height: bounds.height > 0 ? bounds.height : TopBarView.height, address: showsAddress, readout: readout)
+        if devicePartsAbovePage, !showsAddress { return Layout(more: .zero, width: 0) }
+        let readout = sizeReadout.size == nil || devicePartsAbovePage ? nil : (named: sizeReadout.width(withName: true), bare: sizeReadout.width(withName: false))
+        return Self.layout(width: width, height: bounds.height > 0 ? bounds.height : TopBarView.height, address: showsAddress, readout: readout,
+                           parts: barParts.map { Self.parts[$0] })
     }
 
     func width(fitting room: CGFloat) -> CGFloat { currentLayout(width: room).width }
@@ -418,13 +460,15 @@ final class DeveloperBarTools: NSView, TopBarAccessory {
         super.layout()
         let layout = currentLayout(width: bounds.width)
         shown = layout.shown
+        shownParts = Array(barParts.prefix(layout.shown))
         address.isHidden = layout.address == nil
         copyButton.isHidden = layout.copy == nil
         if let rect = layout.address { address.frame = rect }
         if let rect = layout.copy { copyButton.frame = rect }
         for (i, button) in buttons.enumerated() {
-            button.isHidden = i >= layout.shown
-            if i < layout.shown { button.frame = layout.buttons[i] }
+            let place = shownParts.firstIndex(of: i)
+            button.isHidden = place == nil
+            if let place { button.frame = layout.buttons[place] }
         }
         sizeReadout.isHidden = layout.readout == nil
         if let rect = layout.readout {
@@ -436,7 +480,7 @@ final class DeveloperBarTools: NSView, TopBarAccessory {
             if i < layout.lines.count { line.frame = layout.lines[i] }
         }
         more.frame = layout.more
-        more.isHidden = layout.width == 0
+        more.isHidden = layout.width == 0 || devicePartsAbovePage
         // Follow the count and ⋯ state to wherever they moved.
         refreshMore()
     }

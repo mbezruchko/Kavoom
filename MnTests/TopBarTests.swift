@@ -8,7 +8,7 @@ import Testing
 struct TopBarTests {
     let window = NSRect(x: 0, y: 0, width: 1280, height: 800)
     let bar = TopBarView.height
-    let inset = Tokens.Metric.cardInset
+    let inset = Tokens.Metric.frameInset
 
     @Test func barSitsOnTheTrafficLightsLine() {
         #expect(bar / 2 == Tokens.Sidebar.lightsCenter)
@@ -62,16 +62,20 @@ struct TopBarTests {
 
     @Test func theControlsRunFromThePagesLeftEdgeToItsRight() {
         let shown = BrowserRootView.topBarFrame(in: window, sidebarVisible: true, sidebarWidth: 240)
-        // Framed: the back button's edge on the page's left edge, the address's end on its right.
+        // Framed: the controls run from the page's left edge to its right, pulled in by as much as the frame falls
+        // short of `Sidebar.edge`, so the address ends that edge in from the window's.
         let framed = BrowserRootView.pageArea(in: window, sidebarVisible: true, sidebarWidth: 240, edgeToEdge: false, borderless: false, topBar: true)
+        let pull = max(0, Tokens.Sidebar.edge - inset)
         var ends = TopBarView.insets(bar: shown, page: framed, window: window)
         var frames = TopBarView.frames(width: shown.width, buttons: 3, trafficLightsWidth: 0, leadingInset: ends.leading, trailingInset: ends.trailing)
-        #expect(shown.minX + frames.buttons[0].minX == framed.minX)
-        #expect(shown.minX + frames.address.maxX == framed.maxX)
-        // The bar as the top of the page's card: the address ends an inset before the card's right edge, never on it.
+        #expect(shown.minX + frames.buttons[0].minX == framed.minX + pull)
+        #expect(shown.minX + frames.address.maxX == framed.maxX - pull)
+        #expect(window.maxX - (shown.minX + frames.address.maxX) == max(Tokens.Sidebar.edge, inset))
+        // The bar as the top of the page's card: the address ends an inset before the card's right edge, never on it,
+        // and the first button starts as far in from its left edge.
         ends = TopBarView.insets(bar: shown, page: framed, window: window, onCard: true)
         frames = TopBarView.frames(width: shown.width, buttons: 3, trafficLightsWidth: 0, leadingInset: ends.leading, trailingInset: ends.trailing)
-        #expect(shown.minX + frames.buttons[0].minX == framed.minX)
+        #expect(shown.minX + frames.buttons[0].minX == framed.minX + Tokens.Sidebar.edge)
         #expect(shown.minX + frames.address.maxX == framed.maxX - Tokens.Sidebar.edge)
         // Borderless, the page meets the window: the same inset in from both of its edges, clear of the window's.
         let borderless = BrowserRootView.pageArea(in: window, sidebarVisible: true, sidebarWidth: 240, edgeToEdge: false, borderless: true, topBar: true)
@@ -83,7 +87,7 @@ struct TopBarTests {
         let hiddenBar = BrowserRootView.topBarFrame(in: window, sidebarVisible: false, sidebarWidth: 240)
         let hidden = BrowserRootView.pageArea(in: window, sidebarVisible: false, sidebarWidth: 240, edgeToEdge: false, borderless: false, topBar: true)
         ends = TopBarView.insets(bar: hiddenBar, page: hidden, window: window)
-        #expect(ends.leading == hidden.minX && hiddenBar.maxX - ends.trailing == hidden.maxX)
+        #expect(ends.leading == hidden.minX + pull && hiddenBar.maxX - ends.trailing == hidden.maxX - pull)
         ends = TopBarView.insets(bar: hiddenBar, page: hidden, window: window, onCard: true)
         #expect(hiddenBar.maxX - ends.trailing == hidden.maxX - Tokens.Sidebar.edge)
         // Borderless, on the card or not, it's the same inset from the window's edge.
@@ -205,28 +209,31 @@ struct TopBarTests {
     }
 
     @Test func theBarKeepsTheAddressesButtonsAndTheSidebarGetsItsFieldBack() {
-        let sidebar = SidebarView()
-        let root = BrowserRootView(sidebar: sidebar)
-        root.frame = window
-        sidebar.holdsAddress = false
-        root.topBar.hold(buttons: sidebar.addressButtons, address: sidebar.address)
-        root.showsTopBar = true
-        root.topBar.showPage(url: URL(string: "https://fontsinuse.com"), notSecure: false)
-        root.layoutSubtreeIfNeeded()
-        let bar = root.topBar, address = sidebar.address
-        #expect(address.buttonsOnly && address.frame.width == address.buttonsWidth)
-        #expect(!bar.pill.isHidden && bar.pill.frame.width == bar.pill.fittingWidth)
-        // Centered over the page.
-        #expect(abs(bar.frame.minX + bar.pill.frame.midX - root.cardFrame.midX) <= 0.5)
-        // Site Controls is the address's own button, last, at the page's right edge.
-        #expect(address.siteControlsButton.superview === address && !address.siteControlsButton.isHidden)
-        #expect(address.frame.maxX == bar.bounds.width - bar.trailingInset)
-        #expect(address.siteControlsButton.frame.maxX == address.bounds.width)
-        // Back in the sidebar: the field again.
-        sidebar.holdsAddress = true
-        #expect(!address.buttonsOnly)
-        root.layoutSubtreeIfNeeded()
-        #expect(bar.pill.isHidden)
+        withBorderless(true) {
+            let sidebar = SidebarView()
+            let root = BrowserRootView(sidebar: sidebar)
+            root.frame = window
+            sidebar.holdsAddress = false
+            root.topBar.hold(buttons: sidebar.addressButtons, address: sidebar.address)
+            root.showsTopBar = true
+            root.topBar.showPage(url: URL(string: "https://fontsinuse.com"), notSecure: false)
+            root.layoutSubtreeIfNeeded()
+            let bar = root.topBar, address = sidebar.address
+            #expect(address.buttonsOnly && address.frame.width == address.buttonsWidth)
+            // The address spans the bar from its buttons to near its end, the address's buttons lying over its end.
+            #expect(!bar.pill.isHidden && bar.pill.spansRoom)
+            #expect(bar.pill.frame.minX < address.frame.minX && bar.pill.frame.maxX >= address.frame.maxX)
+            #expect(bar.pill.frame.height == TopBarView.fieldHeight)
+            // Site Controls is the address's own button, last, at the page's right edge.
+            #expect(address.siteControlsButton.superview === address && !address.siteControlsButton.isHidden)
+            #expect(address.frame.maxX == bar.bounds.width - bar.trailingInset)
+            #expect(address.siteControlsButton.frame.maxX == address.bounds.width)
+            // Back in the sidebar: the field again.
+            sidebar.holdsAddress = true
+            #expect(!address.buttonsOnly)
+            root.layoutSubtreeIfNeeded()
+            #expect(bar.pill.isHidden)
+        }
     }
 
     @Test func narrowBarNeverGivesTheAddressANegativeWidth() {
@@ -276,41 +283,81 @@ struct TopBarTests {
     }
 
     @Test func underThePagesColorTheCardReachesUpUnderTheBar() {
-        let sidebar = SidebarView()
-        let root = BrowserRootView(sidebar: sidebar)
-        root.frame = window
-        sidebar.holdsAddress = false
-        root.topBar.hold(buttons: sidebar.addressButtons, address: sidebar.address)
-        root.showsTopBar = true
-        root.layoutSubtreeIfNeeded()
-        let page = root.cardFrame
-        #expect(root.card.frame == page && root.card.band == 0)
+        withBorderless(true) {
+            let sidebar = SidebarView()
+            let root = BrowserRootView(sidebar: sidebar)
+            root.frame = window
+            sidebar.holdsAddress = false
+            root.topBar.hold(buttons: sidebar.addressButtons, address: sidebar.address)
+            root.showsTopBar = true
+            root.layoutSubtreeIfNeeded()
+            let page = root.cardFrame
+            #expect(root.card.frame == page && root.card.band == 0)
 
-        root.paintTopBar(.black)
-        root.layoutSubtreeIfNeeded()
-        // One card: its top is the bar's, in the page's color, and the page itself stays where it was.
-        #expect(root.card.frame.minY == root.topBar.frame.minY && root.card.frame.maxY == page.maxY)
-        #expect(root.card.frame.minX == page.minX && root.card.frame.width == page.width)
-        #expect(root.card.band == page.minY - root.topBar.frame.minY)
-        #expect(root.topBar.pageColor == .black)
-        #expect(root.cardFrame == page && root.card.pageFrame == page)
+            root.paintTopBar(.black)
+            root.layoutSubtreeIfNeeded()
+            // One card: its top is the bar's, in the page's color, and the page itself stays where it was.
+            #expect(root.card.frame.minY == root.topBar.frame.minY && root.card.frame.maxY == page.maxY)
+            #expect(root.card.frame.minX == page.minX && root.card.frame.width == page.width)
+            #expect(root.card.band == page.minY - root.topBar.frame.minY)
+            #expect(root.topBar.pageColor == .black)
+            #expect(root.cardFrame == page && root.card.pageFrame == page)
 
-        // Two panes have two colors: the plain bar.
-        root.splitRatio = 0.5
-        root.layoutSubtreeIfNeeded()
-        #expect(root.card.band == 0 && root.topBar.pageColor == nil)
-        root.splitRatio = nil
-        root.layoutSubtreeIfNeeded()
-        #expect(root.card.band > 0)
+            // Two panes have two colors: the plain bar.
+            root.splitRatio = 0.5
+            root.layoutSubtreeIfNeeded()
+            #expect(root.card.band == 0 && root.topBar.pageColor == nil)
+            root.splitRatio = nil
+            root.layoutSubtreeIfNeeded()
+            #expect(root.card.band > 0)
 
-        // No color, or the setting off: as before.
-        root.paintTopBar(nil)
-        root.layoutSubtreeIfNeeded()
-        #expect(root.card.frame == page && root.card.band == 0)
-        root.paintTopBar(.white)
-        root.showsTopBar = false
-        root.layoutSubtreeIfNeeded()
-        #expect(root.card.band == 0 && root.topBar.pageColor == nil)
+            // No color, or the setting off: as before.
+            root.paintTopBar(nil)
+            root.layoutSubtreeIfNeeded()
+            #expect(root.card.frame == page && root.card.band == 0)
+            root.paintTopBar(.white)
+            root.showsTopBar = false
+            root.layoutSubtreeIfNeeded()
+            #expect(root.card.band == 0 && root.topBar.pageColor == nil)
+        }
+    }
+
+    @Test func framedTheEmptyPageIsOneCardWithTheBar() {
+        withBorderless(false) {
+            let sidebar = SidebarView()
+            let root = BrowserRootView(sidebar: sidebar)
+            root.frame = window
+            sidebar.holdsAddress = false
+            root.topBar.hold(buttons: sidebar.addressButtons, address: sidebar.address)
+            root.showsTopBar = true
+            root.showEmptyPage(of: SpaceInfo(name: "S", color: .sky), isPrivate: false, animated: false)
+            root.isEmpty = true
+            root.paintTopBar(.black)
+            root.layoutSubtreeIfNeeded()
+            let page = root.cardFrame
+            #expect(root.topBar.pageColor == root.emptyBackdrop.ground)
+            #expect(root.card.frame.minY == root.topBar.frame.minY && root.card.frame.maxY == page.maxY)
+            #expect(root.card.band == page.minY - root.topBar.frame.minY && root.card.band > 0)
+
+            root.isEmpty = false
+            root.layoutSubtreeIfNeeded()
+            #expect(root.topBar.pageColor == .black)
+        }
+    }
+
+    @Test func borderlessTheEmptyPageLeavesTheBarPlain() {
+        withBorderless(true) {
+            let sidebar = SidebarView()
+            let root = BrowserRootView(sidebar: sidebar)
+            root.frame = window
+            sidebar.holdsAddress = false
+            root.topBar.hold(buttons: sidebar.addressButtons, address: sidebar.address)
+            root.showsTopBar = true
+            root.isEmpty = true
+            root.paintTopBar(.black)
+            root.layoutSubtreeIfNeeded()
+            #expect(root.topBar.pageColor == nil && root.card.band == 0)
+        }
     }
 
     @Test func offTheLayoutIsUnchanged() {
@@ -336,41 +383,43 @@ struct TopBarTests {
     }
 
     @Test func theAddressMovesBetweenTheSidebarAndTheBar() {
-        let sidebar = SidebarView()
-        let root = BrowserRootView(sidebar: sidebar)
-        root.frame = window
-        root.layoutSubtreeIfNeeded()
-        #expect(sidebar.address.superview === sidebar)
+        withBorderless(true) {
+            let sidebar = SidebarView()
+            let root = BrowserRootView(sidebar: sidebar)
+            root.frame = window
+            root.layoutSubtreeIfNeeded()
+            #expect(sidebar.address.superview === sidebar)
 
-        sidebar.holdsAddress = false
-        root.topBar.hold(buttons: sidebar.addressButtons, address: sidebar.address)
-        root.showsTopBar = true
-        root.layoutSubtreeIfNeeded()
-        #expect(sidebar.address.superview === root.topBar)
-        #expect(sidebar.addressButtons.allSatisfy { $0.superview === root.topBar })
-        #expect(!root.topBar.isHidden)
-        #expect(root.topBar.frame.minX == root.sidebarWidth)
-        #expect(root.card.frame.minY == root.topBar.frame.maxY)
-        // The favorites start where the page does: as far under the top row as the page.
-        #expect(sidebar.favorites.frame.minY == root.card.frame.minY)
-        // The back button starts and the address ends the same inset in from the page's edges.
-        let address = sidebar.address.convert(sidebar.address.bounds, to: root)
-        let back = sidebar.backButton.convert(sidebar.backButton.bounds, to: root)
-        #expect(back.minX - root.cardFrame.minX == root.cardFrame.maxX - address.maxX)
-        #expect(address.maxX == root.bounds.maxX - max(Tokens.Sidebar.edge, root.bounds.maxX - root.cardFrame.maxX))
-        // All of the top row on one line, the bar's middle: the sidebar's toggle (and the lights) too.
-        let line = root.topBar.frame.minY + Tokens.Sidebar.lightsCenter
-        let toggle = sidebar.sidebarButton.convert(sidebar.sidebarButton.bounds, to: root)
-        #expect(back.midY == line && address.midY == line && toggle.midY == line)
-        #expect(sidebar.trafficLightCenterY == line)
+            sidebar.holdsAddress = false
+            root.topBar.hold(buttons: sidebar.addressButtons, address: sidebar.address)
+            root.showsTopBar = true
+            root.layoutSubtreeIfNeeded()
+            #expect(sidebar.address.superview === root.topBar)
+            #expect(sidebar.addressButtons.allSatisfy { $0.superview === root.topBar })
+            #expect(!root.topBar.isHidden)
+            #expect(root.topBar.frame.minX == root.sidebarWidth)
+            #expect(root.card.frame.minY == root.topBar.frame.maxY)
+            // The favorites start where the page does: as far under the top row as the page.
+            #expect(sidebar.favorites.frame.minY == root.card.frame.minY)
+            // The back button starts and the address ends the same inset in from the page's edges.
+            let address = sidebar.address.convert(sidebar.address.bounds, to: root)
+            let back = sidebar.backButton.convert(sidebar.backButton.bounds, to: root)
+            #expect(back.minX - root.cardFrame.minX == root.cardFrame.maxX - address.maxX)
+            #expect(address.maxX == root.bounds.maxX - max(Tokens.Sidebar.edge, root.bounds.maxX - root.cardFrame.maxX))
+            // All of the top row on one line, the bar's middle: the sidebar's toggle (and the lights) too.
+            let line = root.topBar.frame.minY + Tokens.Sidebar.lightsCenter
+            let toggle = sidebar.sidebarButton.convert(sidebar.sidebarButton.bounds, to: root)
+            #expect(back.midY == line && address.midY == line && toggle.midY == line)
+            #expect(sidebar.trafficLightCenterY == line)
 
-        sidebar.holdsAddress = true
-        root.showsTopBar = false
-        root.layoutSubtreeIfNeeded()
-        #expect(sidebar.address.superview === sidebar)
-        #expect(sidebar.addressButtons.allSatisfy { $0.superview === sidebar })
-        #expect(root.topBar.isHidden)
-        #expect(sidebar.address.frame.minY == Tokens.Sidebar.addressTop)
+            sidebar.holdsAddress = true
+            root.showsTopBar = false
+            root.layoutSubtreeIfNeeded()
+            #expect(sidebar.address.superview === sidebar)
+            #expect(sidebar.addressButtons.allSatisfy { $0.superview === sidebar })
+            #expect(root.topBar.isHidden)
+            #expect(sidebar.address.frame.minY == Tokens.Sidebar.addressTop)
+        }
     }
 
     // MARK: Split view (#97)
@@ -414,24 +463,26 @@ struct TopBarTests {
     }
 
     @Test func inSplitViewThePanesStripsTakeTheBarsRow() {
-        let (root, sidebar) = splitRoot()
-        let panes = root.paneFrames
-        #expect(root.stripsInBar)
-        // The bar's own back, forward, reload and address step aside: one set of controls per page.
-        #expect(sidebar.addressButtons.allSatisfy(\.isHidden) && sidebar.address.isHidden)
-        for (card, pane) in [(root.card, panes.left), (root.secondCard, panes.right!)] {
-            let strip = card.header
-            #expect(strip.superview === root.topBar && strip.isInBar && !strip.isHidden)
-            let frame = strip.convert(strip.bounds, to: root)
-            // In the bar's row, over its own pane, on the lights' line.
-            #expect(frame.minY == root.topBar.frame.minY && frame.height == bar)
-            #expect(frame.midY == root.topBar.frame.minY + Tokens.Sidebar.lightsCenter)
-            #expect(frame.minX >= pane.minX && frame.maxX <= pane.maxX)
-            // The page starts right under the bar, with no strip of its own: the row the bar gave up.
-            #expect(card.frame.minY == root.topBar.frame.maxY && card.pageFrame.minY == root.topBar.frame.maxY)
+        withBorderless(true) {
+            let (root, sidebar) = splitRoot()
+            let panes = root.paneFrames
+            #expect(root.stripsInBar)
+            // The bar's own back, forward, reload and address step aside: one set of controls per page.
+            #expect(sidebar.addressButtons.allSatisfy(\.isHidden) && sidebar.address.isHidden)
+            for (card, pane) in [(root.card, panes.left), (root.secondCard, panes.right!)] {
+                let strip = card.header
+                #expect(strip.superview === root.topBar && strip.isInBar && !strip.isHidden)
+                let frame = strip.convert(strip.bounds, to: root)
+                // In the bar's row, over its own pane, on the lights' line.
+                #expect(frame.minY == root.topBar.frame.minY && frame.height == bar)
+                #expect(frame.midY == root.topBar.frame.minY + Tokens.Sidebar.lightsCenter)
+                #expect(frame.minX >= pane.minX && frame.maxX <= pane.maxX)
+                // The page starts right under the bar, with no strip of its own: the row the bar gave up.
+                #expect(card.frame.minY == root.topBar.frame.maxY && card.pageFrame.minY == root.topBar.frame.maxY)
+            }
+            // A click on a strip picks its pane.
+            #expect(root.paneTargets.left.minY == root.topBar.frame.minY && root.paneTargets.right?.minY == root.topBar.frame.minY)
         }
-        // A click on a strip picks its pane.
-        #expect(root.paneTargets.left.minY == root.topBar.frame.minY && root.paneTargets.right?.minY == root.topBar.frame.minY)
     }
 
     @Test func aZoomedPaneTakesItsStripWithIt() {
@@ -510,15 +561,17 @@ struct TopBarTests {
     }
 
     @Test func withTheSidebarHiddenTheFirstStripStartsAfterTheLightsAndToggle() {
-        let (root, _) = splitRoot()
-        root.setSidebarVisible(false, animated: false)
-        root.topBar.trafficLightsWidth = 52
-        root.topBar.showsSidebarButton = true
-        root.layoutSubtreeIfNeeded()
-        let strip = root.card.header.convert(root.card.header.bounds, to: root)
-        let toggle = root.topBar.sidebarButton.convert(root.topBar.sidebarButton.bounds, to: root)
-        #expect(strip.minX == toggle.maxX && toggle.minX > Tokens.Sidebar.lightsX + 52)
-        #expect(root.card.frame.minX == 0 && root.card.frame.minY == root.topBar.frame.maxY)
+        withBorderless(true) {
+            let (root, _) = splitRoot()
+            root.setSidebarVisible(false, animated: false)
+            root.topBar.trafficLightsWidth = 52
+            root.topBar.showsSidebarButton = true
+            root.layoutSubtreeIfNeeded()
+            let strip = root.card.header.convert(root.card.header.bounds, to: root)
+            let toggle = root.topBar.sidebarButton.convert(root.topBar.sidebarButton.bounds, to: root)
+            #expect(strip.minX == toggle.maxX && toggle.minX > Tokens.Sidebar.lightsX + 52)
+            #expect(root.card.frame.minX == 0 && root.card.frame.minY == root.topBar.frame.maxY)
+        }
     }
 
     /// Runs `body` with Borderless page set to `borderless` for this process only (the arguments domain, never saved),

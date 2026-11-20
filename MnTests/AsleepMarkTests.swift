@@ -47,14 +47,6 @@ import Testing
         #expect(SleepMemory.share(footprint: 0, tabsSharing: 2) == nil)
     }
 
-    @Test func sizesAreRoundedAsTheyAreOnlyAbout() {
-        #expect(SleepMemory.formatted(180 * mb + 300_000) == "180 MB")
-        #expect(SleepMemory.formatted(183 * mb + 700_000) == "184 MB")
-        #expect(SleepMemory.formatted(12 * mb) == "12 MB")
-        #expect(SleepMemory.formatted(200_000) == "1 MB")
-        #expect(SleepMemory.formatted(1_210 * mb) == "1.2 GB")
-    }
-
     @Test func theNoteSaysWhyAndWhatItFreed() {
         #expect(SleepMemory.note(forEnergy: false, freed: 180 * mb) == "Asleep to save memory. Freed about 180 MB.")
         #expect(SleepMemory.note(forEnergy: true, freed: 180 * mb) == "Asleep to save energy. Freed about 180 MB.")

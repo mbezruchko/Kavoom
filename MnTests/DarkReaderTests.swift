@@ -201,6 +201,17 @@ struct DarkReaderTests {
         #expect(Tab.pageColor(dark: lightTop, under: Self.dark, theme: Self.white) == Self.dark)
     }
 
+    /// Back from the back-forward cache, WebKit's background under a light page is its dark default for a while: the
+    /// page's own script, at this site, says light, and the bar is light. Another site's word is never taken.
+    @Test func aLightPageBackFromTheCacheKeepsItsLightBar() {
+        let light = DarkPages.State(darkened: false, native: false, color: Self.white, site: "example.com")
+        #expect(Tab.pageColor(dark: light, under: Self.dark, theme: nil, site: "example.com") == Self.white)
+        #expect(Tab.pageColor(dark: light, under: Self.dark, theme: nil, site: "other.org") == Self.dark)
+        var loading = light
+        loading.looked = false
+        #expect(Tab.pageColor(dark: loading, under: Self.dark, theme: nil, site: "example.com") == Self.dark)
+    }
+
     /// With dark pages off, a page dark on its own still says so, and its dark, for the bar above it (#134), from the
     /// plain script with no Dark Reader in it; turned on, Dark Reader's script takes over from it.
     @Test func aDarkPageSaysItsDarkWithDarkPagesOff() async throws {

@@ -4,6 +4,12 @@ import WebKit
 /// A page's own parent, holding the web view and nothing else. WebKit docks the Web Inspector beside the page, in
 /// the page's parent and as large as it. A tab keeps its own (`Tab.pageHolder`) and whatever shows the tab borrows
 /// it, so the inspector goes where its page goes.
+///
+/// A page at a size of its own (`pageSize`, the developer tools' Page Size) stands in the middle of the holder, which
+/// fills the card as ever: the inspector docks against an empty slot as large as the holder (WebKit's inspector
+/// attachment view), so it takes the card's edge at its full height or width, as Chrome's device mode has it, and the
+/// page keeps its size in the middle of what the slot leaves. WebKit won't dock beside a page narrower than 500
+/// points by itself; against the slot it measures the slot.
 final class PageHolder: NSView {
     /// The page it holds.
     private(set) weak var page: WKWebView?
@@ -14,17 +20,64 @@ final class PageHolder: NSView {
     /// The room what's docked beside the page takes changed: whoever sizes the holder for the page's sake hears.
     var onDockedRoomChange: (() -> Void)?
 
+    /// The page's own size while it has one (`PageCardView.pageSize`); nil, it fills the holder.
+    var pageSize: CGSize? {
+        didSet {
+            guard pageSize != oldValue else { return }
+            updateSlot()
+        }
+    }
+    /// Room kept along the top of a page at a size of its own, for the device toolbar above it (`DeviceToolbar`).
+    var topInset: CGFloat = 0 {
+        didSet { if topInset != oldValue { placeSizedPage() } }
+    }
+    /// The device toolbar's place, in the holder's terms: the top of the room the docked inspector leaves.
+    var deviceBand: NSRect? {
+        guard let slot, topInset > 0 else { return nil }
+        return NSRect(x: slot.frame.minX, y: slot.frame.maxY - topInset, width: slot.frame.width, height: topInset)
+    }
+    /// The scale a page at its own size is shown at: 1 where it fits (`PageCardView.pageFit`).
+    private(set) var pageScale: CGFloat = 1
+    /// What the Web Inspector docks against while the page has a size of its own.
+    private var slot: DockSlot?
+    private var slotObserver: NSObjectProtocol?
+    private static let setAttachmentView = NSSelectorFromString("_setInspectorAttachmentView:")
+
     /// The room what's docked beside the page (the Web Inspector) takes of the holder: its width at a side, its
     /// height at the bottom. WebKit lays the two out in the holder and keeps the inspector's own size whatever the
     /// holder's is, so a holder made a page's size plus this leaves the page exactly that size. None with nothing
     /// docked.
     var dockedRoom: NSSize {
-        guard let page, subviews.contains(where: { $0 !== page && $0 !== expandButton && !$0.isHidden }) else { return .zero }
-        return NSSize(width: max(0, bounds.width - page.frame.width), height: max(0, bounds.height - page.frame.height))
+        guard let page, subviews.contains(where: { $0 !== page && $0 !== slot && $0 !== expandButton && !$0.isHidden }) else { return .zero }
+        let left = slot?.frame ?? page.frame
+        return NSSize(width: max(0, bounds.width - left.width), height: max(0, bounds.height - left.height))
+    }
+
+    /// The holder's edge the Web Inspector is docked at: the one its view runs the whole length of. None undocked.
+    var dockedEdge: NSRectEdge? {
+        guard let page, let docked = subviews.first(where: { $0 !== page && $0 !== slot && $0 !== expandButton && !$0.isHidden }) else { return nil }
+        let frame = docked.frame
+        if frame.height >= bounds.height - 1 {
+            if frame.maxX >= bounds.maxX - 1, frame.minX > bounds.minX + 1 { return .maxX }
+            if frame.minX <= bounds.minX + 1, frame.maxX < bounds.maxX - 1 { return .minX }
+        }
+        if frame.width >= bounds.width - 1 { return frame.minY <= bounds.minY + 1 ? .minY : .maxY }
+        return nil
+    }
+
+    /// What's left to the page beside what's docked, in the holder's terms.
+    var pageRoom: NSRect {
+        if let slot {
+            var room = slot.frame
+            room.size.height = max(0, room.height - topInset)
+            return room
+        }
+        return page.map { $0.superview === self ? $0.frame : bounds } ?? bounds
     }
 
     isolated deinit {
         if let pageObserver { NotificationCenter.default.removeObserver(pageObserver) }
+        if let slotObserver { NotificationCenter.default.removeObserver(slotObserver) }
     }
 
     /// A holder the size of the page, with the page in it.
@@ -55,6 +108,59 @@ final class PageHolder: NSView {
         pageObserver = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: webView, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.noteDockedRoom() }
         }
+        if let slot { dock(webView, against: slot) }
+    }
+
+    // MARK: A page at a size of its own
+
+    /// Puts the slot in while the page has a size of its own, and takes it out when it fills the holder again. WebKit
+    /// moves a docked inspector over at once either way: to the slot's edge, or back beside the page, which fills
+    /// what the inspector left it first.
+    private func updateSlot() {
+        if pageSize != nil {
+            if slot == nil {
+                let slot = DockSlot(frame: page.map { $0.superview === self ? $0.frame : bounds } ?? bounds)
+                slot.autoresizingMask = [.width, .height]
+                addSubview(slot, positioned: .below, relativeTo: nil)
+                slot.postsFrameChangedNotifications = true
+                slotObserver = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: slot, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        self?.placeSizedPage()
+                        self?.noteDockedRoom()
+                    }
+                }
+                self.slot = slot
+                if let page { dock(page, against: slot) }
+            }
+            placeSizedPage()
+        } else if let slot {
+            if let page, page.superview === self {
+                page.frame = slot.frame
+                page.autoresizingMask = [.width, .height]
+                PageCardView.apply(scale: 1, to: page)
+            }
+            if let page, page.responds(to: Self.setAttachmentView) { page.perform(Self.setAttachmentView, with: nil) }
+            if let slotObserver { NotificationCenter.default.removeObserver(slotObserver) }
+            slotObserver = nil
+            slot.removeFromSuperview()
+            self.slot = nil
+            pageScale = 1
+            noteDockedRoom()
+        }
+    }
+
+    private func dock(_ page: WKWebView, against slot: DockSlot) {
+        page.autoresizingMask = []
+        if page.responds(to: Self.setAttachmentView) { page.perform(Self.setAttachmentView, with: slot) }
+    }
+
+    /// The page at its own size in the middle of what the slot leaves it, shown smaller when it doesn't fit.
+    func placeSizedPage() {
+        guard let pageSize, slot != nil, let page, page.superview === self, page.fullscreenState == .notInFullscreen else { return }
+        let fit = PageCardView.pageFit(content: pageRoom, size: pageSize, docked: .zero, scales: PageCardView.canScale(page))
+        if page.frame != fit.frame { page.frame = fit.frame }
+        PageCardView.apply(scale: fit.scale, to: page)
+        pageScale = fit.scale
     }
 
     /// Says the docked room changed, if it did.
@@ -73,6 +179,13 @@ final class PageHolder: NSView {
         noteDockedRoom()
     }
 
+    /// A docked inspector leaves the holder as it closes, or as it moves to a window of its own.
+    override func willRemoveSubview(_ subview: NSView) {
+        super.willRemoveSubview(subview)
+        guard subview !== page, subview !== slot, subview !== expandButton else { return }
+        DispatchQueue.main.async { MainActor.assumeIsolated { InspectorTheming.noteClosed() } }
+    }
+
     /// The page back from its full screen (#204). WebKit puts it back at the frame it kept for it, which is only
     /// right if nothing moved meanwhile, and lays the page out for it only as it finishes: a page that went full
     /// screen by itself could be left laid out for the screen, with a band along its top and running past the card's
@@ -81,6 +194,11 @@ final class PageHolder: NSView {
     /// afresh, as resizing the window would.
     func settlePage(relayout: Bool) {
         guard let page, page.superview === self else { return }
+        if slot != nil {
+            placeSizedPage()
+            superview?.needsLayout = true
+            return
+        }
         if !bounds.contains(page.frame) || page.frame.isEmpty { page.frame = bounds }
         page.autoresizingMask = [.width, .height]
         superview?.needsLayout = true
@@ -158,6 +276,20 @@ final class PageHolder: NSView {
 
     override func layout() {
         super.layout()
+        placeSizedPage()
         placeExpand()
     }
+
+    /// Around a page at a size of its own the holder is empty card: a click there is the card's, and the grips beside
+    /// the page (`PageSizeHandle`) get theirs.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hit === self ? nil : hit
+    }
+}
+
+/// The room the Web Inspector docks against beside a page at a size of its own (`PageHolder`): empty, and never in
+/// the way of a click.
+final class DockSlot: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }

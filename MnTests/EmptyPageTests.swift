@@ -63,6 +63,20 @@ struct EmptyPageTests {
         #expect(EmptyPage.picture(for: space, isPrivate: true) == nil)
     }
 
+    @Test func onTheWindowsGlassThePageLetsALittleThrough() {
+        // The test host keeps the window's own glass off: spaces are solid as they come.
+        #expect(!SpaceInfo(name: "S", color: .sky).asShown.isSeeThrough)
+        var space = SpaceInfo(name: "S", color: .sky)
+        space.translucency = 0.5
+        let solid = Brand.Theme.of(space).wash
+        for appearance in [Self.light, Self.dark] {
+            let ground = resolved(EmptyPage.ground(for: space, isPrivate: false), appearance)
+            #expect(ground.alphaComponent == (Tokens.Contrast.isOpaque ? resolved(solid, appearance).alphaComponent : EmptyPage.glassAlpha))
+            #expect(ground.withAlphaComponent(1) == resolved(solid, appearance).withAlphaComponent(1))
+        }
+        #expect(EmptyPage.ground(for: space, isPrivate: true) == Tokens.Color.cardBackground)
+    }
+
     @Test func aCustomHueWashesInThatHue() {
         var space = SpaceInfo(name: "C", color: .sky)
         space.hue = 0.33

@@ -329,7 +329,7 @@ final class PaneAddressView: InteractiveView {
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { drop.entered(sender) }
     override func draggingExited(_ sender: NSDraggingInfo?) { drop.exited() }
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { drop.perform(sender) }
-    private let label = Label("", font: .systemFont(ofSize: Tokens.Pane.addressText), color: Tokens.Color.textSecondary)
+    private let label = Label("", font: .systemFont(ofSize: Tokens.Pane.addressText + 2), color: Tokens.Color.textSecondary)
     static let padding = Tokens.Space.x2 + 2
     /// Site Controls for this pane's page, at the field's end as in the sidebar's address (#160).
     let siteControls = IconButton(symbol: "slider.horizontal.3", size: PaneAddressView.buttonSide, symbolSize: Tokens.Pane.glyph - 1,
@@ -393,6 +393,22 @@ final class PaneAddressView: InteractiveView {
         return max(ceil(cell.cellSize.width) - Label.inset * 2, ink)
     }
 
+    /// The bar's own (`TopBarView.pill`): the whole room from the bar's buttons to its trailing ones, the address at its
+    /// leading end, plain text until the pointer is over it, then a field, as Dia's. Off, a pane's centered field.
+    /// Room kept at its trailing end for what lies over it there (the bar's address buttons, `TopBarView`).
+    var trailingReserve: CGFloat = 0 { didSet { if trailingReserve != oldValue { needsLayout = true } } }
+
+    /// Under the pointer, the bar shows Liquid Glass behind it (`TopBarView`) in place of the hover fill.
+    var hoverShowsGlass = false { didSet { if hoverShowsGlass != oldValue { stateDidChange(animated: false) } } }
+    var spansRoom = false {
+        didSet {
+            guard spansRoom != oldValue else { return }
+            label.alignment = spansRoom ? .left : .center
+            stateDidChange(animated: false)
+            needsLayout = true
+        }
+    }
+
     override init(frame: NSRect) {
         super.init(frame: frame)
         label.lineBreakMode = .byTruncatingMiddle
@@ -410,6 +426,7 @@ final class PaneAddressView: InteractiveView {
         addSubview(siteControls)
         _ = drop
         setAccessibilityRole(.button)
+        refreshAccessibilityLabel()
         setAccessibilityHelp(String(localized: "Edit this page’s address", comment: "VoiceOver hint of the address in a split view page's strip."))
     }
 
@@ -422,6 +439,8 @@ final class PaneAddressView: InteractiveView {
 
     override func layout() {
         super.layout()
+        // The bar's address is a capsule, as the bar's buttons' glass is; a pane's, a control.
+        layer?.cornerRadius = spansRoom ? bounds.height / 2 : Tokens.Radius.control
         let h = label.lineHeight
         let button = hasSiteControls && Self.showsButton(width: bounds.width, fitting: fittingWidth, hasText: !text.isEmpty)
         siteControls.isHidden = !button
@@ -429,7 +448,7 @@ final class PaneAddressView: InteractiveView {
         siteControls.frame = NSRect(x: bounds.width - Self.buttonInset - side, y: (bounds.height - side) / 2, width: side, height: side)
         let markRoom = notSecure ? Self.markRoom : 0
         label.frame = NSRect(x: Self.padding + markRoom - Label.inset, y: label.centeredY(in: bounds.height),
-                             width: max(0, bounds.width - Self.padding * 2 - markRoom - (button ? Self.buttonRoom : 0) + Label.inset * 2), height: h)
+                             width: max(0, bounds.width - Self.padding * 2 - markRoom - (button ? Self.buttonRoom : 0) - trailingReserve + Label.inset * 2), height: h)
         // An address too long for the strip shows its host alone, cut so its domain stays whole (#189): cut in the
         // middle, "gemini.goo…/app" would hide whose site it is.
         let fits = label.frame.width - Label.inset * 2 >= fullTextWidth - 0.5
@@ -439,6 +458,10 @@ final class PaneAddressView: InteractiveView {
         label.lineBreakMode = shown == text && fits ? .byTruncatingMiddle : AddressView.lineBreak(forName: shown)
         toolTip = shown == text && fits ? nil : text
         guard notSecure else { return }
+        if spansRoom {
+            mark.frame = NSRect(x: label.frame.minX + Label.inset - markRoom, y: 0, width: Tokens.Space.x3, height: bounds.height)
+            return
+        }
         // The mark sits just before the first letter. In a field wider than the address (centered), the address shifts
         // by half the mark so both stay centered.
         let ink = min(ceil((shown as NSString).size(withAttributes: [.font: label.font ?? Tokens.Font.body()]).width), label.frame.width - Label.inset * 2)
@@ -447,6 +470,12 @@ final class PaneAddressView: InteractiveView {
     }
 
     override func stateDidChange(animated: Bool) {
+        if spansRoom {
+            let fill: NSColor = isPressed ? Tokens.Color.pressedFill : isHovered && !hoverShowsGlass ? Tokens.Color.chromeHover : .clear
+            layer?.set(backgroundColor: cgColor(fill), animated: animated && !isHovered)
+            Tokens.Motion.withoutAnimation { layer?.borderWidth = 0 }
+            return
+        }
         // The sidebar address's look, smaller: a faint fill and a 1px edge, a step deeper under the pointer.
         let fill = isPressed ? Tokens.Color.pressedFill : isHovered ? Tokens.Color.chromeHover : Tokens.Color.chromeFill
         layer?.set(backgroundColor: cgColor(fill), animated: animated && !isHovered)

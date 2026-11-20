@@ -96,7 +96,7 @@ struct PageErrorCountTests {
         #expect(DeveloperTool.errorValue(3)?.contains("3") == true)
     }
 
-    @Test func theCountSitsOnTheConsoleOrOnMoreWhileTheConsoleIsUnderIt() {
+    @Test func theCountSitsOnMoreWhereTheConsoleIs() {
         withDefaults {
             let tab = Tab(url: URL(string: "http://localhost:3000/"), spaceID: UUID())
             let tools = DeveloperBarTools(frame: NSRect(x: 0, y: 0, width: 600, height: TopBarView.height))
@@ -106,12 +106,9 @@ struct PageErrorCountTests {
             #expect(badges().isEmpty)
             tab.countPageErrors(3)
             #expect(badges().map(\.text) == ["3"])
-            let console = badges().first?.superview
-            // Too narrow for any button: the count moves to ⋯.
-            tools.frame.size.width = Tokens.Sidebar.button
-            tools.needsLayout = true
-            tools.layoutSubtreeIfNeeded()
-            #expect(badges().count == 1 && badges().first?.superview !== console)
+            // The console is under ⋯, so the count is on ⋯, the one button the bar shows.
+            let shown = tools.subviews.compactMap { $0 as? IconButton }.filter { !$0.isHidden }
+            #expect(shown.count == 1 && badges().first?.superview === shown.first)
             tab.countPageErrors(200)
             #expect(badges().map(\.text) == ["99+"])
         }

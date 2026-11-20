@@ -28,10 +28,11 @@ enum Tokens {
 
     // MARK: - Corner radii
 
-    /// One scale, a step apart: small 4, control 6, field 8, row 10, tile 12, panel 14, large 16.
+    /// One scale, a step apart: small 4, control 6, field 8, row 10, tile 12, panel 14, large 16; and the new tab's
+    /// search, 20.
     enum Radius {
-        /// The web page card. Concentric with the window corner at an 8pt inset.
-        static let card: CGFloat = 8
+        /// The web page card, as Dia rounds its page.
+        static let card: CGFloat = 12
         /// The window's own corner. A page that meets the window's edges takes it, so the two curves match.
         static let window: CGFloat = 16
         /// The page's corners beside the sidebar when it meets the window's edges: the window's own curve, so all four
@@ -50,6 +51,9 @@ enum Tokens {
         /// Floating surfaces: command bar, peek, previews, menus.
         static let panel: CGFloat = 14
         /// Large floating surfaces that hold rounded things of their own: the tab switcher, Reader's options, the tour.
+        /// The new tab's search field: the page's one thing, softer than a panel, yet still a field once its
+        /// suggestions open under it (a capsule would not be).
+        static let search: CGFloat = 20
         static let large: CGFloat = 16
         static let thumbnail: CGFloat = 8
     }
@@ -58,6 +62,8 @@ enum Tokens {
 
     enum Metric {
         static let cardInset: CGFloat = Space.x2
+        /// The window's frame around the page: its band at the window's edges, half a card inset.
+        static let frameInset: CGFloat = Space.x1
         static let sidebarWidth: CGFloat = 240
         /// The narrowest the sidebar gets: room for the traffic lights and the toolbar's four icon buttons.
         static let sidebarMinWidth: CGFloat = 216
@@ -207,8 +213,8 @@ enum Tokens {
         static var rowText: CGFloat { scaled(TypeSize.body) }
         /// A section's label ("Personal", "Tabs", Clear): small, medium, muted.
         static var labelText: CGFloat { scaled(TypeSize.small) }
-        /// A row, and the gap between two: rows sit 32pt apart.
-        static var rowHeight: CGFloat { scaledEven(30) }
+        /// A row, and the gap between two: rows sit 34pt apart.
+        static var rowHeight: CGFloat { scaledEven(32) }
         static let rowGap: CGFloat = 2
         /// A row's favicon, or the symbol in its place.
         static var favicon: CGFloat { scaledEven(16) }
@@ -216,10 +222,10 @@ enum Tokens {
         /// Minimum title width in a split row; narrower shows only the icon.
         static func splitTitleMin(for size: Size? = nil) -> CGFloat { scaled(20, for: size) }
         /// From a row's edge to its icon, and from the icon to its title's first letter.
-        static let rowInset: CGFloat = 6
+        static let rowInset: CGFloat = 8
         static let iconGap: CGFloat = Space.x2
         /// The corners of small things in the sidebar: a row's fill, a favorite, a button.
-        static let rowRadius: CGFloat = Radius.control
+        static let rowRadius: CGFloat = Radius.row
         /// A row's own small buttons (a tab's close and mute): a 20pt target, an 11pt glyph.
         static var rowButton: CGFloat { scaledEven(20) }
         static var rowGlyph: CGFloat { scaled(11) }
@@ -675,6 +681,8 @@ enum Tokens {
         /// One shared highlight gliding from row to row in a menu, and a selection gliding between a list's places
         /// or a filter's segments: state.
         static let highlightGlide: TimeInterval = state
+        /// How long a button is held down before its menu opens in place of the click (Back's pages), as Safari's.
+        static let holdDelay: TimeInterval = 0.4
         /// A layout move with no way in or out (rows making room, a split opening): the drawer role at `drawerOut`.
         static let standard: TimeInterval = drawerOut
         /// The page shrinking into its card in the Desk, and a card growing back into the page: large.
@@ -1445,11 +1453,11 @@ enum Tokens {
         static let panelChroma = 0.02
         static let panelDarkLightness = 0.27
         static let panelDarkChroma = 0.04
-        /// The floating sidebar: how much of its glass the space's color covers, by day and at night. Enough that
-        /// it's the same color as the docked sidebar over any page, and its inks keep their contrast; the page still
-        /// shows through as soft color.
-        static let floatingCover: CGFloat = 0.88
-        static let floatingCoverDark: CGFloat = 0.9
+        /// The floating sidebar at the most See-through: how much of its glass the space's color still covers, by day
+        /// and at night. Its inks keep their contrast; the page shows through as soft color. Less See-through, more
+        /// cover, up to the solid color (`SidebarContainer.floatingCover`).
+        nonisolated(unsafe) static var floatingCover: CGFloat = 0.3
+        nonisolated(unsafe) static var floatingCoverDark: CGFloat = 0.35
         /// A page's quiet column (Settings' sections, Passwords' list): halfway between the frame and the white page.
         static let washLightness = 0.962
         static let washChroma = 0.016

@@ -11,9 +11,18 @@ enum EmptyPage {
     static func ground(for space: SpaceInfo?, isPrivate: Bool) -> NSColor {
         guard !isPrivate, let space else { return Tokens.Color.cardBackground }
         let theme = Brand.Theme.of(space)
-        guard theme.surfaceHue != nil else { return Tokens.Color.cardBackground }
-        return theme.wash
+        let solid = theme.surfaceHue != nil ? theme.wash : Tokens.Color.cardBackground
+        // On the window's own glass, Mn's own page lets a little of it through: less than the sidebar does.
+        guard space.asShown.isSeeThrough, !Tokens.Contrast.isOpaque else { return solid }
+        return NSColor(name: nil) { appearance in
+            var resolved = solid
+            appearance.performAsCurrentDrawingAppearance { resolved = solid.usingColorSpace(.sRGB) ?? solid }
+            return resolved.withAlphaComponent(glassAlpha)
+        }
     }
+
+    /// How much of Mn's own page covers the window's glass behind it.
+    nonisolated(unsafe) static var glassAlpha: CGFloat = 0.6
 
     /// The space's picture, never in a private window.
     static func picture(for space: SpaceInfo?, isPrivate: Bool) -> String? {
@@ -113,7 +122,7 @@ nonisolated enum SpaceBackground {
 /// fill. The picture is decoded only while empty (`isActive`) and released when a page opens.
 final class EmptyPageBackdrop: NSView {
     private let picture = CALayer()
-    private var ground: NSColor = Tokens.Color.cardBackground
+    private(set) var ground: NSColor = Tokens.Color.cardBackground
     /// Stored picture name, shown while active.
     private(set) var pictureName: String?
     /// Decoded picture, kept only while empty.

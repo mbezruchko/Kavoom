@@ -408,8 +408,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // With Passwords or Import in front, or no window open, these reach here rather than a browser window: that
     // window comes forward (or the closed one comes back) and does it, instead of the menu item being greyed out.
-    @objc func newTab(_ sender: Any?) { frontBrowserWindow()?.commandBar.show(mode: .newTab) }
-    @objc func openLocation(_ sender: Any?) { frontBrowserWindow()?.commandBar.show(mode: .editCurrent) }
+    @objc func newTab(_ sender: Any?) { frontBrowserWindow()?.newTab(sender) }
+    @objc func openLocation(_ sender: Any?) { frontBrowserWindow()?.openLocation(sender) }
     @objc func openDocument(_ sender: Any?) { frontBrowserWindow()?.openDocument(sender) }
     @objc func reopenClosedWindow(_ sender: Any?) { WindowManager.shared.reopenClosedWindow() }
     /// With no window open, the tab went with its window: that comes back instead.

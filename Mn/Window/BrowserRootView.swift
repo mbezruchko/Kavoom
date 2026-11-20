@@ -1,5 +1,6 @@
 import os
 import AppKit
+import WebKit
 
 /// Holds the sidebar. Docked it is invisible chrome; floating it becomes a card of glass with its own shadow: the page
 /// under it blurred, the space's color over the blur (`Frame.floatingCover`), so it stays that space's.
@@ -14,6 +15,10 @@ final class SidebarContainer: NSView {
     /// The window's own glass, while its space is see-through: floating, the sidebar is the same glass over the page,
     /// so it's the same color slid out as docked. Nil: a solid space, the page blurred under its color.
     var windowGlass: WindowGlass? { didSet { if windowGlass != oldValue { refresh() } } }
+    /// The space's See-through: floating, how much of the page shows through. None: the space's solid color.
+    var seeThrough: Double = 0 { didSet { if seeThrough != oldValue { refresh() } } }
+    /// The space's Glass: clear (Liquid Glass) or frosted, while the window's own glass doesn't decide it.
+    var prefersClearGlass = true { didSet { if prefersClearGlass != oldValue { refresh() } } }
     private let gradientLayer = CAGradientLayer()
     private let grainLayer = CALayer()
     /// Floating, the page under it is frosted, so it shows as soft color and never reads through the sidebar's own
@@ -23,7 +28,7 @@ final class SidebarContainer: NSView {
     /// Reduce Transparency, or Low Power Mode on a Mac with Liquid Glass: floating it's the space's solid color, as
     /// before glass. On battery alone it stays glass: it's there only while the sidebar is out.
     private var isGlass: Bool {
-        isFloating && !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+        isFloating && seeThrough > 0.005 && !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
             && !(SpaceInfo.hasClearGlass && ProcessInfo.processInfo.isLowPowerModeEnabled)
     }
 
@@ -151,7 +156,7 @@ final class SidebarContainer: NSView {
         liquidGlass?.frame = bounds
         Tokens.Motion.withoutAnimation {
             backdrop?.frame = sidebar.bounds
-            backdrop?.cornerRadius = isFloating ? Tokens.Radius.card : 0
+            backdrop?.cornerRadius = isFloating ? floatingRadius : 0
             placeGradient()
             grainLayer.frame = sidebar.bounds
             // The same fine noise as the window: drawn at the screen's resolution, not doubled up.
@@ -167,6 +172,12 @@ final class SidebarContainer: NSView {
         refresh()
     }
 
+    /// Floating, its corners follow the window's, inset by as much as it is: the window's radius less the gap, as Dia
+    /// has it, never tighter than a card's.
+    private var floatingRadius: CGFloat {
+        max(Tokens.Radius.card, PageCardView.attachedRadius(in: window) - BrowserRootView.floatingSidebarInset)
+    }
+
     /// Liquid Glass, made the first time the sidebar floats as glass.
     private func showLiquidGlass(_ on: Bool) {
         guard #available(macOS 26.0, *) else { return }
@@ -175,7 +186,7 @@ final class SidebarContainer: NSView {
             let made = NSGlassEffectView()
             // Regular: blurred enough that a page behind reads as color and shape, never as text under the rows.
             made.style = .regular
-            made.cornerRadius = Tokens.Radius.card
+            made.cornerRadius = floatingRadius
             addSubview(made, positioned: .below, relativeTo: sidebar)
             liquidGlass = made
             return made
@@ -188,8 +199,9 @@ final class SidebarContainer: NSView {
 
     /// Floating as glass, Liquid Glass where the Mac has it, unless the window's see-through glass is the frosting:
     /// then the frosting, as the docked sidebar shows.
-    static func usesLiquidGlass(isGlass: Bool, windowGlass: WindowGlass?, hasClearGlass: Bool = SpaceInfo.hasClearGlass) -> Bool {
-        isGlass && hasClearGlass && windowGlass?.isClear != false
+    static func usesLiquidGlass(isGlass: Bool, windowGlass: WindowGlass?, prefersClear: Bool = true,
+                                hasClearGlass: Bool = SpaceInfo.hasClearGlass) -> Bool {
+        isGlass && hasClearGlass && (windowGlass?.isClear ?? prefersClear)
     }
 
     /// The space's color as it lies over the glass: at the floating cover, see-through spaces too. Docked, a
@@ -198,8 +210,15 @@ final class SidebarContainer: NSView {
     private func overGlass(_ color: NSColor) -> CGColor {
         let solid = cgColor(color)
         guard isGlass else { return solid }
-        let cover = effectiveAppearance.isDark ? Tokens.Frame.floatingCoverDark : Tokens.Frame.floatingCover
+        let cover = Self.floatingCover(seeThrough: seeThrough, isDark: effectiveAppearance.isDark)
         return solid.copy(alpha: Self.floatingAlpha(of: solid.alpha, cover: cover)) ?? solid
+    }
+
+    /// How thick the space's color lies over the floating glass: whole when solid, thinning to `Frame.floatingCover`
+    /// as See-through goes all the way.
+    static func floatingCover(seeThrough: Double, isDark: Bool) -> CGFloat {
+        let least = isDark ? Tokens.Frame.floatingCoverDark : Tokens.Frame.floatingCover
+        return 1 - (1 - least) * CGFloat(min(max(seeThrough, 0), 1))
     }
 
     /// How thick a color of `alpha` lies over the floating glass: the cover, however thin the space's own wash.
@@ -209,14 +228,14 @@ final class SidebarContainer: NSView {
 
     private func refresh() {
         Tokens.Motion.withoutAnimation {
-            sidebar.layer?.cornerRadius = isFloating ? Tokens.Radius.card : 0
+            sidebar.layer?.cornerRadius = isFloating ? floatingRadius : 0
             // As glass the color lies once, in the backdrop: twice would thicken it.
             sidebar.layer?.backgroundColor = isFloating && !isGlass ? cgColor(tint) : nil
             // The window's own kind of glass: Liquid Glass, or the frosting where the space chose it.
-            let liquid = Self.usesLiquidGlass(isGlass: isGlass, windowGlass: windowGlass)
+            let liquid = Self.usesLiquidGlass(isGlass: isGlass, windowGlass: windowGlass, prefersClear: prefersClearGlass)
             showLiquidGlass(liquid)
             frost.isHidden = !isFloating || liquid || (!isGlass && cgColor(tint).alpha > 0.99)
-            frost.layer?.cornerRadius = Tokens.Radius.card
+            frost.layer?.cornerRadius = floatingRadius
             // The grain blends inside this clipped layer, so the color sits here too, under it, as in the window.
             backdrop?.backgroundColor = isFloating ? overGlass(tint) : nil
             backdrop?.isHidden = !isFloating
@@ -285,12 +304,22 @@ final class BrowserRootView: SpaceFrameView {
     let emptyHint = EmptySpaceMark()
     /// Behind the wordmark: the space's tint or picture (`EmptyPage`). Only read while empty.
     let emptyBackdrop = EmptyPageBackdrop()
+    /// Under the wordmark, the command bar's field at rest, as on a new tab's page (`NewTabPageView`): the window with
+    /// no tab is that page too. A click anywhere on the page opens the bar there.
+    let emptyField: NewTabPageView = {
+        let view = NewTabPageView()
+        view.mark.isHidden = true
+        view.isHidden = true
+        return view
+    }()
     var isEmpty = false {
         didSet {
             guard oldValue != isEmpty else { return }
-            // The bar above the page takes the page's color, and there's none now.
+            // The bar above the page takes the empty page's ground, or the page's color again.
             refreshGlassFrame()
+            needsLayout = true
             emptyBackdrop.isActive = isEmpty
+            emptyField.isHidden = !isEmpty || !NewTabPageView.isOn
             // Animate in-place changes; a new or restored window shows it immediately.
             guard window?.isVisible == true else {
                 emptyHint.alphaValue = isEmpty ? 1 : 0
@@ -310,6 +339,7 @@ final class BrowserRootView: SpaceFrameView {
         let kept = Library.shared.space(space.id) ?? space
         emptyBackdrop.show(ground: EmptyPage.ground(for: space, isPrivate: isPrivate),
                            picture: EmptyPage.picture(for: kept, isPrivate: isPrivate), animated: animated && window?.isVisible == true)
+        if isEmpty { topBar.pageColor = paintsTopBar ? barColor : nil }
     }
 
     /// Partway through a swipe: the empty page's wash `share` of the way to `next`'s. Its picture changes on landing.
@@ -317,6 +347,7 @@ final class BrowserRootView: SpaceFrameView {
         let kept = Library.shared.space(space.id) ?? space
         let ground = SpaceInfo.mix(EmptyPage.ground(for: space, isPrivate: false), EmptyPage.ground(for: next, isPrivate: false), by: share)
         emptyBackdrop.show(ground: ground, picture: EmptyPage.picture(for: kept, isPrivate: false), animated: false)
+        if isEmpty { topBar.pageColor = paintsTopBar ? barColor : nil }
     }
 
     /// Desk view hides the pages while their picture flies into or out of a card, so the two never show at once.
@@ -338,6 +369,10 @@ final class BrowserRootView: SpaceFrameView {
     let fourthCard = PageCardView()
     /// Every pane's card, in the group's order: the first is `card`.
     var paneCards: [PageCardView] { [card, secondCard, thirdCard, fourthCard] }
+    /// Docking from floating out, until the page has slid out from under it (`setSidebarVisible`).
+    private var arrivesDocked = false
+    /// The pages' frames moving with the sidebar as it slides; layout leaves them to it meanwhile.
+    private var cardTween: FrameTween?
     /// The cards beside the first, there only in split view.
     private var extraCards: [PageCardView] { [secondCard, thirdCard, fourthCard] }
     /// The strips between panes you drag to resize them: the line between the columns, and between the rows.
@@ -560,6 +595,7 @@ final class BrowserRootView: SpaceFrameView {
         addSubview(sidePanel)
         emptyHint.alphaValue = 0
         addSubview(emptyHint)
+        addSubview(emptyField)
         emptyBackdrop.alphaValue = 0
         card.setBackdrop(emptyBackdrop)
         emptyBackdrop.onPictureChange = { [weak self] shown in self?.emptyHint.onPicture = shown }
@@ -574,6 +610,8 @@ final class BrowserRootView: SpaceFrameView {
         }
         topBar.isHidden = true
         addSubview(topBar)
+
+
         // Never so narrow (or short) that a pane's header loses its buttons: a share of the window, and points too.
         columnHandle.onDrag = { [weak self] x in
             guard let self, var shape = self.tiles else { return }
@@ -711,9 +749,10 @@ final class BrowserRootView: SpaceFrameView {
         !sidebarVisible && (Self.isBorderless || window?.styleMask.contains(.fullScreen) == true)
     }
 
-    /// With the sidebar hidden, the page runs to the window's edges. On unless turned off in Settings.
+    /// With the sidebar hidden, the page runs to the window's edges. Off unless turned on in Settings: the page floats
+    /// inside the window, its own corners round, the window's frame showing round it.
     static var isBorderless: Bool {
-        get { UserDefaults.standard.object(forKey: "borderlessPage") as? Bool ?? true }
+        get { UserDefaults.standard.object(forKey: "borderlessPage") as? Bool ?? false }
         set {
             UserDefaults.standard.set(newValue, forKey: "borderlessPage")
             NotificationCenter.default.post(name: borderlessChanged, object: nil)
@@ -768,7 +807,7 @@ final class BrowserRootView: SpaceFrameView {
     }
 
     /// Framed, the bar is the top of the page's card; borderless or edge to edge, it starts at the window's top.
-    private var topBarInset: CGFloat { isEdgeToEdge || Self.isBorderless ? 0 : Tokens.Metric.cardInset }
+    private var topBarInset: CGFloat { isEdgeToEdge || Self.isBorderless ? 0 : Tokens.Metric.frameInset }
 
     var cardFrame: NSRect {
         let whole = pageAreaFrame
@@ -798,7 +837,7 @@ final class BrowserRootView: SpaceFrameView {
     /// `onRight`: the sidebar is on the right, and the page is the mirror image of its place beside a left one.
     static func pageArea(in bounds: NSRect, sidebarVisible: Bool, sidebarWidth: CGFloat, edgeToEdge: Bool, borderless: Bool, topBar: Bool,
                          barInset: CGFloat = 0, onRight: Bool = false) -> NSRect {
-        let inset = Tokens.Metric.cardInset
+        let inset = Tokens.Metric.frameInset
         var area: NSRect
         if edgeToEdge {
             area = bounds
@@ -847,9 +886,15 @@ final class BrowserRootView: SpaceFrameView {
         return (left, right)
     }
 
-    private static func markFrame(in page: NSRect) -> NSRect {
+    /// The wordmark just above the middle of the page, where the command bar's field sits (as on a new tab's page).
+    private static func markFrame(in page: NSRect, flipped: Bool) -> NSRect {
         let size = EmptySpaceMark.size
-        return NSRect(x: round(page.midX - size.width / 2), y: round(page.midY - size.height / 2), width: size.width, height: size.height)
+        guard NewTabPageView.isOn else {
+            return NSRect(x: round(page.midX - size.width / 2), y: round(page.midY - size.height / 2), width: size.width, height: size.height)
+        }
+        let gap = Tokens.Metric.commandBarFieldHeight / 2 + Tokens.Space.x6 - EmptySpaceMark.margin
+        let y = flipped ? page.midY - gap - size.height : page.midY + gap
+        return NSRect(x: round(page.midX - size.width / 2), y: round(y), width: size.width, height: size.height)
     }
 
     /// Every pane is a card of its own with all four corners at one radius, whichever window edge, gap, bar or other
@@ -878,9 +923,15 @@ final class BrowserRootView: SpaceFrameView {
 
     /// The bar's color: the page's, or framed, the card's own when the page has none (Settings, a PDF, Reader), so
     /// the bar is still the top of the page's card rather than a strip on the glass with the card floating under it.
-    private var barColor: NSColor? { pageColor ?? (topBarInset > 0 ? Tokens.Color.cardBackground : nil) }
+    /// With no tab chosen, the empty page's own ground, so the bar is the top of that page's card too.
+    private var barColor: NSColor? {
+        if isEmpty { return topBarInset > 0 ? emptyBackdrop.ground : nil }
+        return pageColor ?? (topBarInset > 0 ? Tokens.Color.cardBackground : nil)
+    }
 
-    private var paintsTopBar: Bool { showsTopBar && barColor != nil && tiles == nil && !isEmpty }
+    private var paintsTopBar: Bool { showsTopBar && barColor != nil && tiles == nil }
+
+
 
     /// Framed in split view under the bar, each pane whose strip is up in the bar's row is one card with it, as a page
     /// alone is with the bar: its card reaches up to the bar's top, its own ground (its page's color, or the card's)
@@ -912,10 +963,13 @@ final class BrowserRootView: SpaceFrameView {
 
     private func layoutCards() {
         let frames = tileFrames
-        emptyHint.frame = Self.markFrame(in: frames[0])
+        emptyHint.frame = Self.markFrame(in: frames[0], flipped: isFlipped)
+        emptyField.frame = frames[0]
+        emptyField.placeField(in: NSRect(origin: .zero, size: frames[0].size))
         paneCards.forEach { $0.isEdgeToEdge = isEdgeToEdge }
         let left = cardViewFrame(frames[0], at: 0)
-        card.frame = left
+        let tweening = cardTween?.isRunning == true
+        if !tweening { card.frame = left }
         card.band = left.height - frames[0].height
         topBar.pageColor = paintsTopBar ? barColor : nil
         let attached = sidebarVisible && Self.isBorderless
@@ -928,7 +982,7 @@ final class BrowserRootView: SpaceFrameView {
             if let pane {
                 extra.isHidden = false
                 let frame = cardViewFrame(pane, at: i + 1)
-                extra.frame = frame
+                if !tweening { extra.frame = frame }
                 extra.band = frame.height - pane.height
             } else {
                 extra.isHidden = !leavingCards.contains(ObjectIdentifier(extra))
@@ -955,14 +1009,18 @@ final class BrowserRootView: SpaceFrameView {
         }
     }
 
+    /// How far the sidebar floats in from the window's edges while it's slid out over the page.
+    static let floatingSidebarInset = Tokens.Space.x1
+
     var sidebarFrame: NSRect {
         Self.sidebarFrame(in: bounds, width: sidebarWidth, visible: sidebarVisible, revealed: sidebarRevealed, onRight: sidebarOnRight)
     }
 
-    /// The sidebar's frame: docked along the window's edge, floating a frame's inset in from it while slid out, or
-    /// out of sight past that edge.
+    /// The sidebar's frame: docked along the window's edge, floating a little in from it while slid out (closer than
+    /// the page's frame, as Dia's: it takes nearly the window's height, its traffic lights at its top), or out of
+    /// sight past that edge.
     static func sidebarFrame(in bounds: NSRect, width: CGFloat, visible: Bool, revealed: Bool, onRight: Bool) -> NSRect {
-        let inset = Tokens.Metric.cardInset
+        let inset = floatingSidebarInset
         if visible { return mirrored(NSRect(x: bounds.minX, y: bounds.minY, width: width, height: bounds.height), in: bounds, if: onRight) }
         let x = bounds.minX + (revealed ? inset : -width - inset * 4)
         return mirrored(NSRect(x: x, y: bounds.minY + inset, width: width, height: bounds.height - inset * 2), in: bounds, if: onRight)
@@ -1022,8 +1080,8 @@ final class BrowserRootView: SpaceFrameView {
         placeStrips(animated: false)
         layoutCards()
         layoutTopBar()
-        sidebarContainer.frame = sidebarFrame
-        sidebarContainer.isFloating = !sidebarVisible && !leavesDocked
+        sidebarContainer.frame = sidebarHeldUnder ?? sidebarFrame
+        sidebarContainer.isFloating = (!sidebarVisible && !leavesDocked) || arrivesDocked
         // Docked beside the bar above the page, the sidebar's top row stays on the bar's middle line.
         sidebarContainer.sidebar.topRowDrop = sidebarTopRowDrop
         resizeHandle.frame = Self.resizeHandleFrame(in: bounds, sidebarWidth: sidebarWidth, onRight: sidebarOnRight)
@@ -1173,8 +1231,25 @@ final class BrowserRootView: SpaceFrameView {
     /// than as a floating card whose edge would cut across the bar; it floats once it's out of sight.
     private var leavesDocked = false
 
+    /// While the docked sidebar comes or goes, it holds its docked place under the page, and the page slides over it
+    /// or off it, as Dia's does. Nil otherwise.
+    private var sidebarHeldUnder: NSRect?
+
+    /// The sidebar back to its own place and above the page again (where it floats out over it).
+    private func releaseHeldSidebar() {
+        guard sidebarHeldUnder != nil else { return }
+        sidebarHeldUnder = nil
+        sidebarContainer.layer?.removeAnimation(forKey: "opacity")
+        sidebarContainer.alphaValue = 1
+        addSubview(sidebarContainer, positioned: .above, relativeTo: attentionEdge)
+        needsLayout = true
+    }
+
     func setSidebarVisible(_ visible: Bool, animated: Bool) {
         guard visible != sidebarVisible else { return }
+        // Docked from where it floated out: it keeps its own ground as the page slides out from under it, rather than
+        // turning to see-through glass at once with the page still beneath.
+        arrivesDocked = visible && sidebarRevealed && animated && !Tokens.Motion.reduceMotion
         let oldSidebar = sidebarContainer.frame
         let oldBar = topBar.frame, oldControls = topBar.controlPositions
         topBarSlides += 1
@@ -1182,8 +1257,8 @@ final class BrowserRootView: SpaceFrameView {
         sidebarVisible = visible
         sidebarRevealed = false
         watchPointer(false)
-        leavesDocked = !visible && showsTopBar && animated && !Tokens.Motion.reduceMotion
-        sidebarContainer.isFloating = !visible && !leavesDocked
+        leavesDocked = !visible && animated && !Tokens.Motion.reduceMotion
+        sidebarContainer.isFloating = (!visible && !leavesDocked) || arrivesDocked
         // It slides however it was asked for, the keyboard included: where the sidebar went is worth seeing.
         guard animated, !Tokens.Motion.reduceMotion else {
             needsLayout = true
@@ -1195,10 +1270,25 @@ final class BrowserRootView: SpaceFrameView {
             : Self.mirrored(NSRect(x: -sidebarWidth, y: 0, width: sidebarWidth, height: bounds.height), in: bounds, if: sidebarOnRight)
         // The move and the slide that covers it reach the screen together (`Self.together`).
         let curve = visible ? Tokens.Motion.edgeSlide : Tokens.Motion.edgeTuck
-        let duration = Self.together {
-            Tokens.Motion.withoutAnimation { sidebarContainer.frame = targetSidebar }
-            // A drawer: out in `drawerIn`, back in `drawerOut`, on the drawer curve, the page and bar with it.
-            return Tokens.Motion.slide(sidebarContainer, fromOffsetX: oldSidebar.minX - targetSidebar.minX, curve: curve, fromKeyboard: true)
+        let duration: TimeInterval
+        if arrivesDocked {
+            releaseHeldSidebar()
+            duration = Self.together {
+                Tokens.Motion.withoutAnimation { sidebarContainer.frame = targetSidebar }
+                // A drawer: out in `drawerIn`, back in `drawerOut`, on the drawer curve, the page and bar with it.
+                return Tokens.Motion.slide(sidebarContainer, fromOffsetX: oldSidebar.minX - targetSidebar.minX, curve: curve, fromKeyboard: true)
+            }
+        } else {
+            // Docked to hidden and back: the sidebar stays put under the page, which slides over it or off it.
+            let docked = Self.sidebarFrame(in: bounds, width: sidebarWidth, visible: true, revealed: false, onRight: sidebarOnRight)
+            sidebarContainer.layer?.removeAllAnimations()
+            Tokens.Motion.withoutAnimation { sidebarContainer.frame = docked }
+            if sidebarHeldUnder == nil { addSubview(sidebarContainer, positioned: .below, relativeTo: paneCards.first ?? card) }
+            sidebarHeldUnder = docked
+            // Under a page you can see through (a new tab's, on the glass), the sidebar fades as it's covered rather
+            // than showing under it, and comes back in as it's uncovered.
+            if visible { sidebarContainer.alphaValue = 0 }
+            duration = curve.duration
         }
         if showsTopBar, duration > 0 {
             topBarSlideFrame = (topBarSlideFrame ?? oldBar).union(topBarFrame)
@@ -1215,18 +1305,47 @@ final class BrowserRootView: SpaceFrameView {
         refreshGlassOcclusion()
         // The bar's controls and the page move as one: nothing in the bar jumps to its new place.
         if topBarSlideFrame != nil { topBar.slideControls(from: oldControls, curve: curve) }
+        // The pages are resized on every frame of the slide rather than once, so what's on them is laid out at each
+        // width on the way and keeps up with the sidebar instead of jumping when it lands.
+        let frames = tileFrames
+        cardTween?.stop()
+        let tween = FrameTween(moves: frames.indices.map { (paneCards[$0], paneCards[$0].frame, cardViewFrame(frames[$0], at: $0)) },
+                               duration: curve.duration * Tokens.Motion.debugSlowdown, timing: curve.timing)
+        cardTween = tween
+        if Self.slideWaitsForPage, tiles == nil, card.showsPlainPage, let page = card.webView { tween.followsPage(of: card, page) }
+        // The sidebar held under the page goes back above it only once the page has finished moving, which can
+        // outlast the curve while WebKit catches up.
+        tween.start(on: self) { [weak self] in
+            guard let self, self.cardTween === tween else { return }
+            self.cardTween = nil
+            if self.arrivesDocked {
+                self.arrivesDocked = false
+                self.sidebarContainer.isFloating = !self.sidebarVisible && !self.leavesDocked
+            }
+            if self.topBarSlides == slide { self.releaseHeldSidebar() }
+            self.needsLayout = true
+        }
         Tokens.Motion.animate(curve, evenFromKeyboard: true, moves: true, {
             if self.topBarSlideFrame == nil, self.showsTopBar { self.topBar.animator().frame = self.topBarFrame }
-            let frames = self.tileFrames
-            self.card.animator().frame = self.cardViewFrame(frames[0], at: 0)
-            self.emptyHint.animator().frame = Self.markFrame(in: frames[0])
-            for i in frames.indices.dropFirst() { self.paneCards[i].animator().frame = self.cardViewFrame(frames[i], at: i) }
+            if self.sidebarHeldUnder != nil { self.sidebarContainer.animator().alphaValue = visible ? 1 : 0 }
+            self.emptyHint.animator().frame = Self.markFrame(in: frames[0], flipped: self.isFlipped)
         }, completion: {
             self.leavesDocked = false
             // Not if another slide took over meanwhile: that one ends it.
-            if self.topBarSlideFrame != nil, self.topBarSlides == slide { self.topBarSlideFrame = nil }
+            if self.topBarSlides == slide, self.topBarSlideFrame != nil { self.topBarSlideFrame = nil }
             self.needsLayout = true
         })
+    }
+
+    /// The card takes each width only once WebKit has drawn the page at it (`FrameTween.followsPage`).
+    nonisolated(unsafe) static var slideWaitsForPage = true
+
+    /// Once WebKit has drawn what the page has been asked for so far.
+    static func afterNextDraw(of page: WKWebView, _ done: @escaping () -> Void) {
+        let selector = NSSelectorFromString("_doAfterNextPresentationUpdate:")
+        guard page.responds(to: selector) else { DispatchQueue.main.async(execute: done); return }
+        let block: @convention(block) () -> Void = { DispatchQueue.main.async(execute: done) }
+        page.perform(selector, with: block)
     }
 
     /// Moves the sidebar to the window's other edge (Settings › Appearance › Sidebar on the right). Frames are final
@@ -1431,7 +1550,8 @@ final class BrowserRootView: SpaceFrameView {
     private func followPointer() {
         guard let point = pointer, !sidebarVisible, sidebarRevealed else { watchPointer(false); return }
         let wasLeaving = edgeReveal.isLeaving
-        let held = isHeld || NSEvent.pressedMouseButtons != 0
+        // A menu open (the menu bar's View, say, to dock it) holds it out too: the pointer went there on purpose.
+        let held = isHeld || NSEvent.pressedMouseButtons != 0 || RunLoop.current.currentMode == .eventTracking
         if edgeReveal.follow(at: point, time: ProcessInfo.processInfo.systemUptime, in: edgeZone, held: held) {
             let zone = edgeZone
             Self.edgeLog.notice("tuck at x=\(Int(point.x), privacy: .public) y=\(Int(point.y), privacy: .public) keeps=\(zone.keeps(at: point), privacy: .public) past=\(zone.isPast(point), privacy: .public) sidebar=\(Int(zone.sidebar.minX), privacy: .public)-\(Int(zone.sidebar.maxX), privacy: .public) active=\(NSApp.isActive, privacy: .public)")
@@ -1444,6 +1564,7 @@ final class BrowserRootView: SpaceFrameView {
     func reveal(_ show: Bool) {
         guard !sidebarVisible, show != sidebarRevealed else { return }
         if !show && isHeld { return }
+        if show { releaseHeldSidebar() }
         Self.edgeLog.notice("reveal \(show ? "out" : "in", privacy: .public)")
         let old = sidebarContainer.frame
         #if DEBUG
@@ -1924,5 +2045,134 @@ final class EmptySpaceMark: NSView {
         context.setFillColor(NSColor.black.cgColor)
         context.fillPath(using: .evenOdd)
         context.restoreGState()
+    }
+}
+
+/// Moves views' frames on every screen refresh along a curve, instead of handing the move to the render server, so
+/// they stay real views the whole way (a page's card beside the sliding sidebar).
+@MainActor
+final class FrameTween: NSObject {
+    private let moves: [(view: NSView, from: NSRect, to: NSRect)]
+    private let duration: TimeInterval
+    private let curve: (x1: Double, y1: Double, x2: Double, y2: Double)
+    private var startTime: CFTimeInterval?
+    private var link: CADisplayLink?
+    private var completion: (() -> Void)?
+    var isRunning: Bool { link != nil }
+    /// A page alone in its card: each width is drawn by WebKit before the card takes it (`followsPage`).
+    private var page: (card: PageCardView, view: WKWebView)?
+    /// The card's next frame, waiting for its page to be drawn at that width, and since when.
+    private var pending: (frame: NSRect, since: CFTimeInterval)?
+    private var reachedEnd = false
+    /// Cleared once the page misses `drawDeadline`: for the rest of the slide the card moves on every frame and the
+    /// page catches up, as Chrome's does. A light page draws a width in about 9 ms; a heavy one (a long Wikipedia
+    /// article) takes over 100, and waiting for it moved the card in a few big jumps.
+    private var followsDraws = true
+    private static let drawDeadline: CFTimeInterval = 0.012
+
+    /// The card moves only to widths its page has been drawn at. WebKit lays a page out a frame or two after its
+    /// view changes size; a card resized on every frame showed the page drawn for an older width, its content running
+    /// ahead with the card's edge and swinging back. Here the page gets each width first, inside the card as it is
+    /// (from its leading edge, so what's drawn doesn't move), and the card follows once WebKit has drawn it.
+    func followsPage(of card: PageCardView, _ view: WKWebView) { page = (card, view) }
+
+    init(moves: [(NSView, NSRect, NSRect)], duration: TimeInterval, timing: CAMediaTimingFunction) {
+        self.moves = moves.map { (view: $0.0, from: $0.1, to: $0.2) }
+        self.duration = max(duration, 0.001)
+        var a: [Float] = [0, 0], b: [Float] = [0, 0]
+        timing.getControlPoint(at: 1, values: &a)
+        timing.getControlPoint(at: 2, values: &b)
+        curve = (Double(a[0]), Double(a[1]), Double(b[0]), Double(b[1]))
+    }
+
+    func start(on view: NSView, completion: @escaping () -> Void) {
+        self.completion = completion
+        let link = view.displayLink(target: self, selector: #selector(step(_:)))
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    func stop() {
+        link?.invalidate()
+        link = nil
+        page?.card.heldWidth = nil
+        pending = nil
+    }
+
+    @objc private func step(_ link: CADisplayLink) {
+        let now = CACurrentMediaTime()
+        if startTime == nil { startTime = now }
+        if page != nil, moves.count == 1 {
+            if let pending {
+                if now - pending.since < Self.drawDeadline { return }
+                applyPending(askingNext: false)
+                followsDraws = false
+            }
+            advancePage(at: now)
+            return
+        }
+        let time = elapsed(at: now)
+        for move in moves { move.view.frame = frame(move, at: time) }
+        guard time >= 1 else { return }
+        finish()
+    }
+
+    private func elapsed(at now: CFTimeInterval) -> Double { min(1, (now - (startTime ?? now)) / duration) }
+
+    private func frame(_ move: (view: NSView, from: NSRect, to: NSRect), at time: Double) -> NSRect {
+        let p = CGFloat(progress(at: time)), f = move.from, t = move.to
+        return NSRect(x: round(f.minX + (t.minX - f.minX) * p), y: round(f.minY + (t.minY - f.minY) * p),
+                      width: round(f.width + (t.width - f.width) * p), height: round(f.height + (t.height - f.height) * p))
+    }
+
+    /// The page's card toward where it should be now: at once, or once its page is drawn at that width.
+    private func advancePage(at now: CFTimeInterval) {
+        guard let page else { return }
+        let time = elapsed(at: now)
+        let target = frame(moves[0], at: time)
+        if !followsDraws || abs(target.width - page.card.frame.width) < 0.5 {
+            page.card.frame = target
+        } else {
+            page.card.heldWidth = target.width
+            page.card.layoutSubtreeIfNeeded()
+            pending = (target, now)
+            BrowserRootView.afterNextDraw(of: page.view) { [weak self] in self?.applyPending(askingNext: true) }
+        }
+        if time >= 1 { reachedEnd = true }
+        if reachedEnd, pending == nil { finish() }
+    }
+
+    /// The page has been drawn at the card's next width: the card takes it, the page filling it again. Drawn in time,
+    /// the page is asked for the next width straight away rather than at the next display frame, which halved the
+    /// slide's pace.
+    private func applyPending(askingNext: Bool) {
+        guard let page, let next = pending else { return }
+        pending = nil
+        page.card.frame = next.frame
+        page.card.heldWidth = nil
+        page.card.layoutSubtreeIfNeeded()
+        if reachedEnd { finish(); return }
+        if askingNext, followsDraws, link != nil { advancePage(at: CACurrentMediaTime()) }
+    }
+
+    private func finish() {
+        guard link != nil else { return }
+        stop()
+        completion?()
+        completion = nil
+    }
+
+    /// The cubic Bezier's height where it has come `time` of the way across.
+    private func progress(at time: Double) -> Double {
+        func bezier(_ s: Double, _ p1: Double, _ p2: Double) -> Double {
+            let u = 1 - s
+            return 3 * u * u * s * p1 + 3 * u * s * s * p2 + s * s * s
+        }
+        var low = 0.0, high = 1.0, s = time
+        for _ in 0..<24 {
+            s = (low + high) / 2
+            if bezier(s, curve.x1, curve.x2) < time { low = s } else { high = s }
+        }
+        return bezier(s, curve.y1, curve.y2)
     }
 }

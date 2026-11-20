@@ -591,6 +591,18 @@ enum DebugBridge {
             }
             return
         }
+        if name == "focusstate" {
+            // focusstate <path>: whether Mn is active, the key window, and each window's responder chain.
+            var lines = ["active=\(NSApp.isActive) key=\(NSApp.keyWindow.map { "\(type(of: $0)) \($0.title)" } ?? "none")"]
+            for window in NSApp.windows where window.isVisible {
+                var chain: [String] = []
+                var next: NSResponder? = window.firstResponder
+                while let r = next, chain.count < 8 { chain.append("\(type(of: r))"); next = r.nextResponder }
+                lines.append("\(type(of: window)) '\(window.title)' key=\(window.isKeyWindow) main=\(window.isMainWindow): \(chain.joined(separator: " > "))")
+            }
+            try? lines.joined(separator: "\n").write(toFile: arg, atomically: true, encoding: .utf8)
+            return
+        }
         if name == "relayout" {
             // relayout: every browser window lays its pages out again, as a resize would, without coming forward.
             WindowManager.shared.controllers.forEach { $0.root.needsLayout = true; $0.root.paneCards.forEach { $0.needsLayout = true } }
@@ -606,6 +618,17 @@ enum DebugBridge {
         if name.hasPrefix("mp") { runMiniPlayer(name, arg, in: controller); return }
         if name == "pageprobe" { pageProbe(arg); return }
         if name == "scrollbench" { ScrollBench.run(arg, in: controller); return }
+        if name == "scrollprobe" {
+            // scrollprobe <path> [seconds]: the page's scroll layer each display frame, while something else scrolls it.
+            let f = arg.split(separator: " ").map(String.init)
+            guard let path = f.first, let webView = controller.selectedWebView, let root = webView.layer else { return }
+            let probe = ScrollProbe(root: root, path: path, seconds: f.count > 1 ? Double(f[1]) ?? 4 : 4)
+            ScrollProbe.running = probe
+            probe.start(in: webView)
+            return
+        }
+        if name == "slidebench" { SlideBench.run(arg, in: controller); return }
+        if name == "slidewait" { BrowserRootView.slideWaitsForPage = arg != "off"; return }
         // updateready <version>|off: a pretend staged update (Restart only logs); updatedismiss: the card's close
         // button; updatestate <path>: menu title and staged update (JSON).
         if name == "updateready" { Updater.shared.debugStage(arg == "off" || arg.isEmpty ? nil : arg); return }
@@ -746,6 +769,10 @@ enum DebugBridge {
         case "enter": controller.commandBar.debugEnter()
         case "edit": controller.commandBar.show(mode: .editCurrent); if !arg.isEmpty { controller.commandBar.debugType(arg) }
         case "dismissbar": controller.commandBar.dismiss()
+        // do <selector>: a menu action on the window, as its keys would send it (`do newTab:`).
+        case "do":
+            let action = NSSelectorFromString(arg)
+            if controller.responds(to: action) { controller.perform(action, with: nil) } else { debugLog("do \(arg): no such action") }
         // bardrag <dx> <dy> [hold]: drags the open bar by its edge (hold: keeps the guides); barreset: double-clicks
         // its edge; barframe: logs its frame.
         case "bardrag":
@@ -753,6 +780,9 @@ enum DebugBridge {
             let n = f.prefix(2).compactMap { Double($0) }
             if n.count == 2 { controller.commandBar.debugDrag(n[0], n[1], ending: f.dropFirst(2).first != "hold") }
         case "barreset": controller.commandBar.debugResetPosition()
+        case "ntp":
+            let card = controller.root.card, page = card.webView as? BrowserWebView
+            debugLog("ntp shows=\(card.showsNewTabPage) web=\(card.webView != nil) owner=\(page?.owner?.displayTitle ?? "nil") url=\(page?.owner?.url?.absoluteString ?? "nil") selected=\(controller.selectedTab?.displayTitle ?? "nil") same=\(page?.owner === controller.selectedTab) \(card.debugNewTabState)")
         case "barframe": debugLog("barframe \(NSStringFromRect(controller.commandBar.debugPanelFrame)) overlay=\(NSStringFromRect(controller.root.overlay.bounds)) page=\(NSStringFromRect(controller.root.cardFrame))")
         case "permprompt":
             if arg == "app" {
@@ -1393,7 +1423,7 @@ enum DebugBridge {
                 controller.root.layoutSubtreeIfNeeded()
                 let holder = tab.pageHolder
                 let subs = (holder?.subviews ?? []).map { "\(type(of: $0)) \(Int($0.frame.width))x\(Int($0.frame.height))" }.joined(separator: " | ")
-                debugLog("devsize => chose=\(tab.developer.size.map { "\(Int($0.width))x\(Int($0.height))" } ?? "fill") card=\(controller.root.card.pageSize.map { "\(Int($0.width))x\(Int($0.height))" } ?? "fill") holder=\(holder.map { NSStringFromRect($0.frame) } ?? "-") docked=\(holder.map { NSStringFromSize($0.dockedRoom) } ?? "-") subs: \(subs) color=\(tab.pageColor != nil) scale=\(controller.root.card.pageScale)")
+                debugLog("devsize => chose=\(tab.developer.size.map { "\(Int($0.width))x\(Int($0.height))" } ?? "fill") card=\(controller.root.card.pageSize.map { "\(Int($0.width))x\(Int($0.height))" } ?? "fill") holder=\(holder.map { NSStringFromRect($0.frame) } ?? "-") docked=\(holder.map { NSStringFromSize($0.dockedRoom) } ?? "-") subs: \(subs) color=\(tab.pageColor != nil) scale=\(controller.root.card.pageScale) grips=\(controller.root.card.debugGrips)")
             }
         // devbar on|off: Settings › Developer › Tools above the page. devbar: where the tools are, in the debug log.
         case "devbar":
@@ -1433,7 +1463,9 @@ enum DebugBridge {
                 let tab = controller.tabManager.selectedTab?.darkPage
                 let color = controller.tabManager.selectedTab?.pageColor.map(DarkPages.hex) ?? "none"
                 let look = controller.selectedWebView?.appearance?.name.rawValue ?? "none"
-                debugLog("darkstate => \(result) tab=\(String(describing: tab)) pageColor=\(color) look=\(look)")
+                let under = controller.selectedWebView?.underPageBackgroundColor.map(DarkPages.hex) ?? "none"
+                let theme = controller.selectedWebView?.themeColor.map(DarkPages.hex) ?? "none"
+                debugLog("darkstate => \(result) tab=\(String(describing: tab)) pageColor=\(color) under=\(under) theme=\(theme) look=\(look)")
             }
         // darkseen forget: drops the profile's sites seen dark, as clearing History does.
         case "darkseen": if arg == "forget" { DarkSeen.forget(in: controller.tabManager.profile.store) }
@@ -2009,7 +2041,29 @@ enum DebugBridge {
         case "inspector":
             // inspector [toggle|console|pick|themeon|themeoff|css <path>]: does it, then logs whether the inspector shows,
             // is picking an element and has Mn's theme in it. css puts that file's CSS in place of the app's copy.
+            // js <code> runs the code in the inspector's own page and logs what it gives back. tweaks <path> runs that JS
+            // file in place of the app's inspector-tweaks.js.
+            if arg.hasPrefix("js ") {
+                let code = String(arg.dropFirst(3))
+                Task { @MainActor in
+                    guard let inspector = WebInspector.of(controller.selectedWebView), let frontend = WebInspector.frontend(of: inspector) else {
+                        debugLog("inspector js => no inspector")
+                        return
+                    }
+                    do {
+                        let result = try await frontend.callAsyncJavaScript("""
+                            const value = await (\(code));
+                            return typeof value === "string" ? value : JSON.stringify(value);
+                            """, arguments: [:], in: nil, contentWorld: .page)
+                        debugLog("inspector js => \(result.map { "\($0)" } ?? "nil")")
+                    } catch {
+                        debugLog("inspector js => error: \(error)")
+                    }
+                }
+                break
+            }
             if arg.hasPrefix("css ") { InspectorTheming.reload(from: String(arg.dropFirst(4))) }
+            if arg.hasPrefix("tweaks ") { InspectorTheming.reloadTweaks(from: String(arg.dropFirst(7))) }
             switch arg {
             case "toggle": controller.showWebInspector(nil)
             case "themeon": DeveloperTools.themesInspector = true
@@ -2196,8 +2250,13 @@ enum DebugBridge {
                 try? png.write(to: URL(fileURLWithPath: arg))
             }
         case "swipestep":
-            // swipestep back|forward <0...1> | off: holds the front page mid-swipe.
+            // swipestep back|forward <0...1> | off: holds the front page mid-swipe; held ready, its history opens.
+            // swipestep history <n>: moves n items down that history; then swipestep back (no number) lets go there.
             let f = arg.split(separator: " ")
+            if f.first == "history", f.count > 1, let steps = Int(f[1]) {
+                (controller.selectedTab?.webView as? BrowserWebView)?.debugMoveSwipeHistory(steps)
+                break
+            }
             let direction = f.first == "forward" ? 1 : -1
             let value = f.count > 1 ? Double(f[1]).map { CGFloat($0) } : nil
             (controller.selectedTab?.webView as? BrowserWebView)?.debugHoldSwipe(direction: direction, progress: value)
@@ -2807,6 +2866,45 @@ enum DebugBridge {
             let favorites = Library.shared.favoriteSplits.map(names)
             let splits = controller.tabManager.splits.map { pair in pair.ids.compactMap { controller.tabManager.tab(with: $0)?.displayTitle.prefix(12).description }.joined(separator: "|") + " \(pair.shape.regions.map(\.rawValue))" }
             debugLog("pinstate pinned=\(pinned) favorites=\(favorites) onscreen=\(splits) tabs=\(controller.tabManager.currentTabs.map { $0.displayTitle.prefix(12) })")
+        case "themefx":
+            // themefx on|off: AppKit's own effect view under the content, at the window's root.
+            for case let view as NSVisualEffectView in controller.window?.contentView?.superview?.subviews ?? [] { view.isHidden = arg == "off" }
+        case "holdhistory":
+            // holdhistory back|forward: what holding Back or Forward down opens.
+            let back = arg != "forward"
+            _ = (back ? controller.sidebar.backButton : controller.sidebar.forwardButton).onHold?()
+        case "rightmenu":
+            // rightmenu <index>: chooses that item of Back's right-click menu.
+            if let menu = BrowserWindowController.historyMenu(of: controller.selectedWebView, back: true), let index = Int(arg) {
+                menu.performActionForItem(at: index)
+            }
+        case "menupick":
+            // menupick <index>: highlights that item of the open Mn menu and chooses it, as Return does.
+            guard let menu = MenuPanel.current, let index = Int(arg) else { break }
+            menu.highlightItem(index)
+            if let enter = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                                            characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36) {
+                _ = menu.handleKey(enter)
+            }
+        case "pullshow": (controller.selectedWebView as? BrowserWebView)?.pullToRefresh.debugShow(CGFloat(Double(arg) ?? 0))
+        case "haptic":
+            // haptic <id>: keeps that waveform for the app's taps from now on, and plays it in 2 s (a finger on the pad).
+            if let id = Int32(arg) { Haptics.actuation = id }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MainActor.assumeIsolated { Haptics.pageGesture() } }
+        case "drawsbg":
+            // drawsbg <path> [on]: whether the page draws its own background (an opaque web view), set on when asked.
+            let f = arg.split(separator: " ").map(String.init)
+            guard let path = f.first, let webView = controller.selectedWebView else { break }
+            if f.count > 1 { webView.setValue(f[1] == "on", forKey: "drawsBackground") }
+            var opaque: [String] = []
+            var stack = [webView.layer].compactMap { $0 }
+            while let l = stack.popLast(), opaque.count < 40 {
+                if l.isOpaque || l.contentsAreFlipped() == false && l.backgroundColor?.alpha == 1 { opaque.append("\(l.name ?? String(describing: type(of: l))) opaque=\(l.isOpaque) bg=\(l.backgroundColor?.alpha ?? -1) \(Int(l.bounds.width))x\(Int(l.bounds.height))") }
+                stack.append(contentsOf: l.sublayers ?? [])
+            }
+            let info = "drawsBackground=\(webView.value(forKey: "drawsBackground") ?? "?") windowOpaque=\(webView.window?.isOpaque ?? false)\n" + opaque.joined(separator: "\n")
+            try? info.write(toFile: path, atomically: true, encoding: .utf8)
+        case "cardfx": controller.root.paneCards.forEach { $0.debugEffects(arg) }
         case "pagecorner":
             PageCardView.attachedRadiusOverride = Double(arg).map { CGFloat($0) }; controller.root.paneCards.forEach { $0.needsLayout = true }
         case "spacedepth":
@@ -2824,6 +2922,34 @@ enum DebugBridge {
                 SpaceLook.presets[i].apply(to: &look)
                 Library.shared.setLook(look)
             }
+        case "panelglass":
+            // panelglass <wash 0-1> [tint 0-1]: how thick the space's panel color lies over a panel's glass, and tints it.
+            let f = arg.split(separator: " ").compactMap { Double($0) }
+            if let wash = f.first { FloatingPanelView.glassWash = CGFloat(wash) }
+            if f.count > 1 { FloatingPanelView.glassTint = CGFloat(f[1]) }
+            Brand.themeChanged.send()
+        case "windowmaterial":
+            // windowmaterial <glass|sidebar|underWindow|window|hud|fullScreen|menu|popover|headerView|sheet>: what blurs the desktop behind the frame.
+            let materials: [String: NSVisualEffectView.Material] = ["sidebar": .sidebar, "underWindow": .underWindowBackground, "window": .windowBackground,
+                                                                     "hud": .hudWindow, "fullScreen": .fullScreenUI, "menu": .menu, "popover": .popover,
+                                                                     "headerView": .headerView, "sheet": .sheet, "underPage": .underPageBackground]
+            SpaceFrameView.frost = materials[arg]
+            NotificationCenter.default.post(name: PowerSaving.changed, object: nil)
+        case "floatcover":
+            // floatcover <light 0-1> [dark 0-1]: how much of the slid-out sidebar's glass the space's color covers.
+            let f = arg.split(separator: " ").compactMap { Double($0) }
+            if let light = f.first { Tokens.Frame.floatingCover = CGFloat(light); Tokens.Frame.floatingCoverDark = CGFloat(f.count > 1 ? f[1] : light) }
+            NotificationCenter.default.post(name: PowerSaving.changed, object: nil)
+        case "pageglass":
+            // pageglass <0-1>: how much of Mn's own page covers the window's glass behind it.
+            if let alpha = Double(arg) { EmptyPage.glassAlpha = CGFloat(alpha) }
+            NotificationCenter.default.post(name: PowerSaving.changed, object: nil)
+        case "windowglass":
+            // windowglass <see-through 0-1> [dulling 0-1]: the window's own glass for spaces that haven't chosen.
+            let f = arg.split(separator: " ").compactMap { Double($0) }
+            if let amount = f.first { SpaceInfo.windowGlass = amount }
+            if f.count > 1 { SpaceInfo.windowGlassDulling = f[1] }
+            NotificationCenter.default.post(name: PowerSaving.changed, object: nil)
         case "spacelook":
             // spacelook <hue 0-360> <second hue or -> <see-through 0-1> [clear]: the current space's color, gradient and glass.
             let f = arg.split(separator: " ").map(String.init)
@@ -2834,6 +2960,13 @@ enum DebugBridge {
             look.hue2 = Double(f[1]).map { $0 / 360 }
             look.intensity2 = look.hue2 == nil ? nil : 0.6
             look.translucency = Double(f[2]).flatMap { $0 > 0 ? $0 : nil }
+            Library.shared.setLook(look)
+        case "spaceclear":
+            // spaceclear <0-1> [frosted]: the current space's See-through and its Glass.
+            guard var look = Library.shared.space(controller.tabManager.currentSpaceID) else { break }
+            let f = arg.split(separator: " ").map(String.init)
+            look.translucency = f.first.flatMap(Double.init).flatMap { $0 > 0 ? $0 : nil }
+            look.clearGlass = f.count > 1 && f[1] == "frosted" ? false : nil
             Library.shared.setLook(look)
         case "addfav", "addpin":
             // addfav <url> <title>, addpin <url> <title>: a favorite or a pinned page, without loading its page.
@@ -3190,6 +3323,68 @@ enum TrafficLightWatch {
 #endif
 
 #if DEBUG
+/// slidebench <path> [toggles]: hides and shows the sidebar that many times (6 by default), sampling the page card's
+/// frame on every display frame; writes per-slide stats (JSON): how long it moved, how often its frame changed, the
+/// longest wait between changes and the biggest jump.
+@MainActor
+enum SlideBench {
+    private final class Sampler: NSObject {
+        var samples: [(t: CFTimeInterval, x: CGFloat, w: CGFloat)] = []
+        weak var card: NSView?
+        @objc func fire(_ link: CADisplayLink) {
+            guard let card else { return }
+            samples.append((link.timestamp, card.frame.minX, card.frame.width))
+        }
+    }
+
+    static func run(_ arg: String, in controller: BrowserWindowController) {
+        let f = arg.split(separator: " ").map(String.init)
+        guard let path = f.first else { return }
+        let toggles = f.count > 1 ? Int(f[1]) ?? 6 : 6
+        let root = controller.root
+        let sampler = Sampler()
+        sampler.card = root.card
+        let link = root.displayLink(target: sampler, selector: #selector(Sampler.fire(_:)))
+        link.add(to: .main, forMode: .common)
+        var slides: [[String: Any]] = []
+        func slide(_ n: Int) {
+            guard n < toggles else {
+                link.invalidate()
+                let all = slides
+                let data = try? JSONSerialization.data(withJSONObject: ["slides": all, "page": controller.selectedTab?.url?.absoluteString ?? "-",
+                                                                       "screenFPS": root.window?.screen?.maximumFramesPerSecond ?? 0],
+                                                       options: [.prettyPrinted, .sortedKeys])
+                try? data?.write(to: URL(fileURLWithPath: path))
+                return
+            }
+            sampler.samples = []
+            let start = CACurrentMediaTime()
+            let hiding = root.sidebarVisible
+            controller.toggleBrowserSidebar(nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                let s = sampler.samples.filter { $0.t >= start }
+                var changes: [(t: CFTimeInterval, x: CGFloat, w: CGFloat)] = []
+                for (i, sample) in s.enumerated() where i == 0 || sample.x != s[i - 1].x || sample.w != s[i - 1].w { changes.append(sample) }
+                let moving = changes.dropFirst()
+                let first = moving.first?.t ?? start, last = moving.last?.t ?? start
+                var gaps: [Double] = [], jumps: [Double] = []
+                for (a, b) in zip(changes.dropFirst(), changes.dropFirst(2)) {
+                    gaps.append((b.t - a.t) * 1000)
+                    jumps.append(Double(max(abs(b.x - a.x), abs(b.w - a.w))))
+                }
+                let frames = zip(s, s.dropFirst()).map { ($1.t - $0.t) * 1000 }
+                slides.append(["direction": hiding ? "hide" : "show", "startDelayMs": (first - start) * 1000,
+                               "movingMs": (last - first) * 1000, "frameChanges": moving.count,
+                               "maxGapMs": gaps.max() ?? 0, "meanGapMs": gaps.isEmpty ? 0 : gaps.reduce(0, +) / Double(gaps.count),
+                               "maxJumpPt": jumps.max() ?? 0, "displayTicks": s.count,
+                               "droppedTicks": frames.filter { $0 > 1000 / 120 * 1.5 }.count])
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { slide(n + 1) }
+            }
+        }
+        slide(0)
+    }
+}
+
 /// scrollbench <path> [seconds] [js|wheel] [points per frame]: scrolls the front page and writes frame gaps (JSON), in
 /// the page (animation frames) and on the main thread (display link). `js` uses `scrollBy`; `wheel` sends synthetic
 /// trackpad events to the web view only.
@@ -3327,4 +3522,86 @@ enum ScrollBench {
         }
     }
 }
+/// Each display frame, how far WebKit's scrolled layer has moved (the page's scroll position as the UI process shows
+/// it), for `seconds`; then JSON to `path`. The layer is the one whose bounds origin moves most in the first ticks
+/// of motion; after that only it is read, so the probe itself costs next to nothing.
+final class ScrollProbe: NSObject {
+    private let root: CALayer
+    private let path: String
+    private let seconds: Double
+    private var link: CADisplayLink?
+    private var start: CFTimeInterval = 0
+    private var candidates: [(CALayer, CGFloat)] = []
+    private var travel: [ObjectIdentifier: CGFloat] = [:]
+    private var tracked: CALayer?
+    private var lastY: CGFloat?
+    private var samples: [[Double]] = []
+    private var scanTicks = 0
+    private var lastTimestamp: CFTimeInterval = 0
+    private var tickGaps: [Double] = []
+    private var movers: [String] = []
+
+    init(root: CALayer, path: String, seconds: Double) {
+        self.root = root; self.path = path; self.seconds = seconds
+    }
+
+    func start(in view: NSView) {
+        let link = view.displayLink(target: self, selector: #selector(tick(_:)))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 120, maximum: 120, preferred: 120)
+        link.add(to: .main, forMode: .common)
+        self.link = link
+        start = CACurrentMediaTime()
+        snapshot()
+    }
+
+    private func allLayers() -> [CALayer] {
+        var out: [CALayer] = [], stack = [root]
+        while let l = stack.popLast(), out.count < 6000 { out.append(l); stack.append(contentsOf: l.sublayers ?? []) }
+        return out
+    }
+
+    private static func offset(_ l: CALayer) -> CGFloat { l.bounds.origin.y - l.position.y }
+    private func snapshot() { candidates = allLayers().map { ($0, Self.offset($0)) } }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        if lastTimestamp > 0 { tickGaps.append((link.timestamp - lastTimestamp) * 1000) }
+        lastTimestamp = link.timestamp
+        let now = CACurrentMediaTime()
+        if tracked == nil {
+            // Until something scrolls, find what moves.
+            for (layer, y) in candidates {
+                let d = abs(Self.offset(layer) - y)
+                if d > 0 { travel[ObjectIdentifier(layer), default: 0] += d }
+            }
+            if !travel.isEmpty { scanTicks += 1 }
+            // The frame's own scrolled contents when it moved; else whatever moved most.
+            let named = travel.first { key, _ in candidates.first(where: { ObjectIdentifier($0.0) == key })?.0.name?.contains("frame scrolled contents") == true }
+            if scanTicks >= 6, let best = named ?? travel.max(by: { $0.value < $1.value }),
+               let layer = candidates.first(where: { ObjectIdentifier($0.0) == best.key })?.0 {
+                tracked = layer
+                movers = travel.sorted { $0.value > $1.value }.prefix(10).compactMap { key, value in
+                    candidates.first(where: { ObjectIdentifier($0.0) == key }).map { "\(value) \($0.0.name ?? String(describing: type(of: $0.0)))" }
+                }
+            }
+            snapshot()
+        }
+        if let tracked {
+            let y = Self.offset(tracked)
+            samples.append([((link.timestamp - start) * 1000 * 10).rounded() / 10, Double(y - (lastY ?? y))])
+            lastY = y
+        }
+        if now - start > seconds { finish() }
+    }
+
+    private func finish() {
+        link?.invalidate(); link = nil
+        let result: [String: Any] = ["samples": samples, "tickGaps": tickGaps.map { ($0 * 10).rounded() / 10 },
+                                     "movers": movers, "tracked": tracked.map { String(describing: type(of: $0)) + " " + ($0.name ?? "") } ?? "none"]
+        if let data = try? JSONSerialization.data(withJSONObject: result) { FileManager.default.createFile(atPath: path, contents: data) }
+        ScrollProbe.running = nil
+    }
+
+    static var running: ScrollProbe?
+}
+
 #endif

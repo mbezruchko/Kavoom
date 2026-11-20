@@ -1074,6 +1074,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private let nestToggle = Toggle()
     private let shareTabsToggle = Toggle()
     private let swipeToggle = Toggle()
+    private let hapticToggle = Toggle()
     private let miniToggle = Toggle()
     private let energyToggle = Toggle()
     private let languagePicker = DropdownButton()
@@ -1380,7 +1381,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
                                         control: developerBarToggle))
         developerInspectorThemeToggle.onChange = { on in DeveloperTools.themesInspector = on }
         developerToolsGroup.add(FormRow(title: String(localized: "Custom DevTools theme", comment: "A setting in Settings › Developer: the Web Inspector in Mn's own colors and type."),
-                                        detail: String(localized: "The Web Inspector in Mn’s colors and type, light or dark as your Mac is. Off, it looks as WebKit draws it.",
+                                        detail: String(localized: "The Web Inspector looks and works like Chrome DevTools: its colors, type and keyboard shortcuts, light or dark as your Mac is. Off, it’s as WebKit makes it.",
                                                        comment: "Explanation under “Custom DevTools theme” in Settings › Developer."),
                                         control: developerInspectorThemeToggle))
         developerTrustToggle.onChange = { on in DeveloperTools.trustsLocalServers = on }
@@ -1598,6 +1599,13 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         tabsGroup.add(FormRow(title: String(localized: "Swipe to go back and forward", comment: "A setting in Settings › Tabs: two fingers sideways on the trackpad go back or forward."),
                               detail: String(localized: "Two fingers sideways on the trackpad. When off, websites get every swipe.", comment: "Explanation under “Swipe to go back and forward” in Settings › Tabs."),
                               control: swipeToggle))
+        hapticToggle.onChange = { on in Haptics.pageGesturesTap = on }
+        let hapticRow = FormRow(title: String(localized: "Haptic feedback", comment: "A setting in Settings › Tabs: the trackpad taps when a pull reloads the page or a swipe goes back or forward."),
+                                detail: String(localized: "A light tap on the trackpad when pulling down reloads the page, or a swipe goes back or forward.",
+                                               comment: "Explanation under “Haptic feedback” in Settings › Tabs."),
+                                control: hapticToggle)
+        hapticRow.keywords = String(localized: "haptic vibration tap click trackpad force touch feedback pull to refresh reload swipe", comment: "Words that find the Haptic feedback setting with Find a setting in Settings. Not shown.")
+        tabsGroup.add(hapticRow)
         pinOfferToggle.onChange = { on in BrowserWindowController.offersToPinWanderedPage = on }
         tabsGroup.add(FormRow(title: String(localized: "Offer to pin the page you moved to", comment: "A setting in Settings › Tabs."),
                               detail: String(localized: "After you close a pinned tab that went to another page, like a new chat.", comment: "Explanation under “Offer to pin the page you moved to” in Settings › Tabs."),
@@ -3570,6 +3578,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         shareTabsToggle.isOn = TabStore.windowsShareTabs
         ownProfileToggle.isOn = Library.newSpacesGetOwnProfile
         swipeToggle.isOn = SwipeNavigator.isOn
+        hapticToggle.isOn = Haptics.pageGesturesTap
         miniToggle.isOn = MiniWindowController.opensExternalLinks
         miniKeys.keys = Shortcuts.allItems.first { $0.action == #selector(AppDelegate.newMiniWindow(_:)) }.map(Shortcuts.caps) ?? []
         energyToggle.isOn = EnergyWatch.sleepsBusyTabs

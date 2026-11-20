@@ -77,25 +77,20 @@ struct DeveloperBarToolsTests {
 
     @Test func theyAskForTheRoomTheyNeedAndNoMore() {
         let tools = DeveloperBarTools()
-        // Not in a bar: as with the address in it, the tools alone.
-        #expect(tools.width(fitting: 2000) == all)
+        // Not in a bar: as with the address in it, ⋯ alone, every tool under it.
+        #expect(tools.width(fitting: 2000) == Tokens.Sidebar.button)
         #expect(tools.width(fitting: Tokens.Sidebar.button - 1) == 0)
     }
 
     @Test func theySitAtTheTrailingEndOfTheRoomTheyAreGiven() {
         let tools = DeveloperBarTools(frame: NSRect(x: 0, y: 0, width: 400, height: TopBarView.height))
         tools.layoutSubtreeIfNeeded()
-        #expect(tools.shown == DeveloperBarTools.parts.count)
+        // ⋯ alone, ending where the room does, on the bar's middle line; every part is under it.
+        #expect(tools.shown == 0)
         let buttons = tools.subviews.compactMap { $0 as? IconButton }.filter { !$0.isHidden }
-        // ⋯ ends where the room does, the others run up to it, all on the bar's middle line.
-        #expect(buttons.map(\.frame.maxX).max() == 400)
-        #expect(buttons.map(\.frame.minX).min() == 400 - all)
-        #expect(Set(buttons.map(\.frame.midY)) == [TopBarView.height / 2])
-        // Narrower than they need: the last ones are under ⋯.
-        tools.frame.size.width = Tokens.Sidebar.button * 2 + DeveloperBarTools.lineRoom
-        tools.needsLayout = true
-        tools.layoutSubtreeIfNeeded()
-        #expect(tools.shown == 1)
+        #expect(buttons.count == 1)
+        #expect(buttons.first?.frame.maxX == 400)
+        #expect(buttons.first?.frame.midY == TopBarView.height / 2)
     }
 
     @Test func everyToolIsReachable() {
@@ -133,13 +128,14 @@ struct DeveloperBarToolsTests {
         bar.layoutSubtreeIfNeeded()
         // Too narrow for every button beside the address: the address keeps its least, the buttons give way.
         #expect(address.frame.width >= TopBarView.addressMinWidth)
-        #expect(tools.shown < DeveloperBarTools.parts.count)
+        #expect(tools.shown == 0)
         #expect(tools.frame.minX >= address.frame.maxX)
-        // Wide enough: all of them.
+        // Wider: still ⋯ alone, the address taking the rest.
         bar.frame.size.width = 1200
         bar.needsLayout = true
         bar.layoutSubtreeIfNeeded()
-        #expect(tools.shown == DeveloperBarTools.parts.count)
+        #expect(tools.shown == 0)
+        #expect(tools.frame.width == Tokens.Sidebar.button)
         // Taken away, the address has the bar to itself again.
         bar.accessory = nil
         bar.layoutSubtreeIfNeeded()

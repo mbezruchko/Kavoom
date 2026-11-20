@@ -553,7 +553,8 @@
     // An app that draws a light loading screen, then its own dark, by a style its watched parts don't show.
     for (const t of [600, 2000, 5000, 10000]) setTimeout(() => checkSoon(0), t);
   });
-  addEventListener('pageshow', (e) => { if (e.persisted) check(); });
+  // Back from the back-forward cache, the tab may hold another page's look since: said again even if unchanged here.
+  addEventListener('pageshow', (e) => { if (e.persisted) { lastSent = null; check(); } });
   // The look the page is asked for changed (the Mac's, or a site's choice): a site that follows it switches its theme.
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', themeChanged);
 

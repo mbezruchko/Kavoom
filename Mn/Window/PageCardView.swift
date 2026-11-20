@@ -51,18 +51,57 @@ final class PageCardView: NSView {
     /// The page's own color (`Tab.pageColor`), for the card's ground and what lies on it. None for a page at a
     /// size of its own: it stands on plain ground, so its edges show.
     var pageColor: NSColor? { pageSize == nil ? (webView as? BrowserWebView)?.owner?.pageColor : nil }
+    /// The color the bar above the page takes, as the top of this card: the page's, or around a page at a size of its
+    /// own, the ground it stands on, so the bar stays the card's top, as Chrome's device mode keeps its toolbar on it.
+    var barColor: NSColor? { showsNewTabPage ? newTabGround : pageSize != nil ? ground : pageColor }
     /// The card's color wherever the page isn't: the page's own, so a split's two cards each have theirs; the plain
     /// card's with no page, under what covers it, or around a page at a size of its own.
     /// Around a page at a size of its own, the backdrop a PDF's pages lie on: the page reads as a sheet on it, as a
     /// device's screen does in a responsive view, whatever color the page is.
-    private var ground: NSColor { pageColor ?? (pageSize != nil ? Tokens.Color.pdfBackdrop : Tokens.Color.cardBackground) }
+    private var ground: NSColor {
+        if showsNewTabPage { return newTabGround }
+        return pageColor ?? (pageSize != nil ? Tokens.Color.pdfBackdrop : Tokens.Color.cardBackground)
+    }
     /// A hairline around a page at a size of its own, so its edges show on any backdrop, light page or dark.
     private let pageOutline = ColorView(color: Tokens.Color.cardEdge)
+    /// Above a page at a size of its own, shown as itself: the page's look and size (`DeviceToolbar`).
+    let deviceToolbar = DeviceToolbar()
+    /// A new, empty tab's page (⌘T): Mn's own, the space's ground (`newTabGround`) with the wordmark over where the
+    /// command bar opens, as Dia's new tab is. A click on it opens the bar again (`onNewTabPageClick`).
+    let newTabPage = NewTabPageView()
+    var newTabGround: NSColor = Tokens.Color.cardBackground {
+        didSet {
+            guard newTabGround != oldValue else { return }
+            if showsNewTabPage { Tokens.Motion.withoutAnimation { surface.layer?.backgroundColor = cgColor(ground) } }
+        }
+    }
+
+    /// The new tab's page in another space's ground: cross-faded into it when `animated`, as the window's color is.
+    func setNewTabGround(_ color: NSColor, animated: Bool) {
+        if animated, showsNewTabPage, color != newTabGround {
+            let fade = CATransition()
+            fade.type = .fade
+            fade.duration = Tokens.Motion.large
+            fade.timingFunction = Tokens.Motion.drawer
+            newTabPage.layer?.add(fade, forKey: "ground")
+            surface.layer?.add(fade, forKey: "ground")
+        }
+        newTabGround = color
+    }
+    /// Whether the new tab page draws its field: not while the command bar is open over it.
+    var showsNewTabField = true { didSet { newTabPage.field.isHidden = !showsNewTabField } }
+    var onNewTabPageClick: (() -> Void)? {
+        get { newTabPage.onClick }
+        set { newTabPage.onClick = newValue }
+    }
+    /// The tab shown is new and empty, and nothing covers its page.
+    var showsNewTabPage: Bool { NewTabPageView.isOn && (webView as? BrowserWebView)?.owner?.isBlank == true && document == nil && overlay == nil }
     /// The page's part of the card, in the superview's terms: under the band.
     var pageFrame: NSRect { NSRect(x: frame.minX, y: frame.minY + band, width: frame.width, height: max(0, frame.height - band)) }
     /// The page at a size of its own rather than filling the card: in the middle of its room, the card's plain
-    /// ground around it. What's docked beside the page (the Web Inspector) is beside it, not in it:
-    /// the page keeps its size. What covers the page (a PDF, Settings, Reader) fills the room as ever.
+    /// ground around it. The Web Inspector docks at the card's edge, as in Chrome's device mode, and the page keeps
+    /// its size in the middle of what's left (`PageHolder.pageSize`). What covers the page (a PDF, Settings, Reader)
+    /// fills the room as ever.
     var pageSize: CGSize? {
         didSet {
             guard pageSize != oldValue else { return }
@@ -117,16 +156,20 @@ final class PageCardView: NSView {
     var onResizePage: ((CGSize) -> Void)?
 
     /// The grips go beside the page while it has a size of its own and is shown as itself: not under Settings, a
-    /// PDF or Reader, and not with the Web Inspector docked beside it, where they'd lie between the two.
+    /// PDF or Reader. With the Web Inspector docked, in the room it leaves the page.
     private func placeHandles(in content: NSRect) {
         let shows = pageSize != nil && onResizePage != nil && document == nil && overlay == nil
-        guard shows, let holder, holder.superview === clip, holder.dockedRoom == .zero else {
+        guard shows, let holder, holder.superview === clip, let page = shownPage(in: holder) else {
             for handle in sizeHandles where !handle.isHidden { handle.isHidden = true }
             return
         }
-        let frames = PageSizeHandle.frames(page: holder.frame, room: content, flipped: clip.isFlipped)
+        let room = clip.convert(holder.pageRoom, from: holder)
+        let frames = PageSizeHandle.frames(page: page, room: room, flipped: clip.isFlipped)
         for handle in sizeHandles {
-            if handle.superview !== clip { clip.addSubview(handle, positioned: .above, relativeTo: holder) }
+            // Over the holder, which fills the room the grips are in: a holder put back in the card goes on top.
+            if handle.superview !== clip || clip.subviews.firstIndex(of: handle).map({ $0 < (clip.subviews.firstIndex(of: holder) ?? 0) }) == true {
+                clip.addSubview(handle, positioned: .above, relativeTo: holder)
+            }
             if let frame = frames[handle.edge] {
                 handle.frame = frame
                 handle.isHidden = false
@@ -140,29 +183,109 @@ final class PageCardView: NSView {
     private(set) var pageScale: CGFloat = 1 { didSet { if pageScale != oldValue { onPageArea?(pageArea) } } }
 
     /// Gives a page the view scale, or takes it back to 1, only when it changes.
-    private static func apply(scale: CGFloat, to webView: WKWebView?) {
+    static func apply(scale: CGFloat, to webView: WKWebView?) {
         guard let webView, canScale(webView) else { return }
         let now = webView.value(forKey: "viewScale") as? CGFloat ?? 1
         if abs(now - scale) > 0.0001 { webView.setValue(scale, forKey: "viewScale") }
     }
 
-    /// Places the shown page's holder for its size, the view scale with it, and says the page's area.
+    /// While the card slides beside the sidebar: the width the page is being drawn at ahead of the card taking it
+    /// (`FrameTween.followsPage`).
+    var heldWidth: CGFloat? { didSet { if heldWidth != oldValue { needsLayout = true } } }
+
+    /// A web page filling the card, laid out at its width (not a PDF, Settings or a page at a size of its own).
+    var showsPlainPage: Bool { webView != nil && pageSize == nil && document == nil && overlay == nil && holder?.superview === clip }
+
+    /// Places the shown page's holder, filling the page's room, and says the page's area. A page with a size of its
+    /// own is placed in it by the holder, which keeps it that size as the card changes.
     private func place(_ holder: PageHolder, in content: NSRect) {
-        // A page with a size of its own keeps it as the card changes; any other fills the card with it.
-        holder.autoresizingMask = pageSize == nil ? [.width, .height] : []
-        let fit = Self.pageFit(content: content, size: pageSize, docked: holder.dockedRoom, scales: Self.canScale(webView))
-        holder.frame = fit.frame
-        Self.apply(scale: fit.scale, to: webView)
-        pageScale = fit.scale
+        holder.autoresizingMask = [.width, .height]
+        // Held at the width it's being drawn at, from the card's leading edge, so what's still drawn doesn't move.
+        if let heldWidth, pageSize == nil, heldWidth > 0 {
+            holder.frame = NSRect(x: content.minX, y: content.minY, width: heldWidth, height: content.height)
+        } else {
+            holder.frame = content
+        }
+        holder.pageSize = pageSize
+        holder.topInset = showsDeviceToolbar ? DeviceToolbar.height : 0
+        holder.placeSizedPage()
+        pageScale = holder.pageScale
         // The page's own area, as its styles see it: its size when shown smaller, else what the holder leaves it.
-        let shown = NSSize(width: holder.frame.width - holder.dockedRoom.width, height: holder.frame.height - holder.dockedRoom.height)
-        pageArea = fit.scale < 1 ? (pageSize ?? shown) : shown
+        let docked = holder.dockedRoom
+        let shown = pageSize != nil ? (holder.page?.frame.size ?? .zero) : NSSize(width: content.width - docked.width, height: content.height - docked.height)
+        pageArea = pageScale < 1 ? (pageSize ?? shown) : shown
     }
 
-    /// The hairline goes round the page's holder while the page has a size of its own, under it, and is hidden
-    /// otherwise.
+    #if DEBUG
+    /// The grips shown, in window points from the window's top left, for the debug bridge.
+    var debugGrips: String {
+        sizeHandles.filter { !$0.isHidden && $0.superview != nil }.map { handle in
+            let frame = handle.convert(handle.bounds, to: nil), height = window?.frame.height ?? 0
+            return "\(handle.edge)@\(Int(frame.midX)),\(Int(height - frame.midY))"
+        }.joined(separator: " ")
+    }
+    #endif
+
+    /// The device toolbar is above a page at a size of its own while the page shows as itself.
+    private var showsDeviceToolbar: Bool { pageSize != nil && document == nil && overlay == nil }
+
+    private func placeDeviceToolbar() {
+        guard showsDeviceToolbar, let holder, holder.superview === clip, let band = holder.deviceBand else {
+            if deviceToolbar.superview != nil { deviceToolbar.removeFromSuperview() }
+            return
+        }
+        if deviceToolbar.superview !== clip || clip.subviews.firstIndex(of: deviceToolbar).map({ $0 < (clip.subviews.firstIndex(of: holder) ?? 0) }) == true {
+            clip.addSubview(deviceToolbar, positioned: .above, relativeTo: holder)
+        }
+        deviceToolbar.frame = clip.convert(band, from: holder)
+    }
+
+    /// Called when the card starts or stops showing a new tab's page, which changes `barColor`.
+    var onNewTabPageChange: (() -> Void)?
+    /// Called after the new tab's page is laid out, for what sits in it to follow.
+    var onNewTabPageLayout: (() -> Void)?
+    private var showedNewTabPage = false
+
+    private func placeNewTabPage(in content: NSRect) {
+        if showedNewTabPage != showsNewTabPage {
+            showedNewTabPage = showsNewTabPage
+            Tokens.Motion.withoutAnimation { surface.layer?.backgroundColor = cgColor(ground) }
+            onNewTabPageChange?()
+        }
+        // The card's own surface is the page's ground, under the bar too; a page of its own under it would show through
+        // on the window's glass, so the tab's page steps aside while the new tab's shows.
+        holder?.isHidden = showsNewTabPage
+        guard showsNewTabPage else {
+            if newTabPage.superview != nil { newTabPage.removeFromSuperview() }
+            return
+        }
+        // Above the page's holder, which a tab coming back puts in again, every time: under it, the empty page shows.
+        let subviews = clip.subviews
+        if newTabPage.superview !== clip || (holder.flatMap { subviews.firstIndex(of: $0) } ?? -1) > (subviews.firstIndex(of: newTabPage) ?? -1) {
+            clip.addSubview(newTabPage, positioned: .above, relativeTo: holder)
+        }
+        newTabPage.frame = content
+        // The command bar's field sits in the middle of the page (`CommandBarController.panelTop`); the wordmark just
+        // above it.
+        newTabPage.placeField(in: content)
+        defer { onNewTabPageLayout?() }
+        let size = EmptySpaceMark.size, gap = Tokens.Space.x6
+        // From the field's top edge up, whichever way up the page's view counts.
+        let fieldTop = content.height / 2 - Tokens.Metric.commandBarFieldHeight / 2
+        let bottom = fieldTop - gap + EmptySpaceMark.margin
+        let y = newTabPage.isFlipped ? bottom - size.height : content.height - bottom
+        newTabPage.mark.frame = NSRect(x: round(content.width / 2 - size.width / 2), y: round(y), width: size.width, height: size.height)
+    }
+
+    /// The page in the clip's terms while it's in `holder`.
+    private func shownPage(in holder: PageHolder) -> NSRect? {
+        guard let page = holder.page, page.superview === holder else { return nil }
+        return clip.convert(page.frame, from: holder)
+    }
+
+    /// The hairline goes round the page while it has a size of its own, under its holder, and is hidden otherwise.
     private func placeOutline() {
-        guard pageSize != nil, let holder, holder.superview === clip else {
+        guard pageSize != nil, let holder, holder.superview === clip, let page = shownPage(in: holder) else {
             if !pageOutline.isHidden { pageOutline.isHidden = true }
             return
         }
@@ -170,7 +293,7 @@ final class PageCardView: NSView {
         if pageOutline.superview !== clip || clip.subviews.firstIndex(of: pageOutline).map({ $0 + 1 }) != clip.subviews.firstIndex(of: holder) {
             clip.addSubview(pageOutline, positioned: .below, relativeTo: holder)
         }
-        pageOutline.frame = holder.frame.insetBy(dx: -line, dy: -line)
+        pageOutline.frame = page.insetBy(dx: -line, dy: -line)
         pageOutline.isHidden = false
     }
 
@@ -182,6 +305,7 @@ final class PageCardView: NSView {
     var onPageArea: ((NSSize) -> Void)?
     /// Reader, over the page, which stays loaded underneath.
     private(set) var overlay: NSView?
+    var debugNewTabState: String { "document=\(document != nil) overlay=\(overlay.map { String(describing: type(of: $0)) } ?? "nil") page=\(newTabPage.superview != nil)" }
     /// What covers the shown tab's page: its PDF viewer, over WebKit's own, or Settings.
     private weak var document: NSView?
     private var documentToken: SignalToken?
@@ -233,6 +357,21 @@ final class PageCardView: NSView {
     /// Beside the sidebar the page rests on the frame as a sheet: a soft shadow falls onto the sidebar along its edge
     /// (the window's own edges hide it everywhere else); floating, the card keeps its whisper of shadow.
     private var castsShadow: Bool { !edgeToEdge }
+
+    #if DEBUG
+    /// Debug (`cardfx`): turns parts of the card's look off, to measure what each costs: corners, mask, shadow, edge, aa.
+    func debugEffects(_ arg: String) {
+        let off = Set(arg.split(separator: " ").map(String.init))
+        Tokens.Motion.withoutAnimation {
+            surface.layer?.cornerRadius = off.contains("corners") ? 0 : cornerRadius
+            for view in [surface, turning, clip] { view.layer?.masksToBounds = !off.contains("mask") }
+            layer?.shadowOpacity = off.contains("shadow") ? 0 : castsShadow ? 1 : 0
+            ambient.shadowOpacity = off.contains("shadow") ? 0 : castsShadow && isAttached ? 1 : 0
+            edge.isHidden = off.contains("edge")
+            surface.layer?.allowsEdgeAntialiasing = !off.contains("aa")
+        }
+    }
+    #endif
 
     /// Squares the corners off (or rounds them back) over `duration`, in step with the sidebar sliding away or back.
     func setEdgeToEdge(_ on: Bool, duration: TimeInterval) {
@@ -494,6 +633,8 @@ final class PageCardView: NSView {
             }
             placeOutline()
             placeHandles(in: content)
+            placeDeviceToolbar()
+            placeNewTabPage(in: content)
             if !glides(document) { document?.frame = content }
             placeholder.frame = content
             elsewhere?.frame = content
@@ -512,6 +653,25 @@ final class PageCardView: NSView {
             if squaresRightCorners.bottom { corners.remove(.layerMaxXMinYCorner) }
             if squaresLeftCorners.top { corners.remove(.layerMinXMaxYCorner) }
             if squaresLeftCorners.bottom { corners.remove(.layerMinXMinYCorner) }
+            // A corner is round only where the page itself is: the Web Inspector docked at an edge meets the card's
+            // corners there square, as a pane of the card, and a page at a size of its own touches none of them (the
+            // device toolbar is along the top, the plain ground round the rest). Under the bar's band, the card's top
+            // is the bar's, and keeps its corners. Which of the layer's corners are on top is read off the layer.
+            let flipped = surface.layer?.contentsAreFlipped() ?? false
+            let top: CACornerMask = flipped ? [.layerMinXMinYCorner, .layerMaxXMinYCorner] : [.layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+            let bottom: CACornerMask = flipped ? [.layerMinXMaxYCorner, .layerMaxXMaxYCorner] : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+            let right: CACornerMask = [.layerMaxXMinYCorner, .layerMaxXMaxYCorner], left: CACornerMask = [.layerMinXMinYCorner, .layerMinXMaxYCorner]
+            let before = corners
+            if showsDeviceToolbar, holder?.superview === clip { corners = [] }
+            if let holder, holder.superview === clip, let edge = holder.dockedEdge {
+                switch edge {
+                case .maxX: corners.subtract(right)
+                case .minX: corners.subtract(left)
+                case .minY: corners.subtract(bottom)
+                default: break
+                }
+            }
+            if band > 0 { corners.formUnion(top.intersection(before)) }
             corners = turnCorners(to: corners, radius: radius, over: move)
             surface.layer?.maskedCorners = corners
             edge.maskedCorners = corners
@@ -612,93 +772,11 @@ final class PageCardView: NSView {
         webView.perform(setGround, with: color)
     }
 
-    // MARK: Swiping back and forward
-
-    /// Behind the page during a swipe (`SwipeNavigator`): the plain backdrop, light or dark, with the page's shadow, so
-    /// the gap reads as the page lifted. Not the card background, which beside the page edge could look like a stray
-    /// strip.
-    private let swipeBackdrop = ColorView(color: Tokens.Color.pdfBackdrop)
-    /// The page's shadow on the backdrop; only its leading edge shows.
-    private let swipeShade = CALayer()
-    /// Counts settles, so one finishing after a new swipe began leaves the backdrop alone.
-    private var swipeSettles = 0
-
-    /// Layers moved by the swipe: the page and anything covering it (PDF, Reader).
-    private var swipeMoving: [CALayer] {
-        [holder, document, overlay, placeholder].compactMap { $0?.layer } + [swipeShade]
-    }
-
-    /// Offsets the page by `offset`, showing the backdrop in the gap, clipped to the card (and pane in a split).
-    func setSwipeOffset(_ offset: CGFloat) {
-        swipeSettles += 1
-        holder?.wantsLayer = true
-        if swipeBackdrop.superview !== clip {
-            clip.addSubview(swipeBackdrop, positioned: .below, relativeTo: clip.subviews.first)
-            swipeBackdrop.layer?.addSublayer(swipeShade)
-        }
-        Tokens.Motion.withoutAnimation {
-            swipeBackdrop.frame = NSRect(x: 0, y: 0, width: bounds.width, height: bounds.height - contentTop)
-            swipeBackdrop.isHidden = false
-            // Clip to the page: WebKit can draw past it (a header color extended sideways) into the gap.
-            holder?.layer?.masksToBounds = true
-            swipeShade.frame = holder.map { swipeBackdrop.convert($0.frame, from: clip) } ?? swipeBackdrop.bounds
-            swipeShade.shadowPath = CGPath(rect: swipeShade.bounds, transform: nil)
-            swipeShade.shadowColor = cgColor(Tokens.Color.panelShadow)
-            swipeShade.shadowOpacity = 1
-            swipeShade.shadowRadius = Tokens.Shadow.sheetRadius
-            swipeShade.shadowOffset = .zero
-            for layer in swipeMoving {
-                layer.removeAnimation(forKey: "swipe.settle")
-                layer.setAffineTransform(CGAffineTransform(translationX: offset, y: 0))
-            }
-        }
-    }
-
-    /// Animates the page back into place, then removes the backdrop.
-    func settleSwipe() {
-        swipeSettles += 1
-        let settle = swipeSettles
-        let finish = { [weak self] in
-            guard let self, self.swipeSettles == settle else { return }
-            self.swipeBackdrop.isHidden = true
-            self.holder?.layer?.masksToBounds = false
-        }
-        CATransaction.begin()
-        CATransaction.setCompletionBlock { MainActor.assumeIsolated { finish() } }
-        for layer in swipeMoving {
-            let from = layer.presentation()?.affineTransform() ?? layer.affineTransform()
-            Tokens.Motion.withoutAnimation { layer.setAffineTransform(.identity) }
-            guard from != .identity, !Tokens.Motion.reduceMotion else { continue }
-            // The app's critically damped spring (perceptual 0.35 s).
-            let back = Tokens.Motion.springAnimation(keyPath: "transform", duration: Tokens.Motion.large)
-            back.fromValue = NSValue(caTransform3D: CATransform3DMakeAffineTransform(from))
-            back.toValue = NSValue(caTransform3D: CATransform3DIdentity)
-            layer.add(back, forKey: "swipe.settle")
-        }
-        CATransaction.commit()
-    }
-
-    /// Cancels any swipe immediately: everything back, backdrop removed.
-    private func dropSwipe() {
-        guard !swipeBackdrop.isHidden, swipeBackdrop.superview != nil else { return }
-        swipeSettles += 1
-        Tokens.Motion.withoutAnimation {
-            for layer in swipeMoving {
-                layer.removeAnimation(forKey: "swipe.settle")
-                layer.setAffineTransform(.identity)
-            }
-            holder?.layer?.masksToBounds = false
-            swipeBackdrop.isHidden = true
-        }
-    }
-
     /// Puts a web view in the card, in its holder. The new one goes in before the old one leaves, so nothing flickers.
     func show(_ newWebView: WKWebView?, placeholderImage: NSImage? = nil) {
         // A page again: remove the shown-elsewhere placeholder.
         if newWebView != nil, elsewhere != nil { showElsewhere(nil) }
         guard newWebView !== webView else { return }
-        // End any swipe on the outgoing page so its holder is reset.
-        dropSwipe()
         let old = webView, oldHolder = holder
         let owner = (newWebView as? BrowserWebView)?.owner
         // A tab's page comes in the tab's own holder, with whatever is docked beside it.
@@ -706,16 +784,19 @@ final class PageCardView: NSView {
         if let newHolder {
             let top = contentTop
             let content = NSRect(x: 0, y: 0, width: clip.bounds.width, height: clip.bounds.height - top)
-            let fit = Self.pageFit(content: content, size: pageSize, docked: newHolder.dockedRoom, scales: Self.canScale(newWebView))
-            newHolder.frame = fit.frame
-            Self.apply(scale: fit.scale, to: newWebView)
-            newHolder.autoresizingMask = pageSize == nil ? [.width, .height] : []
+            newHolder.frame = content
+            newHolder.autoresizingMask = [.width, .height]
+            newHolder.pageSize = pageSize
             // The Web Inspector docking beside a page with a size of its own makes room for itself.
             newHolder.onDockedRoomChange = { [weak self] in self?.needsLayout = true }
             if newHolder.superview !== clip { clip.addSubview(newHolder, positioned: .below, relativeTo: placeholder) }
         }
         webView = newWebView
         holder = newHolder
+        // A holder hidden under a new tab's page shows again wherever it goes next; this card hides its own again
+        // when it lays out (`placeNewTabPage`), right away, so a page never waits under that one.
+        if oldHolder !== newHolder { oldHolder?.isHidden = false }
+        needsLayout = true
         // The old page's holder goes, unless it's this one again (its tab has a new page) or another card has it by now.
         // One whose video is in full screen stays until that ends: WebKit puts the page back in it then, and taken
         // out now, the full screen would be left without it.
@@ -723,6 +804,7 @@ final class PageCardView: NSView {
         if let oldHolder, oldHolder !== newHolder {
             oldHolder.onDockedRoomChange = nil
             oldHolder.autoresizingMask = [.width, .height]
+            oldHolder.pageSize = nil
             // At its own scale again wherever it's shown next (the mini player, another window).
             if old !== newWebView { Self.apply(scale: 1, to: old) }
         }
@@ -742,6 +824,8 @@ final class PageCardView: NSView {
                 self?.refreshDocument()
                 self?.refreshGround()
             case .themeColor, .darkPage: self?.refreshGround()
+            // A new tab's first address: its page is the page's now.
+            case .url: self?.needsLayout = true
             default: break
             }
         }
@@ -867,4 +951,66 @@ final class ShownElsewhereView: NSView {
 
 private extension CACornerMask {
     static let all: CACornerMask = [.layerMinXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMinYCorner, .layerMaxXMaxYCorner]
+}
+
+/// A new tab's page (`PageCardView.showsNewTabPage`): a ground with the wordmark on it, and the command bar's field
+/// always there in the middle, where the bar opens over it: drawn by the page while the bar is away, a click on it (or
+/// anywhere) asking for the bar again.
+final class NewTabPageView: ColorView {
+    /// Off: ⌘T opens the floating command bar over the page you're on, as Mn first did, rather than a new, empty tab
+    /// with its bar in the middle of Mn's own page; a window with no tab shows the empty page.
+    static let isOn = false
+
+    let mark = EmptySpaceMark()
+    /// The bar's field at rest: its panel, the glass and the placeholder where the bar's own are.
+    let field = FloatingPanelView()
+    private let glass = PassiveImageView()
+    private let placeholder = Label("", font: Tokens.Font.voice(22), color: Tokens.Color.textTertiary)
+    var onClick: (() -> Void)?
+
+    init() {
+        super.init(color: nil)
+        addSubview(mark)
+        addSubview(field)
+        field.radius = Tokens.Radius.search
+        glass.image = Tokens.Symbol.image("magnifyingglass", size: Tokens.TypeSize.title)
+        glass.contentTintColor = Tokens.Color.textTertiary
+        glass.imageScaling = .scaleNone
+        field.addSubview(glass)
+        let font = Tokens.Font.voice(22)
+        placeholder.attributedStringValue = NSAttributedString(string: String(localized: "Search or enter address", comment: "Placeholder of the command bar's field."),
+                                                               attributes: [.font: font, .kern: Tokens.Font.voiceKern(font.pointSize), .foregroundColor: Tokens.Color.textTertiary])
+        field.addSubview(placeholder)
+        field.setAccessibilityElement(true)
+        field.setAccessibilityRole(.button)
+        field.setAccessibilityLabel(String(localized: "Search or enter address", comment: "Placeholder of the command bar's field."))
+    }
+
+    /// The field where the bar's opens over the page (`CommandBarController.panelFrame`), its insides as the bar lays
+    /// out its own (`layoutPanel`).
+    func placeField(in content: NSRect) {
+        let margin = Tokens.Space.x8
+        let width = min(Tokens.Metric.commandBarWidth, content.width - margin * 2), height = Tokens.Metric.commandBarFieldHeight
+        field.frame = NSRect(x: round(content.width / 2 - width / 2), y: round(content.height / 2 - height / 2), width: max(0, width), height: height)
+        let inset = Tokens.Space.x1, iconSize = Tokens.Space.x6
+        let iconMid = inset + CardRow.inset + Tokens.Metric.favicon / 2
+        let flipped = field.isFlipped
+        func y(_ h: CGFloat) -> CGFloat { flipped ? (height - h) / 2 : (height - h) / 2 }
+        glass.frame = NSRect(x: iconMid - iconSize / 2, y: y(iconSize), width: iconSize, height: iconSize)
+        // The field's own text inset and its editor's padding put the bar's text this far past where its rows' titles start.
+        let x = inset + CommandRowView.titleX + 2
+        placeholder.frame = NSRect(x: x - Label.inset, y: placeholder.centeredY(in: height), width: max(0, width - x - Tokens.Space.x4), height: placeholder.lineHeight)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func mouseDown(with event: NSEvent) { onClick?() }
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    /// The resting field is a picture of the bar's: a click on it is a click on the page, which opens the bar.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        if let hit, hit === field || hit.isDescendant(of: field) { return self }
+        return hit
+    }
 }

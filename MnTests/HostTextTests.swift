@@ -256,13 +256,13 @@ struct FullAddressTests {
     }
 
     @Test func theBarAboveThePageShowsTheSiteInItsPill() {
-        // #275: the pill names a split pane's site like the sidebar address; a new tab shows its prompt.
+        // #275: the pill names a split pane's site like the sidebar address; a new tab's is empty, its field is on the page.
         let bar = TopBarView()
         bar.showPage(url: URL(string: "https://www.example.com/some/long/path?q=1"), notSecure: false)
         #expect(bar.pill.text == "example.com")
         #expect(!bar.pill.hasSiteControls)
         bar.showPage(url: nil, notSecure: false)
-        #expect(bar.pill.text == String(localized: "Search or enter address", comment: "Placeholder of the address in the sidebar, on a new tab."))
+        #expect(bar.pill.text.isEmpty)
         // An insecure page keeps its mark and label.
         bar.showPage(url: URL(string: "http://example.com"), notSecure: true)
         #expect(bar.pill.notSecure)

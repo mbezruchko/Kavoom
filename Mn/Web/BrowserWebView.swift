@@ -5,6 +5,15 @@ import WebKit
 final class BrowserWebView: WKWebView {
     weak var owner: Tab?
     private lazy var swipe = SwipeNavigator(webView: self)
+    private var pullRefresh: PullToRefresh?
+    var pullToRefresh: PullToRefresh {
+        if let pullRefresh { return pullRefresh }
+        let made = PullToRefresh(webView: self)
+        pullRefresh = made
+        return made
+    }
+    /// The reload a pull asked for has its page.
+    func pageCommitted() { pullRefresh?.pageCommitted() }
 
     /// A swipe over something covering the page (the PDF viewer) goes back or forward like one over the page,
     /// unless it can still scroll that way (`room`).
@@ -34,10 +43,12 @@ final class BrowserWebView: WKWebView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { Self.takesFirstMouse || super.acceptsFirstMouse(for: event) }
     /// Holds a swipe partway (`SwipeNavigator.debugHold`).
     func debugHoldSwipe(direction: Int, progress: CGFloat?) { swipe.debugHold(direction: direction, progress: progress) }
+    func debugMoveSwipeHistory(_ steps: Int) { swipe.debugMoveHistory(steps) }
     #endif
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        if window == nil { pullRefresh?.cancel() }
         // Its tab went to the back mid-swipe: the swipe can't finish here any more.
         if window == nil { swipe.leftWindow() }
     }
@@ -85,9 +96,13 @@ final class BrowserWebView: WKWebView {
     override func scrollWheel(with event: NSEvent) {
         // A sideways swipe to go back or forward is taken here; everything else scrolls the page.
         if swipe.handle(event) { return }
+        if pullToRefresh.handle(event) { return }
         owner?.scrolledSinceSave = true
         super.scrollWheel(with: event)
     }
+
+    /// A scroll straight to WebKit, past the swipe and the pull.
+    func passOnScroll(_ event: NSEvent) { super.scrollWheel(with: event) }
 
     // Keys (space, arrows, Page Down) and clicks (the scroll bar, a link to a heading) move the page too: the next
     // session save encodes where it is now (WindowManager).

@@ -141,6 +141,9 @@ class InteractiveView: NSView {
     var onClick: ((NSEvent) -> Void)?
     var onDoubleClick: (() -> Void)?
     var onRightClick: ((NSEvent) -> NSMenu?)?
+    /// Held down a moment: the menu that opens instead of a click (Back and Forward's pages), worked with the button
+    /// still down as a menu bar's is; let go on an item, it's chosen, anywhere else, the menu stays.
+    var onHold: (() -> MenuPanel?)?
     /// Called once the mouse moves far enough while pressed. Return true to take over the drag.
     var onDragStart: ((NSEvent) -> Bool)?
     /// Only sideways movement starts a drag, for something that moves along a row: a wobble up or down stays a click.
@@ -153,6 +156,8 @@ class InteractiveView: NSView {
     private var trackingArea: NSTrackingArea?
     private var mouseDownEvent: NSEvent?
     private var dragging = false
+    private var holding: DispatchWorkItem?
+    private weak var heldMenu: MenuPanel?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -224,14 +229,34 @@ class InteractiveView: NSView {
         isPressed = true
         mouseDownEvent = event
         dragging = false
+        heldMenu = nil
         if clicksOnMouseDown { onClick?(event) }
+        if onHold != nil { waitForHold() }
+    }
+
+    private func waitForHold() {
+        holding?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.isPressed, self.mouseDownEvent != nil, !self.dragging, let menu = self.onHold?() else { return }
+                self.heldMenu = menu
+                self.isPressed = false
+            }
+        }
+        holding = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Tokens.Motion.holdDelay, execute: work)
     }
 
     override func mouseDragged(with event: NSEvent) {
+        if let heldMenu {
+            heldMenu.track(windowPoint: event.locationInWindow)
+            return
+        }
         guard isEnabled, let start = mouseDownEvent, !dragging else { return }
         let dx = event.locationInWindow.x - start.locationInWindow.x, dy = event.locationInWindow.y - start.locationInWindow.y
         let distance = dragsHorizontally ? abs(dx) : hypot(dx, dy)
         if distance > 4, let onDragStart {
+            holding?.cancel()
             // Picked up, it's no longer being pressed: it doesn't keep the pressed look through the whole drag.
             isPressed = false
             if onDragStart(start) {
@@ -248,6 +273,13 @@ class InteractiveView: NSView {
 
     override func mouseUp(with event: NSEvent) {
         defer { mouseDownEvent = nil; dragging = false }
+        holding?.cancel()
+        if let heldMenu {
+            // The menu it was held for: let go on an item chooses it; anywhere else, the menu stays for a click.
+            self.heldMenu = nil
+            heldMenu.chooseTracked(windowPoint: event.locationInWindow)
+            return
+        }
         guard isEnabled, mouseDownEvent != nil else { isPressed = false; return }
         let inside = pressArea.contains(convert(event.locationInWindow, from: nil))
         isPressed = false
@@ -1571,6 +1603,9 @@ final class MenuPanel: FloatingPanelView {
 
     /// The menu that's open, if any. Panels that close on Esc or a click elsewhere leave those to it while it's open.
     static weak var current: MenuPanel?
+    /// Opened by a gesture still under way (a swipe held on the page's history): its scrolls are how it's worked, not
+    /// a reason to close.
+    var staysOpenWhileScrolling = false
     private(set) weak var anchor: NSView?
 
     private let entries: [Entry]
@@ -1895,7 +1930,7 @@ final class MenuPanel: FloatingPanelView {
         case .keyDown:
             return handleKey(event) ? nil : event
         case .scrollWheel:
-            if inside { return event }
+            if inside || staysOpenWhileScrolling { return event }
             close(animated: false)
             return event
         default:
@@ -1908,6 +1943,11 @@ final class MenuPanel: FloatingPanelView {
 
     /// The item the pointer or the keys are on.
     var highlightedIndex: Int? { highlighted }
+    /// Puts the highlight on item `index`, as the arrow keys would.
+    func highlightItem(_ index: Int) {
+        guard rows.indices.contains(index), rows[index].item.isEnabled, highlighted != index else { return }
+        highlight(index)
+    }
     /// Its items' titles, in order.
     var itemTitles: [String] { rows.map(\.item.title) }
 

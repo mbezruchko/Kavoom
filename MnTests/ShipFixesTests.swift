@@ -208,20 +208,20 @@ struct BookmarkFolderTests {
 
     // MARK: Swiping back and forward
 
-    /// The swipe arrow stays in the page's gap, never over the sidebar, the next pane or the window edge.
+    /// The swipe arrow comes in over the page from its edge, never over the sidebar, the next pane or the window edge.
     @Test func swipeArrowStaysInsideTheCard() {
         let page = NSRect(x: 300, y: 0, width: 800, height: 600)
-        let size = SwipeArrowView.size, margin = Tokens.Space.x2
-        // Back: centered in a wide gap, a margin from the card edge in a narrow one.
-        let wide = SwipeArrowView.frame(in: page, offset: size + margin * 4, back: true)
-        #expect(wide.minX == page.minX + margin * 2)
-        let narrow = SwipeArrowView.frame(in: page, offset: 10, back: true)
-        #expect(narrow.minX == page.minX + margin)
-        // Forward: same at the right edge.
-        let forward = SwipeArrowView.frame(in: page, offset: -10, back: false)
+        let margin = Tokens.Space.x2
+        // Back: a margin in from the card's edge at first, further in as the fingers go.
+        let start = SwipeArrowView.frame(in: page, slide: 0, back: true)
+        #expect(start.minX == page.minX + margin)
+        let along = SwipeArrowView.frame(in: page, slide: 20, back: true)
+        #expect(along.minX == page.minX + margin + 20)
+        // Forward: same from the right edge.
+        let forward = SwipeArrowView.frame(in: page, slide: 0, back: false)
         #expect(forward.maxX == page.maxX - margin)
         // Vertically centered either way.
-        #expect(narrow.midY == page.midY)
+        #expect(along.midY == page.midY)
     }
 
     private func decide(dx: CGFloat, dy: CGFloat = 0, back: Bool = true, forward: Bool = false,

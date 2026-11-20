@@ -137,7 +137,7 @@ enum MainMenu {
             item(String(localized: "Close Window", comment: "File menu item."), #selector(NSWindow.performClose(_:)), "w", [.command, .shift]),
             .separator(),
             item(String(localized: "Share…", comment: "File menu item."), #selector(C.sharePage(_:)), ""),
-            item(String(localized: "Save Page As…", comment: "File menu item."), #selector(C.savePageAs(_:)), "s"),
+            item(String(localized: "Save Page As…", comment: "File menu item."), #selector(C.savePageAs(_:)), "s", [.command, .shift]),
             item(String(localized: "Export as PDF…", comment: "File menu item."), #selector(C.exportAsPDF(_:)), ""),
             item(String(localized: "Take Screenshot of Whole Page", comment: "File menu item."), #selector(C.takePageScreenshot(_:)), "2", [.command, .shift]),
             item(String(localized: "Print…", comment: "File menu item."), #selector(C.printPage(_:)), "p"),
@@ -146,7 +146,7 @@ enum MainMenu {
         main.addItem(submenu(String(localized: "Edit", comment: "A menu in the menu bar."), editItems(browser: true)))
 
         var viewItems: [NSMenuItem] = [
-            item(String(localized: "Hide Sidebar", comment: "View menu item."), #selector(C.toggleBrowserSidebar(_:)), "s", [.control]),
+            item(String(localized: "Hide Sidebar", comment: "View menu item."), #selector(C.toggleBrowserSidebar(_:)), "s"),
             item(String(localized: "Move Sidebar to Right", comment: "View menu item: puts the sidebar along the window's right edge."), #selector(C.toggleSidebarSide(_:)), ""),
             item(String(localized: "Show All Tabs", comment: "View menu item."), #selector(C.toggleDeskView(_:)), "\\", [.command, .shift]),
             item(String(localized: "Stack Vertically", comment: "View menu item."), #selector(C.toggleSplitOrientation(_:)), ""),

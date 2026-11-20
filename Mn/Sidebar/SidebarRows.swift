@@ -318,7 +318,7 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
     var isAway = false {
         didSet {
             guard oldValue != isAway else { return }
-            closeButton.symbol = isAway ? "arrow.uturn.backward" : "xmark"
+            refreshCloseSymbol()
             awayMark.isHidden = !isAway
             pinLabel.isHidden = !isAway
             refreshAccessories()
@@ -339,7 +339,19 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
     }()
     /// A pinned page none of whose pages is running (never opened, put to sleep, or not loaded yet since Mn
     /// reopened): no open edge and no unload button, the way a pinned page that was never opened looks (#205).
-    private(set) var isUnloaded = false { didSet { if oldValue != isUnloaded { refreshTitleColor() }; showsOpenEdge = isBookmark && !isUnloaded } }
+    private(set) var isUnloaded = false {
+        didSet {
+            if oldValue != isUnloaded { refreshTitleColor(); refreshCloseSymbol(); refreshAccessories() }
+            showsOpenEdge = isBookmark && !isUnloaded
+        }
+    }
+
+    /// A pinned tab that isn't open has nothing to close: its button takes it off the pins instead.
+    private var removesPin: Bool { isBookmark && isUnloaded && !isAway }
+
+    private func refreshCloseSymbol() {
+        closeButton.symbol = isAway ? "arrow.uturn.backward" : removesPin ? "minus" : "xmark"
+    }
 
     /// Whether a page's icon wears the ring of a page that isn't running (#205). `loaded`: nil for no page. In the
     /// Tabs list every row is a tab, so the ring is what tells one that isn't running, asleep or not loaded yet
@@ -782,9 +794,10 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
     private func refreshAccessories() {
         // A pinned tab you're on stays clean, as Arc's does: its button (unload, or back to its page) comes with the
         // pointer. A plain tab you're on keeps its close button in view.
-        let showClose = (isHovered || (isSelected && !isBookmark)) && !isLifted && (!isBookmark || !isUnloaded) && renameField == nil && number == nil
+        let showClose = (isHovered || (isSelected && !isBookmark)) && !isLifted && renameField == nil && number == nil
         closeButton.isHidden = !showClose
         closeButton.toolTip = isAway ? String(localized: "Back to Pinned Page", comment: "Tooltip of a button on a tab's row in the sidebar. The pinned tab wandered off; this goes back to its page.")
+            : removesPin ? String(localized: "Remove from Pinned", comment: "Tooltip of a button on a pinned tab's row in the sidebar, while its page isn't open: takes it off the pinned tabs.")
             : isBookmark ? String(localized: "Unload Page", comment: "Tooltip of a button on a tab's row in the sidebar. Unloads a pinned tab's page; the pin stays.") : String(localized: "Close Tab", comment: "Tooltip of a button on a tab's row in the sidebar.")
         audioButton.isHidden = !showsAudio || renameField != nil
         refreshDeveloperMode()
@@ -1207,6 +1220,8 @@ final class SpaceHeaderView: InteractiveView {
         }
     }
     static let styleChanged = Notification.Name("SpaceNameStyleChanged")
+    /// The space it names.
+    var spaceID: UUID?
     /// The name's font for the style in use.
     static var nameFont: NSFont { isLarge ? Tokens.Font.spaceName() : .systemFont(ofSize: Tokens.Sidebar.rowText, weight: .semibold) }
     /// How tall the name's row is for the style in use.
@@ -1356,17 +1371,43 @@ final class SpaceHeaderView: InteractiveView {
 /// The "Tabs" label above today's tabs, with space above instead of a line. Clear sits at its end, as in Arc, shown only
 /// on hover over the list when there are tabs to clear.
 final class SeparatorRowView: NSView {
-    private let label = Label(String(localized: "Tabs", comment: "The quiet label above today's tabs in the sidebar, below the pinned tabs."), font: Tokens.Font.sidebarLabel(), color: Tokens.Color.textTertiary)
+    /// A hairline between the pinned tabs and today's, as in Arc; Clear comes in at its end under the pointer.
+    private let line = ColorView(color: Tokens.Color.separator)
     let clearButton = ClearTabsButton()
-    /// The label and Clear in the space's quiet ink.
+    var showsLine = true {
+        didSet {
+            guard showsLine != oldValue else { return }
+            guard window != nil else { line.alphaValue = showsLine ? 1 : 0; return }
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = Tokens.Motion.selection
+                context.timingFunction = Tokens.Motion.easeOut
+                line.animator().alphaValue = showsLine ? 1 : 0
+            }
+        }
+    }
+    /// The line and Clear in the space's quiet ink.
     func refreshInk() {
-        label.textColor = Brand.Theme.for(self).quietInk
+        line.color = Brand.Theme.for(self).quietInk.withAlphaComponent(0.35)
         clearButton.stateDidChange(animated: false)
     }
+    /// The pointer on the line (or on Clear): Clear shows.
+    private var isPointerOver = false { didSet { if isPointerOver != oldValue { refreshClear() } } }
+    private var tracking: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    override func mouseEntered(with event: NSEvent) { isPointerOver = true }
+    override func mouseExited(with event: NSEvent) { isPointerOver = false }
     var showsClear = false { didSet { if showsClear != oldValue { refreshClear() } } }
     var hasTabs = false { didSet { if hasTabs != oldValue { refreshClear() } } }
     /// Shown under the pointer, or while Tab has brought keyboard focus to it.
-    private var clearShown: Bool { (showsClear || clearButton.hasKeyboardFocus) && hasTabs }
+    private var clearShown: Bool { ((showsClear && isPointerOver) || clearButton.hasKeyboardFocus) && hasTabs }
     /// When Clear last came into view. A click right as it appears was meant for whatever was under the pointer
     /// a moment before (New Tab, just below), so it counts only once Clear has been there a beat.
     private var clearShownAt = Date.distantPast
@@ -1383,7 +1424,8 @@ final class SeparatorRowView: NSView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        addSubview(label)
+        setAccessibilityElement(false)
+        addSubview(line)
         clearButton.alphaValue = 0
         clearButton.isHidden = true
         clearButton.keyboardFocusChanged = { [weak self] _ in
@@ -1419,17 +1461,15 @@ final class SeparatorRowView: NSView {
 
     override func layout() {
         super.layout()
-        // The label sits low, nearer the tabs it names than the pinned tabs above, on the sidebar's left edge with
-        // the icons and the space's name.
-        let h = label.lineHeight
-        let mid = bounds.height - Tokens.Space.x3
-        // Center the caps on `mid`, Clear's capsule center.
-        let capsY = mid - h / 2 - Label.capsBelowMiddle(of: label.font ?? Tokens.Font.sidebarLabel(), lineHeight: h)
-        let scale = window?.backingScaleFactor ?? 2
-        label.frame = NSRect(x: SidebarRowView.inset - Label.inset, y: (capsY * scale).rounded() / scale, width: label.inkWidth + Label.inset * 2, height: h)
+        // The line in the middle of the row, from the rows' own inset to the far edge, or up to Clear while it shows.
+        let mid = round(bounds.height / 2)
         let cw = clearButton.fittingWidth, ch: CGFloat = 20
         clearButton.frame = NSRect(x: bounds.width - cw, y: floor(mid - ch / 2), width: cw, height: ch)
         clearButton.layoutSubtreeIfNeeded()
+        let start = SidebarRowView.inset - Tokens.Space.x1
+        let end = clearShown ? clearButton.frame.minX - Tokens.Space.x2 : bounds.width - Tokens.Space.x1
+        let hairline = 1 / (window?.backingScaleFactor ?? 2)
+        line.frame = NSRect(x: start, y: mid - hairline / 2, width: max(0, end - start), height: hairline)
     }
 }
 

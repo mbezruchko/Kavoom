@@ -105,7 +105,7 @@ final class BrowserWindow: NSWindow {
         // address, reload, quitting) stay Mn's whatever the page wants, by what they do, so a shortcut you
         // changed in Settings › Shortcuts stays the browser's on its new keys. When the page lets a key pass, WebKit
         // sends it again and the menu takes it.
-        if mods.contains(.command), let view = firstResponder as? NSView, Self.isInPage(view),
+        if mods.contains(.command), let view = firstResponder as? NSView, Self.isInPage(view), !Self.isInBlankPage(view),
            !Self.browserKeeps(event, in: NSApp.mainMenu) {
             return super.performKeyEquivalent(with: event)
         }
@@ -115,14 +115,15 @@ final class BrowserWindow: NSWindow {
     }
 
     /// What the browser keeps for itself whatever a page wants: tabs, windows, spaces, the address, reload and stop,
-    /// quitting and hiding, the sidebar and the tab overview, and Mn's own windows. Everything else a page may use
-    /// for its document first, as in Safari and Chrome.
+    /// quitting and hiding, the tab overview, and Mn's own windows. Everything else a page may use for its document
+    /// first, as in Safari and Chrome: the sidebar's ⌘S too, which an editor on the page saves with, and which hides
+    /// or shows the sidebar wherever the page lets it pass.
     static let browserActions: Set<String> = [
         "showSettings:", "showPasswords:", "hide:", "hideOtherApplications:", "terminate:",
         "newTab:", "newWindow:", "newPrivateWindow:", "openLocation:", "closeTab:", "closeOtherTabs:", "performClose:",
         "reopenClosedTab:", "selectNextTab:", "selectPreviousTab:", "selectTabByNumber:", "selectLastTab:",
         "selectSpaceByNumber:", "showSpaceSwitcher:", "newSpace:", "reloadPage:", "reloadPageFromOrigin:", "stopLoading:",
-        "performMiniaturize:", "toggleFullScreen:", "toggleBrowserSidebar:", "toggleDeskView:", "showWebInspector:",
+        "performMiniaturize:", "toggleFullScreen:", "toggleDeskView:", "showWebInspector:",
         "showDownloads:", "showHistory:", "hideWebApp:", "quitWebApp:",
     ]
 
@@ -151,8 +152,14 @@ final class BrowserWindow: NSWindow {
 
     /// A text field or editor becoming first responder takes ⌘A back from the sidebar.
     override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
-        if responder is NSText || responder is NSTextField { sidebarHasTheClick = false }
-        return super.makeFirstResponder(responder)
+        let typing = responder is NSText || responder is NSTextField
+        if typing { sidebarHasTheClick = false }
+        let made = super.makeFirstResponder(responder)
+        // On a new tab's page typing belongs to its bar: a click anywhere that doesn't take typing itself sends it back.
+        if made, !typing, let controller = windowController as? BrowserWindowController, controller.selectedTab?.isBlank == true {
+            controller.keepNewTabBarOpen()
+        }
+        return made
     }
 
     /// Select All with no page or field to take it after a sidebar click selects the sidebar's tabs. False otherwise.
@@ -160,6 +167,16 @@ final class BrowserWindow: NSWindow {
         guard sidebarHasTheClick, let sidebar, !sidebar.isHiddenOrHasHiddenAncestor else { return false }
         sidebar.list.selectAll(nil)
         return true
+    }
+
+    /// A new tab's web view, behind its page: nothing loaded in it to take a key, or to send it back.
+    private static func isInBlankPage(_ view: NSView) -> Bool {
+        var view: NSView? = view
+        while let current = view {
+            if let page = current as? WKWebView { return page.url == nil || (page as? BrowserWebView)?.owner?.isBlank == true }
+            view = current.superview
+        }
+        return false
     }
 
     private static func isInPage(_ view: NSView) -> Bool {

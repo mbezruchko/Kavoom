@@ -40,6 +40,17 @@ final class PageSizeReadout: InteractiveView, NSTextFieldDelegate {
     private let times = Label("×", font: Tokens.Font.figures(Tokens.TypeSize.label), color: Tokens.Color.textTertiary)
     private let scaleLabel = Label("", font: Tokens.Font.figures(Tokens.TypeSize.label), color: Tokens.Color.textTertiary)
     private(set) var size: CGSize?
+    private let icon = NSImageView()
+    /// A symbol before the name (the device toolbar's: the device the size is nearest); none in the bar above the page.
+    var symbol: String? {
+        didSet {
+            guard symbol != oldValue else { return }
+            icon.image = symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: Tokens.Sidebar.glyph, weight: .regular)) }
+            icon.isHidden = icon.image == nil
+            needsLayout = true
+        }
+    }
     /// Whether the size's name shows: it gives way first where the bar is short of room.
     var showsName = true { didSet { if showsName != oldValue { needsLayout = true } } }
     private var leaving = false
@@ -59,6 +70,10 @@ final class PageSizeReadout: InteractiveView, NSTextFieldDelegate {
         heightField.setAccessibilityLabel(String(localized: "Page height", comment: "VoiceOver name of the field beside Page Size above the page that holds the page's height in points; type into it to change it."))
         widthField.nextKeyView = heightField
         [nameLabel, times, scaleLabel].forEach { $0.setAccessibilityElement(false); addSubview($0) }
+        icon.contentTintColor = Tokens.Color.textSecondary
+        icon.isHidden = true
+        icon.setAccessibilityElement(false)
+        addSubview(icon)
         onClick = { [weak self] _ in self?.onMenu?() }
         toolTip = DeveloperTool.Group.size.title
     }
@@ -95,6 +110,7 @@ final class PageSizeReadout: InteractiveView, NSTextFieldDelegate {
     }
 
     private static let pad = Tokens.Space.x2
+    private static let iconSide: CGFloat = 18
     private static let gap = Tokens.Space.x1
 
     private var fieldWidth: CGFloat {
@@ -106,6 +122,7 @@ final class PageSizeReadout: InteractiveView, NSTextFieldDelegate {
     func width(withName: Bool) -> CGFloat {
         guard size != nil else { return 0 }
         var w = Self.pad * 2 + fieldWidth * 2 + times.inkWidth + Self.gap * 2
+        if !icon.isHidden { w += Self.iconSide + Tokens.Space.x2 }
         if withName, !nameLabel.stringValue.isEmpty { w += nameLabel.inkWidth + Tokens.Space.x2 }
         if !scaleLabel.stringValue.isEmpty { w += scaleLabel.inkWidth + Tokens.Space.x2 }
         return ceil(w)
@@ -120,6 +137,10 @@ final class PageSizeReadout: InteractiveView, NSTextFieldDelegate {
             return x + label.inkWidth
         }
         var x = Self.pad
+        if !icon.isHidden {
+            icon.frame = NSRect(x: x, y: floor((h - Self.iconSide) / 2), width: Self.iconSide, height: Self.iconSide)
+            x = icon.frame.maxX + Tokens.Space.x2
+        }
         let named = showsName && !nameLabel.stringValue.isEmpty
         nameLabel.isHidden = !named
         if named { x = place(nameLabel, at: x) + Tokens.Space.x2 }

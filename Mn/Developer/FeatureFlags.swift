@@ -64,9 +64,10 @@ enum FeatureFlags {
     private static let key = "WebKitFeatureFlags"
 
     /// Flags Mn sets differently from WebKit on every page, Developer Mode or not; Settings shows them as the
-    /// default. PreferPageRenderingUpdatesNear60FPS: off, as in Chrome; on, pages draw at 60 fps on 120 Hz displays, so
-    /// animations and scrolling stutter next to native scrolling.
-    static let ownDefaults: [String: Bool] = ["PreferPageRenderingUpdatesNear60FPSEnabled": false]
+    /// default. None now: PreferPageRenderingUpdatesNear60FPS stays on, as in Safari. Pages draw near 60 fps while
+    /// scrolling stays at the screen's rate; drawing a heavy page at 120 left the GPU too little for the scrolling on a
+    /// 5K display.
+    static let ownDefaults: [String: Bool] = [:]
 
     /// The flags you can change, the ones WebKit keeps to itself left out; nil when there's no list to show.
     static var flags: [Flag]? {
@@ -123,6 +124,13 @@ enum FeatureFlags {
         // Mn's defaults first so Settings changes override them.
         let listed = Set((engine.flags ?? []).map(\.key))
         for (key, on) in ownDefaults.sorted(by: { $0.key < $1.key }) where listed.contains(key) { engine.set(on, key: key, in: preferences) }
+        #if DEBUG
+        // MN_WEBKIT_FLAGS="Key=1,Other=0": flags for this run only, to compare without touching saved settings.
+        for pair in (ProcessInfo.processInfo.environment["MN_WEBKIT_FLAGS"] ?? "").split(separator: ",") {
+            let parts = pair.split(separator: "=").map(String.init)
+            if parts.count == 2, listed.contains(parts[0]) { engine.set(parts[1] == "1", key: parts[0], in: preferences) }
+        }
+        #endif
         guard DeveloperTools.isOn else { return }
         let all = overrides
         guard !all.isEmpty else { return }

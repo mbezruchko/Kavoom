@@ -88,6 +88,7 @@ final class TopBarView: NSView {
     let pill: PaneAddressView = {
         let pill = PaneAddressView()
         pill.hasSiteControls = false
+        pill.spansRoom = true
         pill.isHidden = true
         return pill
     }()
@@ -98,9 +99,108 @@ final class TopBarView: NSView {
     /// the not-secure mark when needed.
     func showPage(url: URL?, notSecure: Bool) {
         let name = AddressView.name(of: url)
-        pill.text = name.isEmpty ? String(localized: "Search or enter address", comment: "Placeholder of the address in the sidebar, on a new tab.") : name
+        // A new tab's address is empty: its page has the field to search or type in.
+        pill.text = url == nil ? "" : name.isEmpty ? String(localized: "Search or enter address", comment: "Placeholder of the address in the sidebar, on a new tab.") : name
         pill.notSecure = notSecure && url != nil
         needsLayout = true
+    }
+
+    /// Liquid Glass under the leading buttons, grouped as macOS 26 groups a toolbar's: one capsule for the sidebar's
+    /// toggle, one for back, forward and reload, and one for the address. Each shows only under the pointer. Nil
+    /// before macOS 26, with Reduce Transparency, and without the window's own glass.
+    private lazy var capsules: (toggle: NSView, nav: NSView, address: NSView)? = {
+        guard #available(macOS 26.0, *), SpaceInfo.glassPanels, !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency else { return nil }
+        func make() -> NSView {
+            let glass = PassiveGlassView()
+            glass.style = .regular
+            glass.isHidden = true
+            addSubview(glass, positioned: .below, relativeTo: subviews.first)
+            return glass
+        }
+        pill.hoverShowsGlass = true
+        return (make(), make(), make())
+    }()
+
+    /// The capsule under the pointer, nil when none is.
+    private var hoveredCapsule: NSView? { didSet { if hoveredCapsule !== oldValue { refreshCapsuleVisibility() } } }
+    /// The capsules that have controls to go around now.
+    private var placedCapsules: Set<ObjectIdentifier> = []
+
+    /// Glass ignores its view's alpha, so a capsule shows or hides outright.
+    private func refreshCapsuleVisibility() {
+        guard let capsules else { return }
+        for view in [capsules.toggle, capsules.nav, capsules.address] {
+            view.isHidden = view !== hoveredCapsule || !placedCapsules.contains(ObjectIdentifier(view))
+        }
+    }
+
+    private func refreshHoveredCapsule(at point: NSPoint?) {
+        guard let capsules, let point, strips.isEmpty, window?.isKeyWindow == true || NSApp.isActive else { hoveredCapsule = nil; return }
+        if !pill.isHidden, holdsAddress, pill.isHovered || pill.frame.contains(point) {
+            hoveredCapsule = capsules.address
+            return
+        }
+        hoveredCapsule = [capsules.toggle, capsules.nav].first { placedCapsules.contains(ObjectIdentifier($0)) && $0.frame.contains(point) }
+    }
+
+    private var hoverArea: NSTrackingArea?
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverArea { removeTrackingArea(hoverArea) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        hoverArea = area
+    }
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        refreshHoveredCapsule(at: convert(event.locationInWindow, from: nil))
+    }
+    override func mouseEntered(with event: NSEvent) {
+        super.mouseEntered(with: event)
+        refreshHoveredCapsule(at: convert(event.locationInWindow, from: nil))
+    }
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        hoveredCapsule = nil
+    }
+
+    /// Where each capsule goes for controls at `frames`: around them, as tall as a button and a little wider, so the
+    /// glyphs at the ends sit as far from the capsule's ends as from its top. Nil: no capsule.
+    private func capsuleFrames(_ frames: [ObjectIdentifier: NSRect]) -> (toggle: NSRect?, nav: NSRect?) {
+        func around(_ rects: [NSRect]) -> NSRect? {
+            guard let first = rects.first else { return nil }
+            return rects.dropFirst().reduce(first) { $0.union($1) }.insetBy(dx: -Self.capsulePad, dy: 0)
+        }
+        let toggle = sidebarButton.isHidden ? nil : frames[ObjectIdentifier(sidebarButton)]
+        let nav = buttons.filter { $0.superview === self && !$0.isHidden }.compactMap { frames[ObjectIdentifier($0)] }
+        return (toggle.flatMap { around([$0]) }, around(nav))
+    }
+    private static let capsulePad: CGFloat = 3
+
+    private func placeCapsules(_ frames: (toggle: NSRect?, nav: NSRect?), glide curve: Tokens.Motion.Curve? = nil, from old: (toggle: NSRect?, nav: NSRect?)? = nil) {
+        guard let capsules else { return }
+        let address = capsules.address
+        placedCapsules = []
+        if !pill.isHidden, holdsAddress {
+            placedCapsules.insert(ObjectIdentifier(address))
+            address.frame = pill.frame
+            if #available(macOS 26.0, *) { (address as? NSGlassEffectView)?.cornerRadius = pill.frame.height / 2 }
+            if let index = subviews.firstIndex(of: pill), subviews.firstIndex(of: address).map({ $0 > index }) ?? false {
+                addSubview(address, positioned: .below, relativeTo: pill)
+            }
+        }
+        defer { refreshCapsuleVisibility() }
+        for (view, rect, start) in [(capsules.toggle, frames.toggle, old?.toggle), (capsules.nav, frames.nav, old?.nav)] {
+            guard let rect else { continue }
+            placedCapsules.insert(ObjectIdentifier(view))
+            if #available(macOS 26.0, *) { (view as? NSGlassEffectView)?.cornerRadius = rect.height / 2 }
+            if let curve, let start {
+                Tokens.Motion.withoutAnimation { view.frame = start }
+                Tokens.Motion.glide(view, to: rect, duration: curve.duration, timing: curve.timing, resizes: true)
+            } else {
+                view.frame = rect
+            }
+        }
     }
 
     override init(frame: NSRect) {
@@ -109,6 +209,11 @@ final class TopBarView: NSView {
         sidebarButton.isHidden = true
         addSubview(sidebarButton)
         addSubview(pill)
+        pill.hoverChanged = { [weak self] _ in
+            guard let self else { return }
+            self.refreshAddressButtons()
+            self.refreshHoveredCapsule(at: self.window.map { self.convert($0.mouseLocationOutsideOfEventStream, from: nil) })
+        }
         // Settings › Appearance › Sidebar size: the address held here takes its new height.
         sizeObserver = NotificationCenter.default.addObserver(forName: Tokens.Sidebar.sizeChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.needsLayout = true }
@@ -153,18 +258,21 @@ final class TopBarView: NSView {
     /// field's width.
     static func frames(width: CGFloat, buttons: Int, sidebarButton: Bool = false, onRight: Bool = false, trafficLightsWidth: CGFloat,
                        leadingInset: CGFloat = Tokens.Sidebar.edge, trailingInset: CGFloat, accessory: CGFloat = 0,
-                       addressWidth: CGFloat? = nil, pill: CGFloat? = nil, pillCenter: CGFloat? = nil, onCard: Bool = false) -> Frames {
+                       addressWidth: CGFloat? = nil, pill: CGFloat? = nil, pillCenter: CGFloat? = nil, onCard: Bool = false,
+                       pillSpans: Bool = false, capsulePad: CGFloat = 0) -> Frames {
         let mid = height / 2, b = Tokens.Sidebar.button
         let leads = sidebarButton && !onRight
-        var x = leadX(sidebarButton: leads, trafficLightsWidth: trafficLightsWidth, leadingInset: leadingInset)
+        // Glass capsules around the buttons (`capsules`) keep their own edges where the buttons' would be, and apart.
+        var x = leadX(sidebarButton: leads, trafficLightsWidth: trafficLightsWidth, leadingInset: leadingInset) + capsulePad
         func next() -> NSRect {
             defer { x += b }
             return NSRect(x: x, y: mid - b / 2, width: b, height: b)
         }
         let first = leads ? next() : nil
+        if leads, buttons > 0, capsulePad > 0 { x += capsulePad * 2 + Tokens.Space.x2 }
         let rects = (0..<buttons).map { _ in next() }
         let last = sidebarButton && onRight ? trailingToggle(width: width) : nil
-        let start = x + Tokens.Space.x2, h = Tokens.Sidebar.addressHeight
+        let start = x + capsulePad + Tokens.Space.x2, h = Tokens.Sidebar.addressHeight
         let end = min(width - trailingInset, last.map { $0.minX - Tokens.Space.x2 } ?? .infinity)
         let tools = accessory > 0 ? NSRect(x: max(start, end - accessory), y: 0, width: min(accessory, max(0, end - start)), height: height) : nil
         let addressEnd = tools.map { $0.minX - Tokens.Space.x2 } ?? end
@@ -173,10 +281,24 @@ final class TopBarView: NSView {
         let address = NSRect(x: start + room - addressWide, y: round(mid - h / 2), width: addressWide, height: h)
         let pillFrame = pill.map { fitting in
             let hi = max(start, addressWidth == nil || addressWide <= 0 ? start + room : address.minX - Tokens.Space.x2)
+            // Spanning, the whole room from the buttons to the card's edge less `fieldInset`, and the bar's height less it
+            // above and below, its text at the leading end; the address's buttons and the page's tools lie over its end.
+            if pillSpans {
+                // As far from the last button and from the card's edge as the first button is from its other edge.
+                let left = start - Tokens.Space.x2 + fieldInset, right = end + Tokens.Sidebar.edge - fieldInset
+                return NSRect(x: left, y: round((height - fieldHeight) / 2), width: max(0, right - left), height: fieldHeight)
+            }
             return PaneHeaderView.pillFrame(center: pillCenter ?? (start + hi) / 2, room: start...hi, fitting: fitting, overCard: onCard, midY: mid)
         }
         return Frames(sidebarButton: first ?? last, buttons: rects, address: address, pill: pillFrame, accessory: tools)
     }
+
+    /// How far the spanning address keeps from the buttons before it and from the card's edge: as far as the first
+    /// button is from the card's other edge.
+    static let fieldInset = Tokens.Sidebar.edge
+    /// Its height: between the bar's buttons' (their fill under the pointer) and the bar's own, so it reads as the
+    /// bar's field without filling it.
+    static let fieldHeight: CGFloat = 30
 
     /// The toggle at the bar's trailing end, for a sidebar on the right: `Sidebar.edge` in from the window's edge
     /// (the bar reaches it while the sidebar is hidden), where the sidebar's own sits in its top row
@@ -204,12 +326,13 @@ final class TopBarView: NSView {
     /// ends, enough that the address never comes closer than `Sidebar.edge` to the window's edge. Framed, that's the
     /// page's edges themselves; borderless, the page meets the window, so they sit `Sidebar.edge` inside it.
     /// `onCard`: the bar is the top of the page's card, in the page's color. The card's right edge is then an edge
-    /// the address has to keep clear of too, framed as well: it ends `Sidebar.edge` before it. (The first button
-    /// needs nothing more: its glyph sits that far inside its target.) On the plain bar, over Settings or a PDF,
-    /// there's no such edge beside the address, and the frame's own inset is all the room it needs.
+    /// the address has to keep clear of too, framed as well: it ends `Sidebar.edge` before it, and the first button
+    /// starts as far in from the left edge, so the two ends of the card's top match. On the plain bar, over Settings
+    /// or a PDF, there's no such edge, and the frame's own inset is all the room it needs.
     static func insets(bar: NSRect, page: NSRect, window: NSRect, onCard: Bool = false) -> (leading: CGFloat, trailing: CGFloat) {
         let inset = edgeInset(page: page, window: window)
-        return (page.minX - bar.minX + inset, bar.maxX - page.maxX + (onCard ? Tokens.Sidebar.edge : inset))
+        let card = onCard ? max(inset, Tokens.Sidebar.edge) : inset
+        return (page.minX - bar.minX + card, bar.maxX - page.maxX + (onCard ? Tokens.Sidebar.edge : inset))
     }
 
     // MARK: Split view
@@ -273,7 +396,8 @@ final class TopBarView: NSView {
             Self.frames(width: bounds.width, buttons: buttons.count, sidebarButton: showsSidebarButton, onRight: sidebarOnRight,
                         trafficLightsWidth: trafficLightsWidth, leadingInset: leadingInset, trailingInset: trailingInset, accessory: accessory,
                         addressWidth: alone ? nil : (address as? AddressView)?.buttonsWidth,
-                        pill: holdsAddress && !alone ? pill.fittingWidth : nil, pillCenter: addressCenter, onCard: pageColor != nil)
+                        pill: holdsAddress && !alone ? pill.fittingWidth : nil, pillCenter: addressCenter, onCard: pageColor != nil,
+                        pillSpans: pill.spansRoom, capsulePad: capsules == nil ? 0 : Self.capsulePad)
         }
         // The page's tools take what they ask for of the room the address has, less what the address keeps while
         // it's here; with the panes' strips in the row (a split), there are none.
@@ -288,7 +412,12 @@ final class TopBarView: NSView {
         if let toggle = frames.sidebarButton { places.append((sidebarButton, toggle)) }
         for (button, rect) in zip(buttons, frames.buttons) where button.superview === self { places.append((button, rect)) }
         if let address, address.superview === self { places.append((address, frames.address)) }
-        if let rect = frames.pill { places.append((pill, rect)) }
+        if let rect = frames.pill {
+            places.append((pill, rect))
+            // Spanning, its text stops before the buttons lying over its end.
+            let over = [holdsAddress ? frames.address : nil, frames.accessory].compactMap { $0 }.filter { $0.width > 0 }.map(\.minX).min()
+            pill.trailingReserve = pill.spansRoom ? over.map { max(0, rect.maxX - $0) } ?? 0 : 0
+        }
         for (strip, place) in zip(strips, stripPlaces) where strip.superview === self { places.append((strip, place.frame)) }
         places = places.map { ($0.view, $0.frame.offsetBy(dx: 0, dy: rowTop)) }
         // Held for the sidebar's own: where that one lands in the window, whatever the bar's row is doing.
@@ -310,8 +439,13 @@ final class TopBarView: NSView {
 
     override func layout() {
         super.layout()
+        let places = self.places
         for place in places { place.view.frame = place.frame }
+        // The spanning address under its buttons, so they take their clicks.
+        if pill.spansRoom, let index = subviews.firstIndex(of: pill), index > 0 { addSubview(pill, positioned: .below, relativeTo: subviews.first) }
         refreshPill()
+        placeCapsules(capsuleFrames(Dictionary(places.map { (ObjectIdentifier($0.view), $0.frame) }) { a, _ in a }))
+        refreshAddressButtons()
         centerStripAddresses()
     }
 
@@ -321,6 +455,25 @@ final class TopBarView: NSView {
         super.willRemoveSubview(subview)
         // The sidebar took the address back: hide the pill.
         if subview === address { pill.isHidden = true }
+    }
+
+    /// Over the spanning address, its buttons and the page's tools show only while the pointer is on the address, or
+    /// while a menu of theirs is open, as Dia has them.
+    private func refreshAddressButtons() {
+        let views = [holdsAddress ? address : nil, accessory as NSView?].compactMap { $0 }
+        guard pill.spansRoom, holdsAddress, strips.isEmpty else {
+            views.forEach { $0.alphaValue = 1 }
+            return
+        }
+        let anchor = MenuPanel.current?.anchor
+        let open = anchor.map { anchor in views.contains { anchor === $0 || anchor.isDescendant(of: $0) } } ?? false
+        let shown: CGFloat = pill.isHovered || open ? 1 : 0
+        for view in views where view.alphaValue != shown {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = Tokens.Motion.exit
+                view.animator().alphaValue = shown
+            }
+        }
     }
 
     private func refreshPill() {
@@ -342,6 +495,10 @@ final class TopBarView: NSView {
     /// the wrong place, a sidebar's width off.
     func slideControls(from old: [ObjectIdentifier: NSRect], curve: Tokens.Motion.Curve) {
         centerStripAddresses()
+        let places = self.places
+        let ends = Dictionary(places.map { (ObjectIdentifier($0.view), $0.frame) }) { a, _ in a }
+        let starts = ends.mapValues { $0 }.merging(old.mapValues { $0.offsetBy(dx: -frame.minX, dy: -frame.minY) }) { _, b in b }
+        placeCapsules(capsuleFrames(ends), glide: curve, from: capsuleFrames(starts))
         for place in places {
             let start = old[ObjectIdentifier(place.view)]?.offsetBy(dx: -frame.minX, dy: -frame.minY) ?? place.frame
             Tokens.Motion.withoutAnimation { place.view.frame = start }
@@ -356,4 +513,10 @@ protocol TopBarAccessory: NSView {
     func width(fitting room: CGFloat) -> CGFloat
     /// The bar is the top of the page's card, in the page's color: their fills are a page's, not the frame's.
     var isOnPage: Bool { get set }
+}
+
+/// Glass that only shows: clicks go to what's under it, the bar, so it still drags the window.
+@available(macOS 26.0, *)
+private final class PassiveGlassView: NSGlassEffectView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }

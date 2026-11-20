@@ -127,7 +127,7 @@ extension SplitRowAlignmentTests {
 
     /// Minimum part width for a title per sidebar size: icon, gap, a few letters, insets.
     @Test func theTitleThresholdFollowsTheSidebarSize() {
-        #expect(TabRowView.segmentMinWidth(for: .medium) == 56)
+        #expect(TabRowView.segmentMinWidth(for: .medium) == 60)
         #expect(TabRowView.segmentMinWidth(for: .small) < TabRowView.segmentMinWidth(for: .medium))
         #expect(TabRowView.segmentMinWidth(for: .large) > TabRowView.segmentMinWidth(for: .medium))
         for size in Tokens.Sidebar.Size.allCases {

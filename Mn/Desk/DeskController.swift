@@ -127,6 +127,7 @@ final class DeskFrameView: NSView {
     /// The same choices `BrowserWindowController.render` makes for the frame.
     func paint(_ space: SpaceInfo, isPrivate: Bool) {
         painted = (space, isPrivate)
+        let space = space.asShown
         let clear = !isPrivate && space.isSeeThrough && !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
         let reduced = space.isSeeThrough && !clear
         let color = isPrivate ? SpaceColor.graphite.background : reduced ? space.background : space.frameColor

@@ -80,6 +80,14 @@ struct SidebarSlideTests {
         #expect(SidebarContainer.floatingAlpha(of: 0, cover: cover) == 0)
     }
 
+    @Test func theCoverFollowsSeeThrough() {
+        #expect(SidebarContainer.floatingCover(seeThrough: 0, isDark: false) == 1)
+        #expect(abs(SidebarContainer.floatingCover(seeThrough: 1, isDark: false) - Tokens.Frame.floatingCover) < 1e-9)
+        #expect(abs(SidebarContainer.floatingCover(seeThrough: 1, isDark: true) - Tokens.Frame.floatingCoverDark) < 1e-9)
+        let half = SidebarContainer.floatingCover(seeThrough: 0.5, isDark: false)
+        #expect(half < 1 && half > Tokens.Frame.floatingCover)
+    }
+
     @Test func itFloatsInTheWindowsOwnKindOfGlass() {
         let clear = WindowGlass(isClear: true, tint: .systemBlue)
         let frosted = WindowGlass(isClear: false, tint: nil)
@@ -88,6 +96,9 @@ struct SidebarSlideTests {
         #expect(!SidebarContainer.usesLiquidGlass(isGlass: true, windowGlass: frosted, hasClearGlass: true))
         #expect(!SidebarContainer.usesLiquidGlass(isGlass: true, windowGlass: clear, hasClearGlass: false))
         #expect(!SidebarContainer.usesLiquidGlass(isGlass: false, windowGlass: clear, hasClearGlass: true))
+        // A solid window leaves it to the space's own Glass.
+        #expect(!SidebarContainer.usesLiquidGlass(isGlass: true, windowGlass: nil, prefersClear: false, hasClearGlass: true))
+        #expect(SidebarContainer.usesLiquidGlass(isGlass: true, windowGlass: clear, prefersClear: false, hasClearGlass: true))
     }
 
     @Test func theWindowKeepsTheGlassItShows() {

@@ -82,32 +82,24 @@ struct FeatureFlagsTests {
     private static let sixty = FeatureFlags.Flag(key: "PreferPageRenderingUpdatesNear60FPSEnabled", name: "Prefer Page Rendering Updates near 60fps",
                                                  details: "", status: .stable, defaultValue: true)
 
-    @Test func pagesDrawAtTheScreensRateUnlessChanged() throws {
+    @Test func pagesDrawNearSixtyAsInSafariUnlessChanged() throws {
         try with([Self.anchors, Self.sixty]) { engine in
-            // Off on every page, with or without Developer Mode, and listed as off by default.
+            // WebKit's own default on every page, with or without Developer Mode: nothing set.
             DeveloperTools.isOn = false
             FeatureFlags.apply(to: WKPreferences())
-            #expect(engine.applied.map { "\($0.key) \($0.on)" } == ["PreferPageRenderingUpdatesNear60FPSEnabled false"])
+            #expect(engine.applied.isEmpty)
             let listed = try #require(FeatureFlags.flags?.first { $0.key == Self.sixty.key })
-            #expect(!listed.defaultValue && !FeatureFlags.isOn(listed) && !FeatureFlags.isChanged(listed))
-            // Turned on in Settings: stored as a change, applied after Mn's default.
+            #expect(listed.defaultValue && FeatureFlags.isOn(listed) && !FeatureFlags.isChanged(listed))
+            // Turned off in Settings: stored as a change and applied.
             DeveloperTools.isOn = true
-            FeatureFlags.set(true, for: listed)
-            #expect(FeatureFlags.overrides == ["PreferPageRenderingUpdatesNear60FPSEnabled": true])
-            engine.applied = []
-            FeatureFlags.apply(to: WKPreferences())
-            #expect(engine.applied.map { "\($0.key) \($0.on)" } == ["PreferPageRenderingUpdatesNear60FPSEnabled false", "PreferPageRenderingUpdatesNear60FPSEnabled true"])
-            // Back off returns to the default and is forgotten.
             FeatureFlags.set(false, for: listed)
+            #expect(FeatureFlags.overrides == ["PreferPageRenderingUpdatesNear60FPSEnabled": false])
+            FeatureFlags.apply(to: WKPreferences())
+            #expect(engine.applied.map { "\($0.key) \($0.on)" } == ["PreferPageRenderingUpdatesNear60FPSEnabled false"])
+            // Back on returns to the default and is forgotten.
+            FeatureFlags.set(true, for: listed)
             #expect(FeatureFlags.overrides.isEmpty)
         }
-    }
-
-    @Test func thisMacsWebKitStillHasTheSixtyFPSFlag() {
-        // Mn's default must name an existing WebKit flag, or a rename would silently disable it.
-        let keys = Set((WebKitFeatures().flags ?? []).map(\.key))
-        guard !keys.isEmpty else { return }
-        #expect(keys.contains("PreferPageRenderingUpdatesNear60FPSEnabled"))
     }
 
     @Test func resetForgetsEveryChange() {

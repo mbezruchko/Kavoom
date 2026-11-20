@@ -213,6 +213,52 @@ struct SpaceInfo: Codable, Identifiable, Equatable {
     static var hasClearGlass: Bool { if #available(macOS 26.0, *) { true } else { false } }
     /// Clear glass, the default where the Mac has it; frosted when chosen, or before macOS 26.
     var usesClearGlass: Bool { Self.hasClearGlass && clearGlass != false && !PowerSaving.isOn }
+    /// How much of its color the frame gives up, for the window's own glass. Only ever set on `asShown`, never saved.
+    var dulled: Double? = nil
+    /// How far the solid color stands in for glass, toward the gray frosted glass reads as. Only set on `asShown`.
+    var frosted: Double? = nil
+
+    nonisolated private static let isTestHost = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    /// How see-through the window's own glass is, for spaces that haven't chosen: zero keeps them solid. Solid by
+    /// default: a see-through window costs the window server a fresh composite every frame the page changes, and
+    /// scrolling drops from 120 to about 75 fps on a 5K display.
+    nonisolated(unsafe) static var windowGlass = 0.0
+    /// How much of its color a space gives up on the window's own glass.
+    nonisolated(unsafe) static var windowGlassDulling = 0.45
+    /// How much of its color a space that hasn't chosen gives up on a solid window.
+    nonisolated(unsafe) static var solidDulling = isTestHost ? 0 : 0.45
+    /// What floats over the window (the command bar, menus, the bar's capsules) wears Liquid Glass: it costs only
+    /// while it's shown.
+    nonisolated(unsafe) static var glassPanels = !isTestHost && !glassOff
+    /// The window never shows the desktop: a see-through window has the window server blend all of it over what's
+    /// behind on every frame, which halved scrolling on a 5K display. See-through is glass over the page instead (the
+    /// slid-out sidebar, the panels). `MN_GLASS` puts glass back on every
+    /// panel and the window's own back on the desktop.
+    nonisolated(unsafe) static var glassOff = !isTestHost && ProcessInfo.processInfo.environment["MN_GLASS"] == nil
+    /// The window solid, how far a fully see-through space's color moves toward frosted gray, so it keeps the tone it
+    /// had as glass.
+    nonisolated(unsafe) static var glassOffFrost = 0.6
+
+    /// The space as the window shows it: one that hasn't chosen how see-through it is wears the window's own glass,
+    /// where the Mac has Liquid Glass and Reduce Transparency is off, or stays solid; dulled either way.
+    var asShown: SpaceInfo {
+        if Self.glassOff, translucency != nil {
+            var space = self
+            space.translucency = nil
+            space.dulled = Self.solidDulling > 0.005 ? Self.solidDulling : nil
+            space.frosted = Self.glassOffFrost * seeThrough
+            return space
+        }
+        guard translucency == nil else { return self }
+        var space = self
+        if Self.hasClearGlass, Self.windowGlass > 0.005, !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency {
+            space.translucency = Self.windowGlass
+            space.dulled = Self.windowGlassDulling
+        } else if Self.solidDulling > 0.005 {
+            space.dulled = Self.solidDulling
+        }
+        return space
+    }
     /// Shown beside its name and in the space switcher: an SF Symbol's name, or an emoji. Nil: a dot.
     var icon: String? = nil
     /// The browser profile this space was made for by an import (`ImportBatch.BrowserProfile.key`), so importing that
@@ -275,12 +321,42 @@ struct SpaceInfo: Codable, Identifiable, Equatable {
     /// Over glass the color leans toward the space's strong version (its dot's) the more shows through, so a thin
     /// wash still reads as the space's color instead of gray.
     var frameColor: NSColor {
-        guard isSeeThrough else { return background }
+        guard isSeeThrough else { return solid(background) }
+        if let dulled { return Self.covering(Self.dull(background, by: dulled), by: coverage) }
         return Self.covering(Self.richer(background, toward: swatch, by: isNeutral ? 0 : 0.6 * seeThrough), by: coverage)
     }
     var frameColor2: NSColor? {
-        guard isSeeThrough else { return background2 }
-        return background2.map { Self.covering($0, by: coverage) }
+        guard isSeeThrough else { return background2.map(solid) }
+        return background2.map { end in Self.covering(dulled.map { Self.dull(end, by: $0) } ?? end, by: coverage) }
+    }
+
+    /// A solid frame color: dulled, and frosted when it stands in for glass.
+    private func solid(_ color: NSColor) -> NSColor {
+        guard let frosted, frosted > 0.005 else { return self.dulled.map { Self.dull(color, by: $0) } ?? color }
+        let t = CGFloat(min(frosted, 1))
+        // Glass grays the color as it lightens it.
+        let base = self.dulled ?? 0
+        let dulled = Self.dull(color, by: base + (1 - base) * Double(t) * 0.5)
+        return NSColor(name: nil) { appearance in
+            var c = dulled
+            appearance.performAsCurrentDrawingAppearance { c = dulled.usingColorSpace(.sRGB) ?? dulled }
+            let frost: (CGFloat, CGFloat, CGFloat) = appearance.isDark ? (45 / 255, 45 / 255, 48 / 255) : (236 / 255, 236 / 255, 239 / 255)
+            return NSColor(srgbRed: c.redComponent + (frost.0 - c.redComponent) * t, green: c.greenComponent + (frost.1 - c.greenComponent) * t,
+                           blue: c.blueComponent + (frost.2 - c.blueComponent) * t, alpha: c.alphaComponent)
+        }
+    }
+
+    /// `color` moved `amount` of the way to the gray of its own lightness, light and dark alike.
+    private static func dull(_ color: NSColor, by amount: Double) -> NSColor {
+        guard amount > 0 else { return color }
+        return NSColor(name: nil) { appearance in
+            var c = color
+            appearance.performAsCurrentDrawingAppearance { c = color.usingColorSpace(.sRGB) ?? color }
+            let gray = 0.2126 * c.redComponent + 0.7152 * c.greenComponent + 0.0722 * c.blueComponent
+            let t = CGFloat(min(max(amount, 0), 1))
+            return NSColor(srgbRed: c.redComponent + (gray - c.redComponent) * t, green: c.greenComponent + (gray - c.greenComponent) * t,
+                           blue: c.blueComponent + (gray - c.blueComponent) * t, alpha: c.alphaComponent)
+        }
     }
 
     /// `color` moved part of the way to `strong`, light and dark alike.

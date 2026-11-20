@@ -102,22 +102,62 @@ struct PageSizeTests {
         #expect(holder.dockedRoom == .zero)
     }
 
+    /// The Web Inspector docks against the slot, not the page: it takes the holder's edge at the holder's full
+    /// height, and the page keeps its size in the middle of what the slot leaves.
+    @Test func aSizedPageStandsInTheRoomTheInspectorLeaves() {
+        let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 1000, height: 700))
+        let holder = PageHolder(holding: webView)
+        holder.pageSize = CGSize(width: 393, height: 600)
+        #expect(webView.frame == NSRect(x: 303, y: 50, width: 393, height: 600))
+        #expect(holder.pageRoom == holder.bounds)
+        // As WebKit docks against the slot: the slot narrows and the inspector comes in at its side.
+        let slot = holder.subviews.first { $0 is DockSlot }
+        #expect(slot != nil)
+        slot?.frame = NSRect(x: 0, y: 0, width: 600, height: 700)
+        holder.addSubview(NSView(frame: NSRect(x: 600, y: 0, width: 400, height: 700)))
+        holder.placeSizedPage()
+        #expect(webView.frame == NSRect(x: 103, y: 50, width: 393, height: 600))
+        #expect(holder.dockedRoom == NSSize(width: 400, height: 0))
+        // Filling the holder again, the page takes the slot's room, beside the inspector, and the slot goes.
+        holder.pageSize = nil
+        #expect(webView.frame == NSRect(x: 0, y: 0, width: 600, height: 700))
+        #expect(!holder.subviews.contains { $0 is DockSlot })
+        #expect(holder.dockedRoom == NSSize(width: 400, height: 0))
+    }
+
+    /// Every common width under the device toolbar can be reached: the ones too wide for the bar share its edges.
+    @Test func everyCommonWidthHasABand() {
+        let wide = WidthPresets.bands(in: NSRect(x: 0, y: 0, width: 3000, height: 18), scale: 1)
+        // At the page's scale, to the nearest point either side of the middle.
+        #expect(zip(wide, WidthPresets.widths).allSatisfy { abs($0.width - $1.width) <= 1 })
+        let narrow = WidthPresets.bands(in: NSRect(x: 0, y: 0, width: 750, height: 18), scale: 1)
+        #expect(zip(narrow.prefix(3), [320.0, 375, 425]).allSatisfy { abs($0.width - $1) <= 1 })
+        // Each band wider than the one inside it, the widest out to the bar's edges.
+        #expect(zip(narrow, narrow.dropFirst()).allSatisfy { $1.width > $0.width + 2 * WidthPresets.minimumStep - 1 })
+        #expect(narrow.last?.width == 750)
+    }
+
     @Test func theCardGivesThePageItsSizeAndItsRoomBack() {
         let card = PageCardView(frame: NSRect(x: 0, y: 0, width: 1000, height: 700))
         let tab = Tab(url: nil, spaceID: UUID())
         card.show(tab.ensureWebView())
         card.pageSize = CGSize(width: 393, height: 600)
         card.layoutSubtreeIfNeeded()
-        #expect(tab.pageHolder?.frame == NSRect(x: 303, y: 50, width: 393, height: 600))
+        // The holder fills the card, so a docked Web Inspector takes the card's edge; the device toolbar is along the
+        // top of the room, and the page in the middle of the rest.
+        #expect(tab.pageHolder?.frame == NSRect(x: 0, y: 0, width: 1000, height: 700))
+        #expect(tab.pageHolder?.deviceBand == NSRect(x: 0, y: 700 - DeviceToolbar.height, width: 1000, height: DeviceToolbar.height))
+        #expect(tab.webView?.frame == NSRect(x: 303, y: floor((700 - DeviceToolbar.height - 600) / 2), width: 393, height: 600))
         // The card says the page's own area, for what says its size.
         #expect(card.pageArea == NSSize(width: 393, height: 600))
         // The card growing leaves the page its size.
         card.frame.size = NSSize(width: 1200, height: 900)
         card.layoutSubtreeIfNeeded()
-        #expect(tab.pageHolder?.frame.size == NSSize(width: 393, height: 600))
+        #expect(tab.webView?.frame.size == NSSize(width: 393, height: 600))
         card.pageSize = nil
         card.layoutSubtreeIfNeeded()
         #expect(tab.pageHolder?.frame == NSRect(x: 0, y: 0, width: 1200, height: 900))
+        #expect(tab.webView?.frame == tab.pageHolder?.bounds)
         tab.close()
     }
 

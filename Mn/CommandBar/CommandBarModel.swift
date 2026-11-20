@@ -414,14 +414,7 @@ enum CommandRanker {
                 }
                 return results
             }
-            // Nothing typed yet: recent tabs, so switching is one keystroke away.
-            let recent = recentChoices((manager?.recentTabs ?? []).filter { $0.homeProfile === profile }, selected: manager?.selectedTab,
-                                       failed: \.showsErrorPage, leavingOutFailed: leavingOutFailed)
-            for tab in recent {
-                guard let url = tab.url else { continue }
-                add(CommandResult(kind: .switchTo(tab.id), title: tab.displayTitle, detail: detail(displayURL(url), under: tab.displayTitle), icon: tab.displayIcon),
-                    key: TabManager.normalize(url))
-            }
+            // Nothing typed yet: nothing to offer. Open tabs are in the sidebar.
             return results
         }
 
@@ -455,17 +448,6 @@ enum CommandRanker {
         addActions(matched.filter { !Self.isNamed($0, by: words) })
 
         if !historyOnly {
-            var tabCount = 0
-            let offered = Set(matched.map(\.id))
-            // Open pages of this profile: one typed for here never lands you in another profile's.
-            for tab in (manager?.recentTabs ?? []) + (manager?.allTabs ?? []) where tabCount < 3 && tab.homeProfile === profile {
-                guard let url = tab.url, matches(words, tab.displayTitle, url.absoluteString),
-                      !repeatsCommand(url, offered: offered) else { continue }
-                let key = TabManager.normalize(url)
-                guard !seen.contains(key) else { continue }
-                add(CommandResult(kind: .switchTo(tab.id), title: tab.displayTitle, detail: detail(displayURL(url), under: tab.displayTitle), icon: tab.displayIcon), key: key)
-                tabCount += 1
-            }
             var bookmarkCount = 0
             // Favorites first: they're the sites you go to most.
             let shown = Library.shared.favorites(in: profile.id)

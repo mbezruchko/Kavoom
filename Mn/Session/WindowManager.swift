@@ -560,7 +560,9 @@ final class WindowManager {
             let fallback = Library.shared.space(windowState.currentSpaceID) != nil ? windowState.currentSpaceID : Library.shared.spaces[0].id
             for spaceTabs in windowState.spaces {
                 let space = Library.shared.space(spaceTabs.spaceID) != nil ? spaceTabs.spaceID : fallback
-                let tabs = spaceTabs.tabs.filter { !present.contains($0.id) }.map { restoreTab($0, spaceID: space, history: history[$0.id]) }
+                // Empty tabs left from Mn's own new tab page (`NewTabPageView.isOn`) don't come back: there's nothing in them.
+                let kept = spaceTabs.tabs.filter { NewTabPageView.isOn || ($0.url != nil && $0.url?.absoluteString != "about:blank") }
+                let tabs = kept.filter { !present.contains($0.id) }.map { restoreTab($0, spaceID: space, history: history[$0.id]) }
                 manager.adopt(tabs, in: space)
                 if space == spaceTabs.spaceID, let selected = spaceTabs.selectedTabID { selection[space] = selected }
                 allIDs.formUnion(tabs.map(\.id))

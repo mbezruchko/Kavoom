@@ -109,7 +109,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         // opened from the bar above the page, the pointer at the window's edge leaves it hidden. It would slide in
         // under them, and under a panel it would then be held there.
         root.blocksEdgeReveal = { [weak self] in
-            self?.commandBar.isVisible == true || SitePanel.isOpen(in: self?.window) || DownloadsPanel.isOpen(in: self?.window)
+            // The bar in a new tab's page is part of the page: the sidebar comes out beside it as beside any page.
+            (self?.commandBar.isVisible == true && self?.isNewTabPageBarOpen != true) || SitePanel.isOpen(in: self?.window) || DownloadsPanel.isOpen(in: self?.window)
         }
         // A click beside a zoomed pane puts it back, as one beside Peek puts it away.
         root.zoomScrim.onClick = { [weak self] in self?.unzoomPane() }
@@ -133,6 +134,9 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         // Right-click Back or Forward: the pages that way, to jump several at once.
         sidebar.backButton.onRightClick = { [weak self] _ in self?.historyMenu(back: true) }
         sidebar.forwardButton.onRightClick = { [weak self] _ in self?.historyMenu(back: false) }
+        // Held down: the same pages in Mn's own menu, under the button, chosen with the button still down.
+        sidebar.backButton.onHold = { [weak self] in Self.showHistory(of: self?.selectedWebView, back: true, from: self?.sidebar.backButton) }
+        sidebar.forwardButton.onHold = { [weak self] in Self.showHistory(of: self?.selectedWebView, back: false, from: self?.sidebar.forwardButton) }
         sidebar.sidebarButton.onClick = { [weak self] _ in self?.toggleBrowserSidebar(nil) }
         root.topBar.sidebarButton.onClick = { [weak self] _ in self?.toggleBrowserSidebar(nil) }
         sidebar.forwardButton.onClick = { [weak self] _ in self?.goForward(nil) }
@@ -546,6 +550,24 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         return menu
     }
 
+    /// The pages behind or ahead of `webView`'s page, nearest first, in Mn's own menu under `button`, for Back or
+    /// Forward held down.
+    static func showHistory(of webView: WKWebView?, back: Bool, from button: NSView?) -> MenuPanel? {
+        guard let webView, let button else { return nil }
+        let list = webView.backForwardList
+        let items = back ? Array(list.backList.reversed()) : list.forwardList
+        guard !items.isEmpty else { return nil }
+        let privateStore = (webView as? BrowserWebView)?.owner?.privateStore
+        let entries = items.prefix(15).map { item in
+            let title = item.title?.isEmpty == false ? item.title! : (item.url.host() ?? item.url.absoluteString)
+            return MenuPanel.Entry.item(MenuPanel.Item(title: String(title.prefix(60)),
+                                                       image: SiteIcons.shownIcon(for: item.url, privateStore: privateStore) ?? MenuPanel.placeholder) { [weak webView] in
+                if let owner = (webView as? BrowserWebView)?.owner { owner.go(to: item) } else { webView?.go(to: item) }
+            })
+        }
+        return MenuPanel.show(Array(entries), from: button, placement: .below)
+    }
+
     /// Opens the space panel beside the sidebar (or closes it, if it's already showing that space).
     func openSpaceEditor(_ spaceID: UUID, anchor: NSView? = nil) {
         if !root.sidebarVisible && !root.isSidebarFloatingVisible { root.reveal(true) }
@@ -629,8 +651,19 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         root.sidebarContainer.gradient = end.map { ($0, share < 0.5 ? space.gradientAngle : next.gradientAngle) }
         let t = Double(min(share, 1))
         root.sidebarContainer.grain = (space.grain ?? 0) * (1 - t) + (next.grain ?? 0) * t
+        root.sidebarContainer.seeThrough = Self.sidebarSeeThrough(space) * (1 - t) + Self.sidebarSeeThrough(next) * t
         root.showEmptyPage(of: space, toward: next, share: share)
+        // A new tab's page and the bar on it too, the whole way.
+        root.card.setNewTabGround(SpaceInfo.mix(EmptyPage.ground(for: space, isPrivate: false), EmptyPage.ground(for: next, isPrivate: false), by: share), animated: false)
+        paintTopBar()
+        let panel = SpaceInfo.mix(Brand.Theme.of(space).panel, Brand.Theme.of(next).panel, by: share)
+        root.card.newTabPage.field.panelColor = panel
+        root.emptyField.field.panelColor = panel
+        commandBar.showPanelColor(panel)
     }
+
+    /// How see-through the slid-out sidebar is: the space's own See-through, even while the window stays solid.
+    static func sidebarSeeThrough(_ space: SpaceInfo) -> Double { max(space.seeThrough, space.asShown.seeThrough) }
 
     private func applySpaceColor(animated: Bool, crossFadesMode: Bool = true) {
         showsSwipeLook = false
@@ -645,7 +678,14 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         root.sidebarContainer.gradient = end.map { ($0, space.gradientAngle) }
         root.sidebarContainer.grain = tabManager.isPrivate ? 0 : space.grain ?? 0
         root.sidebarContainer.windowGlass = root.windowGlass
+        root.sidebarContainer.seeThrough = tabManager.isPrivate ? 0 : Self.sidebarSeeThrough(space)
+        root.sidebarContainer.prefersClearGlass = space.usesClearGlass
         root.showEmptyPage(of: space, isPrivate: tabManager.isPrivate, animated: animated)
+        root.card.setNewTabGround(EmptyPage.ground(for: space, isPrivate: tabManager.isPrivate), animated: animated)
+        paintTopBar()
+        // The search field on a new tab's page, and the bar open there, in this space's colors too.
+        for field in [root.card.newTabPage.field, root.emptyField.field] { field.refreshTheme(animated: animated) }
+        commandBar.refreshTheme(animated: animated && commandBar.isVisible)
     }
 
     private func showSelectedTab() {
@@ -666,8 +706,12 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             miniPlayer.switched(from: before, to: tab.map { tabManager.panes(of: $0) } ?? [])
             shownTab = tab
             selectedTabToken = tab?.changed.observe { [weak self] change in self?.selectedTabChanged(change) }
-            if let tab, !tabManager.isShownElsewhere(tab), case let webView = tab.ensureWebView(), window?.isKeyWindow == true, !commandBar.isVisible {
-                DispatchQueue.main.async { [weak self] in self?.window?.makeFirstResponder(webView) }
+            if let tab, !tabManager.isShownElsewhere(tab), case let webView = tab.ensureWebView(), window?.isKeyWindow == true {
+                // After `showPages`, which closes a new tab's bar this tab leaves behind.
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, !self.commandBar.isVisible, self.selectedTab === tab else { return }
+                    self.window?.makeFirstResponder(webView)
+                }
             }
         }
         showPages()
@@ -1041,6 +1085,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         root.card.onPageArea = { [weak tools, weak card = root.card] area in
             tools?.pageScale = card?.pageScale ?? 1
             tools?.pageRoom = area
+            card?.deviceToolbar.pageScale = card?.pageScale ?? 1
+            card?.deviceToolbar.pageRoom = area
         }
         tools.pageScale = root.card.pageScale
         tools.pageRoom = root.card.pageArea
@@ -1079,6 +1125,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         let size = tab.flatMap { tabManager.split(for: $0) } == nil ? tab?.developerInEffect.size : nil
         // Dragging a grip beside the page gives it that size, as choosing one does.
         if size != nil, root.card.onResizePage == nil { root.card.onResizePage = { [weak self] size in self?.setPageSize(size) } }
+        root.card.deviceToolbar.show(size != nil ? tab : nil, in: self)
         guard root.card.pageSize != size else { return }
         root.card.pageSize = size
         paintTopBar()
@@ -1094,6 +1141,55 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     private func showPages() {
         // Before the page goes on its card, so it never takes the size of the page that was there.
         showPageSize()
+        // A new, empty tab's page is in the space's ground (`render`); a click on it brings the bar back.
+        if root.card.onNewTabPageClick == nil {
+            root.card.onNewTabPageClick = { [weak self] in self?.commandBar.show(mode: .newTab) }
+            root.card.onNewTabPageChange = { [weak self] in
+                self?.paintTopBar()
+                self?.keepNewTabBarOpen()
+            }
+            root.card.onNewTabPageLayout = { [weak self] in self?.commandBar.reposition() }
+            root.emptyField.onClick = { [weak self] in self?.commandBar.show(mode: .newTab) }
+        }
+        if slashMonitor == nil {
+            slashMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self, event.window === self.window, event.charactersIgnoringModifiers == "/",
+                      event.modifierFlags.intersection([.command, .control, .option]).isEmpty, self.isOnNewTabPage,
+                      !self.commandBar.isVisible, !(self.window?.firstResponder is NSText) else { return event }
+                self.commandBar.show(mode: .newTab)
+                return nil
+            }
+        }
+        if commandBar.isVisible, commandBar.mode == .newTab, let barTab = newTabPageBarTab, barTab !== selectedTab {
+            if let tab = selectedTab, tab.isBlank {
+                // From one new tab's page to another's (another space's): the same bar stays where it is, emptied,
+                // rather than closing and opening again.
+                newTabPageBarTab = tab
+                commandBar.show(mode: .newTab)
+            } else {
+                newTabPageBarTab = nil
+                commandBar.dismiss(restoringFocus: false)
+            }
+        }
+        // A window never stands empty: with no tab chosen (none open, the last one closed, or a space where none was
+        // left chosen), its search is a new tab's: the space's blank tab if it has one, else a new one.
+        if NewTabPageView.isOn, selectedTab == nil, !offeringBlankTab {
+            offeringBlankTab = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.offeringBlankTab = false
+                guard self.window?.isVisible == true, self.selectedTab == nil else { return }
+                if let blank = self.tabManager.tabs(in: self.tabManager.currentSpaceID).first(where: \.isBlank) {
+                    self.tabManager.select(blank)
+                } else {
+                    self.tabManager.newTab(url: nil)
+                }
+            }
+        }
+        if selectedTab?.isBlank == true { keepNewTabBarOpen() }
+        // Editing a space you've just left (a new one, named as it's made, then swiped away from): done with it.
+        if let editor = SpaceEditorPanel.current, editor.window === window, editor.spaceID != tabManager.currentSpaceID { editor.close() }
+        defer { paintTopBar() }
         defer { showDeveloperBarTools() }
         // A link address belongs to the page it was pointed at in: a different page, a different space, it goes.
         linkStatus.show(nil, in: root.cardFrame)
@@ -1292,8 +1388,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     /// Settings, Reader), which has a color of its own: the bar is the plain one then.
     private func paintTopBar() {
         let covered = reader != nil && readerCard === root.card
-        // The card's own word on its page's color: a page at a size of its own stands on plain ground, bar included.
-        root.paintTopBar(covered ? nil : root.card.pageColor)
+        // The card's own word on its color: the page's, or the ground a page at a size of its own stands on.
+        root.paintTopBar(covered ? nil : root.card.barColor)
     }
 
     /// Where popovers that belong to the address bar (extension popups) open from: the address bar while the sidebar
@@ -1851,6 +1947,19 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     var isReaderOpen: Bool { readerCard != nil }
     private var readerURL: URL?
     private var readerKeyMonitor: Any?
+    /// "/" on a new tab's page, or a window with no tab, opens its command bar, as it focuses a search field on a site.
+    private var slashMonitor: Any?
+
+    /// The new, empty tab the command bar was opened on, in its page's middle: the bar belongs to it and goes when
+    /// another tab comes up.
+    private weak var newTabPageBarTab: Tab?
+    private var offeringBlankTab = false
+    var isNewTabPageBarOpen: Bool {
+        commandBar.isVisible && commandBar.mode == .newTab && newTabPageBarTab != nil && newTabPageBarTab === selectedTab
+    }
+
+    /// Whether the page you're on is Mn's own new tab page: a new, empty tab, or no tab at all.
+    var isOnNewTabPage: Bool { NewTabPageView.isOn && (root.isEmpty || selectedTab?.isBlank == true) }
 
     /// ⌘+, ⌘− and ⌘0 while Reader is up size its text instead of the page underneath. False when it isn't up.
     func zoomReader(_ delta: Int) -> Bool {
@@ -2168,6 +2277,9 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     func layoutTrafficLights() {
         let window = browserWindow
+        // The sidebar's top row line can lag the window's layout as the sidebar comes or goes: the lights go on the
+        // line it's moving to, never jumping there after.
+        sidebar.topRowDrop = root.sidebarTopRowDrop
         let floating = root.isSidebarFloatingVisible
         let docked = root.sidebarVisible
         let sliding = isSliding
@@ -2175,13 +2287,13 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         // Not in full screen: the lights live in the title bar that comes down with the menu bar there, so a picture of
         // them on the sliding sidebar would only flash and vanish.
         let fullScreen = window.styleMask.contains(.fullScreen)
-        // With the sidebar hidden, the bar above the page keeps them at its leading end, where they'd be docked.
-        // Beside a sidebar on the right, the bar holding the address keeps them there always: the window's top left.
+        // With the sidebar hidden they're out of sight, as in Dia, and come with the sidebar as it floats out over the
+        // page. Beside a sidebar on the right, the bar holding the address keeps them always: the window's top left.
         // Without it they're in the sidebar's top row on either side, the page running up to the top as on the left
         // (#166), and a bar there for a page's tools alone leaves them be, as on the left.
         let onRight = root.sidebarOnRight
         let barKeepsLights = onRight && root.barHoldsAddress
-        let inBar = root.showsTopBar && (barKeepsLights || (!docked && !floating))
+        let inBar = root.showsTopBar && barKeepsLights
         let room = fullScreen || barKeepsLights ? 0 : window.trafficLightsWidth
         // Their room in the sidebar's row comes at once as it slides out, and goes only once it's out of sight, so
         // nothing in the row moves while it's on screen; until then their picture rides in it.
@@ -2193,29 +2305,33 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         // Docked, from where the docked sidebar starts: the window's left edge, or on the right its width in from the
         // right edge.
         let dockedMinX = onRight ? root.bounds.width - root.sidebarWidth : 0
-        let x = (inBar ? 0 : docked ? dockedMinX : container.minX) + SidebarView.trafficLightsX
+        // Docked, as far in from the window's corner as on the floating sidebar, which stands that far off its edges.
+        let inset = docked && !inBar ? BrowserRootView.floatingSidebarInset : 0
+        // Not dropped to the bar's line either: in the same spot docked as floating.
+        let drop = docked && !inBar ? sidebar.topRowDrop : 0
+        sidebar.lightsShift = CGVector(dx: onRight ? -inset : inset, dy: inset - drop)
+        let x = (inBar ? 0 : docked ? dockedMinX + (onRight ? -inset : inset) : container.minX) + SidebarView.trafficLightsX
         // In the bar, on its middle line, wherever the bar starts: not the sidebar's line, which is still the docked
         // one while it slides away.
-        let center = inBar ? root.topBarFrame.minY + Tokens.Sidebar.lightsCenter : (docked ? 0 : container.minY) + sidebar.trafficLightCenterY
+        let center = inBar ? root.topBarFrame.minY + Tokens.Sidebar.lightsCenter : (docked ? inset - drop : container.minY) + sidebar.trafficLightCenterY
         let y = center - lightHeight / 2
         window.trafficLightOrigin = NSPoint(x: x, y: y)
         if !sliding, docked || floating || inBar, let image = window.trafficLightsImage() { trafficLightsPicture = image }
-        // The lights' room in the bar stays while the sidebar floats over it, so nothing in the bar moves as it does.
-        root.topBar.trafficLightsWidth = root.showsTopBar && (!docked || barKeepsLights) && !fullScreen ? window.trafficLightsWidth : 0
-        // With the sidebar hidden its toggle goes with it, so the bar above the page has one of its own. While the
-        // sidebar slides back in, the bar's stays where the sidebar's lands, and the sidebar's shows once it's there.
-        let held = root.showsTopBar && holdsToggle
-        root.topBar.showsSidebarButton = root.showsTopBar && !docked
+        // No room for them in the bar while they're out of sight: the sidebar's toggle starts the bar.
+        root.topBar.trafficLightsWidth = root.showsTopBar && barKeepsLights && !fullScreen ? window.trafficLightsWidth : 0
+        // With the bar above the page, the sidebar's toggle is the bar's, at its leading end whether the sidebar shows
+        // or not, as Dia has it; the sidebar's own is for a window without the bar.
+        root.topBar.showsSidebarButton = root.showsTopBar
         root.topBar.sidebarOnRight = onRight
         sidebar.isOnRight = onRight
-        // The sidebar's own, where the docked sidebar puts it.
-        root.topBar.heldSidebarButtonOrigin = held && docked
-            ? NSPoint(x: dockedMinX + sidebar.sidebarButton.frame.minX, y: Tokens.Sidebar.lightsCenter + root.sidebarTopRowDrop - SidebarView.toolbarButton / 2) : nil
-        sidebar.sidebarButton.alphaValue = held ? 0 : 1
+        root.topBar.heldSidebarButtonOrigin = nil
+        sidebar.sidebarButton.isHidden = root.showsTopBar
+        sidebar.sidebarButton.alphaValue = 1
         sidebar.sidebarButton.toolTip = Shortcuts.tooltip(docked ? String(localized: "Hide Sidebar", comment: "Tooltip of the sidebar button while the sidebar shows.")
                                                                   : String(localized: "Show Sidebar", comment: "Tooltip of the sidebar button while the sidebar is hidden."),
                                                            for: #selector(toggleBrowserSidebar(_:)))
-        root.topBar.sidebarButton.toolTip = Shortcuts.tooltip(String(localized: "Show Sidebar", comment: "Tooltip of the sidebar button while the sidebar is hidden."),
+        root.topBar.sidebarButton.toolTip = Shortcuts.tooltip(docked ? String(localized: "Hide Sidebar", comment: "Tooltip of the sidebar button while the sidebar shows.")
+                                                                     : String(localized: "Show Sidebar", comment: "Tooltip of the sidebar button while the sidebar is hidden."),
                                                               for: #selector(toggleBrowserSidebar(_:)))
         sidebar.backButton.toolTip = Shortcuts.tooltip(String(localized: "Back", comment: "Tooltip of the sidebar's back button."), for: #selector(goBack(_:)))
         sidebar.forwardButton.toolTip = Shortcuts.tooltip(String(localized: "Forward", comment: "Tooltip of the sidebar's forward button."), for: #selector(goForward(_:)))
@@ -2283,6 +2399,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     func windowDidBecomeKey(_ notification: Notification) {
         updateHandoff()
+        if selectedTab?.isBlank == true { keepNewTabBarOpen() }
         // Brand moments in other windows (Settings, Passwords) follow the space in front.
         Brand.themeChanged.send(())
         layoutTrafficLights()
@@ -2528,8 +2645,10 @@ extension BrowserWindowController: TabHost {
 
     /// One floating thing at a time: the command bar, site panel, downloads and space editor each close the
     /// others when they open, and previews and the link bubble stay away while any of them is up.
-    var hasFloatingPanel: Bool {
-        switcher.isActive || commandBar.isVisible || SitePanel.isOpen(in: window) || DownloadsPanel.isOpen(in: window) || SpaceEditorPanel.current != nil || desk.isVisible || iconPicker != nil
+    var hasFloatingPanel: Bool { commandBar.isVisible || hasOtherFloatingPanel }
+    /// Something floating here other than the command bar.
+    var hasOtherFloatingPanel: Bool {
+        switcher.isActive || SitePanel.isOpen(in: window) || DownloadsPanel.isOpen(in: window) || SpaceEditorPanel.current != nil || desk.isVisible || iconPicker != nil
     }
 
     /// A folder's icon picker, when it's open in this window.
@@ -2811,6 +2930,11 @@ extension BrowserWindowController: SidebarDelegate {
         moveWithUndo(tab, to: index, in: spaceID, nesting: nesting, grouping: grouping)
     }
     func listSetNestedTabsCollapsed(_ tab: Tab, _ collapsed: Bool) { tabManager.setNestedTabsCollapsed(tab, collapsed) }
+    func listDuplicate(_ tab: Tab) -> Tab? { duplicate(tab) }
+    func listEditSpace(_ id: UUID, from anchor: NSView) {
+        guard !tabManager.isPrivate else { return }
+        openSpaceEditor(id, anchor: anchor)
+    }
     func listBookmark(_ tab: Tab, at index: Int, in spaceID: UUID) {
         // Pins are shared by every window: a private one's tabs stay out of them.
         guard !tabManager.isPrivate else { return }
@@ -3328,12 +3452,37 @@ extension BrowserWindowController: CommandBarHost {
     var commandBarIsMovable: Bool { true }
     var commandBarProfile: Profile { tabManager.profile }
     var commandBarTab: Tab? { tabManager.selectedTab }
+    var commandBarNewTabPage: NewTabPageView? { root.card.showsNewTabPage ? root.card.newTabPage : nil }
     var commandBarSpace: SpaceInfo? { tabManager.currentSpace }
     var commandBarIsPrivate: Bool { tabManager.isPrivate }
 
     /// One floating thing at a time. Over the tab overview, the overview steps aside: whatever you open or search for
     /// shows in the window, not behind the overview.
+    func commandBarDidHide() {
+        root.card.showsNewTabField = true
+        root.emptyField.field.isHidden = false
+        keepNewTabBarOpen()
+    }
+
+    /// A new tab's page always has its bar open, ready to type in: it comes back as soon as it goes (Esc empties it).
+    /// Anything else floating here first (naming a new space, say) has its turn: the bar comes once it's closed. Up
+    /// already, typing goes back to it: on a new tab's page, it's where typing goes, whatever was clicked.
+    func keepNewTabBarOpen() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.window?.isVisible == true, self.selectedTab?.isBlank == true, !self.hasOtherFloatingPanel,
+                  self.root.card.showsNewTabPage else { return }
+            if self.commandBar.isVisible {
+                if self.commandBar.mode == .newTab { self.commandBar.focusField() }
+            } else {
+                self.commandBar.show(mode: .newTab)
+            }
+        }
+    }
+
     func commandBarWillShow() {
+        newTabPageBarTab = isOnNewTabPage ? selectedTab : nil
+        root.card.showsNewTabField = false
+        root.emptyField.field.isHidden = true
         if desk.isVisible { desk.hide(openingTab: nil) }
         SitePanel.closeCurrent()
         DownloadsPanel.closeCurrent()
@@ -3343,8 +3492,9 @@ extension BrowserWindowController: CommandBarHost {
         previews.hide()
         linkStatus.show(nil, in: root.cardFrame)
         // The sidebar slid out over the page steps aside too: the bar would open over its edge, and typing is no
-        // time for it. Not while something holds it out (the guide pointing into it).
-        root.reveal(false)
+        // time for it. Not while something holds it out (the guide pointing into it), nor for a new tab's own bar,
+        // which is in its page beside the sidebar (going to a space with a new tab opens it, under the pointer).
+        if !isOnNewTabPage { root.reveal(false) }
     }
 
     func commandBarRestoreFocus() {

@@ -30,8 +30,9 @@ struct SidebarSideTests {
         let hidden = BrowserRootView.sidebarFrame(in: window, width: width, visible: false, revealed: false, onRight: true)
         let revealed = BrowserRootView.sidebarFrame(in: window, width: width, visible: false, revealed: true, onRight: true)
         #expect(hidden.minX > window.maxX)
-        #expect(revealed.maxX == window.maxX - inset)
-        #expect(revealed.minY == inset && revealed.height == 800 - inset * 2)
+        let floating = BrowserRootView.floatingSidebarInset
+        #expect(revealed.maxX == window.maxX - floating)
+        #expect(revealed.minY == floating && revealed.height == 800 - floating * 2)
     }
 
     @Test func thePageSitsLeftOfTheSidebarRunningToTheTop() {
@@ -213,6 +214,16 @@ struct SidebarSideTests {
             let toggle = try #require(bar.sidebarButton)
             #expect(toggle.minX == docked.minX + row.toggle.minX && toggle.width == row.toggle.width)
         }
+    }
+
+    @Test func reloadRestsOnANewTab() {
+        let sidebar = SidebarView()
+        sidebar.update(tab: Tab(url: nil, spaceID: UUID()))
+        #expect(!sidebar.reloadButton.isEnabled)
+        sidebar.update(tab: Tab(url: URL(string: "https://example.com")!, spaceID: UUID()))
+        #expect(sidebar.reloadButton.isEnabled)
+        sidebar.update(tab: nil)
+        #expect(!sidebar.reloadButton.isEnabled)
     }
 
     @Test func theSidebarsToggleGlyphFollowsItsSide() {

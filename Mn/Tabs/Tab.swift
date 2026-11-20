@@ -97,16 +97,20 @@ final class Tab: NSObject {
     /// theme color. None with no page, or under what covers it with a color of its own (a PDF, Settings).
     var pageColor: NSColor? {
         guard let webView, pdfViewer == nil, settingsView == nil else { return nil }
-        return Self.pageColor(dark: darkPage, under: webView.underPageBackgroundColor, theme: themeColor)
+        return Self.pageColor(dark: darkPage, under: webView.underPageBackgroundColor, theme: themeColor, site: DarkPages.site(of: webView.url))
     }
 
     /// The rule for `pageColor`. A page drawn dark, by Mn or on its own, is the dark the page script saw (#134): a
     /// dark site can keep a white theme color for its header, and WebKit's own background under it can be white too,
     /// which painted the bar white over a dark page. That holds with dark pages off too, where the page script only
     /// looks. A dark page whose script found no dark of its own to give (all of it light at the top) gives none.
-    /// Otherwise the background under the page, else the theme color.
-    static func pageColor(dark: DarkPages.State?, under: NSColor?, theme: NSColor?) -> NSColor? {
+    /// Otherwise the background under the page, else the theme color. Except where this page's own script (`site`
+    /// is the one it's at) found it light and WebKit's background says dark: back from the back-forward cache, WebKit
+    /// gives its dark default there until the page paints again, which left the bar dark over a white page.
+    static func pageColor(dark: DarkPages.State?, under: NSColor?, theme: NSColor?, site: String? = nil) -> NSColor? {
         if let dark, let color = dark.color, dark.darkened || (dark.native && DarkPages.isDark(color)) { return color }
+        if let dark, let site, dark.site == site, dark.looked, !dark.darkened, !dark.native, let color = dark.color,
+           !DarkPages.isDark(color), let under, DarkPages.isDark(under) { return color }
         return under ?? theme
     }
     private(set) var isLoading = false
@@ -494,7 +498,8 @@ final class Tab: NSObject {
         if let url, let name = HistoryStore.fileName(of: url) { return name }
         return url?.host() ?? String(localized: "New Tab", comment: "The name of a tab with no page yet.")
     }
-    var isBlank: Bool { url == nil }
+    /// No page yet: a new tab, or one that woke from sleep or came back from a saved session on WebKit's empty page.
+    var isBlank: Bool { url == nil || url?.absoluteString == "about:blank" }
 
     // MARK: Web view lifecycle
 
@@ -1913,6 +1918,7 @@ extension Tab: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         InspectorTheming.watch(webView)
+        (webView as? BrowserWebView)?.pageCommitted()
         isLeavingPage = false
         // Page committed: no fallback needed.
         pendingHTTPFallback = nil

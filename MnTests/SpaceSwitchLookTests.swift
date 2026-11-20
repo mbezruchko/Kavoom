@@ -30,6 +30,34 @@ struct SpaceSwitchLookTests {
         #expect(SpaceInfo.mix(red, blue, by: 1.5) === blue)
     }
 
+    @Test func theWindowsOwnGlassDullsTheSpacesColor() {
+        var space = SpaceInfo(name: "Glass", color: .sky)
+        space.translucency = 0.45
+        var dulled = space
+        dulled.dulled = 0.45
+        func spread(_ c: [CGFloat]) -> CGFloat { c.prefix(3).max()! - c.prefix(3).min()! }
+        for name in [NSAppearance.Name.aqua, .darkAqua] {
+            let appearance = NSAppearance(named: name)!
+            let plain = rgba(space.frameColor, in: appearance), dull = rgba(dulled.frameColor, in: appearance)
+            #expect(spread(dull) < spread(plain))
+            #expect(abs(dull[3] - plain[3]) < 0.001)
+        }
+        // A space that chose how see-through it is keeps its own glass.
+        #expect(space.asShown.dulled == nil)
+    }
+
+    @Test func aSolidWindowDullsTheSpacesColorToo() {
+        let space = SpaceInfo(name: "Solid", color: .sky)
+        var dulled = space
+        dulled.dulled = 0.45
+        func spread(_ c: [CGFloat]) -> CGFloat { c.prefix(3).max()! - c.prefix(3).min()! }
+        let appearance = NSAppearance(named: .aqua)!
+        let plain = rgba(space.frameColor, in: appearance), dull = rgba(dulled.frameColor, in: appearance)
+        #expect(!dulled.isSeeThrough)
+        #expect(spread(dull) < spread(plain))
+        #expect(dull[3] == 1)
+    }
+
     @Test func aSwitchSaysTheSpaceBeforeThePage() {
         let first = Library.shared.spaces[0].id
         let added = Library.shared.addSpace(name: "Look test")

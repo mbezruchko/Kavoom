@@ -1877,6 +1877,17 @@
         }
       }
     },
+    "4K" : {
+      "comment" : "A width among the common widths under the device toolbar: a 4K screen, 2560 points.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "4K"
+          }
+        }
+      }
+    },
     "A blocker stopped this page" : {
       "comment" : "Title of the page Mn shows when a content blocker kept a page from loading.",
       "localizations" : {
@@ -1928,6 +1939,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ 中有少数登录状态未能导入，所以一些网站可能会要求你重新登录。"
+          }
+        }
+      }
+    },
+    "A light tap on the trackpad when pulling down reloads the page, or a swipe goes back or forward." : {
+      "comment" : "Explanation under “Haptic feedback” in Settings › Tabs.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下拉重新载入页面或轻扫前进、后退时，触控板轻轻一震。"
           }
         }
       }
@@ -3803,6 +3825,17 @@
         }
       }
     },
+    "Device toolbar" : {
+      "comment" : "VoiceOver name of the band above a page with a size of its own, among the developer tools: the page's look and size, as Chrome's device toolbar.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设备工具栏"
+          }
+        }
+      }
+    },
     "Follow Setting" : {
       "comment" : "A choice for JavaScript in Settings › Privacy › Sites: the site follows Settings › Privacy › JavaScript.",
       "localizations" : {
@@ -3810,6 +3843,94 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "跟随设置"
+          }
+        }
+      }
+    },
+    "Haptic feedback" : {
+      "comment" : "A setting in Settings › Tabs: the trackpad taps when a pull reloads the page or a swipe goes back or forward.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "触感反馈"
+          }
+        }
+      }
+    },
+    "haptic vibration tap click trackpad force touch feedback pull to refresh reload swipe" : {
+      "comment" : "Words that find the Haptic feedback setting with Find a setting in Settings. Not shown.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "触感 震动 轻点 触控板 力度触控 反馈 下拉重新载入 轻扫"
+          }
+        }
+      }
+    },
+    "Laptop" : {
+      "comment" : "A width among the common widths under the device toolbar: a laptop, 1024 points.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "笔记本电脑"
+          }
+        }
+      }
+    },
+    "Laptop L" : {
+      "comment" : "A width among the common widths under the device toolbar: a large laptop, 1440 points.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大屏笔记本电脑"
+          }
+        }
+      }
+    },
+    "Mobile L" : {
+      "comment" : "A width among the common widths under the device toolbar: a large phone, 425 points.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大屏手机"
+          }
+        }
+      }
+    },
+    "Mobile M" : {
+      "comment" : "A width among the common widths under the device toolbar: a medium phone, 375 points.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中屏手机"
+          }
+        }
+      }
+    },
+    "Mobile S" : {
+      "comment" : "A width among the common widths under the device toolbar: a small phone, 320 points.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "小屏手机"
+          }
+        }
+      }
+    },
+    "Responsive" : {
+      "comment" : "In the device toolbar above a page with a size of its own, in place of a device's name when the size is none of the listed ones (as Chrome's device toolbar says it).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自适应"
           }
         }
       }
@@ -3825,13 +3946,24 @@
         }
       }
     },
-    "The Web Inspector in Mn’s colors and type, light or dark as your Mac is. Off, it looks as WebKit draws it." : {
+    "Tablet" : {
+      "comment" : "A width among the common widths under the device toolbar: a tablet, 768 points.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "平板电脑"
+          }
+        }
+      }
+    },
+    "The Web Inspector looks and works like Chrome DevTools: its colors, type and keyboard shortcuts, light or dark as your Mac is. Off, it’s as WebKit makes it." : {
       "comment" : "Explanation under “Custom DevTools theme” in Settings › Developer.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "网页检查器使用 Mn 的颜色和字体，随你的 Mac 显示浅色或深色。关闭后，它保持 WebKit 原本的样子。"
+            "value" : "网页检查器的外观和操作与 Chrome 开发者工具一致：颜色、字体和键盘快捷键，随你的 Mac 显示浅色或深色。关闭后，它保持 WebKit 原本的样子。"
           }
         }
       }
@@ -16765,7 +16897,7 @@
       }
     },
     "See-through" : {
-      "comment" : "A slider in the space editor: how much of the desktop shows through the window.",
+      "comment" : "A slider in the space editor: how much of the page shows through the glass over it (the sidebar slid out over it, panels).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {

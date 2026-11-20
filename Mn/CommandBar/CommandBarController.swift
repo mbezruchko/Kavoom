@@ -136,6 +136,8 @@ protocol CommandBarHost: AnyObject {
     func commandBarOpen(_ kind: CommandResult.Kind, modifiers: NSEvent.ModifierFlags, editing: Bool) -> Bool
     /// The bar is gone from the screen, its exit finished.
     func commandBarDidHide()
+    /// A new tab's page on screen, which the bar opens in: it's part of that page and moves with it.
+    var commandBarNewTabPage: NewTabPageView? { get }
 }
 
 extension CommandBarHost {
@@ -144,6 +146,7 @@ extension CommandBarHost {
     var commandBarIsMovable: Bool { false }
     func commandBarOpen(_ kind: CommandResult.Kind, modifiers: NSEvent.ModifierFlags, editing: Bool) -> Bool { false }
     func commandBarDidHide() {}
+    var commandBarNewTabPage: NewTabPageView? { nil }
 }
 
 /// The floating command bar: one field for addresses, searches, tabs, bookmarks and history.
@@ -256,6 +259,22 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
 
     /// The bar is glass, whatever the space: what's under it shows through. It belongs to the space by its accent,
     /// in the cursor, the selected text and the chosen row.
+    /// The window went to another space while the bar is up (a new tab's, in its page): its colors follow.
+    func refreshTheme(animated: Bool = false) {
+        panel.refreshTheme(animated: animated)
+        applySpaceTheme()
+    }
+
+    /// Typing goes to the bar again, where it left off, if it went elsewhere while the bar stayed up.
+    func focusField() {
+        guard isVisible, field.currentEditor() == nil else { return }
+        host?.window?.makeFirstResponder(field)
+        (field.currentEditor() as? NSTextView)?.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
+    }
+
+    /// Partway through a swipe between spaces: the bar's ground between the two (nil: its own space's again).
+    func showPanelColor(_ color: NSColor?) { panel.panelColor = color }
+
     private func applySpaceTheme() {
         guard let host else { return }
         let accent = Brand.Theme.of(host.commandBarIsPrivate ? nil : host.commandBarSpace).accent
@@ -298,9 +317,10 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
             completionAsked = nil
             // Another window may have moved it.
             position = CommandBarPlacement.load()
-            scrim.frame = isAnchored ? host.commandBarOverlay.bounds : card
-            host.commandBarOverlay.addSubview(scrim)
-            host.commandBarOverlay.addSubview(panel)
+            let holder = pageHolder ?? host.commandBarOverlay
+            scrim.frame = isAnchored ? host.commandBarOverlay.bounds : pageHolder?.bounds ?? card
+            holder.addSubview(scrim)
+            holder.addSubview(panel)
             scrim.show()
             typingMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 self?.letterWillReplaceCompletion(event)
@@ -335,7 +355,8 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         // Arrives once; asked again while open (⌘T twice), it simply stays. From a key (⌘T, ⌘L, the thing you do
         // most) it's simply there; clicked open, it grows out of the page's top, or fades in place over the address
         // it stands in for.
-        if opening { panel.present(arrival: Tokens.Motion.isFromKey ? .instant : isAnchored ? .fade : .pop) }
+        // On a new tab's page the bar opens on the field drawn there, in its place: at once, so nothing blinks.
+        if opening { panel.present(arrival: Tokens.Motion.isFromKey || showsNewTabPage ? .instant : isAnchored ? .fade : .pop) }
         host.window?.makeFirstResponder(field)
         applySpaceTheme()
         field.currentEditor()?.selectAll(nil)
@@ -357,7 +378,10 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         dragStart = nil
         guides.show(x: nil, y: nil)
         // Esc or Return: gone at once, as it came.
-        panel.dismiss(instantly: isAnchored || Tokens.Motion.isFromKey) { [weak self, weak host] in
+        // Back to the field drawn on a new tab's page at once, in the same place.
+        let onNewTabPage = showsNewTabPage
+        if onNewTabPage { host.commandBarDidHide() }
+        panel.dismiss(instantly: isAnchored || Tokens.Motion.isFromKey || onNewTabPage) { [weak self, weak host] in
             // Shown again while it was leaving: it's still here.
             guard self?.isVisible == false else { return }
             host?.commandBarDidHide()
@@ -372,7 +396,7 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
 
     func reposition() {
         guard isVisible, let host else { return }
-        scrim.frame = isAnchored ? host.commandBarOverlay.bounds : host.commandBarPageFrame
+        scrim.frame = isAnchored ? host.commandBarOverlay.bounds : inPage?.bounds ?? host.commandBarPageFrame
         // The window got shorter than the list: drop the rows that no longer fit.
         if results.count > rowsThatFit { refreshResults(animated: false) }
         panel.frame = panelFrame()
@@ -423,7 +447,11 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
             let x = max(Tokens.Space.x2, min(start, bounds.maxX - margin - wide))
             return NSRect(x: x, y: address.minY, width: wide, height: fieldHeight + listHeight)
         }
-        if host.commandBarIsMovable {
+        if let page = inPage {
+            let field = page.field.frame, height = Tokens.Metric.commandBarFieldHeight + listHeight
+            return NSRect(x: field.minX, y: page.isFlipped ? field.minY : field.maxY - height, width: field.width, height: height)
+        }
+        if host.commandBarIsMovable, !showsNewTabPage {
             let placement = self.placement(in: host)
             return NSRect(origin: placement.origin(for: position), size: NSSize(width: placement.width, height: Tokens.Metric.commandBarFieldHeight + listHeight))
         }
@@ -434,11 +462,30 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         let height = Tokens.Metric.commandBarFieldHeight + listHeight
         let top = panelTop(in: card)
         // Centered on the whole window, not just the page beside the sidebar, but never tight against either edge.
-        let x = min(max(card.minX + margin, floor(host.commandBarOverlay.bounds.midX - width / 2)), card.maxX - width - margin)
+        // On the new tab page, under its wordmark: the middle of the page.
+        let middle = showsNewTabPage ? card.midX : host.commandBarOverlay.bounds.midX
+        let x = min(max(card.minX + margin, floor(middle - width / 2)), card.maxX - width - margin)
         return NSRect(x: x, y: top, width: width, height: height)
     }
 
-    private func panelTop(in card: NSRect) -> CGFloat { card.minY + max(Tokens.Space.x12, floor(card.height * 0.18)) }
+    private func panelTop(in card: NSRect) -> CGFloat {
+        // On the new tab page, its field in the middle of the page, under the wordmark.
+        if showsNewTabPage { return round(card.midY - Tokens.Metric.commandBarFieldHeight / 2) }
+        return card.minY + max(Tokens.Space.x12, floor(card.height * 0.18))
+    }
+
+    /// The bar for a new tab, which is open and empty (⌘T), on its page (`PageCardView`'s new tab page): in the
+    /// middle of the page, under the wordmark, and what it opens goes in that tab.
+    private var showsNewTabPage: Bool { NewTabPageView.isOn && mode == .newTab && !isAnchored && (isForEmptyWindow || host?.commandBarTab?.isBlank == true) }
+
+    /// The new tab's page the bar opens in, in place of its field there, so it moves with the page.
+    private var pageHolder: NewTabPageView? {
+        guard showsNewTabPage, let page = host?.commandBarNewTabPage, page.window != nil else { return nil }
+        return page
+    }
+
+    /// The new tab's page the bar is in now.
+    private var inPage: NewTabPageView? { panel.superview as? NewTabPageView }
 
     /// How many rows fit under the field before the bar would run off the bottom of the window.
     private var rowsThatFit: Int {
@@ -447,7 +494,7 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         if isAnchored {
             top = anchorFrame(in: host).minY
             bottom = host.commandBarOverlay.bounds.maxY
-        } else if host.commandBarIsMovable {
+        } else if host.commandBarIsMovable, !showsNewTabPage {
             let placement = self.placement(in: host)
             top = placement.origin(for: position).y
             bottom = placement.bottom(for: position)
@@ -550,6 +597,13 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
     }
 
     /// Opened from the address it's the address field's own height, so clicking in changes nothing but the width.
+    /// The corners of the field it opens over: a capsule stays one.
+    private var anchoredRadius: CGFloat {
+        guard let host, let view = host.commandBarAnchor(asked: anchor.flatMap { $0.window != nil ? $0 : nil }),
+              let radius = view.layer?.cornerRadius, radius > 0 else { return Tokens.Sidebar.addressRadius }
+        return radius >= view.bounds.height / 2 - 0.5 ? fieldHeight / 2 : radius
+    }
+
     private var fieldHeight: CGFloat {
         guard isAnchored else { return Tokens.Metric.commandBarFieldHeight }
         if let host, host.commandBarFitsAnchor {
@@ -569,7 +623,7 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
     private func layoutPanel() {
         let b = panel.bounds
         // Over the address with nothing below it, it keeps the field's corners; with suggestions, the panel's.
-        panel.radius = isAnchored && results.isEmpty ? Tokens.Sidebar.addressRadius : Tokens.Radius.panel
+        panel.radius = isAnchored ? (results.isEmpty ? anchoredRadius : Tokens.Radius.panel) : mode == .newTab ? Tokens.Radius.search : Tokens.Radius.panel
         let fieldHeight = self.fieldHeight
         let inset = Self.listInset
         // The glass lines up with the rows under it: its middle over their icons, the text where their titles start.
@@ -683,14 +737,6 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
                                     icon: SiteIcons.shownIcon(for: completionURL, privateStore: host.commandBarTabs?.privateStore), symbol: "globe")
             results.removeAll { $0.kind == .open(completionURL) || $0.title == top.title }
             results.insert(top, at: 0)
-            // Already open in another tab? Enter still opens what you typed; switching to that tab is the row under it,
-            // one ↓ away, so neither ever happens by surprise.
-            if let manager = host.commandBarTabs, let existing = manager.existingTab(for: completionURL), existing !== manager.selectedTab {
-                let other = CommandResult(kind: .switchTo(existing.id), title: existing.displayTitle,
-                                          detail: CommandRanker.displayURL(completionURL), icon: existing.displayIcon)
-                results.removeAll { $0.kind == other.kind }
-                results.insert(other, at: 1)
-            }
         }
         // A short window shows fewer rows rather than letting the list run off its bottom edge.
         return Array(results.prefix(rowsThatFit))
@@ -1048,7 +1094,8 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
 
     private func activate(_ result: CommandResult, modifiers: NSEvent.ModifierFlags) {
         guard let host, result.isActionable else { return }
-        let editing = mode == .editCurrent && host.commandBarTab != nil
+        // From the new tab page, what's chosen opens in that new, empty tab.
+        let editing = (mode == .editCurrent && host.commandBarTab != nil) || showsNewTabPage
         dismiss(restoringFocus: false)
         unsent = nil
         if host.commandBarOpen(result.kind, modifiers: modifiers, editing: editing) { return }

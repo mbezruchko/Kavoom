@@ -872,6 +872,7 @@ final class SidebarView: NSView {
     var holdsAddress = true {
         didSet {
             guard holdsAddress != oldValue else { return }
+            for list in [list, panes.left.list, panes.right.list] { list.headerInTopRow = !holdsAddress }
             // Leaving the top bar: back to the field with the site.
             if holdsAddress { address.buttonsOnly = false; addressViews.forEach(addSubview) }
             needsLayout = true
@@ -891,6 +892,13 @@ final class SidebarView: NSView {
         layer?.masksToBounds = true
 
         for button in [sidebarButton, backButton, forwardButton, reloadButton] { addSubview(button) }
+        list.placeHeaderInTopRow = { [weak self] header in self?.placeNameInTopRow(header) }
+        // A pane's list during a swipe or a switch names its space in the top row too (`showTitle`), not its own.
+        for pane in [panes.left, panes.right] { pane.list.placeHeaderInTopRow = { $0.isHidden = true } }
+        for list in [list, panes.left.list, panes.right.list] { list.headerInTopRow = !holdsAddress }
+        incomingTitle.isHidden = true
+        incomingTitle.setAccessibilityElement(false)
+        addSubview(incomingTitle)
         trafficLightsPicture.imageScaling = .scaleNone
         trafficLightsPicture.isHidden = true
         addSubview(trafficLightsPicture)
@@ -1070,11 +1078,13 @@ final class SidebarView: NSView {
         let pad = Tokens.Sidebar.edge
         let width = bounds.width
         let rowCenter = trafficLightCenterY
+        placeTrafficLightsPicture()
         let button = Self.toolbarButton
         let row = Self.topRowFrames(width: width, trafficLightsWidth: trafficLightsWidth, onRight: isOnRight, mirrored: isOnRight && !holdsAddress)
         func onLine(_ rect: NSRect) -> NSRect { NSRect(x: rect.minX, y: rowCenter - button / 2, width: button, height: button) }
         for (b, rect) in zip([backButton, forwardButton, reloadButton], row.buttons) where holdsAddress { b.frame = onLine(rect) }
         sidebarButton.frame = onLine(row.toggle)
+        if list.headerInTopRow, let header = list.headerView { placeNameInTopRow(header) }
         if holdsAddress {
             address.frame = NSRect(x: pad, y: Tokens.Sidebar.addressTop, width: width - pad * 2, height: Tokens.Sidebar.addressHeight)
         }
@@ -1150,13 +1160,83 @@ final class SidebarView: NSView {
         if let current = dots.first(where: \.isSelected) { dotStrip.reveal(current.frame) }
     }
 
+    /// The space's name on the top row's line, after the window's buttons (or the sidebar's toggle, when it's here).
+    private func placeNameInTopRow(_ header: NSView) {
+        if header.superview !== self { addSubview(header) }
+        let pad = Tokens.Sidebar.edge
+        let lead: CGFloat
+        if !sidebarButton.isHidden {
+            lead = sidebarButton.frame.maxX + Tokens.Space.x2
+        } else if trafficLightsWidth > 0 {
+            lead = Self.trafficLightsX + lightsShift.dx + trafficLightsWidth + Tokens.Sidebar.lightsGap
+        } else {
+            lead = pad + SidebarRowView.inset
+        }
+        // The header sets its name in from its own edge as a list row does: back out by as much.
+        let inset = SidebarRowView.inset - Label.inset - (SpaceHeaderView.isLarge ? Tokens.Sidebar.spaceNameBearing : 0)
+        let height = SpaceHeaderView.rowHeight
+        let center = trafficLightCenterY + lightsShift.dy
+        let x = round(lead - inset)
+        header.frame = NSRect(x: x, y: round(center - height / 2), width: max(0, bounds.width - pad - x), height: height)
+        incomingTitle.frame = header.frame
+        // The list has caught up with the space switched to: its own name is the one showing.
+        if let shown = (header as? SpaceHeaderView)?.spaceID, shown == incomingTitle.spaceID { showTitle(of: nil, share: 0, animated: false) }
+    }
+
+    /// The name of the space a swipe pulls in, or a switch brings, over the top row's own while it changes.
+    private let incomingTitle = SpaceHeaderView()
+
+    /// The top row's name from this space's toward `space`'s, `share` of the way.
+    private func showTitle(of space: UUID?, share: CGFloat, animated: Bool) {
+        guard list.headerInTopRow, let header = list.headerView else { return }
+        let share = space == nil ? 0 : min(max(share, 0), 1)
+        if let space, incomingTitle.spaceID != space {
+            incomingTitle.spaceID = space
+            incomingTitle.name = list.privateLabel ? (header as? SpaceHeaderView)?.name ?? "" : Library.shared.space(space)?.name ?? ""
+            incomingTitle.icon = list.privateLabel ? nil : Library.shared.space(space)?.icon
+            incomingTitle.refreshInk()
+        }
+        if space == nil { incomingTitle.spaceID = nil }
+        incomingTitle.frame = header.frame
+        incomingTitle.isHidden = share == 0
+        func apply() {
+            header.animator().alphaValue = 1 - share
+            incomingTitle.animator().alphaValue = share
+        }
+        if animated {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = Tokens.Motion.state
+                ctx.timingFunction = Tokens.Motion.easeOut
+                apply()
+            }
+        } else {
+            Tokens.Motion.withoutAnimation {
+                header.alphaValue = 1 - share
+                incomingTitle.alphaValue = share
+            }
+        }
+    }
+
     func showTrafficLightsPicture(_ image: NSImage?) {
         trafficLightsPicture.image = image
         trafficLightsPicture.isHidden = image == nil
-        if let image {
-            let x = Self.trafficLightsX
-            trafficLightsPicture.frame = NSRect(x: x, y: trafficLightCenterY - image.size.height / 2, width: image.size.width, height: image.size.height)
+        placeTrafficLightsPicture()
+    }
+
+    /// How far the window's lights sit off the top row's usual place: docked, as far in as on the floating sidebar.
+    var lightsShift: CGVector = .zero {
+        didSet {
+            guard lightsShift != oldValue else { return }
+            placeTrafficLightsPicture()
+            needsLayout = true
         }
+    }
+
+    /// On the top row's line, which can still drop to the bar's while the sidebar slides out.
+    private func placeTrafficLightsPicture() {
+        guard let image = trafficLightsPicture.image, !trafficLightsPicture.isHidden else { return }
+        trafficLightsPicture.frame = NSRect(x: Self.trafficLightsX + lightsShift.dx, y: trafficLightCenterY + lightsShift.dy - image.size.height / 2,
+                                            width: image.size.width, height: image.size.height)
     }
 
     // MARK: Updating
@@ -1164,7 +1244,7 @@ final class SidebarView: NSView {
     func update(tab: Tab?) {
         backButton.isEnabled = tab?.canGoBackOrReturn ?? false
         forwardButton.isEnabled = tab?.canGoForward ?? false
-        reloadButton.isEnabled = tab != nil
+        reloadButton.isEnabled = tab.map { !$0.isBlank || $0.isLoading } ?? false
         reloadButton.symbol = (tab?.isLoading ?? false) ? "xmark" : "arrow.clockwise"
         reloadButton.toolTip = Self.reloadTip(loading: tab?.isLoading ?? false)
         address.show(url: tab?.url, notSecure: tab?.isNotSecure ?? false)
@@ -2051,8 +2131,9 @@ final class SidebarView: NSView {
         for dot in dots {
             dot.swipeShare = dot.spaceID == currentSpaceID ? 1 - share : dot.spaceID == incoming ? share : nil
         }
-        // And the window's color, from this space's toward the one coming in.
+        // And the window's color, from this space's toward the one coming in, and its name in the top row.
         onSwipeLook?(incoming, share)
+        showTitle(of: incoming, share: share, animated: false)
     }
 
     /// The dots go back to showing only the space you're in.
@@ -2109,7 +2190,7 @@ final class SidebarView: NSView {
         if neighbor != nil {
             // The switch slides the new list in from where the neighbor is now (transitionList).
             landingVelocity = velocity
-            if onSwipeSpace?(direction) == true { Haptics.snap(); return }
+            if onSwipeSpace?(direction) == true { return }
             landingVelocity = nil
         }
         settleHome(velocity: velocity)
@@ -2121,6 +2202,7 @@ final class SidebarView: NSView {
         swipeTarget = 0
         clearSwipeDots()
         onSwipeLook?(nil, 0)
+        showTitle(of: nil, share: 0, animated: true)
         let out = [panes.left, panes.right].filter { !$0.scroll.isHidden }
         guard offset != 0 else { out.forEach(hidePane); return }
         Tokens.Motion.withoutAnimation {
@@ -2143,6 +2225,8 @@ final class SidebarView: NSView {
     var currentSpaceID: UUID? {
         didSet {
             guard let old = oldValue, old != currentSpaceID else { return }
+            // The new space's name at once, whatever the list still shows while it slides in.
+            if let new = currentSpaceID, (list.headerView as? SpaceHeaderView)?.spaceID != new { showTitle(of: new, share: 1, animated: true) }
             // Mid-switch the space on screen is the one in the pane coming in.
             if let pending = handOff, pending.pane.space == old {
                 listScroll[old] = pending.pane.scroll.contentView.bounds.origin.y

@@ -285,6 +285,8 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
         // Right-click Back or Forward: the pages that way, to jump several at once, as in a browser window.
         strip.backButton.onRightClick = { [weak self] _ in BrowserWindowController.historyMenu(of: self?.tab.webView, back: true) }
         strip.forwardButton.onRightClick = { [weak self] _ in BrowserWindowController.historyMenu(of: self?.tab.webView, back: false) }
+        strip.backButton.onHold = { [weak self] in BrowserWindowController.showHistory(of: self?.tab.webView, back: true, from: self?.strip.backButton) }
+        strip.forwardButton.onHold = { [weak self] in BrowserWindowController.showHistory(of: self?.tab.webView, back: false, from: self?.strip.forwardButton) }
         strip.reloadButton.onClick = { [weak self] _ in
             guard let self, !self.isLeaving else { return }
             self.tab.isLoading ? self.tab.stopLoading() : self.tab.reload()

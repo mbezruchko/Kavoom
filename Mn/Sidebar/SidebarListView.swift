@@ -34,6 +34,10 @@ protocol SidebarListDelegate: AnyObject {
     func listDragHoverSpace(at windowPoint: NSPoint) -> UUID?
     /// The drag is over: nothing is highlighted for it any more (the dots, the favorites, the page).
     func listDragEnded()
+    /// A copy of the tab, opened beside it (⌥ held as a dragged tab lands); nil where tabs can't be copied.
+    func listDuplicate(_ tab: Tab) -> Tab?
+    /// The space's name clicked in the sidebar's top row: its editor, from the name (as Edit Space… opens it).
+    func listEditSpace(_ id: UUID, from anchor: NSView)
     /// The drop has been handled, whatever it did.
     func listDropFinished()
     /// Nested tabs move with it; `nesting` is the new parent tab, `grouping` the tab group.
@@ -81,6 +85,8 @@ protocol SidebarListDelegate: AnyObject {
 
 extension SidebarListDelegate {
     func listMove(_ tab: Tab, to index: Int, in spaceID: UUID) { listMove(tab, to: index, in: spaceID, nesting: .fit, grouping: .fit) }
+    func listDuplicate(_ tab: Tab) -> Tab? { nil }
+    func listEditSpace(_ id: UUID, from anchor: NSView) {}
     func listUnbookmark(_ bookmarkID: UUID, to index: Int) { listUnbookmark(bookmarkID, to: index, under: nil, group: nil) }
 }
 
@@ -172,7 +178,15 @@ final class SidebarListView: NSView {
 
     private var items: [SidebarItem] = []
     private var rows: [SidebarItem: NSView] = [:]
-    private var drag: DragState?
+    private var drag: DragState? { didSet { if (drag == nil) != (oldValue == nil) { refreshSeparatorLine() } } }
+    /// The space has pinned rows above today's tabs: the line between them shows.
+    private var hasPinnedRows = false { didSet { if hasPinnedRows != oldValue { refreshSeparatorLine() } } }
+
+    /// With nothing pinned above it the line has nothing to set apart: only Clear shows there, under the pointer.
+    /// A dragged row brings it back, where it would land as pinned.
+    private func refreshSeparatorLine() {
+        (rows[.separator] as? SeparatorRowView)?.showsLine = hasPinnedRows || drag != nil
+    }
     /// Rows picked with ⌘-click or ⇧-click, in list order, to drag or act on together.
     private(set) var marked: [SidebarItem] = [] {
         didSet {
@@ -267,6 +281,7 @@ final class SidebarListView: NSView {
             folderPageCounts = pinned.pageCounts
         }
         let hasPinnedRows = result.contains { if case .bookmark = $0 { true } else if case .folder = $0 { true } else { false } }
+        self.hasPinnedRows = hasPinnedRows
         // The line above today's tabs, which carries Clear: there when there are pinned tabs above it or tabs to clear.
         let tabs = manager.tabs(in: spaceID)
         if hasPinnedRows || !tabs.isEmpty { result.append(.separator) }
@@ -394,7 +409,7 @@ final class SidebarListView: NSView {
         var y: CGFloat = 0
         var result: [(SidebarItem, NSRect)] = []
         for item in items {
-            let h = item.height
+            let h = item == .header && headerInTopRow ? 0 : item.height
             var inset: CGFloat = 0
             inset = Self.indent(depth: rowDepth[item] ?? 0)
             result.append((item, NSRect(x: inset, y: y, width: bounds.width - inset, height: h)))
@@ -897,7 +912,12 @@ final class SidebarListView: NSView {
         case .header:
             let header = SpaceHeaderView()
             header.onClick = { [weak self, weak header] event in
-                guard let self, header != nil else { return }
+                guard let self, let header else { return }
+                // In the top row the name is the space's own: it opens the space to edit, as Edit Space… does.
+                if self.headerInTopRow {
+                    if let manager = self.manager { self.delegate?.listEditSpace(self.shownSpaceID ?? manager.currentSpaceID, from: header) }
+                    return
+                }
                 // The name folds the pinned tabs away, as the chevron does; the space itself is edited from its menu.
                 self.toggleCollapsed()
             }
@@ -959,6 +979,7 @@ final class SidebarListView: NSView {
             }
             separator.onPreview = { [weak self] on in self?.previewClear(on) }
             separator.showsClear = showsClear
+            separator.showsLine = hasPinnedRows || drag != nil
             return separator
         case .placeholder:
             // The room the carried row will land in: empty, the row's own size.
@@ -1047,8 +1068,11 @@ final class SidebarListView: NSView {
                 }
             }
             // Away from its page, the button says "Back to Pinned Page", and does that; a middle-click still unloads.
-            row.onClose = { [weak self] in
-                if let manager = self?.manager, manager.isAway(id) { manager.resetBookmarkTab(id) } else { unload() }
+            // Not open, it has nothing to unload: the button (a minus then) takes it off the pins.
+            row.onClose = { [weak self, weak row] in
+                if let manager = self?.manager, manager.isAway(id) { manager.resetBookmarkTab(id) }
+                else if row?.isUnloaded == true { self?.delegate?.listRemove([item]) }
+                else { unload() }
             }
             row.onMiddleClick = unload
             row.onRightClick = { [weak self] _ in self?.menu(for: item) }
@@ -1068,6 +1092,7 @@ final class SidebarListView: NSView {
         case .header:
             let spaceID = shownSpaceID ?? manager.currentSpaceID
             let spaceName = Library.shared.space(spaceID)?.name ?? ""
+            (view as? SpaceHeaderView)?.spaceID = spaceID
             (view as? SpaceHeaderView)?.canCollapse = !Library.shared.bookmarks(in: spaceID).isEmpty
             (view as? SpaceHeaderView)?.isCollapsed = Self.isCollapsed(spaceID)
             (view as? SpaceHeaderView)?.name = privateLabel ? String(localized: "Private", comment: "The heading at the top of a private window's sidebar, where a space's name would be.") : spaceName
@@ -1485,7 +1510,17 @@ final class SidebarListView: NSView {
     /// solid backdrop (flat color over the sidebar's grain looked like a smudge): when scrolled, the name sits in the
     /// scroll view and the list is masked above its bottom edge. At the top it's the first row again, and it follows the
     /// rows when pulled past the top.
+    /// The space's name stands in the sidebar's top row beside the window's buttons, as Dia has it, rather than
+    /// heading the list: its row here takes no room, and the sidebar places the name (`placeHeaderInTopRow`).
+    var headerInTopRow = false { didSet { if headerInTopRow != oldValue { reload(animated: false) } } }
+    var placeHeaderInTopRow: ((NSView) -> Void)?
+
     func pinHeader() {
+        if headerInTopRow, let header = rows[.header] {
+            layer?.mask = nil
+            placeHeaderInTopRow?(header)
+            return
+        }
         guard let header = rows[.header], let scroll = enclosingScrollView, let slot = shownFrames[.header] else {
             layer?.mask = nil
             return
@@ -2338,6 +2373,15 @@ final class SidebarListView: NSView {
             delegate?.listMoveGroup(id, to: listIndex, in: space)
             return rows[.tabGroup(id)]
         case (.tab, .tabs):
+            // With ⌥ held as it lands, a copy goes there and the tab stays where it was, as a file does in Finder.
+            if let tab, drag.together.count == 1,
+               (NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags).contains(.option) {
+                let copyIndex = tabListIndex(forRow: drag.targetIndex, carried: drag.carried, moving: [])
+                if let copy = delegate?.listDuplicate(tab) {
+                    delegate?.listMove(copy, to: copyIndex, in: space, nesting: .under(gapParent), grouping: .into(gapGroup))
+                    return landingView(for: copy)
+                }
+            }
             if let tab { delegate?.listMove(tab, to: listIndex, in: space, nesting: .under(gapParent), grouping: .into(gapGroup)) }
         case (.tab, .bookmarks):
             if let tab {

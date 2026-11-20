@@ -23,12 +23,13 @@ class SpaceFrameView: ColorView {
                 window?.appearance = name.flatMap(NSAppearance.init(named:))
             }
         }
+        let space = space.asShown
         let (color, end, clear) = Self.frameColors(of: space, isPrivate: isPrivate)
         // See-through: the window lets the frosted desktop through, and the space's color washes over it, thinner the
         // more shows.
         window?.isOpaque = !clear
         window?.backgroundColor = clear ? .clear : .windowBackgroundColor
-        setGlass(clear, clear: space.usesClearGlass, tint: space.frameColor)
+        setGlass(clear, clear: space.usesClearGlass && Self.frost == nil, tint: space.frameColor)
         // See-through, the wash goes in the gradient layer, the one above the frosted desktop (the frame's own color
         // sits under it and would be hidden); a single color washes as a gradient of itself.
         setColor(clear ? .clear : color, animated: animated, duration: Tokens.Motion.large)
@@ -52,6 +53,7 @@ class SpaceFrameView: ColorView {
     /// fingers. The mode and the glass stay `space`'s until the switch lands, so nothing restyles mid-swipe.
     @discardableResult
     func paint(_ space: SpaceInfo, toward next: SpaceInfo, share: CGFloat) -> (color: NSColor, end: NSColor?) {
+        let space = space.asShown, next = next.asShown
         let a = Self.frameColors(of: space, isPrivate: false), b = Self.frameColors(of: next, isPrivate: false)
         let color = SpaceInfo.mix(a.color, b.color, by: share)
         let end = a.end == nil && b.end == nil ? nil : SpaceInfo.mix(a.end ?? a.color, b.end ?? b.color, by: share)
@@ -59,7 +61,7 @@ class SpaceFrameView: ColorView {
         layer?.removeAnimation(forKey: "backgroundColor")
         gradientLayer.removeAllAnimations()
         grainLayer.removeAllAnimations()
-        if a.clear { setGlass(true, clear: space.usesClearGlass, tint: SpaceInfo.mix(space.frameColor, next.frameColor, by: share)) }
+        if a.clear { setGlass(true, clear: space.usesClearGlass && Self.frost == nil, tint: SpaceInfo.mix(space.frameColor, next.frameColor, by: share)) }
         setColor(a.clear ? .clear : color, animated: false)
         setGradient(from: color, to: a.clear ? end ?? color : end, angle: share < 0.5 ? space.gradientAngle : next.gradientAngle, animated: false)
         let t = Double(min(max(share, 0), 1))
@@ -68,6 +70,9 @@ class SpaceFrameView: ColorView {
     }
 
     // MARK: Glass
+
+    /// A material blurring the desktop in place of Liquid Glass, whose blur is fixed; nil keeps Liquid Glass.
+    nonisolated(unsafe) static var frost: NSVisualEffectView.Material?
 
     /// Frosted glass behind the frame, for spaces that want the desktop to show through: blurred, so what's behind
     /// reads as soft shapes and never as text under the sidebar's own. The sidebar's material, the clearest there is.
@@ -107,7 +112,7 @@ class SpaceFrameView: ColorView {
                 clearGlass = made
                 return made
             }()
-            glass.isHidden = !on
+            clearGlassWanted = on
             glass.tintColor = tint
             if on { glass.frame = glassFrame }
             // The glass draws over the frame's own grain, so it carries its own, kept in step by `setGrain`.
@@ -120,9 +125,9 @@ class SpaceFrameView: ColorView {
             Tokens.Motion.withoutAnimation { glassGrain.frame = glassGrainBounds }
             return
         }
-        clearGlass?.isHidden = true
+        clearGlassWanted = false
         glassView.isHidden = !on
-        glassView.material = .sidebar
+        glassView.material = Self.frost ?? .sidebar
         if on { glassView.frame = glassFrame }
     }
 
@@ -140,7 +145,7 @@ class SpaceFrameView: ColorView {
     /// Puts the glass where it needs to be now (after what covers it changes).
     func refreshGlassFrame() {
         if !glassView.isHidden { glassView.frame = glassFrame }
-        if let clearGlass, !clearGlass.isHidden {
+        if let clearGlass, clearGlassWanted {
             clearGlass.frame = glassFrame
             Tokens.Motion.withoutAnimation { glassGrain.frame = glassGrainBounds }
         }
@@ -172,7 +177,8 @@ class SpaceFrameView: ColorView {
     func refreshGlassOcclusion() {
         let visible = window?.occlusionState.contains(.visible) ?? true
         let on = glassWanted && visible && !glassIsCovered
-        if let clearGlass, !clearGlass.isHidden || on { clearGlass.alphaValue = on ? 1 : 0 }
+        // Liquid Glass ignores its alpha: only hidden does it stop blurring.
+        clearGlass?.isHidden = !(on && clearGlassWanted)
         glassView.alphaValue = on ? 1 : 0
     }
 
@@ -187,6 +193,8 @@ class SpaceFrameView: ColorView {
 
     /// The clear glass, once a clear space has asked for it.
     private var clearGlass: NSView?
+    /// The clear glass is the window's glass now; whether it shows is `refreshGlassOcclusion`'s.
+    private var clearGlassWanted = false
     /// Grain inside the clear glass, matching the frame's.
     private lazy var glassGrain: CALayer = {
         let grain = CALayer()

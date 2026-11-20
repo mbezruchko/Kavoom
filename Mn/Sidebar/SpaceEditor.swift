@@ -597,7 +597,7 @@ final class LookSlider: NSView {
         layer?.addSublayer(knob)
         setAccessibilityRole(.slider)
         setAccessibilityLabel(kind == .shade ? String(localized: "Shade", comment: "A slider in the space editor: how light or deep the color is.")
-                              : kind == .seeThrough ? String(localized: "See-through", comment: "A slider in the space editor: how much of the desktop shows through the window.")
+                              : kind == .seeThrough ? String(localized: "See-through", comment: "A slider in the space editor: how much of the page shows through the glass over it (the sidebar slid out over it, panels).")
                               : String(localized: "Grain", comment: "A slider in the space editor: how much film grain the color has."))
     }
 
@@ -1223,7 +1223,7 @@ final class SpaceLookEditor: NSView {
     private var showsGlass = false
     private let shadeLabel = SpaceLookEditor.rowLabel(String(localized: "Shade", comment: "A slider in the space editor: how light or deep the color is."))
     private let shadeSlider = LookSlider(.shade)
-    private let clearLabel = SpaceLookEditor.rowLabel(String(localized: "See-through", comment: "A slider in the space editor: how much of the desktop shows through the window."))
+    private let clearLabel = SpaceLookEditor.rowLabel(String(localized: "See-through", comment: "A slider in the space editor: how much of the page shows through the glass over it (the sidebar slid out over it, panels)."))
     private let clearSlider = LookSlider(.seeThrough)
     /// Frosted or clear glass, for a see-through space.
     private let glassLabel = SpaceLookEditor.rowLabel(String(localized: "Glass", comment: "A row in the space editor's Effects, for a see-through space: clear or frosted glass."))
@@ -2013,6 +2013,7 @@ final class SpaceEditorPanel: FloatingPanelView, NSTextFieldDelegate {
             controller.root.holdReveal = false
             dismiss()
             if let webView = controller.selectedWebView { controller.window?.makeFirstResponder(webView) }
+            controller.keepNewTabBarOpen()
         } else {
             window?.makeFirstResponder(nil)
             dismiss(instantly: true)

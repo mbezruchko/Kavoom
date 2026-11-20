@@ -38,7 +38,8 @@ enum DeveloperTools {
 
     private static let inspectorThemeKey = "DeveloperInspectorTheme"
 
-    /// Settings › Developer › Custom DevTools theme: the Web Inspector in Mn's colors and type (`InspectorTheming`).
+    /// Settings › Developer › Custom DevTools theme: the Web Inspector with Chrome DevTools' colors, type and shortcuts
+    /// (`InspectorTheming`).
     /// On until you turn it off.
     static var themesInspector: Bool {
         get { defaults.object(forKey: inspectorThemeKey) as? Bool ?? true }

@@ -17,10 +17,24 @@ extension BrowserWindowController: NSMenuItemValidation {
             tabManager.newTab(url: page)
             return
         }
+        // A new tab at once, empty, as Dia and Chrome open one: its page is Mn's own, the bar in its middle, and what's
+        // chosen there opens in it. One that's already empty is used again, wherever it is in the space.
+        if NewTabPageView.isOn, selectedTab?.isBlank != true {
+            if let blank = tabManager.tabs(in: tabManager.currentSpaceID).last(where: { $0.isBlank }) {
+                tabManager.select(blank)
+            } else {
+                tabManager.newTab(url: nil)
+            }
+        }
         commandBar.show(mode: .newTab)
     }
     @objc func openLocation(_ sender: Any?) {
         if commandBar.isVisible && commandBar.mode == .editCurrent { commandBar.dismiss(); return }
+        // On the new tab page there's no address to edit: its field in the middle.
+        if isOnNewTabPage {
+            if !(commandBar.isVisible && commandBar.mode == .newTab) { commandBar.show(mode: .newTab) }
+            return
+        }
         commandBar.show(mode: .editCurrent)
     }
     /// Select All after a sidebar click with no field or page to take it: select its tabs (#302).
@@ -28,7 +42,13 @@ extension BrowserWindowController: NSMenuItemValidation {
         if (window as? BrowserWindow)?.selectAllInSidebar() != true { NSSound.beep() }
     }
     @objc func closeTab(_ sender: Any?) {
-        if commandBar.isVisible { commandBar.dismiss(); return }
+        // Held down, ⌘W closes tab after tab, but stops at the space's last.
+        if Self.isKeyRepeat, tabManager.tabs(in: tabManager.currentSpaceID).count <= 1 { return }
+        // The bar in a new tab's page is that page's own: ⌘W closes the tab with it, as in Chrome.
+        if commandBar.isVisible {
+            guard isNewTabPageBarOpen else { commandBar.dismiss(); return }
+            commandBar.dismiss(restoringFocus: false)
+        }
         // On the desk, the card you're on.
         if desk.isVisible { desk.closeFocused(); return }
         if dismissFloatingContent() { return }
@@ -224,6 +244,8 @@ extension BrowserWindowController: NSMenuItemValidation {
     // MARK: View
 
     @objc func toggleBrowserSidebar(_ sender: Any?) {
+        // Held down, ⌘S toggles once, not on and off with the key's repeat.
+        if Self.isKeyRepeat { return }
         root.setSidebarVisible(!root.sidebarVisible, animated: true)
         // With the sidebar back, the update card returns there.
         if root.sidebarVisible { Updater.shared.stopFloating() }
@@ -231,6 +253,12 @@ extension BrowserWindowController: NSMenuItemValidation {
     }
 
     /// View › Move Sidebar to Right (or Left): the same as Settings › Appearance › Sidebar on the right, for every window.
+    /// Whether the action comes from a key held down rather than pressed.
+    static var isKeyRepeat: Bool {
+        guard let event = NSApp.currentEvent, event.type == .keyDown else { return false }
+        return event.isARepeat
+    }
+
     @objc func toggleSidebarSide(_ sender: Any?) {
         BrowserRootView.sidebarOnRight.toggle()
     }
@@ -331,6 +359,15 @@ extension BrowserWindowController: NSMenuItemValidation {
         guard let tab = selectedTab, !selectedIsInSplit else { return }
         let next = tab.developer.size == nil ? (tab.developerLastSize ?? PageSizes.firstToggled) : nil
         chooseForDevelopment { $0.size = next }
+    }
+
+    /// The device button in the Web Inspector, as Chrome's device toolbar button: Toggle Page Size for the inspected
+    /// tab, with Developer Mode turned on for its site first (and its toast to undo it) when it's off, since a page's
+    /// own size is a development site's.
+    func toggleDeviceMode(for tab: Tab) {
+        guard tab === selectedTab, !selectedIsInSplit else { return }
+        if !tab.isDevelopment { setDeveloperMode(for: tab.url, on: true) }
+        togglePageSize(nil)
     }
 
     /// View › Developer › Page Size › one of the sizes listed in Settings › Developer, by its place in the list.
@@ -512,13 +549,15 @@ extension BrowserWindowController: NSMenuItemValidation {
     }
 
     /// A copy of a tab, with its back and forward history, opened next to it.
-    func duplicate(_ tab: Tab) {
+    @discardableResult
+    func duplicate(_ tab: Tab) -> Tab {
         let copy = tabManager.newTab(url: nil, title: tab.displayTitle)
         if let state = tab.interactionStateForSaving {
             copy.restoreState(state)
         } else if let url = tab.url {
             copy.load(url)
         }
+        return copy
     }
     @objc func toggleMute(_ sender: Any?) {
         guard let tab = selectedTab else { return }

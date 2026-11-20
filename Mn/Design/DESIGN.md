@@ -50,13 +50,13 @@ night (`SpaceColor`, `Tokens.Frame`).
   look right side by side and each is colored enough to tell at a glance. A curated space follows the Mac between
   its two shades. A new space takes the next curated color no other space has.
 - **Custom**: any hue and depth from the wheel, mixed in OKLCH (`SpaceColor.paint`); a deep one turns the window dark.
-- **Effects**, all optional: a second color for a gradient and its direction, see-through (the frosted desktop under
-  a thinner coat of the color), and grain.
+- **Effects**, all optional: a second color for a gradient and its direction, see-through (the slid-out sidebar and
+  the panels as glass over the page, the page blurred under a thinner coat of the color), and grain.
 - **Ink**: on the frame, row titles and quiet words take the space's own ink (`Theme.rowInk`, `quietInk`), a deep or
   pale tone of its hue, checked against every curated color under the hover and card washes: titles at least 11.7:1
   by day and 7.5:1 at night, quiet words 5.2:1 and 4.8:1. Each space's inks are checked against its own frame (both
   ends of a gradient, bare and under the washes) in each mode, and only a mode that would miss AA falls back to the
-  plain near-black or near-white. See-through frames, over a desktop no one can know, always take the plain ones.
+  plain near-black or near-white.
 - **Switching spaces** cross-fades the frame's color, gradient and grain together (`Motion.large`, eased out); from the keyboard too, since the
   layout of the window should move so you see where you went.
 - Everything on the frame derives from the color (`Tokens.Chrome`): washes of white over it, so in any space, on a
@@ -73,7 +73,7 @@ Four layers, front to back. Each has one material and one depth cue; nothing els
 
 | Layer | What | Material | Depth |
 |---|---|---|---|
-| 0. Frame | The window behind everything: the space's color, gradient, grain, or the desktop through it | Space color (`SpaceColor`), clear glass when see-through | None |
+| 0. Frame | The window behind everything: the space's color, gradient and grain, always solid | Space color (`SpaceColor`) | None |
 | 1. Surfaces | The page card; Settings, History, Passwords pages | Opaque `Color.surface`; Settings' and Passwords' column of places a light tint of their window's space (`Theme.wash`); History has no column and stays plain | `Color.cardShadow`, barely there |
 | 2. Cards | The selected tab, a selected favorite; grouped rows and chosen rows on pages and panels | On the frame `Chrome.card`; elsewhere `Color.selectedFill` / `surfaceGroup` | A quiet edge and a shadow-sm (`Chrome.cardEdge`, `cardShadow`; `setLifted`) |
 | 3. Floating | Panels, popovers, menus, the command bar, find, downloads, Peek, the switcher | Opaque, leaning toward the space (`Brand.Theme.panel`) | Hairline `panelEdge` and one soft small shadow (`Shadow.panelRadius` 16, `panelDrop` 3) |
@@ -84,7 +84,7 @@ line around them; the tab you're on is a light card of the color (`Chrome.card`,
 with an edge only just there and a shadow-sm, seen at a glance on any color. Hover is a gentler wash (`Chrome.hover`).
 No bevels, no puffy shadows, no boxes.
 
-No glass gimmicks: in the browser, see-through spaces frost the desktop under the frame, and the sidebar that slides out over the page is glass, the page blurred under the space's color at 88% by day and 90% at night (`Frame.floatingCover`), see-through spaces too, so it's the same color slid out as shown; Liquid Glass where the Mac has it, tinted as the window's own glass is, or the frosting when the space chose it. Those are the only blurs (brand moments keep their `GlassSurface`, under Materials). With Reduce Transparency, or Low Power Mode, the sliding sidebar is the space's solid color.
+No glass gimmicks, and never the desktop: a window you can see through had the window server blend all of it over what's behind on every frame, which halved scrolling on a 5K display. A space's See-through is glass over the page instead: the sidebar that slides out over the page (solid at none, then glass, thinning to 30% by day and 35% at night at the most, `Frame.floatingCover`) and the floating panels. Liquid Glass where the Mac has it, or the frosting when the space chose Frosted. The bar above the page stays the page's color: glass there (the page scrolling under it, as under Safari's toolbar) cost frames and, filled in the page's color while scrolled, looked the same. A see-through space's frame stays solid, its color moved toward frosted gray as far as it saw through (`SpaceInfo.glassOffFrost`), so it keeps the tone it had as glass. Those are the only blurs (brand moments keep their `GlassSurface`, under Materials). With Reduce Transparency, or Low Power Mode, the sliding sidebar is the space's solid color.
 
 ## Size scale
 
@@ -150,9 +150,9 @@ The browser window's compact scale (`Tokens.Sidebar`, `Tokens.Pane`):
 
 A 4pt grid (`Space.x1`...`x16`). Rhythm:
 
-- Sidebar: 6pt from its edges (`Sidebar.edge`); rows 30 with 2 between, so rows sit 32pt apart; 6pt from a row's
+- Sidebar: 6pt from its edges (`Sidebar.edge`); rows 32 with 2 between, so rows sit 34pt apart; 8pt from a row's
   edge to its 16pt icon and 8pt from the icon to its title, so one left edge runs down the sidebar: the traffic
-  lights, every icon and the "Tabs" label at 12, every title at 36. The address 40pt from the top, the favorites 8pt
+  lights, every icon and the "Tabs" label at 14, every title at 38. The address 40pt from the top, the favorites 8pt
   under it, the list 12pt (`Sidebar.sectionGap`) under them.
 - Sections are separated by space and a quiet label, low in its slot (`Metric.sectionLabelHeight`, 32, on pages and
   panels; `Sidebar.labelHeight`, 24, in the sidebar's compact scale), not by divider lines; the sidebar's scroll edges
