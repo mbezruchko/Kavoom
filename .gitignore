@@ -59,3 +59,8 @@ CLAUDE.local.md
 /EXTENSIONS.md
 /MnTests/Fixtures/custom-progress-bar.crx
 /MnTests/Fixtures/ublock-scriptlets.json
+
+# llama.cpp, built by scripts/build-llama.sh
+/Vendor/llama.cpp/
+/Vendor/llama-build/
+/Vendor/llama/

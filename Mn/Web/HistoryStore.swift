@@ -139,6 +139,8 @@ final class HistoryStore {
         // What went wrong lately names its sites too. That, where you were in PDFs and the sites' icons aren't
         // kept by profile, so with several profiles they go for all: cleared never leaves a trace behind.
         Diagnostics.forget(since: date)
+        // What its pages were about goes with them.
+        MeaningSearch.forget(date == nil ? nil : visits.map(\.url), profile: profile)
         // Dark pages' sites seen dark are a list of sites visited in the profile, so they go too.
         DarkSeen.forget(scope: DarkSeen.scope(ofProfile: profile), since: date)
         onRemove?(date == nil ? nil : visits.map(\.url))
@@ -166,6 +168,7 @@ final class HistoryStore {
             database.write { _ in HistoryDatabase.scrub(backups, "DELETE FROM visits WHERE url IN (\(quoted))") }
         }
         if !visits.isEmpty { onRemove?(visits.map(\.url)) }
+        MeaningSearch.forget(urls, profile: profile)
         return HistoryRemoval(visits: visits, archive: TabArchive.shared.take(urls, where: isOurs), pdfPlaces: [:], icons: nil, profile: profile)
     }
 

@@ -701,7 +701,10 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         guard let host else { return nil }
         let editing = mode == .editCurrent && typed == host.commandBarTab?.url?.absoluteString
         let query = editing || scope != nil ? "" : typed
-        let pages = query.isEmpty ? [] : history.pages(for: query, limit: CommandRanker.historyLimit(historyOnly: mode == .history))
+        let words = query.isEmpty ? [] : history.pages(for: query, limit: CommandRanker.historyLimit(historyOnly: mode == .history))
+        // Pages close in meaning come under the ones with the words in them.
+        let meaning = query.isEmpty ? [] : history.meaningPages(for: query)
+        let pages = words.map { found in found + meaning.filter { page in !found.contains { $0.url == page.url } } }
         var results = CommandRanker.results(for: query, manager: host.commandBarTabs, profile: host.commandBarProfile, suggestions: suggestions, history: pages,
                                             editingCurrent: mode == .editCurrent, historyOnly: mode == .history,
                                             leavingOutFailed: controller == nil)

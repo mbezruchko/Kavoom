@@ -1920,6 +1920,7 @@ extension Tab: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         InspectorTheming.watch(webView)
         (webView as? BrowserWebView)?.pageCommitted()
+        MeaningPages.committed(self)
         isLeavingPage = false
         // Page committed: no fallback needed.
         pendingHTTPFallback = nil

@@ -3847,6 +3847,28 @@
         }
       }
     },
+    "Downloading the model (250 MB): %@" : {
+      "comment" : "Under “Search history by meaning” in Settings › Search, while its model downloads. The value is how much is done, like 42%.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在下载模型（250 MB）：%@"
+          }
+        }
+      }
+    },
+    "Finds a page you visited by what it was about, in any language. Pages are read on this Mac and never leave it." : {
+      "comment" : "Explanation under “Search history by meaning” in Settings › Search.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按内容找到你访问过的页面，任何语言都可以。页面只在这台 Mac 上读取，不会离开它。"
+          }
+        }
+      }
+    },
     "Follow Setting" : {
       "comment" : "A choice for JavaScript in Settings › Privacy › Sites: the site follows Settings › Privacy › JavaScript.",
       "localizations" : {
@@ -3865,6 +3887,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "触感反馈"
+          }
+        }
+      }
+    },
+    "Pages read: %lld" : {
+      "comment" : "Under “Search history by meaning” in Settings › Search: how many pages it has read so far.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已读取的页面：%lld"
+          }
+        }
+      }
+    },
+    "Search history by meaning" : {
+      "comment" : "A setting in Settings › Search: the address bar finds pages you visited by what they were about, not only by words in their title or address.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按含义搜索历史记录"
+          }
+        }
+      }
+    },
+    "The model couldn’t be downloaded. Mn tries again when you next open it." : {
+      "comment" : "Under “Search history by meaning” in Settings › Search, when its model failed to download.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法下载模型。下次打开 Mn 时会再试一次。"
           }
         }
       }
@@ -23511,6 +23566,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "mcp ai agent automation model context protocol server 自动化 智能体 人工智能 代理 模型上下文协议 服务器"
+          }
+        }
+      }
+    },
+    "meaning semantic history search find page smart understand language ai" : {
+      "comment" : "Words that find the Search history by meaning setting with Find a setting in Settings. Not shown.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "含义 语义 历史记录 搜索 查找 页面 智能 理解 语言 ai"
           }
         }
       }

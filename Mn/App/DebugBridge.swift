@@ -2877,6 +2877,41 @@ enum DebugBridge {
             controller.selectedWebView?.runOwnScript(body, asFunction: true, world: VideoUpscale.world) { result in
                 debugLog("upscale stats => \((try? result.get()).map { "\($0 ?? "nil")" } ?? "failed")")
             }
+        case "meaning":
+            // meaning status | scores <query> | search <query>: the model's state and pages read; every page's best score
+            // for a query, the closest first (no gates); or what the command bar would find.
+            let profile = controller.tabManager.profile.id
+            let f = arg.split(separator: " ", maxSplits: 1).map(String.init)
+            switch f.first {
+            case "status":
+                debugLog("meaning status => model \(MeaningSearch.model) pages \(MeaningSearch.index(of: profile).pageCount()) pace \(MeaningWorker.pace())")
+            case "on", "off":
+                // meaning on|off: the setting, as its switch sets it.
+                MeaningSearch.isOn = f[0] == "on"
+            case "scores" where f.count == 2:
+                let index = MeaningSearch.index(of: profile)
+                Task {
+                    guard let vector = await MeaningWorker.shared.embed(query: f[1]) else { debugLog("meaning scores => no model"); return }
+                    var open = MeaningIndex.Gates()
+                    open.minimum = -1
+                    open.spread = 2
+                    open.aboveTypical = -2
+                    open.smallMinimum = -1
+                    let found = await Task.detached { index.search(vector, limit: 15, gates: open) }.value
+                    debugLog("meaning scores \(f[1]) => " + found.map { "\(String(format: "%.3f", $0.score)) \($0.url)" }.joined(separator: " | "))
+                }
+            case "search" where f.count == 2:
+                Task {
+                    let started = Date()
+                    let found = await MeaningSearch.search(f[1], profile: profile)
+                    let ms = Int(Date().timeIntervalSince(started) * 1000)
+                    debugLog("meaning search \(f[1]) (\(ms) ms) => " + found.map(\.absoluteString).joined(separator: " | "))
+                }
+            case "forget" where f.count == 2:
+                // meaning forget <url>: takes one page out of History, as its menu does.
+                if let url = URL(string: f[1]) { _ = controller.tabManager.profile.history.remove([url]) }
+            default: break
+            }
         case "holdhistory":
             // holdhistory back|forward: what holding Back or Forward down opens.
             let back = arg != "forward"

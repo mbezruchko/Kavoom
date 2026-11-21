@@ -67,6 +67,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard !Self.isHostingTests else { return }
         settleSpaceNameStyle()
+        // Search history by meaning: its model found, or fetched once if it's on.
+        MeaningSearch.refresh()
         Tutorial.migrate()
         // Getting started picks up where you left off, if you'd begun and haven't ended it.
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {

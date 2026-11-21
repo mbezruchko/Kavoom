@@ -239,6 +239,38 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
+### llama.cpp
+
+Search history by meaning. `scripts/build-llama.sh` builds [llama.cpp](https://github.com/ggml-org/llama.cpp)
+(tag b11461) into a static library linked into the app on Apple silicon, with Metal. One change: an embedding context no
+longer reserves room for logits it never produces (`scripts/llama.cpp-no-logits.patch`). Nothing else is changed.
+
+License: MIT. The full text, from the repository's LICENSE:
+
+```
+MIT License
+
+Copyright (c) 2023-2026 The ggml authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ### EasyList, EasyPrivacy and EasyList China
 
 Built-in ad and tracker blocking. `Mn/Resources/Blocklists/blocklist.json.lzfse` is made from
@@ -354,8 +386,20 @@ IANA publishes it freely, without restrictions on its use.
 
 ## Downloaded by the app, not shipped
 
-Mn doesn't include these. Each Mac downloads them from their publishers when Mn starts and again as they
-expire, as any ad blocker's users do, and keeps them in Mn's own folder in Application Support.
+Mn doesn't include these. Each Mac downloads them from their publishers, and keeps them in Mn's own folder in
+Application Support: the filter lists when Mn starts and again as they expire, as any ad blocker's users do; the
+model once, while its setting is on.
+
+### EmbeddingGemma 2
+
+Search history by meaning. The text model of Google DeepMind's EmbeddingGemma 2
+([huggingface.co/google/embeddinggemma-2](https://huggingface.co/google/embeddinggemma-2)), as GGUF for llama.cpp,
+quantized to Q6_K ([huggingface.co/mbezruchko/embeddinggemma-2-pastemind-GGUF](https://huggingface.co/mbezruchko/embeddinggemma-2-pastemind-GGUF),
+made from [ggml-org/embeddinggemma-2-GGUF](https://huggingface.co/ggml-org/embeddinggemma-2-GGUF)). Downloaded once, at one
+pinned revision checked against its SHA-256, while the setting is on, into Mn's folder in Application Support; Pastemind's
+copy is used instead where it's installed and checks out.
+
+License: [Apache License, Version 2.0](https://www.apache.org/licenses/LICENSE-2.0).
 
 ### uBlock Origin's filter lists
 

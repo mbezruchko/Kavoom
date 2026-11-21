@@ -154,9 +154,17 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes: [com.adobe.pdf]
+    # llama.cpp for meaning search in History (scripts/build-llama.sh, Apple silicon only): built before the app's
+    # sources when it isn't already, then linked through Vendor/CLlama's module map.
+    preBuildScripts:
+      - name: Build llama.cpp
+        script: '"$SRCROOT/scripts/build-llama.sh"'
+        basedOnDependencyAnalysis: false
     settings:
       base:
         CODE_SIGN_ENTITLEMENTS: Mn/Mn.entitlements
+        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/CLlama
+        LIBRARY_SEARCH_PATHS: $(SRCROOT)/Vendor/llama/lib
   MnWebApp:
     type: tool
     platform: macOS
@@ -225,6 +233,7 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         TEST_HOST: $(BUILT_PRODUCTS_DIR)/Mn.app/Contents/MacOS/Mn
         BUNDLE_LOADER: $(TEST_HOST)
+        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/CLlama
 schemes:
   Mn:
     build:

@@ -12,6 +12,8 @@ final class HistoryLookup {
     private var askedPages: String?
     private var sites: (prefix: String, found: [(entry: HistoryEntry, score: Double)])?
     private var askedSites: String?
+    private var meaning: (key: String, entries: [HistoryEntry])?
+    private var askedMeaning: String?
     // The bar's own, so its reads only ever stop each other, never a History tab's; pages and sites don't stop each other.
     private let pagesAsker = UUID().hashValue, sitesAsker = UUID().hashValue
 
@@ -30,6 +32,8 @@ final class HistoryLookup {
         askedPages = nil
         sites = nil
         askedSites = nil
+        meaning = nil
+        askedMeaning = nil
     }
 
     /// Pages matching `query`: the answer once it's read. Meanwhile, the last answer's pages that still match, so the
@@ -52,6 +56,33 @@ final class HistoryLookup {
         }
         let meanwhile = pages?.entries.filter { CommandRanker.matches(words, $0.title, $0.url.absoluteString) } ?? []
         return meanwhile.isEmpty ? nil : meanwhile
+    }
+
+    /// Pages close in meaning to `query` (Search history by meaning), once they're found; the words' are `pages(for:)`.
+    /// Meanwhile, the last answer's while the query only grows, so the rows don't blink with each letter typed.
+    func meaningPages(for query: String) -> [HistoryEntry] {
+        let key = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard MeaningSearch.isActive, key.count >= 3, CommandRanker.url(from: key) == nil else { return [] }
+        if let meaning, meaning.key == key { askedMeaning = nil; return meaning.entries }
+        if askedMeaning != key {
+            askedMeaning = key
+            let profile = store.profile
+            Task { [weak self] in
+                let urls = await MeaningSearch.search(key, profile: profile)
+                guard let self, self.askedMeaning == key else { return }
+                var entries: [HistoryEntry] = [], gone: [URL] = []
+                for url in urls {
+                    if let entry = self.store.item(for: url)?.entry { entries.append(entry) } else { gone.append(url) }
+                }
+                // Pages History let go of (a year old, visited once) go from meaning search too.
+                if !gone.isEmpty { MeaningSearch.forget(gone, profile: profile) }
+                self.meaning = (key, entries)
+                self.askedMeaning = nil
+                self.onPages?()
+            }
+        }
+        guard let meaning, key.hasPrefix(meaning.key) else { return [] }
+        return meaning.entries
     }
 
     /// Sites to complete `prefix` to, or nil until they're read.

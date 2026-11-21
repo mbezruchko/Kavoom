@@ -1090,6 +1090,9 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private let fullScreenFill = DropdownButton()
     private let upscaleToggle = Toggle()
     private let suggestionsToggle = Toggle()
+    private let meaningToggle = Toggle()
+    private var meaningRow: FormRow?
+    private var meaningToken: SignalToken?
     private let borderlessToggle = Toggle()
     private let addressAboveToggle = Toggle()
     private let sidebarRightToggle = Toggle()
@@ -1663,6 +1666,14 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         searchGroup.add(FormRow(title: String(localized: "Search suggestions", comment: "A setting in Settings › Search."),
                                 detail: String(localized: "What you type in the address bar is sent to your search engine for suggestions.", comment: "Explanation under “Search suggestions” in Settings › Search."),
                                 control: suggestionsToggle))
+        meaningToggle.onChange = { on in MeaningSearch.isOn = on }
+        let meaningRow = FormRow(title: String(localized: "Search history by meaning", comment: "A setting in Settings › Search: the address bar finds pages you visited by what they were about, not only by words in their title or address."),
+                                 detail: Self.meaningDetail, control: meaningToggle)
+        meaningRow.keywords = String(localized: "meaning semantic history search find page smart understand language ai", comment: "Words that find the Search history by meaning setting with Find a setting in Settings. Not shown.")
+        meaningRow.isAvailable = MeaningSearch.isAvailable
+        searchGroup.add(meaningRow)
+        self.meaningRow = meaningRow
+        meaningToken = MeaningSearch.changed.observe { [weak self] in self?.refreshMeaning() }
 
         // Mn Mini: what it is and how to open it, then where links from other apps go.
         miniGroup.add(FormRow(title: String(localized: "New Mn Mini", comment: "A row in Settings › Mn Mini, showing its keyboard shortcut. Mn Mini is a name, kept in Latin letters."),
@@ -3539,6 +3550,14 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         needsLayout = true
     }
 
+    private static let meaningDetail = String(localized: "Finds a page you visited by what it was about, in any language. Pages are read on this Mac and never leave it.", comment: "Explanation under “Search history by meaning” in Settings › Search.")
+
+    /// The line under Search history by meaning, with how far it's got: the model coming, or the pages read.
+    private func refreshMeaning() {
+        let status = MeaningSearch.status(profile: Profile.defaultID)
+        meaningRow?.detailText = status.isEmpty ? Self.meaningDetail : Self.meaningDetail + "\n" + status
+    }
+
     @objc private func customSearchChanged() {
         let text = customSearch.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard text.isEmpty || SearchEngine.isValidTemplate(text) else {
@@ -3567,6 +3586,8 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         upscaleToggle.isOn = VideoUpscale.isOn
         fullScreenFill.selectedIndex = PageFullScreen.Fill.allCases.firstIndex(of: PageFullScreen.fill) ?? 0
         suggestionsToggle.isOn = SuggestionFetcher.isOn
+        meaningToggle.isOn = MeaningSearch.isOn
+        refreshMeaning()
         borderlessToggle.isOn = BrowserRootView.isBorderless
         addressAboveToggle.isOn = BrowserRootView.addressAbovePage
         sidebarRightToggle.isOn = BrowserRootView.sidebarOnRight
