@@ -65,16 +65,27 @@ final class PageVideos: NSObject, WKScriptMessageHandler {
       addEventListener('pagehide', () => { last = '[]'; post({ id, main, vw: innerWidth, vh: innerHeight, videos: [], gone: true }); });
       const finite = (v) => v && isFinite(v.duration);
       const mark = 'data-mn-mini';
-      const css = `:not([${mark}]) { visibility: hidden !important; }
+      const css = `[${mark}="player"] :not([${mark}]), [${mark}="over"], [${mark}="over"] * { visibility: hidden !important; }
         [${mark}]::before, [${mark}]::after { visibility: hidden !important; }
-        [${mark}="path"] { background: #000 !important; color: transparent !important; border-color: transparent !important;
+        [${mark}="path"], [${mark}="player"] { background: #000 !important; color: transparent !important; border-color: transparent !important;
           box-shadow: none !important; outline: none !important; text-shadow: none !important; scrollbar-width: none !important; }
         [${mark}="video"]::-webkit-media-controls { display: none !important; }`;
       let isolated = null;
+      // The style, put in the page the first time a video goes into the mini player and left there, matching nothing
+      // until something is marked: adding or taking away a style sheet has the whole page styled again (YouTube took
+      // a fifth of a second coming back), where marks restyle only what they're on.
+      let sheet = null;
+      const styled = () => {
+        if (!sheet) {
+          sheet = document.createElement('style');
+          sheet.setAttribute(mark, 'style');
+          sheet.textContent = css;
+        }
+        if (!sheet.isConnected) document.documentElement.appendChild(sheet);
+      };
       const unisolate = () => {
         if (!isolated) return false;
         for (const [e, before] of isolated.marked) { if (before === null) e.removeAttribute(mark); else e.setAttribute(mark, before); }
-        isolated.styles.forEach((s) => s.remove());
         // Restores the controls attribute in its original position, reinserting the attributes after it.
         const c = isolated.controls;
         if (c && !c.attr.ownerElement && !c.target.hasAttribute('controls')) {
@@ -87,11 +98,12 @@ final class PageVideos: NSObject, WKScriptMessageHandler {
       const alone = (target) => {
         if (!target) return false;
         // Still alone where it was: nothing to do. Moved (a player laid out again elsewhere), it's done afresh.
-        let whole = isolated && isolated.target === target && target.getAttribute(mark) === 'video';
-        for (let e = target.parentElement; whole && e; e = e.parentElement) whole = e.getAttribute(mark) === 'path';
+        let whole = isolated && isolated.target === target && target.getAttribute(mark) === 'video'
+          && isolated.player.getAttribute(mark) === 'player' && isolated.player.isConnected;
+        for (let e = target.parentElement; whole && e && e !== isolated.player; e = e.parentElement) whole = e.getAttribute(mark) === 'path';
         if (whole && target.isConnected) return true;
         unisolate();
-        const marked = [], styles = [];
+        const marked = [];
         // Native controls would show over the card when paused, and no style reaches WebKit's newer ones, so they're
         // off while in the card (#230). Not when a src follows them, since restoring that would reload the video.
         let controls = null;
@@ -102,14 +114,30 @@ final class PageVideos: NSObject, WKScriptMessageHandler {
           if (!after.some((a) => a.name === 'src')) { controls = { target, attr, after }; target.removeAttributeNode(attr); }
         }
         const put = (e, value) => { marked.push([e, e.getAttribute(mark)]); e.setAttribute(mark, value); };
-        const style = document.createElement('style');
-        style.setAttribute(mark, 'style');
-        style.textContent = css;
-        document.documentElement.appendChild(style);
-        styles.push(style);
+        styled();
+        // The player: the video's outermost box not much bigger than the video. Everything in it but the video's own
+        // line is invisible, whatever comes into it later too (its controls, captions, end cards); outside it, only
+        // what lies over the video. The page around is left as it is, so it needn't be drawn again coming back:
+        // hiding all of it had a heavy page (YouTube) take a third of a second to come back.
+        const box = target.getBoundingClientRect();
+        const area = Math.max(1, box.width * box.height);
+        let player = target.parentElement || target;
+        for (let e = player.parentElement; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
+          const r = e.getBoundingClientRect();
+          if (r.width * r.height > area * 2) break;
+          player = e;
+        }
         put(target, 'video');
-        for (let e = target.parentElement; e; e = e.parentElement) put(e, 'path');
-        isolated = { target, marked, styles, controls };
+        for (let e = target.parentElement; e && e !== player; e = e.parentElement) put(e, 'path');
+        if (player !== target) put(player, 'player');
+        const over = (r) => r.width > 0 && r.height > 0 && r.left < box.right && r.right > box.left && r.top < box.bottom && r.bottom > box.top;
+        const hidden = new Set();
+        for (const e of document.body ? document.body.querySelectorAll('*') : []) {
+          if (hidden.has(e.parentElement)) { hidden.add(e); continue; }
+          if (e === player || player.contains(e) || e.contains(player)) continue;
+          if (over(e.getBoundingClientRect())) { put(e, 'over'); hidden.add(e); }
+        }
+        isolated = { target, player, marked, controls };
         return true;
       };
       window.__mnVideos = {
@@ -146,8 +174,8 @@ final class PageVideos: NSObject, WKScriptMessageHandler {
           saved = null;
           return true;
         },
-        // Only the video shows while it's in the mini player: everything else on the page (the site's own player
-        // controls, its title and end cards, the article around it) is made invisible, without moving or resizing
+        // Only the video shows while it's in the mini player: everything else in its player (the site's own
+        // controls, its title and end cards) and anything over it is made invisible, without moving or resizing
         // anything, so the page never reflows. The video and the elements it sits in stay, the latter on black.
         // Called as often as the page reports; the same video again changes nothing.
         isolate: (i) => alone(list[i]),
@@ -157,7 +185,7 @@ final class PageVideos: NSObject, WKScriptMessageHandler {
           const r = f.getBoundingClientRect();
           return Math.abs(r.left + f.clientLeft - x) <= 2 && Math.abs(r.top + f.clientTop - y) <= 2;
         })),
-        // Everything exactly as it was: no marks, no style.
+        // Everything exactly as it was: no marks (the style, matching nothing then, stays).
         unisolate: () => unisolate(),
         isolated: () => !!isolated,
         // The page's frames as it lays them out, so a frame's videos can be placed in it.
@@ -248,10 +276,21 @@ final class PageVideos: NSObject, WKScriptMessageHandler {
     /// with its arguments in order.
     @discardableResult
     func run(_ command: String, _ arguments: [(String, Any)] = [], in frame: Frame?, of webView: WKWebView) async -> Any? {
-        let names = arguments.map(\.0).joined(separator: ", ")
-        let source = "return window.__mnVideos ? window.__mnVideos.\(command)(\(names)) : null;"
-        let values = Dictionary(arguments, uniquingKeysWith: { a, _ in a })
+        let (source, values) = Self.script(command, arguments)
         return try? await webView.callAsyncJavaScript(source, arguments: values, in: frame?.info, contentWorld: .defaultClient)
+    }
+
+    /// As `run`, but sent now, without waiting for the answer: sent before the page moves (back from the mini player
+    /// into its card), it's done by the time the page first draws there.
+    func send(_ command: String, _ arguments: [(String, Any)] = [], in frame: Frame?, of webView: WKWebView) {
+        let (source, values) = Self.script(command, arguments)
+        webView.callAsyncJavaScript(source, arguments: values, in: frame?.info, in: .defaultClient, completionHandler: nil)
+    }
+
+    private static func script(_ command: String, _ arguments: [(String, Any)]) -> (String, [String: Any]) {
+        let names = arguments.map(\.0).joined(separator: ", ")
+        return ("return window.__mnVideos ? window.__mnVideos.\(command)(\(names)) : null;",
+                Dictionary(arguments, uniquingKeysWith: { a, _ in a }))
     }
 
     /// Where a frame's viewport starts in the page, in CSS pixels: none for the page itself.

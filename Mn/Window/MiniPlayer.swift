@@ -24,6 +24,8 @@ final class MiniPlayer {
     private var video: PageVideo?
     /// Where that frame's viewport starts in the page, in CSS pixels.
     private var frameOrigin: CGPoint = .zero
+    /// Where the video was in its page as you left it, in the web view's points: where it'll be as you come back.
+    private var leftAt: NSRect?
     private var tokens: [SignalToken] = []
     /// The video went missing: the player waits a moment for it (a page moving on to the next video), then goes.
     private var lostWait: DispatchWorkItem?
@@ -143,6 +145,30 @@ final class MiniPlayer {
     private func follows(_ tab: Tab) -> Bool {
         guard !tab.isPeek, !tab.isClosed, let webView = tab.webView, webView.window != nil, Self.isInPageCard(tab.pageHolder) else { return false }
         return PageVideos.shared.followed(in: webView, leavingPage: tab.isLeavingPage) != nil
+    }
+
+    /// The window's page card a page is shown in, however deep in it its holder sits.
+    private static func pageCard(of holder: PageHolder) -> PageCardView? {
+        var view = holder.superview
+        while let current = view {
+            if let card = current as? PageCardView { return card }
+            if current is MiniPlayerView { return nil }
+            view = current.superview
+        }
+        return nil
+    }
+
+    /// The card's picture (of a card `size` points big) less its rim: inside its rounded corners and its hairline, the
+    /// video alone. Laid over the video in the page, a few times bigger, the rim showed as a light rounded border. The
+    /// picture's own size is its pixels' (WebKit's), not the card's points.
+    private static func videoAlone(_ picture: NSImage, of size: CGSize) -> NSImage? {
+        guard let image = picture.cgImage(forProposedRect: nil, context: nil, hints: nil), size.width > 0 else { return nil }
+        // Where the corner's curve meets the diagonal, and its hairline: past that, nothing of the rim.
+        let rim = Tokens.Radius.panel * (1 - 1 / 2.squareRoot()) + Tokens.Metric.hairline
+        let scale = CGFloat(image.width) / size.width
+        let inner = CGRect(x: 0, y: 0, width: image.width, height: image.height).insetBy(dx: ceil(rim * scale), dy: ceil(rim * scale))
+        guard inner.width > 0, inner.height > 0, let cropped = image.cropping(to: inner) else { return nil }
+        return NSImage(cgImage: cropped, size: NSSize(width: inner.width / scale, height: inner.height / scale))
     }
 
     /// Whether the page is shown in one of the window's page cards (not the mini player's, nor a peek's), however
@@ -321,15 +347,13 @@ final class MiniPlayer {
             _ = model.lost(tab.id)
             return
         }
-        let root = controller.root
         self.tab = tab
         self.webView = webView
         frameID = frame.id
         videoIndex = video.index
         self.video = video
         frameOrigin = .zero
-        // Where the video was on screen, to grow the card out of; a frame's place in its page isn't known yet.
-        let source: NSRect? = frame.isMain ? webView.convert(pictureRect(in: webView), to: root) : nil
+        leftAt = frame.isMain ? pictureRect(in: webView) : nil
 
         let card = MiniPlayerView()
         card.siteName = Self.siteName(tab.url)
@@ -348,16 +372,14 @@ final class MiniPlayer {
         self.card = card
         let panel = MiniPlayerPanel(card: card)
         self.panel = panel
+        // The page keeps what it showed, its video too, for a switch between spaces to take away.
+        Self.pageCard(of: holder)?.keepPicture(of: webView)
         card.adopt(holder)
         tab.isInMiniPlayer = true
         place()
         card.update(video)
         panel.orderFrontRegardless()
-        let from = source.flatMap { rect in root.window.map { Self.global($0.convertToScreen(root.convert(rect, to: nil))) } }
-        #if DEBUG
-        debugLog("miniplayer appears from \(from.map { String(describing: $0) } ?? "its corner") to \(card.globalFrame)")
-        #endif
-        card.appear(from: from, corner: MiniPlayerLayout.growPoint(of: card.globalFrame, in: movableArea(for: currentPlace)))
+        card.appear(corner: MiniPlayerLayout.growPoint(of: card.globalFrame, in: movableArea(for: currentPlace)))
         watchWindow()
         controller.miniPlayerChanged()
 
@@ -401,14 +423,15 @@ final class MiniPlayer {
             !tab.isClosed && controller?.tabManager.tab(with: tab.id) === tab && tab.webView === webView && !isOnScreen(tab)
         } ?? false
         if let webView {
-            Task {
-                // The page whole again first: it's going back on screen.
-                if let isolated { await Self.unisolate(isolated, in: webView) }
-                guard let frame else { return }
-                _ = await PageVideos.shared.run("watch", [("on", false)], in: frame, of: webView)
+            // The page whole again, and where you left it, before it's back on screen: sent now, ahead of its move
+            // into its card, it first draws there whole, rather than as the card had it (only its video, on black)
+            // and a moment later whole, a blink.
+            if let isolated { Self.unisolate(isolated, in: webView) }
+            if let frame {
+                PageVideos.shared.send("watch", [("on", false)], in: frame, of: webView)
                 // Parked, the video stays in view in its page (one scrolled out of it may be paused): the page is
                 // scrolled back as it's let go of.
-                if !parking { _ = await PageVideos.shared.run("restore", in: frame, of: webView) }
+                if !parking { PageVideos.shared.send("restore", in: frame, of: webView) }
             }
         }
         if parking || keeps, let tab, let webView {
@@ -422,6 +445,15 @@ final class MiniPlayer {
             if NSApp.isActive { browser.makeKeyAndOrderFront(nil) }
             browser.makeFirstResponder(controller?.tabManager.selectedTab?.webView)
         }
+        // What the card shows now: it holds still on that as it goes, and coming back to its page, the page's picture
+        // has it in the video's place until the page has drawn (`coverUntilDrawn`), when nothing of the card's own
+        // is over the video.
+        var last: NSImage?, lastIsVideo = false, lastSize = CGSize.zero
+        if !closing, let card, let webView, webView.isDescendant(of: card) {
+            lastIsVideo = card.showsOnlyVideo
+            last = webView.windowPicture(of: card.globalFrame)
+            lastSize = card.globalFrame.size
+        }
         windowWatch.forEach(NotificationCenter.default.removeObserver)
         windowWatch = []
         if let spaceWatch { NSWorkspace.shared.notificationCenter.removeObserver(spaceWatch) }
@@ -434,10 +466,27 @@ final class MiniPlayer {
                     self.parking.park(holder)
                 } : nil)
             } else {
+                // Still on its last picture, it fades in its corner as it goes, while the video plays on in its page.
+                if let last { card.still(last) }
                 if let holder = card.release(), keeps { self.parking.park(holder) }
-                card.dismiss()
+                card.disappear()
             }
         }
+        // Back on screen, its page card would show at once what it last drew (as the card had it): it goes there out
+        // of sight, and stays so over its picture until it has drawn whole (`PageCardView.coverUntilDrawn`).
+        if onScreen, let webView, let holder = tab?.pageHolder {
+            Tokens.Motion.withoutAnimation { holder.alphaValue = 0 }
+            let video = lastIsVideo ? last.flatMap { Self.videoAlone($0, of: lastSize) }.flatMap { picture in leftAt.map { (picture: picture, rect: $0) } } : nil
+            DispatchQueue.main.async { [weak self, weak holder] in
+                // In its card by now (`showPages`).
+                if let card = self?.controller?.root.paneCards.first(where: { $0.webView === webView }) {
+                    card.coverUntilDrawn(webView, video: video)
+                } else {
+                    Tokens.Motion.withoutAnimation { holder?.alphaValue = 1 }
+                }
+            }
+        }
+        leftAt = nil
         if parking, let index = parked.indices.last { parked[index].card = card }
         card = nil
         tab = nil
@@ -534,7 +583,7 @@ final class MiniPlayer {
         let index = videoIndex, origin = frameOrigin, previous = isolatedFrame
         isolatedFrame = frame
         Task { [weak self] in
-            if let previous, previous.id != frame.id { await Self.unisolate(previous, in: webView) }
+            if let previous, previous.id != frame.id { Self.unisolate(previous, in: webView) }
             guard self?.webView === webView else { return }
             _ = await PageVideos.shared.run("isolate", [("i", index)], in: frame, of: webView)
             guard !frame.isMain, self?.webView === webView else { return }
@@ -543,9 +592,9 @@ final class MiniPlayer {
     }
 
     /// The page exactly as it was: the frame's video, and the page around a frame.
-    private static func unisolate(_ frame: PageVideos.Frame, in webView: WKWebView) async {
-        _ = await PageVideos.shared.run("unisolate", in: frame, of: webView)
-        if !frame.isMain { _ = await PageVideos.shared.run("unisolate", in: nil, of: webView) }
+    private static func unisolate(_ frame: PageVideos.Frame, in webView: WKWebView) {
+        PageVideos.shared.send("unisolate", in: frame, of: webView)
+        if !frame.isMain { PageVideos.shared.send("unisolate", in: nil, of: webView) }
     }
 
     private func command(_ name: String, _ arguments: [(String, Any)] = []) {
@@ -716,9 +765,7 @@ final class MiniPlayer {
         // Until it's first moved, at the bottom of the page away from the sidebar.
         let target = MiniPlayerLayout.frame(for: place, size: size, page: pageArea ?? area, in: area)
         card.dragArea = { Self.movableArea(at: $0) }
-        // While it grows in, its panel spans the video's place and its own: set back to the card's frame then, the
-        // panel would cut the growing card off, and it would show up at once only when it landed.
-        if !card.isDragging, !card.isSettling, !card.isGrowing, card.globalFrame != target { card.globalFrame = target }
+        if !card.isDragging, !card.isSettling, card.globalFrame != target { card.globalFrame = target }
         let shown = card.isDragging || card.isSettling ? card.globalFrame.size : target.size
         card.show(MiniPlayerLayout.placement(showing: card.shown(picture, of: webView), in: shown))
     }
@@ -1093,71 +1140,11 @@ final class MiniPlayerView: NSView {
 
     // MARK: Showing up and going
 
-    /// Grows out of where the video was on the page (`source`, on screen as `globalFrame` is), travelling as a large
-    /// transition does (`Motion.Role.large`, on the drawer's curve). Where that isn't known (a video in a frame), it
-    /// comes out of the corner it sits in (`corner`, 0 to 1 from its top left), as a panel grows from what opened it.
-    /// With Reduce Motion it only crossfades in place. While it grows, its panel takes in both places, so nothing of
-    /// it is cut off, then fits the card again.
-    func appear(from source: NSRect?, corner: CGPoint) {
-        guard let layer, let superview, let window else { return }
+    /// Shows up in its corner (`corner`, 0 to 1 from its top left), as a panel does from what opened it: the video is
+    /// simply there, nothing travels across the screen. With Reduce Motion it only crossfades in place.
+    func appear(corner: CGPoint) {
         layoutSubtreeIfNeeded()
-        if Tokens.Motion.reduceMotion {
-            Tokens.Motion.present(self, from: .inPlace, entering: true)
-            return
-        }
-        guard let source, source.width > 1 else {
-            Tokens.Motion.present(self, from: .point(corner), entering: true)
-            return
-        }
-        let target = globalFrame
-        let room = target.union(source)
-        isGrowing = true
-        window.hasShadow = false
-        autoresizingMask = []
-        globalFrame = room
-        // The panel's view runs down as `globalFrame` does: places in it are places on screen less its corner.
-        frame = target.offsetBy(dx: -room.minX, dy: -room.minY)
-        superview.layoutSubtreeIfNeeded()
-        let from = source.offsetBy(dx: -room.minX, dy: -room.minY)
-        // From the video's place and size to the card's, on the render server.
-        let k = from.width / max(frame.width, 1)
-        let anchor = CGPoint(x: layer.anchorPoint.x * frame.width, y: layer.anchorPoint.y * frame.height)
-        let down: CGFloat = superview.isFlipped ? 1 : -1
-        let dx = (from.minX + k * anchor.x) - (frame.minX + anchor.x)
-        let dy = ((from.minY + k * anchor.y) - (frame.minY + anchor.y)) * down
-        let start = CATransform3DConcat(CATransform3DMakeScale(k, k, 1), CATransform3DMakeTranslation(dx, dy, 0))
-        CATransaction.begin()
-        CATransaction.setCompletionBlock { [weak self] in
-            // Placed again once it has landed, for anything that changed while it grew.
-            MainActor.assumeIsolated { self?.fitPanel(to: target); self?.onResize?() }
-        }
-        let grow = CABasicAnimation(keyPath: "transform")
-        grow.fromValue = NSValue(caTransform3D: start)
-        grow.toValue = NSValue(caTransform3D: CATransform3DIdentity)
-        let curve = Tokens.Motion.Role.large.curve()
-        grow.duration = curve.duration * Tokens.Motion.debugSlowdown
-        grow.timingFunction = curve.timing
-        layer.add(grow, forKey: "grow")
-        CATransaction.commit()
-    }
-
-    /// Growing in from the video's place, its panel spanning both (`appear`).
-    private(set) var isGrowing = false
-
-    /// The panel back to the card's own size once it has grown in, unless it was moved meanwhile.
-    private func fitPanel(to target: NSRect) {
-        isGrowing = false
-        guard let window, let superview, autoresizingMask.isEmpty else { return }
-        let now = frame.offsetBy(dx: MiniPlayer.global(window.frame).minX, dy: MiniPlayer.global(window.frame).minY)
-        // The panel shrinking to the card and the card filling it show together, never one a frame before the other.
-        window.disableScreenUpdatesUntilFlush()
-        Tokens.Motion.withoutAnimation {
-            globalFrame = isDragging ? now : target
-            frame = superview.bounds
-            autoresizingMask = [.width, .height]
-        }
-        window.hasShadow = true
-        window.invalidateShadow()
+        Tokens.Motion.present(self, from: .point(corner), entering: true)
     }
 
     /// Fades as it goes, then lets the page go: to `handOff` when given (a minimized video's page, to be kept in the
@@ -1175,6 +1162,21 @@ final class MiniPlayerView: NSView {
             }
             dismiss()
         }
+    }
+
+    /// Nothing of its own over the video: no controls, nor the play button of a paused one, nor any on their way.
+    var showsOnlyVideo: Bool {
+        (controls.layer?.presentation()?.opacity ?? Float(controls.alphaValue)) < 0.01 && controls.alphaValue < 0.01
+    }
+
+    /// Holds still on `picture` (what it showed), over all of it, so it can let its page go and still fade.
+    func still(_ picture: NSImage) {
+        let still = NSView(frame: bounds)
+        still.wantsLayer = true
+        still.layer?.contents = picture
+        still.layer?.contentsGravity = .resize
+        still.autoresizingMask = [.width, .height]
+        addSubview(still)
     }
 
     /// Out of sight at once, its panel with it.
@@ -1335,11 +1337,6 @@ final class MiniPlayerView: NSView {
             // An edge takes hold at once; the card itself after a few points, so a click stays a click.
             guard !resizing.isEmpty || hypot(dx, dy) > 4 else { return }
             isDragging = true
-            layer?.removeAnimation(forKey: "grow")
-            if autoresizingMask.isEmpty, let window {
-                fitPanel(to: frame.offsetBy(dx: MiniPlayer.global(window.frame).minX, dy: MiniPlayer.global(window.frame).minY))
-                pressFrame = globalFrame
-            }
         }
         if resizing.isEmpty {
             moveTo(NSPoint(x: pressFrame.minX + dx, y: pressFrame.minY + dy))

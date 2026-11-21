@@ -404,6 +404,35 @@ final class BrowserWebView: WKWebView {
     }
 }
 
+// MARK: - Pictures of the window
+
+extension WKWebView {
+    private static let windowPicture = NSSelectorFromString("_windowSnapshotInRect:withOptions:")
+
+    /// What its window shows in `rect` (on screen, y running down from the top of the main screen), as the window
+    /// server has it: the page's own pixels included, had at once (in about a frame), where `takeSnapshot` answers
+    /// later. Not public API: nil where WebKit doesn't have it.
+    func windowPicture(of rect: NSRect) -> NSImage? {
+        guard window != nil, responds(to: Self.windowPicture) else { return nil }
+        typealias Take = @convention(c) (AnyObject, Selector, CGRect, UInt32) -> NSImage?
+        return unsafeBitCast(method(for: Self.windowPicture), to: Take.self)(self, Self.windowPicture, rect, 0)
+    }
+
+    private static let afterPresentation = NSSelectorFromString("_doAfterNextPresentationUpdate:")
+
+    /// `done` once what the page draws next is on screen (WebKit draws it, then shows it). False where WebKit doesn't
+    /// have it (not public API), and `done` isn't called.
+    @discardableResult
+    func afterNextPresentation(_ done: @escaping @MainActor () -> Void) -> Bool {
+        guard responds(to: Self.afterPresentation) else { return false }
+        typealias After = @convention(c) (AnyObject, Selector, @escaping @convention(block) () -> Void) -> Void
+        unsafeBitCast(method(for: Self.afterPresentation), to: After.self)(self, Self.afterPresentation) {
+            MainActor.assumeIsolated { done() }
+        }
+        return true
+    }
+}
+
 // MARK: - Picture in picture
 
 /// WebKit floats a page's main playing video through a method it doesn't publish; Safari's own button uses it.

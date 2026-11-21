@@ -451,7 +451,17 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   it by any edge or corner, as a window: the video's shape kept, the opposite edge or corner staying put, from 200
   wide to 80% of the screen, its longer side kept for the next video; `Radius.panel` (the page clipped to it
   with `clipsToBounds`, which a web view's layers obey), the floating layer's hairline and the window's own shadow, first
-  12pt into the page area's bottom right. It grows out of where the video was (`Motion.zoom`; a fade with Reduce Motion) and fades as it closes. Pointing at it brings its
+  12pt into the page area's bottom right. It shows up in its corner as a panel does (`Motion.present` from that corner; a fade with Reduce Motion), never
+  travelling from where the video was, and fades as it closes. Leaving the tab by switching spaces, the page still
+  goes with the switch: the mini player takes the live page, so the page card keeps the window server's picture of it,
+  video and all (`PageCardView.keepPicture`), and that steps away as the page would have. Going back to the tab, the
+  card holds still on its last picture and fades in its corner, while the video plays on in its page: the page is
+  made whole and scrolled back before it moves (sent ahead, so it's done by its first drawing there), and stays out
+  of sight until WebKit has shown it drawn there (`PageCardView.coverUntilDrawn`), over its picture with the card's
+  last frame in the video's place (inside the card's rim: its rounded corners and hairline, a few times bigger there,
+  showed as a light border), then fades in over it in `state`, never shown for a moment as the card had it. In the card, only the video's player
+  (its box not much bigger than the video) and what lies over the video are hidden, never the page around, so coming
+  back redraws little: hiding the whole page had YouTube take a third of a second to draw again. Pointing at it brings its
   controls in a quick fade over a 38% dim, deeper at the top and bottom, so white reads over any picture, words in
   it too: the arrow and the site's name at the top left (one button back to the tab), minimize and close at the top
   right, back 15 seconds, play or pause and forward 15 seconds in the middle (36pt, semibold 20 to 24pt white glyphs

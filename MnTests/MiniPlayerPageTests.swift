@@ -5,7 +5,8 @@ import WebKit
 @testable import Mn
 
 /// The mini player's page script on a real page: only the video shows while it's in the card (a site's own player
-/// controls and overlays, and the page around it, made invisible), and the page is given back exactly as it was.
+/// controls and overlays, and whatever lies over the video, made invisible; the page around left as it is), and the
+/// page is given back exactly as it was.
 @MainActor
 @Suite(.serialized)
 struct MiniPlayerPageTests {
@@ -49,9 +50,18 @@ struct MiniPlayerPageTests {
         try await script("return getComputedStyle(document.querySelector('\(selector)'), '\(pseudo)' || null).visibility", in: webView) as? String ?? ""
     }
 
+    /// The page as it is, less Mn's style, which stays once it's there (matching nothing until something is marked).
+    private func pageWithoutMnStyle(in webView: WKWebView) async throws -> String? {
+        try await script("""
+        const page = document.documentElement.cloneNode(true);
+        page.querySelectorAll('[data-mn-mini="style"]').forEach((e) => e.remove());
+        return page.outerHTML
+        """, in: webView) as? String
+    }
+
     @Test func onlyTheVideoShowsAndThePageComesBackExactly() async throws {
         let webView = await load(Self.page)
-        let before = try await script("return document.documentElement.outerHTML", in: webView) as? String
+        let before = try await pageWithoutMnStyle(in: webView)
         try await script("window.__mnVideos.report(); return window.__mnVideos.isolate(0)", in: webView)
         #expect(try await visibility("video", in: webView) == "visible")
         for overlay in [".ytp-chrome-bottom", ".ytp-chrome-bottom button", ".ytp-chrome-top", ".ytp-gradient-bottom", ".ytp-ce-element", "article p"] {
@@ -59,7 +69,7 @@ struct MiniPlayerPageTests {
         }
         #expect(try await visibility("#movie_player", in: webView, pseudo: "::after") == "hidden")
         // The player it sits in stays, on black.
-        #expect(try await script("return getComputedStyle(document.body).backgroundColor", in: webView) as? String == "rgb(0, 0, 0)")
+        #expect(try await script("return getComputedStyle(document.querySelector('.html5-video-container')).backgroundColor", in: webView) as? String == "rgb(0, 0, 0)")
         // Native controls are off in the card so they don't overlap its own (#230).
         #expect(try await script("return document.querySelector('video').controls", in: webView) as? Bool == false)
         // Nothing moved: the video is where it was.
@@ -70,7 +80,8 @@ struct MiniPlayerPageTests {
         #expect(try await script("return document.querySelectorAll('[data-mn-mini=\"style\"]').length", in: webView) as? Int == 1)
 
         #expect(try await script("return window.__mnVideos.unisolate()", in: webView) as? Bool == true)
-        #expect(try await script("return document.documentElement.outerHTML", in: webView) as? String == before)
+        #expect(try await pageWithoutMnStyle(in: webView) == before)
+        #expect(try await script("return document.querySelectorAll('[data-mn-mini]:not([data-mn-mini=\"style\"])').length", in: webView) as? Int == 0)
         #expect(try await visibility(".ytp-chrome-bottom", in: webView) == "visible")
         #expect(try await script("return document.querySelector('video').controls", in: webView) as? Bool == true)
         #expect(try await script("return window.__mnVideos.unisolate()", in: webView) as? Bool == false)
@@ -119,7 +130,26 @@ struct MiniPlayerPageTests {
         #expect(try await visibility("video", in: webView) == "visible")
         #expect(try await visibility("article p", in: webView) == "hidden")
         try await script("return window.__mnVideos.unisolate()", in: webView)
-        #expect(try await script("return document.querySelectorAll('[data-mn-mini]').length", in: webView) as? Int == 0)
+        #expect(try await script("return document.querySelectorAll('[data-mn-mini]:not([data-mn-mini=\"style\"])').length", in: webView) as? Int == 0)
+    }
+
+    /// Only the video's player and what lies over the video are hidden: the page around it is left as it is, so it
+    /// needn't be drawn again when it comes back from the card (a heavy page took a third of a second).
+    @Test func thePageAroundThePlayerIsLeftAlone() async throws {
+        let webView = await load("""
+        <html><body style="margin:0"><header style="position:fixed;top:0;left:0;right:0;height:60px">Banner</header>
+        <div id="player" style="margin-top:20px;width:640px;height:360px"><video style="width:640px;height:360px"></video></div>
+        <aside style="position:absolute;left:700px;top:0;width:280px;height:600px">Beside</aside>
+        <section style="height:2000px">Below</section></body></html>
+        """)
+        try await script("window.__mnVideos.report(); return window.__mnVideos.isolate(0)", in: webView)
+        #expect(try await visibility("video", in: webView) == "visible")
+        // Over the video's top: hidden. Beside it and below it: as they were.
+        #expect(try await visibility("header", in: webView) == "hidden")
+        #expect(try await visibility("aside", in: webView) == "visible")
+        #expect(try await visibility("section", in: webView) == "visible")
+        try await script("return window.__mnVideos.unisolate()", in: webView)
+        #expect(try await visibility("header", in: webView) == "visible")
     }
 
     /// A page out of the window counts as hidden, where WebKit won't load or start a playlist's next song; kept in the

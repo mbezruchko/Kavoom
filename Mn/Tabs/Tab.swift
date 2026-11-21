@@ -1178,7 +1178,8 @@ final class Tab: NSObject {
     /// Retakes the page's picture. `keep: false` only refreshes it in memory (a preview being watched, every second)
     /// and leaves the disk alone until `keepSnapshot()`.
     func captureSnapshot(keep: Bool = true, _ completion: (() -> Void)? = nil) {
-        guard let webView, webView.window != nil, webView.bounds.width > 0, hasLoadedOnce else { completion?(); return }
+        // In the mini player its page shows only its video, on black: its picture stays as it was when you left it.
+        guard let webView, webView.window != nil, webView.bounds.width > 0, hasLoadedOnce, !isInMiniPlayer else { completion?(); return }
         // A PDF's picture is of Mn's viewer, as you see it (dark pages and all), not WebKit's underneath.
         if let image = pdfViewer.flatMap({ $0.window != nil ? $0.snapshot() : nil }) {
             snapshot = image
