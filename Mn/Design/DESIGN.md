@@ -465,7 +465,13 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   made whole and scrolled back before it moves (sent ahead, so it's done by its first drawing there), and stays out
   of sight until WebKit has shown it drawn there (`PageCardView.cover`), over its picture with the card's
   last frame in the video's place (inside the card's rim: its rounded corners and hairline, a few times bigger there,
-  showed as a light border), then fades in over it in `state`, never shown for a moment as the card had it. In the card, only the video's player
+  showed as a light border), then fades in over it in `state`, never shown for a moment as the card had it. Swiping
+  toward its space, the page goes along from the first step: live in the picture of it coming in, whole and
+  scrolled back, its video's part in the video's place there (`PageCardView.hostVideo`), under the page being left
+  and its shade as the picture is, so the video plays on in its page as it comes, as it does going the other way;
+  the card holds still on what it showed and goes as the page being left does (all of it by half way). Landing, the
+  page, drawn already, simply takes its place; called off, it goes back into the card under that still until WebKit
+  has drawn it there, and the card comes back in `snap` (`MiniPlayer.followSwipe`). In the card, only the video's player
   (its box not much bigger than the video) and what lies over the video are hidden, never the page around, so coming
   back redraws little: hiding the whole page had YouTube take a third of a second to draw again. Pointing at it brings its
   controls in a quick fade over a 38% dim, deeper at the top and bottom, so white reads over any picture, words in

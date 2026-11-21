@@ -26,6 +26,11 @@ final class MiniPlayer {
     private var frameOrigin: CGPoint = .zero
     /// Where the video was in its page as you left it, in the web view's points: where it'll be as you come back.
     private var leftAt: NSRect?
+    /// A swipe between spaces is pulling its page in (`followSwipe`).
+    private var followsSwipe = false
+    /// The page is live in that swipe's picture of it (`takePageAlong`), the card holding still on `stillShown`.
+    private var hostsPage = false
+    private var stillShown: NSView?
     private var tokens: [SignalToken] = []
     /// The video went missing: the player waits a moment for it (a page moving on to the next video), then goes.
     private var lostWait: DispatchWorkItem?
@@ -347,6 +352,7 @@ final class MiniPlayer {
             _ = model.lost(tab.id)
             return
         }
+        debugLog("mini start \(tab.id.uuidString.prefix(4)) main=\(frame.isMain) shown=\(isOnScreen(tab))")
         self.tab = tab
         self.webView = webView
         frameID = frame.id
@@ -415,6 +421,11 @@ final class MiniPlayer {
         lostWait?.cancel()
         lostWait = nil
         tokens = []
+        // In a swipe's picture still: landed, it stays there for its page card to take, drawn whole already (`show`);
+        // otherwise back into the card, under its still, for the card to let go of as ever.
+        if hostsPage, !onScreen, let holder = controller?.root.card.unhostVideo() { card?.adopt(holder) }
+        hostsPage = false
+        stillShown = nil
         let webView = webView, frame = currentFrame, isolated = isolatedFrame
         isolatedFrame = nil
         // Its video gone while you're still away from its tab (a playlist between two songs, most often): the card
@@ -434,6 +445,7 @@ final class MiniPlayer {
                 if !parking { PageVideos.shared.send("restore", in: frame, of: webView) }
             }
         }
+        debugLog("mini finish \(tab?.id.uuidString.prefix(4) ?? "-") closing=\(closing) parking=\(parking) keeps=\(keeps) shown=\(onScreen) isolated=\(isolated != nil) alpha=\(card?.window?.alphaValue ?? -1) swipe=\(followsSwipe)")
         if parking || keeps, let tab, let webView {
             park(webView, of: tab, frame: currentFrame)
         } else {
@@ -481,6 +493,7 @@ final class MiniPlayer {
             }
         }
         leftAt = nil
+        followsSwipe = false
         if parking, let index = parked.indices.last { parked[index].card = card }
         card = nil
         tab = nil
@@ -492,6 +505,73 @@ final class MiniPlayer {
         controller?.miniPlayerChanged()
     }
 
+    // MARK: Swiping toward its page
+
+    /// A swipe between spaces is pulling `coming` in (the page the space it would land on shows), `share` of the way.
+    /// Toward this card's page, the card goes as the page comes, as faded as the page you're leaving
+    /// (`PageCardView.SpacePeek`), all of it by half way, and the page's picture coming in has the video's frame now in
+    /// its place, so the video seems to settle back into its page. Away from it, or called off, the card comes back.
+    /// Landing, it goes on with the switch (`finish`).
+    func followSwipe(toward coming: Tab?, share: CGFloat) {
+        guard let card, let panel = card.window, let tab, let controller else { return }
+        guard let coming, coming === tab, share > 0 else {
+            // Landed, the switch's own `finish` lets it go.
+            guard followsSwipe, !isOnScreen(tab) else { return }
+            debugLog("mini swipe called off, page=\(hostsPage)")
+            followsSwipe = false
+            bringPageBack()
+            Tokens.Motion.animate(Tokens.Motion.snap, evenFromKeyboard: true) { panel.animator().alphaValue = 1 }
+            return
+        }
+        if !followsSwipe {
+            followsSwipe = true
+            takePageAlong(card: card, into: controller.root.card)
+            debugLog("mini swipe toward its page, page=\(hostsPage)")
+        }
+        panel.alphaValue = CGFloat(PageCardView.SpacePeek.look(at: share, onward: true).leaving.opacity)
+    }
+
+    /// The page goes along with the swipe, live into the picture of it coming in with its video in its place there
+    /// (`PageCardView.hostVideo`), whole and scrolled back as it'll be once there; the card holds still on what it
+    /// showed. Where it can't (a frame's video, no picture coming in), the picture has the video's frame alone.
+    private func takePageAlong(card: MiniPlayerView, into pageCard: PageCardView) {
+        guard let webView, let rect = leftAt, webView.isDescendant(of: card),
+              let picture = webView.windowPicture(of: card.globalFrame) else { return }
+        if card.showsOnlyVideo, let video = Self.videoAlone(picture, of: card.globalFrame.size) {
+            pageCard.peekVideoFrame((video, rect), pageWidth: webView.bounds.width)
+        }
+        guard let frame = currentFrame, frame.isMain else { return }
+        let still = card.still(picture)
+        guard let holder = card.release() else { still.removeFromSuperview(); return }
+        guard pageCard.hostVideo(holder, of: webView, at: rect) else {
+            card.adopt(holder)
+            still.removeFromSuperview()
+            return
+        }
+        stillShown = still
+        hostsPage = true
+        if let isolated = isolatedFrame { Self.unisolate(isolated, in: webView) }
+        isolatedFrame = nil
+        PageVideos.shared.send("restore", in: frame, of: webView)
+    }
+
+    /// Called off: the page back in the card, its video brought into view and alone again, the card's still over it
+    /// until WebKit has drawn it there.
+    private func bringPageBack() {
+        guard hostsPage, let card, let webView else { return }
+        hostsPage = false
+        let still = stillShown
+        stillShown = nil
+        guard let holder = controller?.root.card.unhostVideo() ?? tab?.pageHolder.flatMap({ $0.window == nil ? $0 : nil }) else { return }
+        card.adopt(holder)
+        if let frame = currentFrame { PageVideos.shared.send("reveal", [("i", videoIndex)], in: frame, of: webView) }
+        isolate()
+        place()
+        let clear: @MainActor () -> Void = { still?.removeFromSuperview() }
+        if !webView.afterNextPresentation(clear) { clear() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: clear)
+    }
+
     // MARK: Minimized
 
     /// Keeps a page in the window, out of sight (a minimized video's, or one you left playing sound), until you go to
@@ -500,6 +580,7 @@ final class MiniPlayer {
     /// song of a playlist there; in the window, however small and hidden, its page counts as on screen and plays on.
     /// The tab stays awake meanwhile.
     private func park(_ webView: BrowserWebView, of tab: Tab, frame: PageVideos.Frame?) {
+        debugLog("mini park \(tab.id.uuidString.prefix(4))")
         unpark { $0.webView === webView }
         let tokens = [
             PageVideos.shared.reported.observe { [weak self, weak webView] page in
@@ -573,12 +654,13 @@ final class MiniPlayer {
     /// invisible), and with a frame's video, only that frame in the page. Called as the page reports; the same video
     /// again changes nothing, and a new one (the page replaced it, an ad ended) is shown alone in its place.
     private func isolate() {
-        guard let webView, let frame = currentFrame else { return }
+        guard !hostsPage, let webView, let frame = currentFrame else { return }
+        if isolatedFrame?.id != frame.id { debugLog("mini isolate \(tab?.id.uuidString.prefix(4) ?? "-")") }
         let index = videoIndex, origin = frameOrigin, previous = isolatedFrame
         isolatedFrame = frame
         Task { [weak self] in
             if let previous, previous.id != frame.id { Self.unisolate(previous, in: webView) }
-            guard self?.webView === webView else { return }
+            guard self?.webView === webView else { debugLog("mini isolate dropped"); return }
             _ = await PageVideos.shared.run("isolate", [("i", index)], in: frame, of: webView)
             guard !frame.isMain, self?.webView === webView else { return }
             _ = await PageVideos.shared.run("isolateFrame", [("x", origin.x), ("y", origin.y)], in: nil, of: webView)
@@ -1164,13 +1246,15 @@ final class MiniPlayerView: NSView {
     }
 
     /// Holds still on `picture` (what it showed), over all of it, so it can let its page go and still fade.
-    func still(_ picture: NSImage) {
+    @discardableResult
+    func still(_ picture: NSImage) -> NSView {
         let still = NSView(frame: bounds)
         still.wantsLayer = true
         still.layer?.contents = picture
         still.layer?.contentsGravity = .resize
         still.autoresizingMask = [.width, .height]
         addSubview(still)
+        return still
     }
 
     /// Out of sight at once, its panel with it.

@@ -694,6 +694,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             if showsSwipeLook { applySpaceColor(animated: true, crossFadesMode: false) }
             root.card.endPeek(animated: true)
             root.topBar.peekPage(url: nil, share: 0)
+            miniPlayer.followSwipe(toward: nil, share: 0)
             swipeLookShare = nil
             return
         }
@@ -705,6 +706,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             root.card.peekSpace(direction: CGFloat(way.signum()), share: share, picture: tab?.snapshot,
                                 ground: tab?.pageColor ?? EmptyPage.ground(for: next, isPrivate: false))
             root.topBar.peekPage(url: tab?.url, share: share)
+            miniPlayer.followSwipe(toward: tab, share: share)
             swipeLookShare = share
         }
         showsSwipeLook = true

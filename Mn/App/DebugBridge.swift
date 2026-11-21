@@ -2268,13 +2268,14 @@ enum DebugBridge {
             // "page": over the middle of the page instead.
             sendSwipe(arg, to: window, at: arg.split(separator: " ").contains("page") ? NSPoint(x: window.frame.width * 0.6, y: window.frame.height / 2) : NSPoint(x: 100, y: window.frame.height - 300))
         case "swipespace":
-            // swipespace next|prev [seconds] [direct]: a trackpad flick between spaces over the sidebar, 0.4 s by
-            // default. direct: handed to the sidebar itself, for a window behind others the window server won't route to.
+            // swipespace next|prev [seconds] [direct] [short]: a trackpad flick between spaces over the sidebar, 0.4 s
+            // by default. direct: handed to the sidebar itself, for a window behind others the window server won't route
+            // to. short: a quarter of the way, to be called off.
             guard let window = controller.window else { break }
             let f = arg.split(separator: " ")
             let seconds = f.dropFirst().first.flatMap { Double($0) } ?? 0.4
             let sidebar = controller.sidebar
-            sendFlick(toNext: f.first != "prev", seconds: seconds, width: sidebar.bounds.width, to: window,
+            sendFlick(toNext: f.first != "prev", seconds: seconds, width: sidebar.bounds.width * (f.contains("short") ? 0.25 : 1), to: window,
                       at: sidebar.convert(NSPoint(x: sidebar.bounds.midX, y: sidebar.bounds.midY), to: nil),
                       deliver: f.contains("direct") ? { [weak sidebar] in _ = sidebar?.handleSwipe($0) } : nil)
         case "copylink": controller.copyPageURL(nil)

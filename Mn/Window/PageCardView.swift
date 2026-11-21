@@ -947,6 +947,7 @@ final class PageCardView: NSView {
     /// the page it replaces it simply takes its place, as a tab you choose always has.
     private func cover(_ holder: PageHolder, of webView: WKWebView, under: [NSView], picture: NSView?) {
         endCover()
+        debugLog("cover \(ObjectIdentifier(holder).hashValue % 10000) under=\(under.count) picture=\(picture != nil)")
         Tokens.Motion.withoutAnimation { holder.alphaValue = 0 }
         let end = DispatchWorkItem { [weak self, weak holder] in self?.endCover(holder, animated: true) }
         covering = (holder, under, picture, picture != nil, end)
@@ -962,7 +963,8 @@ final class PageCardView: NSView {
     /// left it.
     func showVideoFrame(_ video: (picture: NSImage, rect: NSRect), of webView: WKWebView) {
         guard let covering, webView === self.webView, covering.holder === holder, let picture = covering.picture,
-              picture.superview === clip else { return }
+              picture.superview === clip else { debugLog("cover frame skipped"); return }
+        debugLog("cover frame \(video.rect)")
         let frame = NSView(frame: clip.convert(video.rect, from: webView))
         frame.wantsLayer = true
         frame.layer?.contents = video.picture
@@ -978,6 +980,7 @@ final class PageCardView: NSView {
     /// page's) changes softly rather than at a cut.
     private func endCover(_ holder: PageHolder? = nil, animated: Bool = false) {
         guard let covering, holder == nil || covering.holder === holder else { return }
+        debugLog("cover end \(ObjectIdentifier(covering.holder).hashValue % 10000) animated=\(animated) in=\(covering.holder.superview === clip) shown=\(covering.holder === self.holder)")
         self.covering = nil
         covering.end.cancel()
         let shown = self.holder
@@ -996,6 +999,76 @@ final class PageCardView: NSView {
     }
 
     // MARK: Swiping between spaces
+
+    /// The page a swipe pulls in is the one a mini player's video is from: its picture has the card's frame now in the
+    /// video's place (`video.rect`, in that page's points, the page `pageWidth` wide), so the video seems back in it as
+    /// the card goes (`MiniPlayer.followSwipe`). It stays with the picture if the swipe lands.
+    func peekVideoFrame(_ video: (picture: NSImage, rect: NSRect), pageWidth: CGFloat) {
+        guard let picture = spacePeek?.picture, pageWidth > 0 else { return }
+        peekFrame?.removeFromSuperview()
+        let scale = picture.bounds.width / pageWidth
+        let frame = NSView(frame: NSRect(x: video.rect.minX * scale, y: picture.top + video.rect.minY * scale,
+                                         width: video.rect.width * scale, height: video.rect.height * scale))
+        frame.wantsLayer = true
+        frame.layer?.contents = video.picture
+        frame.layer?.contentsGravity = .resize
+        frame.layer?.masksToBounds = true
+        picture.addSubview(frame)
+        peekFrame = frame
+    }
+    private weak var peekFrame: NSView?
+
+    /// The mini player's page, live in the picture of the page a swipe pulls in, showing only its video's part.
+    private final class VideoHost: NSView {
+        private let flips: Bool
+        init(frame: NSRect, flipped: Bool) {
+            flips = flipped
+            super.init(frame: frame)
+        }
+        required init?(coder: NSCoder) { fatalError() }
+        override var isFlipped: Bool { flips }
+    }
+    private weak var videoHost: VideoHost?
+
+    /// The page a swipe pulls in is the one a mini player's video is from: its page goes live into the picture, `rect`
+    /// of it (the video, in the web view's points) in the same place there, so the video plays on in its page as it
+    /// comes, under whatever is over the picture (the page you're leaving, its shade). Out of sight until WebKit has
+    /// drawn it there, over the picture's frame meanwhile (`peekVideoFrame`). False with no swipe pulling a page in.
+    func hostVideo(_ holder: PageHolder, of webView: WKWebView, at rect: NSRect) -> Bool {
+        guard let picture = spacePeek?.picture, webView.isDescendant(of: holder), webView.bounds.width > 0 else { return false }
+        unhostVideo()
+        let scale = picture.bounds.width / webView.bounds.width
+        let host = VideoHost(frame: NSRect(x: rect.minX * scale, y: picture.top + rect.minY * scale,
+                                           width: rect.width * scale, height: rect.height * scale), flipped: holder.isFlipped)
+        host.wantsLayer = true
+        host.layer?.masksToBounds = true
+        host.bounds = holder.convert(rect, from: webView)
+        host.isHidden = true
+        let size = holder.frame.size
+        holder.removeFromSuperview()
+        holder.autoresizingMask = []
+        host.addSubview(holder)
+        holder.frame = NSRect(origin: .zero, size: size)
+        picture.addSubview(host)
+        videoHost = host
+        let shown: @MainActor () -> Void = { [weak host] in host?.isHidden = false }
+        if !webView.afterNextPresentation(shown) { shown() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.coverWait, execute: shown)
+        return true
+    }
+
+    /// The mini player's page out of the swipe's picture, if it's still there (a switch landing has put it in its
+    /// place already, `show`).
+    @discardableResult
+    func unhostVideo() -> PageHolder? {
+        guard let host = videoHost else { return nil }
+        videoHost = nil
+        let holder = host.subviews.first as? PageHolder
+        holder?.removeFromSuperview()
+        holder?.autoresizingMask = [.width, .height]
+        host.removeFromSuperview()
+        return holder
+    }
 
     /// Mid-swipe, the page changes as far as the fingers have pulled the other space in, as the sidebar's lists and the
     /// window's color do: the page lifts (or steps back) and goes, and a picture of the other space's page comes in
@@ -1280,6 +1353,8 @@ final class PageCardView: NSView {
         let owner = (newWebView as? BrowserWebView)?.owner
         // A tab's page comes in the tab's own holder, with whatever is docked beside it.
         let newHolder = owner?.pageHolder
+        // Live in the swipe's picture already (`hostVideo`), drawn whole: it simply takes its place.
+        let hosted = newHolder != nil && videoHost.map { newHolder?.superview === $0 } == true
         // The page you were on goes with the switch, here still or already taken elsewhere (its video into the mini
         // player, which takes the page before the cards change).
         let switching = slide != nil && oldHolder != nil && oldHolder !== newHolder
@@ -1290,8 +1365,10 @@ final class PageCardView: NSView {
         if let newHolder {
             let top = contentTop
             let content = NSRect(x: 0, y: 0, width: clip.bounds.width, height: clip.bounds.height - top)
-            newHolder.frame = content
-            newHolder.autoresizingMask = [.width, .height]
+            if !hosted {
+                newHolder.frame = content
+                newHolder.autoresizingMask = [.width, .height]
+            }
             newHolder.pageSize = pageSize
             // The Web Inspector docking beside a page with a size of its own makes room for itself.
             newHolder.onDockedRoomChange = { [weak self] in self?.needsLayout = true }
@@ -1378,15 +1455,23 @@ final class PageCardView: NSView {
             if let stand { comingMove?(stand) }
             // Its own layer now, for the move to go on: one coming into a window for the first time has none yet.
             lateHolder.wantsLayer = true
-            Tokens.Motion.withoutAnimation { lateHolder.alphaValue = 0 }
+            if !hosted { Tokens.Motion.withoutAnimation { lateHolder.alphaValue = 0 } }
             CATransaction.flush()
             if let stand {
                 clip.addSubview(lateHolder, positioned: .above, relativeTo: stand)
             } else {
                 clip.addSubview(lateHolder, positioned: .below, relativeTo: placeholder)
             }
+            if hosted {
+                Tokens.Motion.withoutAnimation {
+                    lateHolder.frame = NSRect(x: 0, y: 0, width: clip.bounds.width, height: clip.bounds.height - contentTop)
+                    lateHolder.autoresizingMask = [.width, .height]
+                    lateHolder.alphaValue = 1
+                }
+                unhostVideo()
+            }
             comingMove?(lateHolder)
-            if let newWebView {
+            if let newWebView, !hosted {
                 // Its picture stays past the switch's landing until the page has drawn.
                 if let stand { spaceSlide?.views.removeAll { $0 === stand } }
                 cover(lateHolder, of: newWebView, under: stand.map { [$0] } ?? [], picture: stand)
