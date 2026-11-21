@@ -884,10 +884,10 @@ private final class SectionItem: ListItem {
 
     required init?(coder: NSCoder) { fatalError() }
 }
-/// Settings, as a page in a tab (mn://settings): the sections in a column at the left, the chosen one filling the
-/// rest of the page, built from Mn's own controls and laid out as every Mn page is (`Tokens.Page`): the
-/// wordmark and title at the top left, the search at the top right. It takes whatever width the page has, a whole
-/// window or half of a split, and the column folds down to symbols when that gets narrow.
+/// Settings: the chosen section built from Mn's own controls and laid out as every Mn page is (`Tokens.Page`), its
+/// title at the top left and the search at the top right. In a browser window the sections are in the sidebar
+/// (`columnForSidebar`, `BrowserWindowController.showSettings`) and this covers the pages; on its own it has them in
+/// a column at its left, folding down to symbols when it gets narrow.
 final class SettingsView: NSView, NSTextFieldDelegate {
     private var items: [SectionItem] = []
     /// With more than one profile: over the sections that are about one profile, with the menu that chooses it.
@@ -906,6 +906,18 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private let columnWash = ColorView()
     /// The chosen section's fill, gliding to the one you pick.
     private let sectionSelection = SelectionGlide()
+    /// The sections in the window's sidebar instead of a column of the page's own (`BrowserWindowController
+    /// .showSettings`): the page is the chosen section's alone, and the sections are the sidebar's rows, at its size,
+    /// the chosen one on the card the sidebar's chosen tab has.
+    private(set) var columnInSidebar = false
+    /// How much of the page the window's sidebar covers at either side, sliding out over it: the section is laid
+    /// out beside it (`BrowserRootView.settingsCard`).
+    var sideInsets: (leading: CGFloat, trailing: CGFloat) = (0, 0) {
+        didSet { if sideInsets != oldValue { needsLayout = true } }
+    }
+    private lazy var sidebarColumn = SettingsSidebarColumn(owner: self)
+    private let sidebarSelection = SelectionCardView()
+    private var sidebarSizeToken: NSObjectProtocol?
     /// The wordmark and "Settings" at the top of the column, where History has its own.
     private let columnTitle = PageTitleView(String(localized: "Settings", comment: "Title of the Settings page, also its tab's name."))
     /// Over the chosen section: its name, and the search at the right, as History's header has them.
@@ -1228,7 +1240,10 @@ final class SettingsView: NSView, NSTextFieldDelegate {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    isolated deinit { sideToken.map(NotificationCenter.default.removeObserver) }
+    isolated deinit {
+        sideToken.map(NotificationCenter.default.removeObserver)
+        sidebarSizeToken.map(NotificationCenter.default.removeObserver)
+    }
 
     override var isFlipped: Bool { true }
     /// Covering the page, it takes the keyboard from the web view underneath, so typing goes nowhere unexpected.
@@ -1248,6 +1263,8 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         // The column of sections, under the page's title.
         column.addSubview(columnTitle)
         column.addSubview(sectionSelection)
+        sidebarSelection.isHidden = true
+        column.addSubview(sidebarSelection)
         buildColumn()
         // The column of sections takes a light tint of the window's space, so Settings belongs to it.
         addSubview(columnWash)
@@ -1794,9 +1811,13 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         // Where the sections go, and where the chosen one's pane goes. The column's tint and its edge run past the
         // page's far side, as far as a card grows in one move: the page hangs from its card's top, and its far side
         // follows the card's in an animation of its own. A frame behind, the card's ground showed there as a line.
-        let columnFrame: NSRect, area: NSRect
+        var columnFrame: NSRect, area: NSRect
         let past = Tokens.Metric.cardInset * 2
         switch arrangement {
+        case _ where columnInSidebar:
+            columnFrame = .zero
+            let leading = min(sideInsets.leading, bounds.width), trailing = min(sideInsets.trailing, bounds.width - leading)
+            area = NSRect(x: leading, y: 0, width: bounds.width - leading - trailing, height: bounds.height)
         case .column, .rail:
             let width = arrangement == .column ? Tokens.Page.columnWidth : Tokens.Space.x16
             columnFrame = NSRect(x: 0, y: 0, width: width, height: bounds.height)
@@ -1810,22 +1831,26 @@ final class SettingsView: NSView, NSTextFieldDelegate {
             columnEdge.frame = NSRect(x: 0, y: columnFrame.maxY, width: bounds.width + past, height: line)
             area = NSRect(x: 0, y: columnFrame.maxY + line, width: bounds.width, height: max(0, bounds.height - columnFrame.maxY - line))
         }
-        columnScroll.frame = columnFrame
+        if !columnInSidebar { columnScroll.frame = columnFrame }
         header.frame = NSRect(x: area.minX, y: 0, width: area.width, height: headerHeight)
         // The page scrolls under the header; in a row, under the sections too.
-        let top = arrangement == .row ? area.minY : headerHeight
+        let top = arrangement == .row && !columnInSidebar ? area.minY : headerHeight
         scroll.frame = NSRect(x: area.minX, y: top, width: area.width, height: max(0, bounds.height - top))
         let span = contentSpan(in: area.width)
         // Rows have no card now, so their text sits a group's padding in: the title and search line up with it.
         header.contentFrame = (span.x + Tokens.Page.groupPad, span.x + span.width - Tokens.Page.groupPad)
         // With no column to carry it, the wordmark heads the pane's own title.
         refreshTitle()
-        placeProfilePicker(arrangement)
+        placeProfilePicker(columnInSidebar ? .column : arrangement)
         settingSearch.tint = Brand.Theme.for(self).accent
-        // The sections are laid out for the height in view; what still doesn't fit scrolls. Their document is as
-        // tall as they are and no taller, so it only ever scrolls when they don't fit.
-        let sectionsBottom = layoutColumn(arrangement, in: columnFrame.size)
-        column.frame = NSRect(x: 0, y: 0, width: columnFrame.width, height: arrangement == .row ? columnFrame.height : ceil(sectionsBottom))
+        if columnInSidebar {
+            sidebarColumn.needsLayout = true
+        } else {
+            // The sections are laid out for the height in view; what still doesn't fit scrolls. Their document is as
+            // tall as they are and no taller, so it only ever scrolls when they don't fit.
+            let sectionsBottom = layoutColumn(arrangement, in: columnFrame.size)
+            column.frame = NSRect(x: 0, y: 0, width: columnFrame.width, height: arrangement == .row ? columnFrame.height : ceil(sectionsBottom))
+        }
         // The pane's rows depend only on the width, so a change of height leaves them be, instead of rebuilding
         // every row (Shortcuts has about a hundred).
         paneWidth = area.width
@@ -1925,6 +1950,17 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     }
 
     private func moveSectionSelection(animated: Bool) {
+        if columnInSidebar {
+            let frame = items.first { $0.isSelected }?.frame ?? .zero
+            sidebarSelection.isHidden = frame.isEmpty
+            if animated, !Tokens.Motion.isFromKey, !Tokens.Motion.reduceMotion, sidebarSelection.frame.width > 0, frame.width > 0 {
+                Tokens.Motion.glide(sidebarSelection, to: frame, duration: Tokens.Motion.highlightGlide, timing: Tokens.Motion.easeOut, resizes: true)
+            } else {
+                sidebarSelection.layer?.removeAnimation(forKey: "glide")
+                Tokens.Motion.withoutAnimation { sidebarSelection.frame = frame }
+            }
+            return
+        }
         sectionSelection.tint = Brand.Theme.for(self).accent
         sectionSelection.move(to: items.first { $0.isSelected }?.frame ?? .zero, animated: animated)
     }
@@ -2052,12 +2088,79 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         items = (sections.shared + sections.profile).map { pane in
             let item = SectionItem(pane)
             item.drawsSelection = false
+            item.inSidebar = columnInSidebar
             item.isSelected = pane == self.pane
             item.onClick = { [weak self] _ in self?.pick(pane) }
             column.addSubview(item)
             return item
         }
         if profileHeading.superview == nil { column.addSubview(profileHeading) }
+        styleHeadings()
+    }
+
+    /// The groups' headings and the profile's: a page's, or in the sidebar its own section labels' (Tabs).
+    private func styleHeadings() {
+        let font = columnInSidebar ? Tokens.Font.sidebarLabel() : Tokens.Font.label()
+        for label in Array(groupHeadings.values) + [profileHeading] where label.font != font { label.font = font }
+    }
+
+    // MARK: The sections in the sidebar
+
+    /// The sections, for the window's sidebar to show in place of its own rows: the page keeps only the chosen
+    /// section. Once moved, they stay there for as long as this Settings is open.
+    func columnForSidebar() -> NSView {
+        guard !columnInSidebar else { return sidebarColumn }
+        columnInSidebar = true
+        columnScroll.removeFromSuperview()
+        sidebarColumn.addSubview(columnScroll)
+        columnScroll.scrollerInsets = NSEdgeInsets()
+        [columnWash, columnEdge, columnTitle, sectionSelection].forEach { $0.isHidden = true }
+        sidebarSelection.refresh()
+        items.forEach { $0.inSidebar = true; $0.isCompact = false }
+        styleHeadings()
+        // Settings › Appearance › Sidebar size, chosen here: the sections take it with the sidebar's own rows.
+        sidebarSizeToken = NotificationCenter.default.addObserver(forName: Tokens.Sidebar.sizeChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.items.forEach { $0.refreshSidebarSize() }
+                self.styleHeadings()
+                self.sidebarColumn.needsLayout = true
+            }
+        }
+        needsLayout = true
+        return sidebarColumn
+    }
+
+    /// Lays the sections out down the sidebar, as its rows are: its row height and gaps, its section labels over
+    /// the groups, the profile's menu under its heading. Scrolls when the sidebar is too short for them.
+    fileprivate func layoutSidebarColumn(in size: NSSize) {
+        columnScroll.frame = NSRect(origin: .zero, size: size)
+        let width = size.width
+        let grouped = columnHasProfiles
+        profileHeading.isHidden = !grouped
+        groupHeadings.values.forEach { $0.isHidden = false }
+        let rowHeight = Tokens.Sidebar.rowHeight, rowGap = Tokens.Sidebar.rowGap, slot = Tokens.Sidebar.labelHeight
+        // A label low in its slot, its letters on the rows' text column's start, as the sidebar's Tabs label is.
+        let labelX = SidebarRowView.inset - Label.inset
+        var y: CGFloat = 0
+        func place(_ label: Label) {
+            label.frame = NSRect(x: labelX, y: y + slot - label.lineHeight - Tokens.Space.x1 + 2, width: max(0, width - labelX * 2), height: label.lineHeight)
+            y += slot
+        }
+        for item in items {
+            if grouped, item.pane == SettingsPane.perProfile.first {
+                y += Tokens.Sidebar.sectionGap
+                place(profileHeading)
+                profilePicker.frame = NSRect(x: 0, y: y, width: width, height: Tokens.Page.controlHeight)
+                y = profilePicker.frame.maxY + Tokens.Space.x2
+            }
+            if groupStarts.contains(item.pane) { y += Tokens.Sidebar.sectionGap }
+            if let heading = groupHeadings[item.pane] { place(heading) }
+            item.frame = NSRect(x: 0, y: y, width: width, height: rowHeight)
+            y += rowHeight + rowGap
+        }
+        column.frame = NSRect(x: 0, y: 0, width: width, height: ceil(y + Tokens.Space.x2))
+        moveSectionSelection(animated: false)
     }
 
     /// Where the menu is: in the column under its heading, beside the search when the column has no room for it,
@@ -2728,7 +2831,22 @@ final class SettingsView: NSView, NSTextFieldDelegate {
             siteDataList.model?.query = ""
             return true
         }
-        guard control === settingSearch.field, selector == #selector(cancelOperation(_:)), isSearching else { return false }
+        guard control === settingSearch.field, selector == #selector(cancelOperation(_:)) else { return false }
+        // Nothing found to empty: Esc is the window's, back to the tabs.
+        guard isSearching else { browser?.closeSettings(); return true }
+        settingSearch.stringValue = ""
+        searchChanged()
+        return true
+    }
+
+    /// Esc with nothing of Settings' own to cancel: back to the tabs, as Settings came in the sidebar.
+    override func cancelOperation(_ sender: Any?) {
+        if !endSearch() { browser?.closeSettings() }
+    }
+
+    /// Esc's first use here: a search shown is emptied, and the section you were on comes back. False with none.
+    func endSearch() -> Bool {
+        guard isSearching else { return false }
         settingSearch.stringValue = ""
         searchChanged()
         return true
@@ -3503,7 +3621,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     /// The address and key show only while AI apps may use Mn; the address says so if the server couldn't start.
     private func refreshAIApps() {
         let shown = MCPService.isOn
-        // Turned on or off elsewhere (another Settings tab): the switch follows.
+        // Turned on or off elsewhere (Settings in another window): the switch follows.
         if aiAppsToggle.isOn != shown { aiAppsToggle.isOn = shown }
         let detail = MCPService.problem == nil ? MCPService.address
             : MCPService.replacedKeyForBusyPort
@@ -4422,6 +4540,8 @@ final class ShortcutRow: InteractiveView, SettingsSearchable {
     /// Called after the keys change, so the list can redraw rows that lost theirs.
     var onChange: (() -> Void)?
     private static weak var recording: ShortcutRow?
+    /// A shortcut is being recorded somewhere: Esc stops that, and isn't the window's.
+    static var isRecordingAny: Bool { recording != nil }
 
     /// A row for a menu item, which you can change.
     init(title text: String, item: NSMenuItem) {
@@ -4738,5 +4858,53 @@ enum AppLanguage {
         set {
             if let newValue { UserDefaults.standard.set([newValue], forKey: "AppleLanguages") } else { UserDefaults.standard.removeObject(forKey: "AppleLanguages") }
         }
+    }
+}
+
+/// Settings' sections in the window's sidebar (`SettingsView.columnForSidebar`): laid out by Settings for whatever
+/// room the sidebar gives them.
+final class SettingsSidebarColumn: NSView {
+    private weak var owner: SettingsView?
+    /// On its way out of the sidebar: the pointer goes to what's under it.
+    var isLeaving = false
+    /// The sections fade at the foot while more run on below, as the sidebar's rows do.
+    private let fade = CAGradientLayer()
+    private var scrollToken: NSObjectProtocol?
+
+    override func hitTest(_ point: NSPoint) -> NSView? { isLeaving ? nil : super.hitTest(point) }
+
+    isolated deinit { scrollToken.map(NotificationCenter.default.removeObserver) }
+
+    override func didAddSubview(_ subview: NSView) {
+        super.didAddSubview(subview)
+        guard let scroll = subview as? NSScrollView else { return }
+        scroll.wantsLayer = true
+        scroll.layer?.mask = fade
+        scroll.contentView.postsBoundsChangedNotifications = true
+        scrollToken = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshFade() }
+        }
+    }
+
+    private func refreshFade() {
+        guard let scroll = subviews.first(where: { $0 is NSScrollView }) as? NSScrollView, let sections = scroll.documentView else { return }
+        SidebarView.fade(fade, for: scroll, list: sections)
+    }
+
+    init(owner: SettingsView) {
+        self.owner = owner
+        super.init(frame: .zero)
+        // Its own layer from the start: it slides in the moment it's put in the sidebar, before AppKit would make one.
+        wantsLayer = true
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+
+    override func layout() {
+        super.layout()
+        owner?.layoutSidebarColumn(in: bounds.size)
+        refreshFade()
     }
 }

@@ -561,10 +561,19 @@ final class WindowManager {
             for spaceTabs in windowState.spaces {
                 let space = Library.shared.space(spaceTabs.spaceID) != nil ? spaceTabs.spaceID : fallback
                 // Empty tabs left from Mn's own new tab page (`NewTabPageView.isOn`) don't come back: there's nothing in them.
-                let kept = spaceTabs.tabs.filter { NewTabPageView.isOn || ($0.url != nil && $0.url?.absoluteString != "about:blank") }
+                // Nor do Settings' tabs from before Settings had their place in the sidebar.
+                let kept = spaceTabs.tabs.filter { (NewTabPageView.isOn || ($0.url != nil && $0.url?.absoluteString != "about:blank")) && !SettingsPage.isSettings($0.url) }
                 let tabs = kept.filter { !present.contains($0.id) }.map { restoreTab($0, spaceID: space, history: history[$0.id]) }
                 manager.adopt(tabs, in: space)
-                if space == spaceTabs.spaceID, let selected = spaceTabs.selectedTabID { selection[space] = selected }
+                if space == spaceTabs.spaceID, var selected = spaceTabs.selectedTabID {
+                    // The chosen tab didn't come back: the one before it did, or else the one after.
+                    let order = spaceTabs.tabs.map(\.id)
+                    if !kept.contains(where: { $0.id == selected }), let gone = order.firstIndex(of: selected) {
+                        let place = { (tab: SessionState.TabState) in order.firstIndex(of: tab.id) ?? 0 }
+                        selected = (kept.last { place($0) < gone } ?? kept.first { place($0) > gone })?.id ?? selected
+                    }
+                    selection[space] = selected
+                }
                 allIDs.formUnion(tabs.map(\.id))
                 allIDs.formUnion(spaceTabs.tabs.map(\.id).filter(present.contains))
             }

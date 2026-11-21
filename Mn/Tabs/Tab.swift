@@ -45,8 +45,6 @@ final class Tab: NSObject {
         case renamed
         /// Its PDF viewer came or went.
         case pdf
-        /// Settings came or went over its page.
-        case settings
         /// Dark pages began or stopped drawing its page dark (`darkPage`).
         case darkPage
         /// Its developer side changed: it became or stopped being a development tab (`isDevelopment`), or what you
@@ -96,7 +94,7 @@ final class Tab: NSObject {
     /// background (a site's theme color can be its header's, and stay light on a page that turned dark), else its
     /// theme color. None with no page, or under what covers it with a color of its own (a PDF, Settings).
     var pageColor: NSColor? {
-        guard let webView, pdfViewer == nil, settingsView == nil else { return nil }
+        guard let webView, pdfViewer == nil else { return nil }
         return Self.pageColor(dark: darkPage, under: webView.underPageBackgroundColor, theme: themeColor, site: DarkPages.site(of: webView.url))
     }
 
@@ -140,12 +138,8 @@ final class Tab: NSObject {
     private var pdfResponseName: String?
     /// The PDF is over Mn's viewer limit: WebKit's viewer shows it and its bytes are never copied or refetched.
     private var pdfResponseTooLarge = false
-    /// Settings, over the page while the tab is at mn://settings; nil for any other page.
-    private(set) var settingsView: SettingsView?
     /// Reader's web view while it covers the page; snapshots use it.
     weak var readerWebView: WKWebView?
-    /// The profile Settings was asked to show before this tab had its page: shown once it has.
-    private var settingsProfileAsked: UUID?
     private(set) var isPlayingAudio = false
     private(set) var isMuted = false
     private(set) var hasLoadedOnce = false
@@ -661,7 +655,7 @@ final class Tab: NSObject {
 
     /// Reads where you are on the page and what you've typed (`pageState`), as you leave it and before it sleeps.
     func readPageState(_ completion: ((PageState?) -> Void)? = nil) {
-        guard let webView, hasLoadedOnce, !Self.isExtensionPage(url), pdfViewer == nil, settingsView == nil else { completion?(pageState); return }
+        guard let webView, hasLoadedOnce, !Self.isExtensionPage(url), pdfViewer == nil else { completion?(pageState); return }
         webView.evaluateJavaScript(PageState.reader, in: nil, in: .defaultClient) { [weak self, weak webView] result in
             guard let self, let webView, self.webView === webView else { completion?(nil); return }
             // A page that won't say (still loading, or its process gone) keeps what was read before.
@@ -717,10 +711,6 @@ final class Tab: NSObject {
         // Tabs that shared the rule keep their images.
         PageImages.set(false, in: webView)
         setPDFViewer(nil)
-        if settingsView != nil {
-            settingsView = nil
-            changed.send(.settings)
-        }
         PageDialogSheet.cancel(for: webView)
         observations.forEach { $0.invalidate() }
         observations = []
@@ -768,6 +758,7 @@ final class Tab: NSObject {
     /// `httpFallback`: `url` is https chosen for a scheme-less address; retry once over http if unreachable
     /// (`CommandRanker.Destination`).
     func load(_ url: URL, by sender: LoadSender = .mn, httpFallback: Bool = false) {
+        if SettingsPage.isSettings(url) { openSettingsInstead(of: url, closing: isBlank || self.url == nil); return }
         leavePage(for: url)
         // Extension pages and websites need differently set up web views; crossing over swaps it.
         if let webView, Self.isExtensionPage(url) != showsExtensionPage {
@@ -1189,8 +1180,7 @@ final class Tab: NSObject {
     func captureSnapshot(keep: Bool = true, _ completion: (() -> Void)? = nil) {
         guard let webView, webView.window != nil, webView.bounds.width > 0, hasLoadedOnce else { completion?(); return }
         // A PDF's picture is of Mn's viewer, as you see it (dark pages and all), not WebKit's underneath.
-        // Settings likewise: the picture is of what covers the page, not the empty page under it.
-        if let image = pdfViewer.flatMap({ $0.window != nil ? $0.snapshot() : nil }) ?? settingsView.flatMap({ $0.window != nil ? $0.snapshot() : nil }) {
+        if let image = pdfViewer.flatMap({ $0.window != nil ? $0.snapshot() : nil }) {
             snapshot = image
             // Window appearance, as covering views draw in it.
             snapshotIsDark = webView.window?.effectiveAppearance.isDark
@@ -1219,9 +1209,8 @@ final class Tab: NSObject {
     /// only in a window. Its holder is put in `host` for a moment, at `size`, under everything else, to be drawn and
     /// pictured, then let go, unless something else took it meanwhile (you went to its tab).
     func captureSnapshotOutOfSight(in host: NSView, size: NSSize, _ completion: @escaping () -> Void) {
-        // Settings or the PDF viewer over the page: briefly placed in the window so it draws in the window's
-        // appearance.
-        let cover: NSView? = pdfViewer ?? settingsView
+        // The PDF viewer over the page: briefly placed in the window so it draws in the window's appearance.
+        let cover: NSView? = pdfViewer
         if let cover, cover.window == nil, host.window != nil, size.width > 0, size.height > 0 {
             let home = cover.superview, frame = cover.frame, resizing = cover.autoresizingMask
             let above = home.flatMap { home in home.subviews.firstIndex(of: cover).map { home.subviews.dropFirst($0 + 1).first } } ?? nil
@@ -1229,7 +1218,7 @@ final class Tab: NSObject {
             cover.frame = NSRect(origin: .zero, size: size)
             host.addSubview(cover)
             cover.layoutSubtreeIfNeeded()
-            let image = pdfViewer?.snapshot() ?? settingsView?.snapshot()
+            let image = pdfViewer?.snapshot()
             cover.removeFromSuperview()
             if let above { home?.addSubview(cover, positioned: .below, relativeTo: above) } else { home?.addSubview(cover) }
             cover.frame = frame
@@ -1289,10 +1278,9 @@ final class Tab: NSObject {
         takenDark.map { $0 != dark } ?? false
     }
 
-    /// Compared with the page's appearance (app or Dark Pages), or the window's when Settings or the PDF viewer covers
-    /// it.
+    /// Compared with the page's appearance (app or Dark Pages), or the window's when the PDF viewer covers it.
     func snapshotIsStale(windowDark: Bool) -> Bool {
-        let covered = pdfViewer != nil || settingsView != nil
+        let covered = pdfViewer != nil
         let dark = covered ? windowDark : webView?.effectiveAppearance.isDark ?? windowDark
         return Self.pictureIsStale(takenDark: snapshotIsDark, dark: dark)
     }
@@ -2476,49 +2464,25 @@ extension Tab {
 // MARK: - Settings
 
 extension Tab {
-    /// Settings comes and goes with the tab's address, and its section follows what comes after it.
+    /// Settings aren't a page: their address, reached in a tab (a link, or a tab from before they had their place in
+    /// the sidebar), opens them in the tab's window, and the tab goes back to the page it was on, or goes.
     fileprivate func refreshSettingsPage() {
-        guard webView != nil, SettingsPage.isSettings(url) else {
-            if settingsView != nil {
-                settingsView = nil
-                changed.send(.settings)
-                // Leaving Settings for a page: the gear goes with it, and the page's own icon comes in.
-                favicon = url.flatMap { FaviconStore.shared.cachedIcon(for: $0) }
-                changed.send(.favicon)
-                if favicon == nil { refreshFavicon() }
-            }
-            return
+        guard let webView, SettingsPage.isSettings(url) else { return }
+        let committed = webView.url.map(SettingsPage.isSettings) == true
+        if committed, webView.canGoBack { webView.goBack() }
+        openSettingsInstead(of: url, closing: !(committed && webView.canGoBack))
+    }
+
+    /// Opens Settings at `url`'s section in this tab's window, once what this tab is doing has settled; `closing`
+    /// closes the tab first, as one opened only for them is left with nothing. A pinned page or a favorite is
+    /// yours to keep: it stays.
+    fileprivate func openSettingsInstead(of url: URL?, closing: Bool) {
+        guard let controller = WindowManager.shared.controllers.first(where: { $0.tabManager.allTabs.contains { $0 === self } }) else { return }
+        let pane = SettingsPage.pane(for: url)
+        DispatchQueue.main.async { [weak self] in
+            if closing, let self, self.bookmarkID == nil, !self.isClosed { controller.tabManager.close(self) }
+            SettingsPage.open(pane, in: controller)
         }
-        // Website Data is part of Privacy until there's a second profile.
-        let pane = SettingsPage.pane(for: url).shown(manyProfiles: Library.shared.hasManyProfiles)
-        if let settingsView {
-            if settingsView.pane != pane { settingsView.show(pane) }
-            return
-        }
-        let view = SettingsView(pane: pane)
-        if let asked = settingsProfileAsked { view.choose(profile: asked) }
-        settingsProfileAsked = nil
-        view.onPaneChange = { [weak self] pane in self?.settingsAddressFollows(pane) }
-        settingsView = view
-        changed.send(.settings)
-    }
-
-    /// Opens a section of the Settings this tab shows, or takes the tab there.
-    func showSettings(_ pane: SettingsPane) {
-        guard let settingsView else { load(SettingsPage.url(for: pane)); return }
-        settingsView.show(pane)
-        settingsAddressFollows(pane)
-    }
-
-    /// Shows a profile's things in the Settings this tab shows, now or once its page is there.
-    func showSettings(of profile: UUID) {
-        if let settingsView { settingsView.choose(profile: profile) } else { settingsProfileAsked = profile }
-    }
-
-    /// The address names the section, without adding a page to Back and Forward, so the tab comes back to it.
-    private func settingsAddressFollows(_ pane: SettingsPane) {
-        let path = pane == .general ? "/" : "/" + pane.path
-        webView?.evaluateJavaScript("history.replaceState(null, '', '\(path)')")
     }
 }
 

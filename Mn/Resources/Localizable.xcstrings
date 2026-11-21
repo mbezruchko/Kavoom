@@ -3638,6 +3638,17 @@
         }
       }
     },
+    "Back to Tabs" : {
+      "comment" : "Tooltip of the sidebar's button that closes Settings, in the place of Downloads while Settings shows.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返回标签页"
+          }
+        }
+      }
+    },
     "Back, forward, reload and the address move from the sidebar to a bar above the page, and stay in view with the sidebar hidden." : {
       "comment" : "Explanation under “Address bar above the page” in Settings › Appearance.",
       "localizations" : {

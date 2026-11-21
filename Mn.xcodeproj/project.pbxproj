@@ -141,6 +141,7 @@
 		3EA7118701D4F255302E5376 /* MCPWait.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CD43E26B4C6FC90CC397BE2 /* MCPWait.swift */; };
 		3EDC11DA9BE62B701B2C3822 /* DevelopmentSiteSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF6484FBC0C1D804A26F15A1 /* DevelopmentSiteSheet.swift */; };
 		4034D352F4117078971C2495 /* StrictTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 256D6B2350F6152451F6EF60 /* StrictTransport.swift */; };
+		4076E5C38803BBE8B65CAD2A /* SettingsMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 402BD720E724248869762981 /* SettingsMode.swift */; };
 		40B36709AA4F5A198A0B07ED /* ScriptingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E5A8387DD11A49A67718526 /* ScriptingTests.swift */; };
 		413A753BE9C79F446E4BB86E /* AddressDrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81D3AD9BA812D35523D9C39D /* AddressDrop.swift */; };
 		41524844D086858323745F9D /* Freezes.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB5F505D1AC86B7AEDDA6D35 /* Freezes.swift */; };
@@ -727,6 +728,7 @@
 		3E1F16C3DFBD835CE0602C2C /* PinnedGroupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinnedGroupTests.swift; sourceTree = "<group>"; };
 		3E90DE6A31F8C491BD0413E3 /* ApplePayMarkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplePayMarkTests.swift; sourceTree = "<group>"; };
 		3F0362A2008605EC7B6F6BB4 /* PageImageIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageImageIcon.swift; sourceTree = "<group>"; };
+		402BD720E724248869762981 /* SettingsMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsMode.swift; sourceTree = "<group>"; };
 		40A158E7EB58AC21585D52BB /* SiteSignInTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiteSignInTests.swift; sourceTree = "<group>"; };
 		40A91905EF8B64B24F99613D /* EmptyPageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmptyPageTests.swift; sourceTree = "<group>"; };
 		414C06B88AED085DB09B4088 /* Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
@@ -1209,6 +1211,7 @@
 				426D44A1A7B8A52036CC8D2D /* PaneDrag.swift */,
 				1139182D49AB1A4107691BE2 /* PaneHeader.swift */,
 				D864EB99A31BA098EDA359A4 /* PromptHost.swift */,
+				402BD720E724248869762981 /* SettingsMode.swift */,
 				61DFFDC0CCF3ACA3C103B2CC /* SidebarUndo.swift */,
 				6D7042592EBDBEEFDC8D0E03 /* SiteExtensions.swift */,
 				FD53930AD6F3682B2F3BDB97 /* SitePanel.swift */,
@@ -2484,6 +2487,7 @@
 				0C1351AFFD6BCF8B036ADBFE /* SavePasswordPrompt.swift in Sources */,
 				8416358B36D8595D5893D70A /* Scripting.swift in Sources */,
 				3B87D5D842A10016B473A2A7 /* SecretString.swift in Sources */,
+				4076E5C38803BBE8B65CAD2A /* SettingsMode.swift in Sources */,
 				9501D2A861615EC6C69709EE /* SettingsPage.swift in Sources */,
 				428894FF929F2B2C45D4CEF4 /* SettingsView.swift in Sources */,
 				2DE4FB47875A3E7F012EDA0F /* SharedSoundGate.swift in Sources */,

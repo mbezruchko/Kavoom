@@ -166,7 +166,7 @@ struct SecurityFixesTests {
         #expect(Tab(url: requested, spaceID: UUID()).url == requested)
         // Settings asked for that way never shows.
         let settings = Tab(url: URL(string: "mn://settings/privacy"), spaceID: UUID(), configuration: WKWebViewConfiguration())
-        #expect(settings.url == nil && settings.settingsView == nil)
+        #expect(settings.url == nil)
     }
 
     @Test func onlyMnTakesATabBackToItsOwnPages() {

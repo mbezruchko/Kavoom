@@ -738,6 +738,9 @@ enum Tokens {
         static let spaceDepth: CGFloat = 0.03
         static let spaceLeaving: Double = 0.4
         static let spaceComing: Double = 0.3
+        /// How far Settings' sections come in from the side over the sidebar's rows, and the rows step back, as a
+        /// level down is entered (`SidebarView.showSettings`).
+        static let settingsPush: CGFloat = 24
         static let exitScale: CGFloat = 0.98
         /// How far a bar attached to an edge (the find bar, a toast) slides in from it; it leaves half as far.
         static let edgeOffset: CGFloat = 6

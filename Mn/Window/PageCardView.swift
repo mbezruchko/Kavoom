@@ -100,7 +100,7 @@ final class PageCardView: NSView {
     var pageFrame: NSRect { NSRect(x: frame.minX, y: frame.minY + band, width: frame.width, height: max(0, frame.height - band)) }
     /// The page at a size of its own rather than filling the card: in the middle of its room, the card's plain
     /// ground around it. The Web Inspector docks at the card's edge, as in Chrome's device mode, and the page keeps
-    /// its size in the middle of what's left (`PageHolder.pageSize`). What covers the page (a PDF, Settings, Reader)
+    /// its size in the middle of what's left (`PageHolder.pageSize`). What covers the page (a PDF, Reader)
     /// fills the room as ever.
     var pageSize: CGSize? {
         didSet {
@@ -576,6 +576,19 @@ final class PageCardView: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    /// Over the card under its band, in place of whatever it shows: Settings while the window shows them
+    /// (`BrowserRootView.settingsCard`). On the surface, so it takes the card's shape and edge.
+    var cover: NSView? {
+        didSet {
+            guard cover !== oldValue else { return }
+            if oldValue?.superview === surface { oldValue?.removeFromSuperview() }
+            guard let cover else { return }
+            cover.autoresizingMask = []
+            surface.addSubview(cover)
+            needsLayout = true
+        }
+    }
+
     /// Empty page background (`EmptyPageBackdrop`), placed on the surface under the page so it shares the card's shape
     /// and moves with it.
     func setBackdrop(_ backdrop: NSView) {
@@ -599,23 +612,11 @@ final class PageCardView: NSView {
         return context.allowsImplicitAnimation && context.duration > 0 ? (context.duration, context.timingFunction) : nil
     }
 
-    /// Whether what covers the page moves with the card. A website is laid out only once, so its page takes its new
-    /// size at once and the card's ground fills the rest. Settings is laid out by AppKit for any size and has a
-    /// tinted column the ground can't stand in for: it glides with the card.
-    ///
-    /// It sits on the surface for that, not on the clip. The surface counts from its top, so Settings hangs from the
-    /// card's top edge whatever the card's height is doing. On the clip, which counts from its bottom, its top would
-    /// be the clip's height less its own: two heights changing in two animations, which on screen don't keep step,
-    /// so Settings would run ahead of its card or behind it by a pixel or two.
-    private func glides(_ document: NSView?) -> Bool { document is SettingsView }
-
     override func layout() {
         super.layout()
         // Everything is placed from the card's own bounds, not read back from the clip: inside an animation a view
         // still answers with the frame it had.
         let content = NSRect(x: 0, y: 0, width: bounds.width, height: bounds.height - contentTop)
-        // On the surface, under the band and the header; inside an animation it goes there with the card.
-        if glides(document) { document?.frame = content.offsetBy(dx: 0, dy: contentTop) }
         let move = move
         Tokens.Motion.withoutAnimation {
             turning.frame = bounds
@@ -635,7 +636,8 @@ final class PageCardView: NSView {
             placeHandles(in: content)
             placeDeviceToolbar()
             placeNewTabPage(in: content)
-            if !glides(document) { document?.frame = content }
+            document?.frame = content
+            cover?.frame = NSRect(x: 0, y: contentTop, width: bounds.width, height: max(0, bounds.height - contentTop))
             placeholder.frame = content
             elsewhere?.frame = content
             overlay?.frame = content
@@ -915,7 +917,7 @@ final class PageCardView: NSView {
         }
         documentToken = owner?.changed.observe { [weak self] change in
             switch change {
-            case .pdf, .settings:
+            case .pdf:
                 self?.refreshDocument()
                 self?.refreshGround()
             case .themeColor, .darkPage: self?.refreshGround()
@@ -941,11 +943,11 @@ final class PageCardView: NSView {
         needsLayout = true
     }
 
-    /// Puts the shown tab's PDF viewer (or Settings) over its page, or takes it away. Typing goes to it, as it did to
+    /// Puts the shown tab's PDF viewer over its page, or takes it away. Typing goes to it, as it did to
     /// the page.
     private func refreshDocument() {
         let owner = (webView as? BrowserWebView)?.owner
-        let viewer: NSView? = owner?.pdfViewer ?? owner?.settingsView
+        let viewer: NSView? = owner?.pdfViewer
         guard viewer !== document else { return }
         if let document, document.superview === clip || document.superview === surface {
             // Typing was in the viewer going away: it goes back to the page rather than nowhere.
@@ -961,13 +963,8 @@ final class PageCardView: NSView {
         let room = NSRect(x: 0, y: 0, width: clip.bounds.width, height: max(0, clip.bounds.height - contentTop))
         needsLayout = true
         viewer.autoresizingMask = [.width, .height]
-        if glides(viewer) {
-            viewer.frame = room.offsetBy(dx: 0, dy: contentTop)
-            surface.addSubview(viewer, positioned: .above, relativeTo: clip)
-        } else {
-            viewer.frame = room
-            clip.addSubview(viewer, positioned: .above, relativeTo: holder)
-        }
+        viewer.frame = room
+        clip.addSubview(viewer, positioned: .above, relativeTo: holder)
         if let window, window.firstResponder === webView { window.makeFirstResponder((viewer as? PDFViewerView)?.pdfView ?? viewer) }
     }
 

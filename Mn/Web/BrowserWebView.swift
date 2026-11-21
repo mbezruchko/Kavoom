@@ -22,10 +22,9 @@ final class BrowserWebView: WKWebView {
     /// The page, in some frame, kept a sideways scroll from `at` (wall-clock ms) for itself, or left it (SwipeAnswers).
     func pageAnsweredSwipe(kept: Bool, at: Double) { swipe.pageAnswered(kept: kept, at: at) }
 
-    /// Covered by the PDF viewer or Settings: typing (arrows, space, ⌘F's text) goes to that instead.
+    /// Covered by the PDF viewer: typing (arrows, space, ⌘F's text) goes to that instead.
     override func becomeFirstResponder() -> Bool {
         let cover: NSView? = owner?.pdfViewer.flatMap { $0.superview != nil ? $0.pdfView : nil }
-            ?? owner?.settingsView.flatMap { $0.superview != nil ? $0 : nil }
         if let cover {
             // Only if the page still has the keyboard by then: a click elsewhere in between keeps it there.
             DispatchQueue.main.async { [weak self, weak cover] in

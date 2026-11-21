@@ -28,6 +28,13 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     private var tokens: [SignalToken] = []
     private var selectedTabToken: SignalToken?
     private weak var shownTab: Tab?
+    /// Settings, while the window shows them (`showSettings`): their sections in the sidebar, the chosen one over
+    /// the pages. Nil the rest of the time.
+    var settingsView: SettingsView?
+    /// The section Settings showed last: where they open again.
+    var settingsPane = SettingsPane.general
+    /// Esc while Settings show, wherever the keyboard is in the window (`showSettings`).
+    var settingsKeyMonitor: Any?
     private var fadeTimer: Timer?
     var onClose: ((BrowserWindowController) -> Void)?
     var onStateChange: (() -> Void)?
@@ -104,6 +111,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         root.keepsRevealed = { [weak self] in
             SitePanel.isOpen(in: self?.window) || DownloadsPanel.isOpen(in: self?.window) || GuidedTour.holdsSidebar(in: self?.window)
                 || self?.popupHoldsSidebar == true
+                // Settings' sections are in it: out over the page, it stays out while they show.
+                || self?.showsSettings == true
         }
         // One floating thing at a time, the sidebar that slides out included: while the command bar is up, or a panel
         // opened from the bar above the page, the pointer at the window's edge leaves it hidden. It would slide in
@@ -123,6 +132,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         sidebar.delegate = self
         sidebar.onEditSpace = { [weak self] id in self?.openSpaceEditor(id, anchor: self?.sidebar.dot(for: id)) }
 
+        sidebar.onCloseSettings = { [weak self] in self?.closeSettings() }
         sidebar.onSwipeSpace = { [weak self] offset in
             guard let self else { return false }
             let before = self.tabManager.currentSpaceID
@@ -606,8 +616,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         sidebar.holdsAddress = !above
         if above {
             root.topBar.hold(buttons: sidebar.addressButtons, address: sidebar.address)
-            let tab = tabManager.selectedTab
-            root.topBar.showPage(url: tab?.url, notSecure: tab?.isNotSecure ?? false)
+            showBarAddress(of: tabManager.selectedTab)
         }
         root.barHoldsAddress = above
         showTopBar()
@@ -707,6 +716,9 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         if SitePanel.isOpen(in: window), SitePanel.shown?.describes(tab) == false { SitePanel.closeCurrent() }
         updateHandoff()
         if tab !== shownTab {
+            // Another page coming forward (a tab chosen from the keyboard, ⌘T, a link from another app, another
+            // space) comes out from under Settings, rather than changing out of sight behind them.
+            closeSettings()
             // A peek is a look from the page you were on: going to another tab or space puts it away.
             peek.close()
             // Reader stays over its pane when you click into the other half of the split; anywhere else, it goes.
@@ -732,7 +744,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         // Back on the tab whose video went to the mini player: return it to the page.
         AutoPictureInPicture.shared.reconsider()
         sidebar.update(tab: tab)
-        root.topBar.showPage(url: tab?.url, notSecure: tab?.isNotSecure ?? false)
+        showBarAddress(of: tab)
         paintTopBar()
         // A collapsed pinned section and a folded tab group (#209) show the current tab, so they update with the
         // selection.
@@ -1398,8 +1410,15 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     /// The bar above the page in the shown page's color (`Tab.pageColor`). None over what covers the page (a PDF,
     /// Settings, Reader), which has a color of its own: the bar is the plain one then.
-    private func paintTopBar() {
-        let covered = reader != nil && readerCard === root.card
+    /// The bar above the page names the page shown, or Settings while they show.
+    func showBarAddress(of tab: Tab?) {
+        if showsSettings { root.topBar.showPage(url: SettingsPage.url, notSecure: false); return }
+        root.topBar.showPage(url: tab?.url, notSecure: tab?.isNotSecure ?? false)
+    }
+
+    func paintTopBar() {
+        // Settings and Reader have no page color: the bar is the top of the card they're on.
+        let covered = reader != nil && readerCard === root.card || showsSettings
         // The card's own word on its color: the page's, or the ground a page at a size of its own stands on.
         root.paintTopBar(covered ? nil : root.card.barColor)
     }
@@ -1671,7 +1690,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
                 withdrawStaleTranslationOffer()
             }
             sidebar.update(tab: tab)
-            root.topBar.showPage(url: tab.url, notSecure: tab.isNotSecure)
+            showBarAddress(of: tab)
             paintTopBar()
             updateWindowTitle()
             offerWebStoreExtension()
@@ -1680,7 +1699,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         case .webView:
             showPages()
             paintTopBar()
-        case .pdf, .settings:
+        case .pdf:
             paintTopBar()
         case .developer:
             showDeveloperBarTools()
@@ -2424,6 +2443,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         Autofill.shared.forget(windowOf: window)
         // The peeked page isn't one of the window's tabs: it goes with the window, not whenever this is freed.
         peek.close()
+        closeSettings(animated: false)
         // The mini player floats in a panel of its own: it goes with the window too.
         miniPlayer.windowClosing()
         // So is a folder's icon picker, and the event monitor it holds.
@@ -2451,6 +2471,10 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     /// http if unreachable (`CommandRanker.Destination`); Peek and new windows don't fall back.
     func open(_ url: URL, disposition: OpenDisposition = .foregroundTab, opener: Tab? = nil, allowSwitch: Bool = true, by sender: Tab.LoadSender = .mn,
               httpFallback: Bool = false) {
+        // Settings' addresses open them in the sidebar; they're never a page.
+        if SettingsPage.isSettings(url) { SettingsPage.open(SettingsPage.pane(for: url), in: self); return }
+        // A page that comes to the front, or this one going somewhere, comes out from under Settings.
+        if disposition == .foregroundTab || disposition == .currentTab { closeSettings() }
         // A page that comes to the front, say a link from Mail, isn't left under the command bar the empty window opened with.
         if disposition == .foregroundTab || disposition == .currentTab, commandBar.isVisible { commandBar.dismiss(restoringFocus: false) }
         if allowSwitch, disposition == .foregroundTab, let existing = tabManager.existingTab(for: url) {

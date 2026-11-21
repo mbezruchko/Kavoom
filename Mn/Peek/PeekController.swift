@@ -182,7 +182,7 @@ final class PeekController {
         default: break
         }
         switch change {
-        case .loading, .themeColor, .darkPage, .pdf, .settings: refreshGround()
+        case .loading, .themeColor, .darkPage, .pdf: refreshGround()
         default: break
         }
         // Painted: pages that leave their background to the browser get white again.

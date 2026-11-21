@@ -1099,7 +1099,7 @@ final class PermissionPrompt: FloatingPanelView {
             // The tab went to another site: this question was that site's, so it's put off.
             prompt.urlToken = asking?.changed.observe { [weak prompt, weak asking] change in
                 // Follows the page's light or dark look.
-                if [.themeColor, .darkPage, .pdf, .settings, .webView].contains(change) { prompt?.matchPage() }
+                if [.themeColor, .darkPage, .pdf, .webView].contains(change) { prompt?.matchPage() }
                 guard change == .url, let prompt, let url = asking?.url else { return }
                 if let origin = prompt.askingOrigin {
                     if SiteOrigin.of(url) != origin { prompt.finish(nil) }

@@ -875,6 +875,10 @@ final class SidebarView: NSView {
             for list in [list, panes.left.list, panes.right.list] { list.headerInTopRow = !holdsAddress }
             // Leaving the top bar: back to the field with the site.
             if holdsAddress { address.buttonsOnly = false; addressViews.forEach(addSubview) }
+            // Moved while Settings cover the sidebar (chosen in Settings › Appearance): what goes to the bar above
+            // the page goes as it is there, shown; what comes back is covered with the rest until they close.
+            if !holdsAddress { addressViews.forEach { $0.isHidden = false; $0.alphaValue = 1 } }
+            if holdsAddress, settingsSettled { addressViews.forEach { $0.isHidden = true } }
             needsLayout = true
         }
     }
@@ -943,7 +947,25 @@ final class SidebarView: NSView {
         bottomBar.addSubview(dotStrip)
         bottomBar.addSubview(downloadsButton)
         bottomBar.addSubview(newSpaceButton)
+        settingsBackButton.alphaValue = 0
+        settingsBackButton.isHidden = true
+        settingsBackButton.onClick = { [weak self] _ in self?.onCloseSettings?() }
+        bottomBar.addSubview(settingsBackButton)
         addSubview(bottomBar)
+        settingsTitle.alphaValue = 0
+        settingsTitle.isHidden = true
+        // A space's name, to VoiceOver, is a button that folds its pinned tabs: this one only names what's below.
+        settingsTitle.setAccessibilityElement(false)
+        settingsTitle.name = String(localized: "Settings", comment: "Over Settings' sections in the sidebar, where the space's name is.")
+        addSubview(settingsTitle)
+        // Settings › Appearance › Large space names, chosen with Settings in the sidebar: their title takes it too.
+        nameStyleToken = NotificationCenter.default.addObserver(forName: SpaceHeaderView.styleChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.settingsTitle.refreshInk()
+                self?.settingsTitle.needsLayout = true
+                self?.needsLayout = true
+            }
+        }
         downloadsButton.onClick = { [weak self] _ in
             guard let self else { return }
             self.delegate?.sidebarShowDownloads(from: self.downloadsButton)
@@ -951,7 +973,10 @@ final class SidebarView: NSView {
         // A menu, as Arc's + is: a tab, a folder or a space, which a single space has no other button for.
         newSpaceButton.onClick = { [weak self] _ in self?.showAddMenu() }
         address.onClick = { [weak self] _ in self?.delegate?.sidebarOpenCommandBar() }
-        themeToken = Brand.themeChanged.observe { [weak self] in self?.tintDownloadsRing() }
+        themeToken = Brand.themeChanged.observe { [weak self] in
+            self?.tintDownloadsRing()
+            self?.settingsTitle.refreshInk()
+        }
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -1096,7 +1121,7 @@ final class SidebarView: NSView {
         let buttonInset = (bottomHeight - Tokens.Sidebar.button) / 2
         bottomBar.frame = NSRect(x: 0, y: bounds.height - bottomHeight + buttonInset - pad, width: width, height: bottomHeight)
         let favoritesHeight = favorites.preferredHeight(for: width - pad * 2)
-        favorites.isHidden = favoritesHeight == 0
+        favorites.isHidden = favoritesHeight == 0 || settingsSettled
         favorites.frame = NSRect(x: pad, y: topEdge, width: width - pad * 2, height: favoritesHeight)
         let listTop = favoritesHeight > 0 ? favorites.frame.maxY + Tokens.Sidebar.sectionGap
             : holdsAddress ? topEdge - Tokens.Space.x2 + Tokens.Sidebar.sectionGap : topEdge
@@ -1112,6 +1137,7 @@ final class SidebarView: NSView {
         layoutBottomBar()
         updateBottomFade()
         placePanes()
+        layoutSettings()
     }
 
     private func updateBottomFade() {
@@ -1119,7 +1145,7 @@ final class SidebarView: NSView {
     }
 
     /// Fade tabs at the bottom of a list only; the top has the pinned space name and its hairline.
-    private static func fade(_ mask: CAGradientLayer, for scrollView: NSScrollView, list: NSView) {
+    static func fade(_ mask: CAGradientLayer, for scrollView: NSScrollView, list: NSView) {
         let bounds = scrollView.bounds
         let clip = scrollView.contentView.bounds
         let moreBelow = list.frame.height - clip.maxY > 1
@@ -1163,6 +1189,14 @@ final class SidebarView: NSView {
     /// The space's name on the top row's line, after the window's buttons (or the sidebar's toggle, when it's here).
     private func placeNameInTopRow(_ header: NSView) {
         if header.superview !== self { addSubview(header) }
+        header.frame = topRowNameFrame()
+        incomingTitle.frame = header.frame
+        // The list has caught up with the space switched to: its own name is the one showing.
+        if let shown = (header as? SpaceHeaderView)?.spaceID, shown == incomingTitle.spaceID { showTitle(of: nil, share: 0, animated: false) }
+    }
+
+    /// Where a name goes on the top row's line: the space's, or Settings' while it shows.
+    private func topRowNameFrame() -> NSRect {
         let pad = Tokens.Sidebar.edge
         let lead: CGFloat
         if !sidebarButton.isHidden {
@@ -1177,10 +1211,7 @@ final class SidebarView: NSView {
         let height = SpaceHeaderView.rowHeight
         let center = trafficLightCenterY + lightsShift.dy
         let x = round(lead - inset)
-        header.frame = NSRect(x: x, y: round(center - height / 2), width: max(0, bounds.width - pad - x), height: height)
-        incomingTitle.frame = header.frame
-        // The list has caught up with the space switched to: its own name is the one showing.
-        if let shown = (header as? SpaceHeaderView)?.spaceID, shown == incomingTitle.spaceID { showTitle(of: nil, share: 0, animated: false) }
+        return NSRect(x: x, y: round(center - height / 2), width: max(0, bounds.width - pad - x), height: height)
     }
 
     /// The name of the space a swipe pulls in, or a switch brings, over the top row's own while it changes.
@@ -1950,6 +1981,288 @@ final class SidebarView: NSView {
         return image
     }
 
+    // MARK: Settings
+
+    /// Settings' sections, in the space's rows' place while the window shows Settings (`BrowserWindowController
+    /// .showSettings`). Esc, the back arrow in Downloads' place or a swipe back puts the space's rows back.
+    private(set) var settingsColumn: NSView?
+    var showsSettings: Bool { settingsColumn != nil }
+    /// "Settings" over them, where the space's name is: on the top row's line, or in the address's place.
+    private let settingsTitle = SpaceHeaderView()
+    private var nameStyleToken: NSObjectProtocol?
+    /// Back to the tabs, in Downloads' place, drawn as Downloads' circle is.
+    let settingsBackButton: IconButton = {
+        let button = SidebarView.chromeButton("arrow.backward.circle", toolTip: String(localized: "Back to Tabs", comment: "Tooltip of the sidebar's button that closes Settings, in the place of Downloads while Settings shows."))
+        button.glyph = DownloadGlyph.image(.back)
+        return button
+    }()
+    /// The back arrow, Esc or a swipe back asks for the space's rows again.
+    var onCloseSettings: (() -> Void)?
+    /// Settings have come in: what they cover is hidden outright, not only faded, so VoiceOver and the keyboard
+    /// pass it by too.
+    private var settingsSettled = false {
+        didSet {
+            guard settingsSettled != oldValue else { return }
+            scrollView.isHidden = settingsSettled
+            if holdsAddress { addressViews.forEach { $0.isHidden = settingsSettled } }
+            needsLayout = true
+        }
+    }
+
+    /// What moves aside for Settings' sections: the space's pages.
+    private var spaceContent: [NSView] { [favorites, scrollView, updateCard] + nowPlayingCards }
+    /// What fades for Settings' title and back arrow: the space's name, the address, Downloads, the spaces and +.
+    private var spaceChrome: [NSView] {
+        var views: [NSView] = [dotStrip, downloadsButton, newSpaceButton, topSeparator]
+        if holdsAddress { views += addressViews }
+        if list.headerInTopRow, let header = list.headerView { views.append(header) }
+        return views
+    }
+
+    /// Shows Settings' sections in place of the space's, or (nil) the space's again. They slide in as the next space's
+    /// rows do, a whole width from the right as the space's go off to the left, on the space switch's curve, and back
+    /// out the same way; the title and the back arrow fade in for the space's name and Downloads. With Reduce Motion
+    /// they only fade. From the keyboard too it moves: the sidebar changing what it holds is the window's layout
+    /// changing, as a split is.
+    func showSettings(_ column: NSView?, animated: Bool) {
+        guard column !== settingsColumn else { return }
+        let old = settingsColumn
+        // A swipe back has the sections partway out already: the close carries on from there.
+        let carried = settingsSwipeOffset
+        settingsColumn = column
+        resetSettingsSwipe()
+        let entering = column != nil
+        if let column {
+            // Sections still going from Settings closed a moment ago go now, rather than linger unseen over the rows.
+            subviews.filter { $0 is SettingsSidebarColumn && $0 !== column }.forEach { $0.removeFromSuperview() }
+            if column.superview !== self { addSubview(column) }
+            (column as? SettingsSidebarColumn)?.isLeaving = false
+        }
+        // Going, they take no more clicks: the rows coming back under them do.
+        (old as? SettingsSidebarColumn)?.isLeaving = true
+        settingsTitle.isHidden = false
+        settingsBackButton.isHidden = false
+        settingsTitle.refreshInk()
+        settingsSettled = false
+        Tokens.Motion.withoutAnimation {
+            for view in spaceContent + [column, old].compactMap({ $0 }) {
+                view.layer?.removeAnimation(forKey: "settings.slide")
+                view.layer?.transform = CATransform3DIdentity
+            }
+        }
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+        let finish = { [weak self] in
+            guard let self, self.settingsColumn === column else { return }
+            for view in self.spaceContent { view.layer?.removeAnimation(forKey: "settings.slide") }
+            if entering {
+                self.spaceContent.forEach { $0.alphaValue = 0 }
+                self.settingsSettled = true
+            } else {
+                old?.removeFromSuperview()
+                self.settingsTitle.isHidden = true
+                self.settingsBackButton.isHidden = true
+            }
+        }
+        let chromeAway: [NSView] = entering ? spaceChrome : [settingsTitle, settingsBackButton]
+        let chromeBack: [NSView] = entering ? [settingsTitle, settingsBackButton] : spaceChrome
+        for view in chromeAway { view.alphaValue = 0 }
+        for view in chromeBack { view.alphaValue = 1 }
+        if !entering { topSeparator.alphaValue = 0; updateTopSeparator() }
+        // Side by side while they slide, the rows and the sections both drawn.
+        for view in spaceContent { view.alphaValue = 1 }
+        column?.alphaValue = 1
+        guard animated, window != nil else { finish(); return }
+        let reduce = Tokens.Motion.reduceMotion
+        let curve = Tokens.Motion.spaceSwitch
+        let duration = reduce ? Tokens.Motion.crossfade : curve.duration * Tokens.Motion.debugSlowdown
+        func fade(_ view: NSView, from: CGFloat, to: CGFloat, share: Double) {
+            guard let layer = view.layer else { return }
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = from
+            fade.toValue = to
+            fade.duration = duration * share
+            fade.beginTime = CACurrentMediaTime() + (to > from ? duration * (1 - share) * 0.5 : 0)
+            fade.fillMode = .backwards
+            fade.timingFunction = Tokens.Motion.easeOut
+            layer.add(fade, forKey: "settings.opacity")
+        }
+        for view in chromeAway { fade(view, from: 1, to: 0, share: reduce ? 1 : 0.6) }
+        for view in chromeBack where view !== topSeparator { fade(view, from: 0, to: 1, share: reduce ? 1 : 0.8) }
+        if reduce {
+            // Nothing slides: the rows and the sections cross-fade where they stand.
+            let going: [NSView] = entering ? spaceContent : [old].compactMap { $0 }
+            let coming: [NSView] = entering ? [column].compactMap { $0 } : spaceContent
+            for view in going { view.alphaValue = 0; fade(view, from: 1, to: 0, share: 1) }
+            for view in coming { fade(view, from: 0, to: 1, share: 1) }
+        } else {
+            let width = bounds.width
+            if entering {
+                if let column { Tokens.Motion.slide(column, fromOffsetX: width, curve: curve, fromKeyboard: true) }
+                for view in spaceContent { Self.slideAside(view, from: 0, to: -width, curve: curve) }
+            } else {
+                if let old { Self.slideAside(old, from: carried, to: width, curve: curve) }
+                for view in spaceContent { Tokens.Motion.slide(view, fromOffsetX: carried - width, curve: curve, fromKeyboard: true) }
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: finish)
+    }
+
+    #if DEBUG
+    /// sidebaranims <path>: Settings' sections and the space's rows, with what's animating on them and where they're drawn.
+    func debugSettingsAnimations(to path: String) {
+        let views: [(String, NSView?)] = [("column", settingsColumn), ("scroll", scrollView), ("favorites", favorites), ("title", settingsTitle)]
+        let lines = views.map { name, view in
+            let layer = view?.layer
+            let shown = layer?.presentation()?.value(forKeyPath: "transform.translation.x") as? CGFloat
+            return "\(name) frame=\(view?.frame ?? .zero) alpha=\(view?.alphaValue ?? -1) hidden=\(view?.isHidden ?? true) anims=\(layer?.animationKeys() ?? []) shownX=\(shown ?? -999) opacity=\(layer?.presentation()?.opacity ?? -1)"
+        }
+        try? lines.joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
+    }
+    #endif
+
+    /// Slides `view` off a whole width and holds it there until it's put away (`finish` above).
+    private static func slideAside(_ view: NSView, from: CGFloat, to: CGFloat, curve: Tokens.Motion.Curve) {
+        guard let layer = view.layer else { return }
+        let slide = CABasicAnimation(keyPath: "transform.translation.x")
+        slide.fromValue = from
+        slide.toValue = to
+        slide.duration = curve.duration * Tokens.Motion.debugSlowdown
+        slide.timingFunction = curve.timing
+        slide.fillMode = .both
+        slide.isRemovedOnCompletion = false
+        layer.add(slide, forKey: "settings.slide")
+    }
+
+    /// Settings' title and sections where the space's name and rows are, and the back arrow on Downloads' place.
+    private func layoutSettings() {
+        guard let column = settingsColumn ?? (settingsTitle.isHidden ? nil : subviews.first { $0 is SettingsSidebarColumn }) else { return }
+        let pad = Tokens.Sidebar.edge
+        let top: CGFloat
+        if list.headerInTopRow {
+            settingsTitle.frame = topRowNameFrame()
+            top = contentTop
+        } else {
+            // In the address's place, standing on its line, as the space's name stands over its pinned tabs.
+            let height = SpaceHeaderView.rowHeight
+            settingsTitle.frame = NSRect(x: pad, y: Tokens.Sidebar.addressTop + Tokens.Sidebar.addressHeight - height,
+                                         width: max(0, bounds.width - pad * 2), height: height)
+            top = settingsTitle.frame.maxY + Tokens.Sidebar.sectionGap
+        }
+        let bottom = bottomBar.frame.minY - Tokens.Space.x1
+        column.frame = NSRect(x: pad, y: top, width: max(0, bounds.width - pad * 2), height: max(0, bottom - top))
+        settingsBackButton.frame = downloadsButton.frame
+        if showsSettings { spaceChrome.forEach { $0.alphaValue = 0 } }
+        if settingsSettled { spaceContent.forEach { $0.alphaValue = 0 } }
+    }
+
+    /// While Settings shows, only its sections, the back arrow and the sidebar's own toggle take the pointer; anywhere
+    /// else in the sidebar moves the window, as its empty room does.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        guard showsSettings, let hit else { return hit }
+        let live = [settingsColumn, settingsBackButton, sidebarButton].compactMap { $0 }
+        return live.contains { hit === $0 || hit.isDescendant(of: $0) } ? hit : self
+    }
+
+    // MARK: Swiping back out of Settings
+
+    /// Two fingers sideways over Settings' sections: they follow toward where the space's rows are, and letting go
+    /// far enough (or with a flick) that way closes Settings. Up and down scrolls them. Returns whether it took the event.
+    private var settingsSwipe: (state: SwipeState, x: CGFloat, y: CGFloat, samples: [(time: TimeInterval, dx: CGFloat)]) = (.idle, 0, 0, [])
+    /// How far the sections are drawn toward the right, for a close to carry on from.
+    private var settingsSwipeOffset: CGFloat = 0
+
+    private func resetSettingsSwipe() {
+        settingsSwipe = (.idle, 0, 0, [])
+        settingsSwipeOffset = 0
+    }
+
+    private func handleSettingsSwipe(_ event: NSEvent, now: TimeInterval) -> Bool {
+        guard let column = settingsColumn else { return false }
+        if event.phase == .began || event.phase == .mayBegin { settingsSwipe = (.deciding, 0, 0, []) }
+        switch settingsSwipe.state {
+        case .idle:
+            if event.momentumPhase != [] { return false }
+            settingsSwipe = (.deciding, 0, 0, [])
+        case .scrolling:
+            if event.phase == .ended || event.phase == .cancelled { settingsSwipe.state = .idle }
+            return false
+        case .finished:
+            if event.momentumPhase == .ended || event.momentumPhase == .cancelled { settingsSwipe.state = .idle }
+            return true
+        case .deciding, .tracking:
+            break
+        }
+        if event.momentumPhase != [] { return true }
+        if settingsSwipe.state == .deciding {
+            if event.phase == .ended || event.phase == .cancelled { settingsSwipe.state = .idle; return false }
+            settingsSwipe.x += event.scrollingDeltaX
+            settingsSwipe.y += event.scrollingDeltaY
+            if abs(settingsSwipe.y) >= SpaceSwipe.axisLock, abs(settingsSwipe.y) > abs(settingsSwipe.x) { settingsSwipe.state = .scrolling; return false }
+            guard abs(settingsSwipe.x) >= SpaceSwipe.axisLock, abs(settingsSwipe.x) > abs(settingsSwipe.y) else {
+                return abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY)
+            }
+            settingsSwipe.state = .tracking
+        } else if event.phase == .ended || event.phase == .cancelled {
+            settingsSwipe.samples.append((now, 0))
+            let velocity = event.phase == .ended ? SpaceSwipe.velocity(settingsSwipe.samples, at: now) : 0
+            settingsSwipe.state = .finished
+            let width = max(column.bounds.width, 1)
+            let closes = event.phase == .ended && settingsSwipeOffset > 0
+                && (velocity >= SpaceSwipe.flickSpeed || (settingsSwipeOffset >= width * SpaceSwipe.landingShare && velocity > -SpaceSwipe.flickSpeed))
+            if closes { onCloseSettings?(); return true }
+            settleSettings()
+            return true
+        } else {
+            settingsSwipe.x += event.scrollingDeltaX
+        }
+        settingsSwipe.samples.append((now, event.scrollingDeltaX))
+        settingsSwipe.samples.removeAll { now - $0.time > SpaceSwipe.velocityWindow }
+        // Toward the space's rows one to one; the other way, held back: there's nothing further in.
+        let travel = settingsSwipe.x
+        settingsSwipeOffset = SpaceSwipe.offset(forTravel: travel, width: column.bounds.width, hasLeft: true, hasRight: false)
+        guard !Tokens.Motion.reduceMotion else { return true }
+        // The space's rows come in beside the sections from the left, where they'll be, as a neighbor space's do.
+        settingsSettled = false
+        let width = bounds.width
+        Tokens.Motion.withoutAnimation {
+            column.layer?.removeAnimation(forKey: "slide")
+            column.layer?.removeAnimation(forKey: "settings.slide")
+            column.layer?.transform = CATransform3DMakeTranslation(settingsSwipeOffset, 0, 0)
+            for view in spaceContent {
+                view.alphaValue = 1
+                view.layer?.removeAnimation(forKey: "settings.slide")
+                view.layer?.transform = CATransform3DMakeTranslation(settingsSwipeOffset - width, 0, 0)
+            }
+        }
+        return true
+    }
+
+    /// Let go short of closing: the sections spring back to their place, and the space's rows back off to the left.
+    private func settleSettings() {
+        guard let column = settingsColumn else { return }
+        let offset = settingsSwipeOffset
+        settingsSwipeOffset = 0
+        let width = bounds.width, curve = Tokens.Motion.spaceSwitch
+        Tokens.Motion.withoutAnimation {
+            column.layer?.transform = CATransform3DIdentity
+            spaceContent.forEach { $0.layer?.transform = CATransform3DIdentity }
+        }
+        if offset != 0 {
+            Tokens.Motion.slide(column, fromOffsetX: offset, curve: curve, fromKeyboard: true)
+            for view in spaceContent { Self.slideAside(view, from: offset - width, to: -width, curve: curve) }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (offset == 0 ? 0 : curve.duration * Tokens.Motion.debugSlowdown)) { [weak self] in
+            guard let self, self.settingsColumn === column, self.settingsSwipe.state != .tracking else { return }
+            for view in self.spaceContent {
+                view.layer?.removeAnimation(forKey: "settings.slide")
+                view.alphaValue = 0
+            }
+            self.settingsSettled = true
+        }
+    }
+
     // MARK: Two-finger swipe between spaces
 
     var onSwipeSpace: ((Int) -> Bool)?
@@ -1970,6 +2283,7 @@ final class SidebarView: NSView {
         let now = event.timestamp > 0 ? event.timestamp : ProcessInfo.processInfo.systemUptime
         let gap = now - lastSwipeEventTime
         lastSwipeEventTime = now
+        if showsSettings, event.hasPreciseScrollingDeltas, event.phase != [] || event.momentumPhase != [] { return handleSettingsSwipe(event, now: now) }
 
         // A mouse: a notched wheel tilted sideways or turned with Shift, or one that scrolls smoothly (Logi Options+,
         // Mos) and so sends fine steps with no gesture phases. A tiny nudge sideways switches straight away.
@@ -2057,7 +2371,12 @@ final class SidebarView: NSView {
         // A notch is enough; fine steps need the same few points that tell a trackpad gesture is sideways.
         if !wheelTurnSwitched, abs(wheelAccumX) > (event.hasPreciseScrollingDeltas ? SpaceSwipe.axisLock : 0) {
             wheelTurnSwitched = true
-            _ = onSwipeSpace?(wheelAccumX > 0 ? -1 : 1)
+            // Over Settings, a turn back closes them; on, it does nothing. The rest of the turn moves no space.
+            if showsSettings {
+                if wheelAccumX > 0 { onCloseSettings?() }
+            } else {
+                _ = onSwipeSpace?(wheelAccumX > 0 ? -1 : 1)
+            }
         }
         return true
     }
@@ -2411,7 +2730,7 @@ final class BadgeView: NSView {
 /// The download button's picture, drawn to match the sidebar's 13pt symbols in size and weight: a circle, and an
 /// arrow or (for a moment, when downloads finish) a check in it.
 enum DownloadGlyph {
-    enum Mark { case arrow, check }
+    enum Mark { case arrow, check, back }
     /// Drawn to the size of the bottom bar's other symbols (`Sidebar.glyph`): the circle's diameter through the middle
     /// of its line, and the line, as SF's arrow.down.circle has them.
     static let circle: CGFloat = (Tokens.Sidebar.glyph * 1.046 * 10).rounded() / 10
@@ -2444,6 +2763,13 @@ enum DownloadGlyph {
                 path.move(to: p(-3.1, 0.2))
                 path.line(to: p(-0.9, 2.5))
                 path.line(to: p(3.3, -2.4))
+            case .back:
+                // The arrow turned to point back, as the circle's arrow.backward.circle has it.
+                path.move(to: p(3.6, 0))
+                path.line(to: p(-3.4, 0))
+                path.move(to: p(-0.6, -2.9))
+                path.line(to: p(-3.5, 0))
+                path.line(to: p(-0.6, 2.9))
             }
             path.stroke()
             return true

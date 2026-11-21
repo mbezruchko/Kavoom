@@ -74,7 +74,7 @@ Four layers, front to back. Each has one material and one depth cue; nothing els
 | Layer | What | Material | Depth |
 |---|---|---|---|
 | 0. Frame | The window behind everything: the space's color, gradient and grain, always solid | Space color (`SpaceColor`) | None |
-| 1. Surfaces | The page card; Settings, History, Passwords pages | Opaque `Color.surface`; Settings' and Passwords' column of places a light tint of their window's space (`Theme.wash`); History has no column and stays plain | `Color.cardShadow`, barely there |
+| 1. Surfaces | The page card; Settings, History, Passwords pages | Opaque `Color.surface`; Passwords' column of places a light tint of their window's space (`Theme.wash`); Settings' sections are in the sidebar; History has no column and stays plain | `Color.cardShadow`, barely there |
 | 2. Cards | The selected tab, a selected favorite; grouped rows and chosen rows on pages and panels | On the frame `Chrome.card`; elsewhere `Color.selectedFill` / `surfaceGroup` | A quiet edge and a shadow-sm (`Chrome.cardEdge`, `cardShadow`; `setLifted`) |
 | 3. Floating | Panels, popovers, menus, the command bar, find, downloads, Peek, the switcher | Opaque, leaning toward the space (`Brand.Theme.panel`) | Hairline `panelEdge` and one soft small shadow (`Shadow.panelRadius` 16, `panelDrop` 3) |
 
@@ -392,7 +392,7 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   hairline in `Color.cardEdge` round it, so its edges show on a light page or a dark one; the bar above the page
   turns plain with it. The Web Inspector docks beside it, in room of its own
   (`PageHolder.dockedRoom`): the page keeps its size. A size larger than the room is laid out at its size and shown smaller, whole, through WebKit's view scale (`_setViewScale:`, asked first; without it, cut to the room), never below a quarter; the size beside the button then says how large ("at 54%"). Grips lie on the backdrop beside it, never over it (`PageSizeHandle`): a short 4pt bar in `textTertiary`, `textSecondary` under the pointer, at the right edge for the width, under it for the height, a dot at the corner for both; a drag takes both sides, the page staying in the middle, and none shows where the page meets its room or the Web Inspector is docked. What covers
-  the page (a PDF, Settings, Reader) fills the room as ever.
+  the page (a PDF, Reader) fills the room as ever.
 - **Pane header** (split view): on the page card, 30 tall: back, forward and reload, the address centered in a small
   field, and the split's own buttons. Everything in it is its own pane's page: its buttons act on it, its loading
   line and reload state follow it, and clicking its address focuses that pane and opens the address bar over it.
@@ -505,10 +505,19 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   black and private windows keep the plain card. A picture chosen in the space's editor (Background) fills the card
   instead, aspect fill and centered, read only while the page is empty; on it the wordmark is laid on in white with
   one soft shadow (`Color.markOnPicture`), since an engraving can't read over every picture.
-- **Built-in pages** (History, Settings, Passwords): one plain `Color.surface` (the column of places in Settings and
-  Passwords in a light tint of their window's space, `Brand.Theme.for(view).wash`), `PageTitleView` (wordmark, hairline,
-  title) at the top left, `PageHeader` with search and actions at the right, `ListItem` for a column of places,
-  quiet rows.
+- **Built-in pages** (History, Settings, Passwords): one plain `Color.surface` (the column of places in Passwords in a
+  light tint of their window's space, `Brand.Theme.for(view).wash`), `PageTitleView` (wordmark, hairline, title) at
+  the top left, `PageHeader` with search and actions at the right, `ListItem` for a column of places, quiet rows.
+- **Settings** are no tab: ⌘, (or mn://settings) puts their sections in the sidebar in place of the space's rows, as
+  the sidebar's own rows (its size, its card on the chosen one, its section labels), "Settings" where the space's
+  name is, and the chosen section on one card over the pages and the bar above them, whatever panes are under it.
+  The sections come in from the side as a level down does (`Motion.settingsPush`, the space switch's curve) while
+  the space's rows step back and fade; with Reduce Motion they only fade. Out again: Esc, the back arrow in
+  Downloads' place (Downloads' circle, the arrow turned back), two fingers back over the sidebar, ⌘W or ⌘[, or any
+  page coming forward (a tab, ⌘T, a link from another app, another space). The sidebar keeps its own ways with them
+  in it: docked, hidden or sliding out, ⌘S as ever; hidden, it slides out for a moment as they open, to show where
+  they went. The bar above the page names them, and the card joins it as a page's does; in split view, whose strips
+  are up in the bar, the card covers the bar too.
 - **Floating panel** (`FloatingPanelView`): opaque, near white by day and a deep gray at night, each leaning just
   perceptibly toward the window's space (`Brand.Theme.panel`), so the panel belongs to it and text always reads.
   Panel radius, a crisp hairline edge, one soft small shadow, 12pt padding, `CardRow`-style rows inset 4pt. It grows

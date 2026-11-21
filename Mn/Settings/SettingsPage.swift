@@ -1,8 +1,7 @@
 import AppKit
 
-/// Settings as a page in a tab, as other browsers have it: mn://settings, or mn://settings/privacy for one
-/// section. The tab is an ordinary one (it sits in the sidebar, closes, splits and comes back with the session); its
-/// page is only a placeholder that Mn's own SettingsView covers, the way the PDF viewer covers WebKit's.
+/// Settings' addresses, mn://settings or mn://settings/privacy for one section: they open Settings in the window
+/// (`BrowserWindowController.showSettings`), their sections in the sidebar, never a tab.
 @MainActor
 enum SettingsPage {
     static let host = "settings"
@@ -19,9 +18,8 @@ enum SettingsPage {
         return SettingsPane(rawValue: name) ?? .general
     }
 
-    /// ⌘,: the Settings tab this window already has (in this space first, then any other), or a new one; at `pane`
-    /// when one is asked for. What it shows of one profile is the profile of the space it was asked for in, also
-    /// when the tab it finds is in a space on another.
+    /// ⌘,: Settings in this window, at `pane` when one is asked for. What they show of one profile is the profile of
+    /// the space they were asked for in.
     static func open(_ pane: SettingsPane? = nil, in controller: BrowserWindowController) {
         // Settings belong to your everyday windows, never a private one: the frontmost normal window, or a new one.
         if controller.tabManager.isPrivate {
@@ -33,21 +31,12 @@ enum SettingsPage {
             open(pane, in: normal ?? WindowManager.shared.restoreIfNoWindows() ?? WindowManager.shared.newWindow(showCommandBar: false))
             return
         }
-        let manager = controller.tabManager
-        let asked = manager.profile.id
-        if let existing = (manager.currentTabs + manager.allTabs).first(where: { isSettings($0.url) }) {
-            // Already in front, Settings keeps the profile chosen there.
-            let wasInFront = manager.selectedTab === existing
-            manager.select(existing)
-            if !wasInFront { existing.showSettings(of: asked) }
-            if let pane { existing.showSettings(pane) }
-        } else {
-            controller.open(url(for: pane ?? .general), disposition: .foregroundTab, allowSwitch: false)
-        }
+        controller.showSettings(pane, profile: controller.tabManager.profile.id)
         controller.window?.makeKeyAndOrderFront(nil)
     }
 
-    /// What the tab's web view shows under Settings: just its name, and the page's surface so nothing flashes.
+    /// What a web view shows for their address in the moment before Settings open in its stead: just their name,
+    /// and the page's surface so nothing flashes.
     static var html: String {
         let title = String(localized: "Settings", comment: "Title of the Settings page, also its tab's name.")
         return #"<!doctype html><meta charset="utf-8"><title>"# + title + "</title><style>" + PageStyle.css(theme: .brand) + "</style>"

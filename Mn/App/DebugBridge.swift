@@ -373,7 +373,8 @@ enum DebugBridge {
 
     /// Sends `flick` to the window's own event handling, each event made as it's due, so the sidebar sees the times
     /// and speeds a trackpad gives. Nothing goes to the system.
-    private static func sendFlick(toNext: Bool, seconds: Double, width: CGFloat, to window: NSWindow, at point: NSPoint) {
+    private static func sendFlick(toNext: Bool, seconds: Double, width: CGFloat, to window: NSWindow, at point: NSPoint,
+                                  deliver: ((NSEvent) -> Void)? = nil) {
         let screenPoint = window.convertPoint(toScreen: point)
         let flipped = CGPoint(x: screenPoint.x, y: (NSScreen.screens.first?.frame.height ?? 0) - screenPoint.y)
         // Fingers moving left bring in the next space.
@@ -392,7 +393,7 @@ enum DebugBridge {
                 cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
                 cg.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: dx)
                 cg.timestamp = CGEventTimestamp(DispatchTime.now().uptimeNanoseconds)
-                if let event = NSEvent(cgEvent: cg) { window.sendEvent(event) }
+                if let event = NSEvent(cgEvent: cg) { if let deliver { deliver(event) } else { window.sendEvent(event) } }
             }
         }
     }
@@ -879,7 +880,7 @@ enum DebugBridge {
         case "fullscreen": controller.window?.toggleFullScreen(nil)
         case "settingsspaceedit":
             func rows(_ v: NSView) -> [SpaceSettingsRow] { (v as? SpaceSettingsRow).map { [$0] } ?? v.subviews.flatMap(rows) }
-            if let root = controller.tabManager.selectedTab?.settingsView { rows(root).first?.openEditor() }
+            if let root = controller.settingsView { rows(root).first?.openEditor() }
         case "saveprompt": if arg == "close" { SavePasswordPrompt.debugClose() } else { SavePasswordPrompt.debugPreview(in: controller) }
         case "select": controller.tabManager.select(at: Int(arg) ?? 0)
         // lightswatch <seconds> <path>: logs traffic light positions per frame and every AppKit move
@@ -1775,7 +1776,7 @@ enum DebugBridge {
             // Settings shows over it (JSON).
             let json = controller.tabManager.allTabs.map { tab -> [String: Any] in
                 ["title": tab.displayTitle, "url": tab.url?.absoluteString ?? "", "page": tab.webView?.url?.absoluteString ?? "",
-                 "settings": tab.settingsView != nil, "loading": tab.isLoading, "selected": tab === controller.tabManager.selectedTab,
+                 "settings": tab === controller.tabManager.selectedTab && controller.settingsView != nil, "loading": tab.isLoading, "selected": tab === controller.tabManager.selectedTab,
                  "picture": tab.snapshot != nil, "pictureDark": tab.snapshotIsDark.map { $0 ? "dark" : "light" } ?? "unknown",
                  "pictureStale": tab.snapshotIsStale(windowDark: controller.root.effectiveAppearance.isDark)]
             }
@@ -2244,6 +2245,7 @@ enum DebugBridge {
                 NSApp.postEvent(e, atStart: false)
             }
         case "listscroll": controller.sidebar.debugListScroll(Double(arg).map { CGFloat($0) })
+        case "sidebaranims": controller.sidebar.debugSettingsAnimations(to: arg)
         case "tlshot":
             if let image = (controller.window as? BrowserWindow)?.trafficLightsImage(), let tiff = image.tiffRepresentation,
                let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) {
@@ -2266,13 +2268,15 @@ enum DebugBridge {
             // "page": over the middle of the page instead.
             sendSwipe(arg, to: window, at: arg.split(separator: " ").contains("page") ? NSPoint(x: window.frame.width * 0.6, y: window.frame.height / 2) : NSPoint(x: 100, y: window.frame.height - 300))
         case "swipespace":
-            // swipespace next|prev [seconds]: a trackpad flick between spaces over the sidebar, 0.4 s by default.
+            // swipespace next|prev [seconds] [direct]: a trackpad flick between spaces over the sidebar, 0.4 s by
+            // default. direct: handed to the sidebar itself, for a window behind others the window server won't route to.
             guard let window = controller.window else { break }
             let f = arg.split(separator: " ")
             let seconds = f.dropFirst().first.flatMap { Double($0) } ?? 0.4
             let sidebar = controller.sidebar
             sendFlick(toNext: f.first != "prev", seconds: seconds, width: sidebar.bounds.width, to: window,
-                      at: sidebar.convert(NSPoint(x: sidebar.bounds.midX, y: sidebar.bounds.midY), to: nil))
+                      at: sidebar.convert(NSPoint(x: sidebar.bounds.midX, y: sidebar.bounds.midY), to: nil),
+                      deliver: f.contains("direct") ? { [weak sidebar] in _ = sidebar?.handleSwipe($0) } : nil)
         case "copylink": controller.copyPageURL(nil)
         case "zoomout": controller.zoomOut(nil)
         case "scrolllog": try? scrollLog.joined(separator: "\n").write(toFile: arg, atomically: true, encoding: .utf8)
@@ -2281,7 +2285,7 @@ enum DebugBridge {
         case "settingsprivacy": SettingsPage.open(.privacy, in: controller)
         // settingspane <name>: that pane of Settings (tabs, appearance…).
         case "settingspane": if let pane = SettingsPane(rawValue: arg) { SettingsPage.open(pane, in: controller) }
-        case "flipblocking": controller.tabManager.selectedTab?.settingsView?.debugFlipBlocking()
+        case "flipblocking": controller.settingsView?.debugFlipBlocking()
         case "shortcutrecord":
             // shortcutrecord <command name>: starts recording keys on that row of Settings › Shortcuts.
             func rows(in view: NSView) -> [ShortcutRow] { view.subviews.flatMap { ($0 as? ShortcutRow).map { [$0] } ?? rows(in: $0) } }
@@ -2450,9 +2454,9 @@ enum DebugBridge {
             let f = arg.split(separator: " ").map(String.init)
             if f.count == 2 { Task { await WebsiteData.clear(f[0] == "cache" ? .cache : .cookies, site: f[1], in: controller.tabManager.profile.store); debugLog("cleared \(f[0]) for \(f[1])") } }
         case "cmd": controller.commandBar.runAction(arg)
-        case "settingsfind": controller.tabManager.selectedTab?.settingsView?.debugFind(arg)
+        case "settingsfind": controller.settingsView?.debugFind(arg)
         // passwordfiller mn|iCloud: Settings › Passwords › Password manager (#248).
-        case "passwordfiller": controller.tabManager.selectedTab?.settingsView?.debugChoosePasswordFiller(arg)
+        case "passwordfiller": controller.settingsView?.debugChoosePasswordFiller(arg)
         // sitedata seed <count> | bench <path>: made-up sites in the profile of the space in front, or Settings'
         // list of what websites keep timed (#207).
         case "sitedata":
@@ -2460,14 +2464,14 @@ enum DebugBridge {
             let store = controller.tabManager.profile.store
             if f.first == "seed", let count = f.count > 1 ? Int(f[1]) : nil { Task { await SiteDataBench.seed(count, in: store) } }
             if f.first == "storage", let count = f.count > 1 ? Int(f[1]) : nil { Task { await SiteDataBench.seedStorage(count, in: store) } }
-            if f.first == "bench", f.count > 1, let settings = controller.tabManager.selectedTab?.settingsView {
+            if f.first == "bench", f.count > 1, let settings = controller.settingsView {
                 Task { await SiteDataBench.run(settings, to: f[1]) }
             } else if f.first != "seed", f.first != "storage" {
-                controller.tabManager.selectedTab?.settingsView?.debugSiteData(arg)
+                controller.settingsView?.debugSiteData(arg)
             }
         // flags find <text> | all | top: Settings › Developer › Feature Flags in the tab in front. flagset <key> on|off|default,
         // flagsreset: a WebKit feature flag changed, or all of them back to WebKit's (#173).
-        case "flags": controller.tabManager.selectedTab?.settingsView?.debugFlags(arg)
+        case "flags": controller.settingsView?.debugFlags(arg)
         case "flagset":
             let f = arg.split(separator: " ").map(String.init)
             if f.count == 2, let flag = FeatureFlags.flags?.first(where: { $0.key == f[0] }) {
@@ -2475,18 +2479,18 @@ enum DebugBridge {
             }
         case "flagsreset": FeatureFlags.reset()
         case "settingsstate":
-            // settingsstate <path>: what the Settings tab in front shows (JSON).
-            guard let state = controller.tabManager.selectedTab?.settingsView?.debugState,
+            // settingsstate <path>: what the Settings this window shows (JSON).
+            guard let state = controller.settingsView?.debugState,
                   let data = try? JSONSerialization.data(withJSONObject: state, options: [.prettyPrinted, .sortedKeys]) else { debugLog("settingsstate: no Settings in front"); break }
             try? data.write(to: URL(fileURLWithPath: arg))
         case "settingsprofile":
-            // settingsprofile <name>: chooses a profile in the Settings tab in front, as its menu does.
-            if let id = Library.shared.profiles.first(where: { $0.displayName == arg })?.id { controller.tabManager.selectedTab?.settingsView?.choose(profile: id) }
+            // settingsprofile <name>: chooses a profile in the Settings this window shows, as its menu does.
+            if let id = Library.shared.profiles.first(where: { $0.displayName == arg })?.id { controller.settingsView?.choose(profile: id) }
         case "savepasswords":
             // savepasswords on|off: the choice for the profile of the space in front, as Settings › Passwords makes it.
             PasswordCapture.setOffersToSave(arg == "on", in: controller.tabManager.profile)
         case "settingsbottom":
-            if let root = controller.tabManager.selectedTab?.settingsView,
+            if let root = controller.settingsView,
                // settingsbottom [column]: the page, or the column of sections (the narrower of the two).
                let scroll = root.subviews.compactMap({ $0 as? NSScrollView }).sorted(by: { $0.frame.width < $1.frame.width })[arg == "column" ? 0 : 1] as NSScrollView?,
                let document = scroll.documentView {
@@ -2812,7 +2816,7 @@ enum DebugBridge {
         case "settingsrows":
             // settingsrows <path>: Settings' space rows, as layout writes the sidebar's.
             func rows(_ v: NSView) -> [SpaceSettingsRow] { (v as? SpaceSettingsRow).map { [$0] } ?? v.subviews.flatMap(rows) }
-            if let root = controller.tabManager.selectedTab?.settingsView, let window = controller.window {
+            if let root = controller.settingsView, let window = controller.window {
                 let json = rows(root).map { row -> [String: Any] in
                     let r = row.convert(row.bounds, to: nil).flippedIn(window)
                     return ["name": "space:" + (Library.shared.space(row.spaceID)?.name ?? ""), "x": r.minX, "y": r.minY, "w": r.width, "h": r.height]

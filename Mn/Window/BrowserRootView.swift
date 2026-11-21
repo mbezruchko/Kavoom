@@ -362,6 +362,88 @@ final class BrowserRootView: SpaceFrameView {
             refreshGlassOcclusion()
         }
     }
+    /// Settings, while the window shows them (`BrowserWindowController.showSettings`): one card over the whole page
+    /// area, whatever pages and panes are under it, joined to the bar above the page as a page's card is, the bar
+    /// naming them. In split view, whose panes have their strips up in the bar, it covers the bar too.
+    let settingsCard = PageCardView()
+    private var settingsCoversBar: Bool { showsTopBar && tiles != nil }
+    /// Counts the card's comings and goings, so one that ends late leaves a later one be.
+    private var settingsShowing = 0
+    /// Where it goes: the page area, up to the bar's top when there's a bar.
+    private var settingsFrame: NSRect { showsTopBar ? Self.joined(pageAreaFrame, barTop: topBarFrame.minY) : pageAreaFrame }
+
+    /// Shows `view` on the Settings card, or takes the card away. It changes as the page does when you switch spaces
+    /// (`PageCardView.slideSpaces`), in depth: going in, the page lifts toward you as it goes and Settings come up from
+    /// under it; coming out, Settings step back into the stack and the page comes down onto them. The bar above stays.
+    /// With Reduce Motion they only fade, the same way.
+    func showSettings(_ view: NSView?, animated: Bool, completion: (@MainActor @Sendable () -> Void)? = nil) {
+        settingsShowing += 1
+        let showing = settingsShowing
+        let entering = view != nil
+        let pages = paneCards.filter { !$0.isHidden }
+        for layer in ([settingsCard] + pages).compactMap(\.layer) {
+            layer.removeAnimation(forKey: "settings.opacity")
+            layer.removeAnimation(forKey: "settings.transform")
+        }
+        if let view {
+            settingsCard.cover = view
+            settingsCard.isHidden = false
+            needsLayout = true
+            layoutSubtreeIfNeeded()
+        }
+        settingsCard.alphaValue = 1
+        let finish: @MainActor @Sendable () -> Void = { [weak self] in
+            // Opened again before this one ended: the card is theirs now.
+            guard let self, self.settingsShowing == showing else { return }
+            for layer in ([self.settingsCard] + pages).compactMap(\.layer) {
+                layer.removeAnimation(forKey: "settings.opacity")
+                layer.removeAnimation(forKey: "settings.transform")
+            }
+            if !entering {
+                self.settingsCard.isHidden = true
+                self.settingsCard.cover = nil
+            }
+            completion?()
+        }
+        guard animated, window?.isVisible == true else { finish(); return }
+        let still = !Tokens.Motion.reduceMotion
+        let curve = Tokens.Motion.spaceSwitch
+        let duration = still ? curve.duration * Tokens.Motion.debugSlowdown : Tokens.Motion.crossfade
+        let leaving = duration * Tokens.Motion.spaceLeaving, coming = duration * Tokens.Motion.spaceComing
+        let now = CACurrentMediaTime()
+        /// From `from` to `to` over `length`, `delay` in; held at `from` before and at `to` after, until `finish`.
+        func animate(_ card: NSView, _ keyPath: String, from: Any, to: Any, delay: TimeInterval, length: TimeInterval, timing: CAMediaTimingFunction) {
+            guard let layer = card.layer else { return }
+            let change = CABasicAnimation(keyPath: keyPath)
+            change.fromValue = from
+            change.toValue = to
+            change.beginTime = now + delay
+            change.duration = length
+            change.timingFunction = timing
+            change.fillMode = .both
+            change.isRemovedOnCompletion = false
+            layer.add(change, forKey: "settings." + keyPath)
+        }
+        /// The card at `scale` about its middle (its layer turns about its corner).
+        func scaled(_ card: NSView, _ scale: CGFloat) -> CATransform3D {
+            let middle = CGPoint(x: card.bounds.midX, y: card.bounds.midY)
+            return CATransform3DMakeAffineTransform(CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
+                                                                      tx: middle.x * (1 - scale), ty: middle.y * (1 - scale)))
+        }
+        let near = 1 + Tokens.Motion.spaceDepth, far = 1 - Tokens.Motion.spaceDepth
+        let going: [NSView] = entering ? pages : [settingsCard]
+        let comingIn: [NSView] = entering ? [settingsCard] : pages
+        for card in going {
+            animate(card, "opacity", from: 1, to: 0, delay: 0, length: leaving, timing: Tokens.Motion.easeOut)
+            if still { animate(card, "transform", from: CATransform3DIdentity, to: scaled(card, entering ? near : far), delay: 0, length: leaving, timing: curve.timing) }
+        }
+        for card in comingIn {
+            animate(card, "opacity", from: 0, to: 1, delay: coming, length: duration - coming, timing: Tokens.Motion.easeOut)
+            if still { animate(card, "transform", from: scaled(card, entering ? far : near), to: CATransform3DIdentity, delay: coming, length: duration - coming, timing: curve.timing) }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: finish)
+    }
+
     /// The second page in split view.
     let secondCard = PageCardView()
     /// A tile group's third and fourth pages (#160).
@@ -608,9 +690,10 @@ final class BrowserRootView: SpaceFrameView {
             handle.isHidden = true
             addSubview(handle)
         }
+        settingsCard.isHidden = true
+        addSubview(settingsCard)
         topBar.isHidden = true
         addSubview(topBar)
-
 
         // Never so narrow (or short) that a pane's header loses its buttons: a share of the window, and points too.
         columnHandle.onDrag = { [weak self] x in
@@ -999,6 +1082,26 @@ final class BrowserRootView: SpaceFrameView {
             paneCards[zoomed].band = 0
             paneCards[zoomed].frame = zoomFrame
             zoomScrim.frame = cardFrame
+        }
+        if !settingsCard.isHidden {
+            settingsCard.isEdgeToEdge = isEdgeToEdge
+            squareCorners(of: settingsCard)
+            settingsCard.isAttached = sidebarVisible && Self.isBorderless
+            let frame = settingsFrame
+            settingsCard.frame = frame
+            settingsCard.band = settingsCoversBar ? 0 : frame.height - pageAreaFrame.height
+            let above = settingsCoversBar
+            if let card = subviews.firstIndex(of: settingsCard), let bar = subviews.firstIndex(of: topBar), (card > bar) != above {
+                addSubview(settingsCard, positioned: above ? .above : .below, relativeTo: topBar)
+            }
+            // Out over the page, the sidebar holds Settings' sections the whole time they show: what they open is laid
+            // out in the room beside it rather than under it.
+            var beside = (leading: CGFloat(0), trailing: CGFloat(0))
+            if isSidebarFloatingVisible {
+                let sidebar = sidebarFrame
+                if sidebarOnRight { beside.trailing = max(0, frame.maxX - sidebar.minX) } else { beside.leading = max(0, sidebar.maxX - frame.minX) }
+            }
+            (settingsCard.cover as? SettingsView)?.sideInsets = beside
         }
         if showsSidePanel {
             let frame = sidePanelFrame
@@ -1577,6 +1680,8 @@ final class BrowserRootView: SpaceFrameView {
         edgeReveal.shown(show, at: ProcessInfo.processInfo.systemUptime, settling: slide)
         watchPointer(show)
         let target = sidebarFrame
+        // Settings make room beside it as it comes out over them, and take it back as it goes.
+        if !settingsCard.isHidden { needsLayout = true }
         // Frames are final at once; only the drawing slides, the card whole (its glass, color, shadow and rows) as one
         // layer, with nothing laid out on the way. The real traffic lights can't follow, so a picture of them rides
         // inside the sidebar until the slide ends.

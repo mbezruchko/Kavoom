@@ -121,6 +121,10 @@ extension Label {
 class ListItem: InteractiveView {
     private let icon = NSImageView()
     private let label: Label
+    private let symbol: String
+    /// In the window's sidebar (Settings' sections there): the sidebar's rows' type, icon column and fills, at its
+    /// size (`Tokens.Sidebar.size`).
+    var inSidebar = false { didSet { if inSidebar != oldValue { refreshSidebarSize() } } }
     /// Quiet text at the trailing end: how many are in it.
     private let count = Label("", font: Tokens.Font.body(), color: Tokens.Color.textTertiary)
     let title: String
@@ -142,6 +146,7 @@ class ListItem: InteractiveView {
 
     init(title: String, symbol: String) {
         self.title = title
+        self.symbol = symbol
         label = Label(title, font: Tokens.Font.row(), color: Tokens.Color.textPrimary)
         super.init(frame: .zero)
         pressScales = true
@@ -159,8 +164,25 @@ class ListItem: InteractiveView {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    /// The type and the symbol for where it is: a page's, or the sidebar's at the size chosen for it.
+    func refreshSidebarSize() {
+        label.font = inSidebar ? Tokens.Font.sidebarRow() : Tokens.Font.row()
+        icon.image = Tokens.Symbol.image(symbol, size: inSidebar ? Tokens.Sidebar.scaled(Tokens.Symbol.row) : Tokens.Symbol.row)
+        layer?.cornerRadius = inSidebar ? Tokens.Sidebar.rowRadius : Tokens.Radius.row
+        needsLayout = true
+        stateDidChange(animated: false)
+    }
+
     override func layout() {
         super.layout()
+        if inSidebar, !isCompact {
+            // As a tab's row: its icon the sidebar's inset in, the title the icon gap after it.
+            let side = Tokens.Sidebar.favicon
+            icon.frame = NSRect(x: SidebarRowView.inset, y: (bounds.height - side) / 2, width: side, height: side)
+            let x = icon.frame.maxX + SidebarRowView.titleOffset
+            label.frame = NSRect(x: x, y: label.centeredY(in: bounds.height), width: max(0, bounds.width - x - SidebarRowView.inset), height: label.lineHeight)
+            return
+        }
         let side = Tokens.Metric.favicon
         if isCompact {
             icon.frame = NSRect(x: (bounds.width - side) / 2, y: (bounds.height - side) / 2, width: side, height: side)
@@ -178,8 +200,10 @@ class ListItem: InteractiveView {
 
     override func stateDidChange(animated: Bool) {
         let accent = Brand.Theme.for(self).accent
+        let pressed = inSidebar ? Tokens.Chrome.pressed : Tokens.Color.pressedFill
+        let hovered = inSidebar ? Tokens.Chrome.hover : Tokens.Color.hoverFill
         let fill: NSColor? = isSelected ? (drawsSelection ? accent.withAlphaComponent(isPressed ? Tokens.Color.selectionPressedAlpha : Tokens.Color.selectionAlpha) : nil)
-            : isPressed ? Tokens.Color.pressedFill : isHovered ? Tokens.Color.hoverFill : nil
+            : isPressed ? pressed : isHovered ? hovered : nil
         layer?.set(backgroundColor: fill.map { cgColor($0) }, animated: animated && !isHovered)
         icon.contentTintColor = isSelected ? accent : Tokens.Color.icon
     }
