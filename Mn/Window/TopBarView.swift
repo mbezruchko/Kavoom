@@ -50,8 +50,11 @@ final class TopBarView: NSView {
     var pageColor: NSColor? {
         didSet {
             guard pageColor != oldValue else { return }
-            appearance = PageBar.inkAppearance(on: pageColor).flatMap(NSAppearance.init(named:))
-            refreshOnPage()
+            // Only when the ink turns: a new appearance, even the same one, has the whole bar draw itself again, and
+            // mid-swipe the color changes on every step.
+            let ink = PageBar.inkAppearance(on: pageColor)
+            if appearance?.name != ink { appearance = ink.flatMap(NSAppearance.init(named:)) }
+            if (pageColor == nil) != (oldValue == nil) { refreshOnPage() }
         }
     }
 
@@ -97,12 +100,29 @@ final class TopBarView: NSView {
 
     /// Shows the site in the pill, named as in the sidebar address (History, a file name) or the new tab prompt, with
     /// the not-secure mark when needed.
-    func showPage(url: URL?, notSecure: Bool) {
-        let name = AddressView.name(of: url)
-        // A new tab's address is empty: its page has the field to search or type in.
-        pill.text = url == nil ? "" : name.isEmpty ? String(localized: "Search or enter address", comment: "Placeholder of the address in the sidebar, on a new tab.") : name
+    /// `change`: the page comes with a switch between spaces, its address in the old one's place as the page itself
+    /// changes, from as far as a swipe had already taken it.
+    func showPage(url: URL?, notSecure: Bool, change: (from: CGFloat, duration: TimeInterval, timing: CAMediaTimingFunction)? = nil) {
+        let text = Self.pillText(for: url)
+        if let change {
+            pill.change(to: text, from: change.from, duration: change.duration, timing: change.timing)
+        } else {
+            pill.endIncoming(animated: false)
+            pill.text = text
+        }
         pill.notSecure = notSecure && url != nil
         needsLayout = true
+    }
+
+    /// Mid-swipe between spaces: the other space's page's address coming in over this one `share` of the way.
+    func peekPage(url: URL?, share: CGFloat) {
+        pill.showIncoming(share > 0 ? Self.pillText(for: url) : nil, share: share)
+    }
+
+    /// What the address says for `url`. A new tab's is empty: its page has the field to search or type in.
+    private static func pillText(for url: URL?) -> String {
+        let name = AddressView.name(of: url)
+        return url == nil ? "" : name.isEmpty ? String(localized: "Search or enter address", comment: "Placeholder of the address in the sidebar, on a new tab.") : name
     }
 
     /// Liquid Glass under the leading buttons, grouped as macOS 26 groups a toolbar's: one capsule for the sidebar's

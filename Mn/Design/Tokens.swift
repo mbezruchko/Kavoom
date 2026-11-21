@@ -732,15 +732,24 @@ enum Tokens {
         /// A download thrown into its button: a slow, high lob you can follow, the one movement past `large`.
         static let flight: TimeInterval = 1.1
         static let enterScale: CGFloat = 0.96
-        /// How far a page steps back into the stack or lifts out of it as you switch spaces (`PageCardView.slideSpaces`),
-        /// the share of the switch the page that leaves takes to go (about `exit` of `large`), and when the new one starts
-        /// to come: as the last few percent of the old one go, so neither a blank card nor the two pages together shows.
-        static let spaceDepth: CGFloat = 0.03
+        /// How far a page steps back into the stack or lifts out of it as you switch spaces (`PageCardView.slideSpaces`):
+        /// both pages move, so a little each, felt rather than seen. `spaceLeaving` and `spaceComing`: Settings' card
+        /// ground coming over the page (about `exit` of `large`), and their section coming over it as the last of the
+        /// page goes (`BrowserRootView.showSettings`).
+        static let spaceDepth: CGFloat = 0.015
+        /// Whether the page that comes moves too, or stands in its place as the one leaving goes off it.
+        static let spaceComingMoves = false
+        /// The share of the switch the page that leaves takes to go off the new one: gone by its middle, leaving the new
+        /// one under its shade (`spaceShade`).
+        static let spaceGoing: Double = 0.5
+        /// How far the new page is shaded by its own color as a switch starts. The shade lifts over the rest of the
+        /// switch on the drawer's curve, slower and slower to the end, so the page settles into its own light rather
+        /// than lighting up at the last moment, a flash.
+        static let spaceShade: CGFloat = 0.7
+        /// When in the switch the shade starts to lift: as the last of the old page goes, so it's seen.
+        static let spaceShadeLifts: Double = 0.3
         static let spaceLeaving: Double = 0.4
         static let spaceComing: Double = 0.3
-        /// How far Settings' sections come in from the side over the sidebar's rows, and the rows step back, as a
-        /// level down is entered (`SidebarView.showSettings`).
-        static let settingsPush: CGFloat = 24
         static let exitScale: CGFloat = 0.98
         /// How far a bar attached to an edge (the find bar, a toast) slides in from it; it leaves half as far.
         static let edgeOffset: CGFloat = 6

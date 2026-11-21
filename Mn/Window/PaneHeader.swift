@@ -374,6 +374,88 @@ final class PaneAddressView: InteractiveView {
         }
     }
 
+    // MARK: Another page's address coming in
+
+    /// Another page's address over this one, partway, as the space's name changes in the sidebar between spaces: the
+    /// two cross-fade where they stand. A swipe's look (`showIncoming`), or the switch itself (`change`).
+    private let otherLabel: Label = {
+        let label = Label("", font: .systemFont(ofSize: Tokens.Pane.addressText + 2), color: Tokens.Color.textSecondary)
+        label.isHidden = true
+        label.setAccessibilityElement(false)
+        return label
+    }()
+    private enum Crossing { case none, looking, changing(Int) }
+    private var crossing = Crossing.none
+    private var crossings = 0
+
+    /// Mid-swipe: `incoming` over this address `share` of the way. Nil or none of the way: this one alone again.
+    func showIncoming(_ incoming: String?, share: CGFloat) {
+        guard let incoming, share > 0 else { endIncoming(animated: true); return }
+        crossing = .looking
+        if otherLabel.stringValue != incoming || otherLabel.isHidden {
+            otherLabel.stringValue = incoming
+            otherLabel.isHidden = false
+            needsLayout = true
+        }
+        let share = min(share, 1)
+        Tokens.Motion.withoutAnimation {
+            for view in [label, mark] as [NSView] { view.layer?.removeAnimation(forKey: "address.opacity"); view.alphaValue = 1 - share }
+            otherLabel.layer?.removeAnimation(forKey: "address.opacity")
+            otherLabel.alphaValue = share
+        }
+    }
+
+    /// A swipe called off: the address comes back as the lists spring home.
+    func endIncoming(animated: Bool) {
+        guard case .looking = crossing else { return }
+        crossing = .none
+        let shown = otherLabel.alphaValue
+        Tokens.Motion.withoutAnimation {
+            for view in [label, mark] as [NSView] { view.alphaValue = 1 }
+            otherLabel.alphaValue = 0
+            otherLabel.isHidden = true
+        }
+        guard animated, shown > 0 else { return }
+        let length = Tokens.Motion.swipeSettle.duration * Tokens.Motion.debugSlowdown
+        for view in [label, mark] as [NSView] { Self.fade(view, from: 1 - shown, length: length, timing: Tokens.Motion.swipeSettle.timing) }
+    }
+
+    /// The address becomes `newText`, from `share` of the way there (a swipe let go partway), over `duration`: the
+    /// old one goes as the new one comes, where they stand.
+    func change(to newText: String, from share: CGFloat, duration: TimeInterval, timing: CAMediaTimingFunction) {
+        let old = label.stringValue
+        crossings += 1
+        let mine = crossings
+        crossing = .changing(mine)
+        let share = min(max(share, 0), 1)
+        otherLabel.stringValue = old
+        otherLabel.isHidden = old.isEmpty || old == newText
+        text = newText
+        layoutSubtreeIfNeeded()
+        Tokens.Motion.withoutAnimation {
+            for view in [label, mark] as [NSView] { view.alphaValue = 1 }
+            otherLabel.alphaValue = 0
+        }
+        guard !otherLabel.isHidden, duration > 0 else { otherLabel.isHidden = true; crossing = .none; return }
+        for view in [label, mark] as [NSView] { Self.fade(view, from: share, length: duration, timing: timing) }
+        Self.fade(otherLabel, from: 1 - share, length: duration, timing: timing)
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self] in
+            guard let self, case .changing(let now) = self.crossing, now == mine else { return }
+            self.crossing = .none
+            self.otherLabel.isHidden = true
+        }
+    }
+
+    /// From `from` to what it is now, over `length`.
+    private static func fade(_ view: NSView, from: CGFloat, length: TimeInterval, timing: CAMediaTimingFunction) {
+        guard let layer = view.layer else { return }
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = Float(from)
+        fade.duration = length
+        fade.timingFunction = timing
+        layer.add(fade, forKey: "address.opacity")
+    }
+
     private func refreshAccessibilityLabel() {
         let name = text.isEmpty ? String(localized: "Address", comment: "VoiceOver name of the address in a split view page's strip, while it has none.") : text
         setAccessibilityLabel(notSecure && !text.isEmpty ? String(localized: "\(name), \(SitePanel.notSecure)", comment: "Accessibility label of the address in the sidebar on a plain http page: the site, then that it's not secure.") : name)
@@ -416,6 +498,7 @@ final class PaneAddressView: InteractiveView {
         layer?.cornerRadius = Tokens.Radius.control
         layer?.cornerCurve = .continuous
         addSubview(label)
+        addSubview(otherLabel)
         mark.image = Tokens.Symbol.image(SitePanel.notSecureSymbol, size: Tokens.Symbol.inline)
         mark.imageScaling = .scaleNone
         mark.contentTintColor = Tokens.Color.textTertiary
@@ -456,6 +539,12 @@ final class PaneAddressView: InteractiveView {
         let shown = fits || host == text ? text : host
         if label.stringValue != shown { label.stringValue = shown }
         label.lineBreakMode = shown == text && fits ? .byTruncatingMiddle : AddressView.lineBreak(forName: shown)
+        // The other address in the same place, in the same type and ink, cut the same way.
+        otherLabel.frame = label.frame
+        otherLabel.font = label.font
+        otherLabel.textColor = label.textColor
+        otherLabel.alignment = label.alignment
+        otherLabel.lineBreakMode = AddressView.lineBreak(forName: otherLabel.stringValue)
         toolTip = shown == text && fits ? nil : text
         guard notSecure else { return }
         if spansRoom {

@@ -511,12 +511,13 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
 - **Settings** are no tab: ⌘, (or mn://settings) puts their sections in the sidebar in place of the space's rows, as
   the sidebar's own rows (its size, its card on the chosen one, its section labels), "Settings" where the space's
   name is, and the chosen section on one card over the pages and the bar above them, whatever panes are under it.
-  The sections come in from the side as a level down does (`Motion.settingsPush`, the space switch's curve) while
-  the space's rows step back and fade; with Reduce Motion they only fade. Out again: Esc, the back arrow in
+  The sections slide in as the next space's rows do, a whole width from the right as the space's go off to the left
+  (the space switch's curve), and the chosen section changes in depth as a page does on a space switch: the card's
+  ground comes over the page and Settings settle down onto it; with Reduce Motion they only fade. Out again: Esc, the back arrow in
   Downloads' place (Downloads' circle, the arrow turned back), two fingers back over the sidebar, ⌘W or ⌘[, or any
   page coming forward (a tab, ⌘T, a link from another app, another space). The sidebar keeps its own ways with them
-  in it: docked, hidden or sliding out, ⌘S as ever; hidden, it slides out for a moment as they open, to show where
-  they went. The bar above the page names them, and the card joins it as a page's does; in split view, whose strips
+  in it: docked, hidden or sliding out, ⌘S as ever; hidden, it slides out as they open and stays out while they
+  show, the section laid out beside it. The bar above the page names them, and the card joins it as a page's does; in split view, whose strips
   are up in the bar, the card covers the bar too.
 - **Floating panel** (`FloatingPanelView`): opaque, near white by day and a deep gray at night, each leaning just
   perceptibly toward the window's space (`Brand.Theme.panel`), so the panel belongs to it and text always reads.

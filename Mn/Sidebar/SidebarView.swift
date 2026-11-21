@@ -2422,7 +2422,15 @@ final class SidebarView: NSView {
 
     /// The gesture is sideways: from here the list follows the fingers. Caught while still settling from the last
     /// swipe, it's picked up from where it is on screen.
+    #if DEBUG
+    /// Testing builds: how evenly the frames come through a swipe between spaces and its landing (debug.log).
+    private let swipeMeter = DeskMeter("swipe")
+    #endif
+
     private func startTracking() {
+        #if DEBUG
+        swipeMeter.begin("track", in: self)
+        #endif
         swipeState = .tracking
         swipeSamples = []
         var shown = Self.shownSlide(scrollView)
@@ -2513,6 +2521,9 @@ final class SidebarView: NSView {
         let direction = cancelled ? 0 : SpaceSwipe.landing(offset: swipeTarget, velocity: velocity, width: bounds.width)
         let neighbor = direction < 0 ? swipeNeighbors.left : direction > 0 ? swipeNeighbors.right : nil
         if neighbor != nil {
+            #if DEBUG
+            swipeMeter.mark("land")
+            #endif
             // The switch slides the new list in from where the neighbor is now (transitionList).
             landingVelocity = velocity
             if onSwipeSpace?(direction) == true { return }

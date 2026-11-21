@@ -373,15 +373,17 @@ final class BrowserRootView: SpaceFrameView {
     private var settingsFrame: NSRect { showsTopBar ? Self.joined(pageAreaFrame, barTop: topBarFrame.minY) : pageAreaFrame }
 
     /// Shows `view` on the Settings card, or takes the card away. It changes as the page does when you switch spaces
-    /// (`PageCardView.slideSpaces`), in depth: going in, the page lifts toward you as it goes and Settings come up from
-    /// under it; coming out, Settings step back into the stack and the page comes down onto them. The bar above stays.
-    /// With Reduce Motion they only fade, the same way.
+    /// (`PageCardView.slideSpaces`), in depth, with only what's on top moving and never past its place: going in, the
+    /// card's ground comes over the page as it goes and Settings settle down onto it from just above; coming out,
+    /// Settings lift off and go, and the ground after them, the page coming back under it. The bar above stays. With
+    /// Reduce Motion they only fade, the same way.
     func showSettings(_ view: NSView?, animated: Bool, completion: (@MainActor @Sendable () -> Void)? = nil) {
         settingsShowing += 1
         let showing = settingsShowing
         let entering = view != nil
-        let pages = paneCards.filter { !$0.isHidden }
-        for layer in ([settingsCard] + pages).compactMap(\.layer) {
+        let content = view ?? settingsCard.cover
+        let moving = [settingsCard, content].compactMap { $0 }
+        for layer in moving.compactMap(\.layer) {
             layer.removeAnimation(forKey: "settings.opacity")
             layer.removeAnimation(forKey: "settings.transform")
         }
@@ -395,7 +397,7 @@ final class BrowserRootView: SpaceFrameView {
         let finish: @MainActor @Sendable () -> Void = { [weak self] in
             // Opened again before this one ended: the card is theirs now.
             guard let self, self.settingsShowing == showing else { return }
-            for layer in ([self.settingsCard] + pages).compactMap(\.layer) {
+            for layer in moving.compactMap(\.layer) {
                 layer.removeAnimation(forKey: "settings.opacity")
                 layer.removeAnimation(forKey: "settings.transform")
             }
@@ -405,15 +407,15 @@ final class BrowserRootView: SpaceFrameView {
             }
             completion?()
         }
-        guard animated, window?.isVisible == true else { finish(); return }
+        guard animated, window?.isVisible == true, let content else { finish(); return }
         let still = !Tokens.Motion.reduceMotion
         let curve = Tokens.Motion.spaceSwitch
         let duration = still ? curve.duration * Tokens.Motion.debugSlowdown : Tokens.Motion.crossfade
         let leaving = duration * Tokens.Motion.spaceLeaving, coming = duration * Tokens.Motion.spaceComing
         let now = CACurrentMediaTime()
         /// From `from` to `to` over `length`, `delay` in; held at `from` before and at `to` after, until `finish`.
-        func animate(_ card: NSView, _ keyPath: String, from: Any, to: Any, delay: TimeInterval, length: TimeInterval, timing: CAMediaTimingFunction) {
-            guard let layer = card.layer else { return }
+        func animate(_ shown: NSView, _ keyPath: String, from: Any, to: Any, delay: TimeInterval, length: TimeInterval, timing: CAMediaTimingFunction) {
+            guard let layer = shown.layer else { return }
             let change = CABasicAnimation(keyPath: keyPath)
             change.fromValue = from
             change.toValue = to
@@ -424,22 +426,21 @@ final class BrowserRootView: SpaceFrameView {
             change.isRemovedOnCompletion = false
             layer.add(change, forKey: "settings." + keyPath)
         }
-        /// The card at `scale` about its middle (its layer turns about its corner).
-        func scaled(_ card: NSView, _ scale: CGFloat) -> CATransform3D {
-            let middle = CGPoint(x: card.bounds.midX, y: card.bounds.midY)
+        /// Settings at `scale` about their middle, inside their card, which cuts them to its shape.
+        func scaled(_ shown: NSView, _ scale: CGFloat) -> CATransform3D {
+            let middle = CGPoint(x: shown.bounds.midX, y: shown.bounds.midY)
             return CATransform3DMakeAffineTransform(CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
                                                                       tx: middle.x * (1 - scale), ty: middle.y * (1 - scale)))
         }
-        let near = 1 + Tokens.Motion.spaceDepth, far = 1 - Tokens.Motion.spaceDepth
-        let going: [NSView] = entering ? pages : [settingsCard]
-        let comingIn: [NSView] = entering ? [settingsCard] : pages
-        for card in going {
-            animate(card, "opacity", from: 1, to: 0, delay: 0, length: leaving, timing: Tokens.Motion.easeOut)
-            if still { animate(card, "transform", from: CATransform3DIdentity, to: scaled(card, entering ? near : far), delay: 0, length: leaving, timing: curve.timing) }
-        }
-        for card in comingIn {
-            animate(card, "opacity", from: 0, to: 1, delay: coming, length: duration - coming, timing: Tokens.Motion.easeOut)
-            if still { animate(card, "transform", from: scaled(card, entering ? far : near), to: CATransform3DIdentity, delay: coming, length: duration - coming, timing: curve.timing) }
+        let near = 1 + Tokens.Motion.spaceDepth
+        if entering {
+            animate(settingsCard, "opacity", from: 0, to: 1, delay: 0, length: leaving, timing: Tokens.Motion.easeOut)
+            animate(content, "opacity", from: 0, to: 1, delay: coming, length: duration - coming, timing: Tokens.Motion.easeOut)
+            if still { animate(content, "transform", from: scaled(content, near), to: CATransform3DIdentity, delay: coming, length: duration - coming, timing: curve.timing) }
+        } else {
+            animate(content, "opacity", from: 1, to: 0, delay: 0, length: leaving, timing: Tokens.Motion.easeOut)
+            if still { animate(content, "transform", from: CATransform3DIdentity, to: scaled(content, near), delay: 0, length: leaving, timing: curve.timing) }
+            animate(settingsCard, "opacity", from: 1, to: 0, delay: coming, length: duration - coming, timing: Tokens.Motion.easeOut)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: finish)
     }
@@ -998,9 +999,11 @@ final class BrowserRootView: SpaceFrameView {
         let before = (color: pageColor, painted: paintsTopBar)
         pageColor = color
         topBar.pageColor = paintsTopBar ? barColor : nil
-        // The same color again (asked on every load, navigation and color report, mostly unchanged) leaves the
-        // window's layout alone: laying the whole window out each time kept the main thread busy (#89).
-        if before.color != color || before.painted != paintsTopBar { needsLayout = true }
+        // Only whether the bar is painted lays the window out (the card reaches up under it or doesn't); its color is
+        // the bar's and the card's alone. Laying the whole window out for each color kept the main thread busy: on
+        // every load and color report (#89), and on every step of a swipe between spaces, whose bar changes color with
+        // the page.
+        if before.painted != paintsTopBar { needsLayout = true }
         refreshGlassOcclusion()
     }
 

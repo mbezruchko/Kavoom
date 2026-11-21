@@ -422,8 +422,13 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             curve = Tokens.Motion.Curve(duration: curve.duration * Tokens.Motion.debugSlowdown, bounce: curve.bounce, timing: curve.timing)
             #endif
             root.card.spaceSwitch = PageCardView.SpaceSwitch(direction: CGFloat((newIndex - oldIndex).signum()), curve: curve)
+            // The bar's address changes with the page, from as far as a swipe had taken it.
+            addressSwitch = (swipeLookShare ?? 0, curve)
             // Only for the page this switch brings: a switch that keeps the page (a favorite open in both) doesn't move it.
-            DispatchQueue.main.async { [weak self] in self?.root.card.spaceSwitch = nil }
+            DispatchQueue.main.async { [weak self] in
+                self?.root.card.spaceSwitch = nil
+                self?.addressSwitch = nil
+            }
         }
         // The slide goes to Core Animation first, so it carries on from the fingers at once: the new color (and with
         // it light or dark, which restyles everything) follows a moment later, and the page after that (tens of
@@ -434,6 +439,21 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         applySpaceColor(animated: true, crossFadesMode: false)
         desk.spaceChanged()
         CATransaction.flush()
+        prepareSwipePictures()
+    }
+
+    /// Once a switch has settled, the pictures of the pages either side are made ahead, for a swipe's first step.
+    private func prepareSwipePictures() {
+        swipePictureWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, !self.tabManager.isPrivate else { return }
+            let spaces = Library.shared.spaces
+            guard let at = spaces.firstIndex(where: { $0.id == self.tabManager.currentSpaceID }) else { return }
+            let pictures = [at - 1, at + 1].filter(spaces.indices.contains).compactMap { self.tabManager.selectedTab(in: spaces[$0].id)?.snapshot }
+            PageCardView.PeekPicture.prepareAhead(pictures, colorSpace: self.window?.colorSpace?.cgColorSpace)
+        }
+        swipePictureWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
     }
 
     /// A favorite held over another space's dot opens that space after a beat, so it can be dropped among that
@@ -656,6 +676,12 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     /// Whether the window shows a look partway to another space, mid-swipe.
     private var showsSwipeLook = false
+    /// How far that look has come, for the switch it lands on to go on from.
+    private var swipeLookShare: CGFloat?
+    /// Making the pictures for the next swipe, once a switch has settled (`prepareSwipePictures`).
+    private var swipePictureWork: DispatchWorkItem?
+    /// A switch between spaces under way, for the bar's address to change with the page: from how far, on what curve.
+    private var addressSwitch: (from: CGFloat, curve: Tokens.Motion.Curve)?
 
     /// Mid-swipe: the window's look `share` of the way to `id`'s, as far as the fingers have pulled that space in. Nil
     /// or none of the way: the current space's own again, as when a swipe is called off.
@@ -664,7 +690,20 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         let space = tabManager.currentSpace
         guard let id, id != space.id, share > 0, let next = Library.shared.space(id) else {
             if showsSwipeLook { applySpaceColor(animated: true, crossFadesMode: false) }
+            root.card.endPeek(animated: true)
+            root.topBar.peekPage(url: nil, share: 0)
+            swipeLookShare = nil
             return
+        }
+        // The page changes with the lists too, as far as they've come: a picture of the other space's page in.
+        if root.tiles == nil, !desk.isVisible, !showsSettings {
+            let spaces = Library.shared.spaces
+            let way = (spaces.firstIndex { $0.id == id } ?? 0) - (spaces.firstIndex { $0.id == space.id } ?? 0)
+            let tab = tabManager.selectedTab(in: id)
+            root.card.peekSpace(direction: CGFloat(way.signum()), share: share, picture: tab?.snapshot,
+                                ground: tab?.pageColor ?? EmptyPage.ground(for: next, isPrivate: false))
+            root.topBar.peekPage(url: tab?.url, share: share)
+            swipeLookShare = share
         }
         showsSwipeLook = true
         let (color, end) = root.paint(space, toward: next, share: share)
@@ -719,6 +758,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             // Another page coming forward (a tab chosen from the keyboard, ⌘T, a link from another app, another
             // space) comes out from under Settings, rather than changing out of sight behind them.
             closeSettings()
+            // The page left behind gets its picture as it goes: the next swipe's, made ahead once it has.
+            prepareSwipePictures()
             // A peek is a look from the page you were on: going to another tab or space puts it away.
             peek.close()
             // Reader stays over its pane when you click into the other half of the split; anywhere else, it goes.
@@ -738,14 +779,31 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
                 }
             }
         }
+        // A switch between spaces: what's seen changing (the page, its address, the bar's color) goes first, and to
+        // Core Animation at once; the rest waits a turn of the run loop, so the landing never holds the window still
+        // in one long piece, and a swipe begun right after is followed from its first step.
+        let switching = addressSwitch != nil
         showPages()
+        sidebar.update(tab: tab)
+        showBarAddress(of: tab)
+        paintTopBar()
+        guard switching else { finishShowingSelectedTab(tab); return }
+        // To Core Animation now, as the lists' slide went: the page's change, its address and the bar start with the
+        // lists, rather than waiting on the rest and then jumping ahead.
+        CATransaction.flush()
+        DispatchQueue.main.async { [weak self, weak tab] in
+            guard let self, self.tabManager.selectedTab === tab else { return }
+            self.finishShowingSelectedTab(tab)
+        }
+    }
+
+    /// The rest of a tab coming forward, after its page and address: the sidebar's rows, the favorites, the title,
+    /// the extensions' buttons, the mini player and the rest.
+    private func finishShowingSelectedTab(_ tab: Tab?) {
         // Shown in a pane some other way (split beside the page you're on): the mini player lets it go.
         miniPlayer.tabsChanged()
         // Back on the tab whose video went to the mini player: return it to the page.
         AutoPictureInPicture.shared.reconsider()
-        sidebar.update(tab: tab)
-        showBarAddress(of: tab)
-        paintTopBar()
         // A collapsed pinned section and a folded tab group (#209) show the current tab, so they update with the
         // selection.
         let space = tabManager.currentSpaceID
@@ -1410,10 +1468,15 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     /// The bar above the page in the shown page's color (`Tab.pageColor`). None over what covers the page (a PDF,
     /// Settings, Reader), which has a color of its own: the bar is the plain one then.
-    /// The bar above the page names the page shown, or Settings while they show.
+    /// The bar above the page names the page shown, or Settings while they show. Brought by a switch between spaces,
+    /// it changes as the page does.
     func showBarAddress(of tab: Tab?) {
         if showsSettings { root.topBar.showPage(url: SettingsPage.url, notSecure: false); return }
-        root.topBar.showPage(url: tab?.url, notSecure: tab?.isNotSecure ?? false)
+        let change = addressSwitch.map { switching in
+            (from: switching.from, duration: switching.curve.duration * Double(1 - min(max(switching.from, 0), 1)), timing: switching.curve.timing)
+        }
+        addressSwitch = nil
+        root.topBar.showPage(url: tab?.url, notSecure: tab?.isNotSecure ?? false, change: change)
     }
 
     func paintTopBar() {
