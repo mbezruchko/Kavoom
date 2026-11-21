@@ -1723,8 +1723,13 @@ final class SidebarView: NSView {
     /// fingers), and the list keeps showing the space you left until it's out of sight. Then the list takes the new
     /// space and the pane goes, a swap that doesn't show, made once nothing is moving. `snapshot`, a picture of the old
     /// list, is only for a switch in the middle of a drag, when the list itself has to change at once.
+    /// The curve the last switch's lists slid on, for the page to change in step (`PageCardView.SpaceSwitch`). Nil when
+    /// nothing slid.
+    private(set) var lastSlide: Tokens.Motion.Curve?
+
     func transitionList(direction: CGFloat, from old: UUID?, snapshot: NSImage? = nil) {
         let width = bounds.width
+        lastSlide = nil
         let home = Tokens.Sidebar.edge
         // Where the list on screen is now: as the fingers left it, or partway through the last switch.
         var from = scrollView.frame.minX - home + Self.shownSlide(scrollView)
@@ -1783,6 +1788,7 @@ final class SidebarView: NSView {
         }
         let curve = landing == nil ? Tokens.Motion.spaceSwitch : Tokens.Motion.swipeSettle
         let velocity = landing ?? 0
+        lastSlide = curve
         // The new list arrives from beside the old, at the fingers' speed after a swipe.
         let duration = Tokens.Motion.slide(incoming.scroll, fromOffsetX: side * width + from, curve: curve, fromKeyboard: true, velocity: velocity)
         // The old one leaves the other way, a width over, side by side with it.

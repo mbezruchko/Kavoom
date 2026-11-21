@@ -403,6 +403,18 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         sidebar.currentSpaceID = tabManager.currentSpaceID
         sidebar.reloadSpaces(current: tabManager.currentSpaceID)
         sidebar.transitionList(direction: CGFloat((newIndex - oldIndex).signum()), from: old, snapshot: snapshot)
+        // The page changes in step with the lists (`PageCardView.slideSpaces`), on one card: a split's or the Desk's
+        // pages don't.
+        if newIndex != oldIndex, old != nil, root.tiles == nil, !desk.isVisible, !sidebar.list.isDragging {
+            var curve = sidebar.lastSlide ?? Tokens.Motion.spaceSwitch
+            #if DEBUG
+            // MN_SLOW_ANIMATIONS: the page's change too, to look at it.
+            curve = Tokens.Motion.Curve(duration: curve.duration * Tokens.Motion.debugSlowdown, bounce: curve.bounce, timing: curve.timing)
+            #endif
+            root.card.spaceSwitch = PageCardView.SpaceSwitch(direction: CGFloat((newIndex - oldIndex).signum()), curve: curve)
+            // Only for the page this switch brings: a switch that keeps the page (a favorite open in both) doesn't move it.
+            DispatchQueue.main.async { [weak self] in self?.root.card.spaceSwitch = nil }
+        }
         // The slide goes to Core Animation first, so it carries on from the fingers at once: the new color (and with
         // it light or dark, which restyles everything) follows a moment later, and the page after that (tens of
         // milliseconds of WebKit work). From here they run on their own, so a swipe never catches on that work.

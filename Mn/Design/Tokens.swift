@@ -729,6 +729,12 @@ enum Tokens {
         /// A download thrown into its button: a slow, high lob you can follow, the one movement past `large`.
         static let flight: TimeInterval = 1.1
         static let enterScale: CGFloat = 0.96
+        /// How far a page steps back into the stack or lifts out of it as you switch spaces (`PageCardView.slideSpaces`),
+        /// the share of the switch the page that leaves takes to go (about `exit` of `large`), and when the new one starts
+        /// to come: as the last few percent of the old one go, so neither a blank card nor the two pages together shows.
+        static let spaceDepth: CGFloat = 0.03
+        static let spaceLeaving: Double = 0.4
+        static let spaceComing: Double = 0.3
         static let exitScale: CGFloat = 0.98
         /// How far a bar attached to an edge (the find bar, a toast) slides in from it; it leaves half as far.
         static let edgeOffset: CGFloat = 6
@@ -1017,7 +1023,7 @@ enum Tokens {
             guard abs(offset) > 0.5 else { layer.removeAnimation(forKey: "slide"); return 0 }
             let animation: CABasicAnimation
             if let bounce = curve.bounce {
-                let spring = CASpringAnimation(perceptualDuration: curve.duration, bounce: bounce)
+                let spring = CASpringAnimation(perceptualDuration: curve.duration * debugSlowdown, bounce: bounce)
                 if velocity != 0 {
                     // The spring counts speed in whole distances per second, toward where it's going. Without bounce,
                     // starting faster than its natural frequency would carry it past the end, so it's capped there.
@@ -1028,7 +1034,7 @@ enum Tokens {
                 animation = spring
             } else {
                 animation = CABasicAnimation()
-                animation.duration = curve.duration
+                animation.duration = curve.duration * debugSlowdown
                 animation.timingFunction = curve.timing
             }
             animation.keyPath = "transform.translation.x"

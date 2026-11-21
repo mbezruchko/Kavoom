@@ -772,11 +772,104 @@ final class PageCardView: NSView {
         webView.perform(setGround, with: color)
     }
 
+    // MARK: Switching spaces
+
+    /// How the window is switching spaces, for the `show` that brings the other space's page: which way (1 to the next
+    /// space, on the right; -1 back), and the curve the sidebar's lists move on, so the page changes in step with them.
+    var spaceSwitch: SpaceSwitch?
+
+    struct SpaceSwitch {
+        var direction: CGFloat
+        var curve: Tokens.Motion.Curve
+    }
+
+    /// The switch on screen: what's moving, the page that left, and when it all lands.
+    private var spaceSlide: (views: [NSView], holder: PageHolder, container: NSView, landing: DispatchWorkItem)?
+
+    /// The spaces lie in a stack, the next one under the one you're in, and the page changes in depth, never sideways.
+    /// The page you were on goes first, in the first part of the switch (`spaceLeaving`): going on to the next space it
+    /// lifts toward you as it fades, going back it steps away. Then the new one comes: up from under it going on, down
+    /// onto it from just above going back. The two are never seen through each other, as two pages of text would muddle:
+    /// between them, for a moment, there's only the card's ground in the new page's color. Both are the live pages,
+    /// never pictures, and only the page changes: the bar above stays and takes the new page's color. With Reduce
+    /// Motion they only fade, the same way.
+    private func slideSpaces(from old: PageHolder, _ slide: SpaceSwitch) {
+        let container = FlippedView(frame: surface.convert(old.frame, from: clip))
+        container.wantsLayer = true
+        old.removeFromSuperview()
+        old.frame = container.bounds
+        old.autoresizingMask = []
+        container.addSubview(old)
+        let still = !Tokens.Motion.reduceMotion
+        let duration = still ? slide.curve.duration : Tokens.Motion.crossfade
+        let leaving = duration * Tokens.Motion.spaceLeaving, coming = duration * Tokens.Motion.spaceComing
+        let now = CACurrentMediaTime()
+
+        /// From `from` to `to`, in `length` starting `delay` in; holding `from` until then.
+        func animate(_ view: NSView, _ keyPath: String, from: Any, to: Any, delay: TimeInterval, length: TimeInterval,
+                     timing: CAMediaTimingFunction) {
+            guard let layer = view.layer else { return }
+            layer.setValue(to, forKeyPath: keyPath)
+            let change = CABasicAnimation(keyPath: keyPath)
+            change.fromValue = from
+            change.toValue = to
+            change.beginTime = now + delay
+            change.duration = length
+            change.timingFunction = timing
+            change.fillMode = .backwards
+            layer.add(change, forKey: "space." + keyPath)
+        }
+        /// The view at `scale` about its middle (its layer turns about its corner).
+        func scaled(_ view: NSView, _ scale: CGFloat) -> CATransform3D {
+            let middle = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+            return CATransform3DMakeAffineTransform(CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
+                                                                      tx: middle.x * (1 - scale), ty: middle.y * (1 - scale)))
+        }
+        let near = 1 + Tokens.Motion.spaceDepth, far = 1 - Tokens.Motion.spaceDepth
+        let onward = slide.direction > 0
+
+        // Onward, the page that leaves comes toward you, over the new one; back, it steps away under it.
+        surface.addSubview(container, positioned: onward ? .above : .below, relativeTo: clip)
+        animate(container, "opacity", from: 1, to: 0, delay: 0, length: leaving, timing: Tokens.Motion.easeOut)
+        animate(clip, "opacity", from: 0, to: 1, delay: coming, length: duration - coming, timing: Tokens.Motion.easeOut)
+        if still {
+            animate(container, "transform", from: CATransform3DIdentity, to: scaled(container, onward ? near : far),
+                    delay: 0, length: leaving, timing: slide.curve.timing)
+            animate(clip, "transform", from: scaled(clip, onward ? far : near), to: CATransform3DIdentity,
+                    delay: coming, length: duration - coming, timing: slide.curve.timing)
+        }
+        let landing = DispatchWorkItem { [weak self] in self?.landSpaceSlide() }
+        spaceSlide = ([container], old, container, landing)
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: landing)
+    }
+
+    /// The switch lands: what moved is put away, the page is as it was, and the page that left goes, unless it's been
+    /// shown again meanwhile.
+    private func landSpaceSlide() {
+        guard let slide = spaceSlide else { return }
+        spaceSlide = nil
+        slide.landing.cancel()
+        for key in ["space.transform", "space.opacity"] { clip.layer?.removeAnimation(forKey: key) }
+        Tokens.Motion.withoutAnimation {
+            clip.layer?.transform = CATransform3DIdentity
+            clip.layer?.opacity = 1
+        }
+        if slide.holder.superview === slide.container {
+            slide.holder.removeFromSuperview()
+            slide.holder.autoresizingMask = [.width, .height]
+        }
+        slide.views.forEach { $0.removeFromSuperview() }
+    }
+
     /// Puts a web view in the card, in its holder. The new one goes in before the old one leaves, so nothing flickers.
     func show(_ newWebView: WKWebView?, placeholderImage: NSImage? = nil) {
         // A page again: remove the shown-elsewhere placeholder.
         if newWebView != nil, elsewhere != nil { showElsewhere(nil) }
+        let slide = spaceSwitch
+        spaceSwitch = nil
         guard newWebView !== webView else { return }
+        // A switch still on screen lands before this one starts.
+        landSpaceSlide()
         let old = webView, oldHolder = holder
         let owner = (newWebView as? BrowserWebView)?.owner
         // A tab's page comes in the tab's own holder, with whatever is docked beside it.
@@ -814,6 +907,8 @@ final class PageCardView: NSView {
                     // WebKit puts the page back as its full screen finishes: looked at once it has.
                     DispatchQueue.main.async { MainActor.assumeIsolated { self?.pageLeftFullScreen(page) } }
                 }
+            } else if let slide, newHolder != nil {
+                slideSpaces(from: oldHolder, slide)
             } else {
                 oldHolder.removeFromSuperview()
             }
