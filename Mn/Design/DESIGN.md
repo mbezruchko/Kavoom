@@ -448,6 +448,12 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   then jumped. The page stays out of sight instead until WebKit has shown it drawn, at most a second, over what's
   under it: the switch's picture of it (kept past the switch's landing), or with no switch the page it replaces; then
   it fades in over that in `state`.
+- **A space's list in the sidebar** (`SidebarView.trade`, `keptLists`): built once, then kept. A switch never builds
+  one: the list that brought the space in (the pane's, built ahead) becomes the list, scroll view and all, and the
+  one left goes in the pane on the other side; a space's list out of sight stays as it was, and coming back it's
+  only brought up to date. A list with many pinned tabs took tens of milliseconds to build, two or three of them a
+  switch, so switching and swiping between such spaces stuttered. Nothing moves between scroll views: moving a list
+  out of one takes each row out of the window and back, as slow as building it.
 - **Mini player** (`MiniPlayer`): leave a tab while a video you were watching plays and it follows you in a card that
   floats in a panel of its own (`MiniPlayerPanel`, #172), over the window and other apps, on every space and beside a
   full screen window, as Picture in Picture does: one you can hear, or one you started or turned up yourself; never a muted autoplay, a page's moving

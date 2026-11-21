@@ -95,9 +95,15 @@ enum Brand {
         /// light mode, deep text on a light accent in dark mode. Yellow spaces get a deeper gold, blue ones stay vivid.
         var accent: NSColor {
             let h = hue ?? Brand.navyHue
-            return Tokens.Color.dynamic(light: SpaceColor.shade(hue: h, luminance: Brand.accentLuminance.light, chroma: 0.16),
-                                        dark: SpaceColor.shade(hue: h, luminance: Brand.accentLuminance.dark, chroma: 0.14))
+            if let made = Self.accents.object(forKey: h as NSNumber) { return made }
+            let accent = Tokens.Color.dynamic(light: SpaceColor.shade(hue: h, luminance: Brand.accentLuminance.light, chroma: 0.16),
+                                              dark: SpaceColor.shade(hue: h, luminance: Brand.accentLuminance.dark, chroma: 0.14))
+            Self.accents.setObject(accent, forKey: h as NSNumber)
+            return accent
         }
+        /// Each hue's accent, solved once: a sidebar row asks for it several times as it's made. NSCache is safe from
+        /// any thread.
+        nonisolated(unsafe) private static let accents = NSCache<NSNumber, NSColor>()
 
         /// Text on the accent.
         var onAccent: NSColor {

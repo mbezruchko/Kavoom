@@ -755,7 +755,7 @@ final class SpaceDotView: InteractiveView {
 /// The sidebar: navigation, address, bookmarks, tabs and spaces. Drawn entirely by us.
 final class SidebarView: NSView {
     weak var delegate: SidebarDelegate? {
-        didSet { list.delegate = delegate; panes.left.list.delegate = delegate; panes.right.list.delegate = delegate }
+        didSet { allLists.forEach { $0.delegate = delegate } }
     }
 
     /// The top row's and bottom bar's buttons: 26pt, 14pt glyphs, every glyph's ink on the traffic lights' line.
@@ -777,13 +777,16 @@ final class SidebarView: NSView {
     let sidebarButton = SidebarView.chromeButton(SidebarView.toggleSymbol(onRight: false), toolTip: String(localized: "Hide Sidebar", comment: "Tooltip of the sidebar button while the sidebar shows."))
     let address = AddressView()
     let favorites = FavoritesView()
-    let list = SidebarListView()
-    private let scrollView = NSScrollView()
+    /// The current space's list. A switch hands it the pane's list that brought the space in (`trade`), so it's a
+    /// different view after one: look it up each time, never keep it.
+    private(set) var list = SidebarListView()
+    /// The list's scroll view: like the list, a pane's after a switch (`trade`).
+    private var scrollView = NSScrollView()
     /// Tabs running on below the bottom of the list fade out there, rather than being sliced off by the footer.
     private let bottomFade = CAGradientLayer()
     /// The spaces either side, each in a list of its own: the one a swipe pulls in beside the current list, and the
     /// one a switch slides in. Made ahead of time, so a swipe never waits for a list to be built.
-    private let panes = (left: SpacePane(), right: SpacePane())
+    private var panes = (left: SpacePane(), right: SpacePane())
     private func pane(_ side: CGFloat) -> SpacePane { side < 0 ? panes.left : panes.right }
 
     private let bottomBar = NSView()
@@ -872,7 +875,7 @@ final class SidebarView: NSView {
     var holdsAddress = true {
         didSet {
             guard holdsAddress != oldValue else { return }
-            for list in [list, panes.left.list, panes.right.list] { list.headerInTopRow = !holdsAddress }
+            for list in allLists { list.headerInTopRow = !holdsAddress }
             // Leaving the top bar: back to the field with the site.
             if holdsAddress { address.buttonsOnly = false; addressViews.forEach(addSubview) }
             // Moved while Settings cover the sidebar (chosen in Settings › Appearance): what goes to the bar above
@@ -899,7 +902,7 @@ final class SidebarView: NSView {
         list.placeHeaderInTopRow = { [weak self] header in self?.placeNameInTopRow(header) }
         // A pane's list during a swipe or a switch names its space in the top row too (`showTitle`), not its own.
         for pane in [panes.left, panes.right] { pane.list.placeHeaderInTopRow = { $0.isHidden = true } }
-        for list in [list, panes.left.list, panes.right.list] { list.headerInTopRow = !holdsAddress }
+        for list in allLists { list.headerInTopRow = !holdsAddress }
         incomingTitle.isHidden = true
         incomingTitle.setAccessibilityElement(false)
         addSubview(incomingTitle)
@@ -918,14 +921,7 @@ final class SidebarView: NSView {
             }
         }
 
-        scrollView.drawsBackground = false
-        scrollView.hasHorizontalScroller = false
-        scrollView.scrollerStyle = .overlay
-        scrollView.autohidesScrollers = true
-        scrollView.verticalScrollElasticity = .allowed
-        scrollView.horizontalScrollElasticity = .none
-        scrollView.automaticallyAdjustsContentInsets = false
-        scrollView.contentView.postsBoundsChangedNotifications = true
+        Self.setUpScroll(scrollView)
         scrollView.documentView = list
         // Like Arc, the sidebar scrolls without showing a scroll bar.
         scrollView.hasVerticalScroller = false
@@ -1843,9 +1839,10 @@ final class SidebarView: NSView {
         let shown = pending.pane.scroll.contentView.bounds.origin.y
         scrollView.layer?.removeAnimation(forKey: "slide")
         scrollView.layer?.removeAnimation(forKey: "fade")
-        list.spaceOverride = space == currentSpaceID ? nil : space
         Tokens.Motion.withoutAnimation {
             scrollView.frame.origin.x = Tokens.Sidebar.edge
+            if pending.pane.space == (space ?? currentSpaceID), canTrade { trade(with: pending.pane) }
+            list.spaceOverride = space == currentSpaceID ? nil : space
             list.reload(animated: false)
             list.layoutSubtreeIfNeeded()
             let maxY = max(0, list.frame.height - scrollView.contentView.bounds.height)
@@ -1855,6 +1852,61 @@ final class SidebarView: NSView {
             hidePane(pending.pane)
         }
         if space == nil { scheduleNeighbors() }
+    }
+
+    /// Whether the list can go into a pane now: not while a row's being dragged or renamed in it, nor while Settings
+    /// cover it.
+    private var canTrade: Bool {
+        guard !list.isDragging, !settingsSettled, settingsColumn == nil else { return false }
+        return !((window?.firstResponder as? NSView)?.isDescendant(of: list) ?? false)
+    }
+
+    /// Every list's scroll view alike, so any can be the list's (`trade`).
+    fileprivate static func setUpScroll(_ scroll: NSScrollView) {
+        scroll.drawsBackground = false
+        scroll.hasHorizontalScroller = false
+        scroll.hasVerticalScroller = false
+        scroll.scrollerStyle = .overlay
+        scroll.autohidesScrollers = true
+        scroll.verticalScrollElasticity = .allowed
+        scroll.horizontalScrollElasticity = .none
+        scroll.automaticallyAdjustsContentInsets = false
+        scroll.contentView.postsBoundsChangedNotifications = true
+    }
+
+    /// The pane, already showing the space the list is to show, becomes the list's, and the list's goes in the pane
+    /// on the other side: going on a space, the one left is the space back. Scroll views and all trade places, none
+    /// moves (moving a list out of its scroll view takes each row out of the window and back, tens of milliseconds),
+    /// so a switch builds no list of its own (tens of milliseconds each with many pinned tabs, two or three of them a
+    /// switch), only the space beyond, later (`prepareNeighbors`). The list is brought up to date after, its rows all
+    /// there already.
+    private func trade(with pane: SpacePane) {
+        let coming = (list: pane.list, scroll: pane.scroll), going = (list: list, scroll: scrollView)
+        let center = NotificationCenter.default
+        center.removeObserver(self, name: NSView.boundsDidChangeNotification, object: going.scroll.contentView)
+        center.removeObserver(self, name: NSView.frameDidChangeNotification, object: going.list)
+        going.list.postsFrameChangedNotifications = false
+        coming.scroll.layer?.removeAnimation(forKey: "slide")
+        coming.scroll.layer?.removeAnimation(forKey: "fade")
+        going.scroll.layer?.mask = pane.fade
+        coming.scroll.layer?.mask = bottomFade
+        list = coming.list
+        scrollView = coming.scroll
+        pane.list = going.list
+        pane.scroll = going.scroll
+        coming.list.zoomedTabID = going.list.zoomedTabID
+        going.list.clearMarks()
+        going.list.placeHeaderInTopRow = { $0.isHidden = true }
+        going.list.pinHeader()
+        // Its name faded out for the one coming in the top row (`showTitle`), for whenever it's the list again.
+        going.list.headerView?.alphaValue = 1
+        coming.list.placeHeaderInTopRow = { [weak self] header in self?.placeNameInTopRow(header) }
+        coming.list.headerView?.isHidden = false
+        coming.list.postsFrameChangedNotifications = true
+        center.addObserver(self, selector: #selector(listScrolled), name: NSView.boundsDidChangeNotification, object: coming.scroll.contentView)
+        center.addObserver(self, selector: #selector(listScrolled), name: NSView.frameDidChangeNotification, object: coming.list)
+        panes = pane === panes.right ? (left: pane, right: panes.left) : (left: panes.right, right: pane)
+        Self.fade(pane.fade, for: going.scroll, list: going.list)
     }
 
     /// How far a view is drawn from its frame by a slide still running.
@@ -1925,6 +1977,7 @@ final class SidebarView: NSView {
 
     /// Fills a pane with a space's list, scrolled where you left that space.
     private func load(_ pane: SpacePane, space: UUID) {
+        if pane.space != space { keep(pane, bringing: space) }
         pane.list.privateLabel = list.privateLabel
         Tokens.Motion.withoutAnimation {
             pane.scroll.frame = scrollView.frame
@@ -1937,6 +1990,44 @@ final class SidebarView: NSView {
             pane.scroll.reflectScrolledClipView(pane.scroll.contentView)
             Self.fade(pane.fade, for: pane.scroll, list: pane.list)
         }
+    }
+
+    /// Lists of spaces out of sight, as they were last built, with their scroll views (hidden, in the sidebar): a
+    /// space's list is built once, then only brought up to date as it comes back (tens of milliseconds a list with
+    /// many pinned tabs, against a few).
+    private var keptLists: [UUID: (list: SidebarListView, scroll: NSScrollView)] = [:]
+    /// Every list, in sight or not, for what they all follow.
+    private var allLists: [SidebarListView] { [list, panes.left.list, panes.right.list] + keptLists.values.map(\.list) }
+
+    /// The pane's list goes aside for its space, and the pane takes the one kept for `space`, or a new one.
+    private func keep(_ pane: SpacePane, bringing space: UUID) {
+        pane.scroll.layer?.removeAllAnimations()
+        pane.scroll.isHidden = true
+        pane.scroll.layer?.mask = nil
+        if let shown = pane.space { keptLists[shown] = (pane.list, pane.scroll) }
+        let spaces = Set(Library.shared.spaces.map(\.id))
+        for (id, gone) in keptLists where !spaces.contains(id) {
+            gone.scroll.removeFromSuperview()
+            keptLists[id] = nil
+        }
+        if let kept = keptLists.removeValue(forKey: space) {
+            pane.list = kept.list
+            pane.scroll = kept.scroll
+        } else {
+            let made = SidebarListView()
+            made.delegate = delegate
+            made.headerInTopRow = !holdsAddress
+            made.placeHeaderInTopRow = { $0.isHidden = true }
+            let scroll = NSScrollView()
+            Self.setUpScroll(scroll)
+            scroll.documentView = made
+            scroll.isHidden = true
+            scroll.wantsLayer = true
+            addSubview(scroll, positioned: .above, relativeTo: panes.right.scroll)
+            pane.list = made
+            pane.scroll = scroll
+        }
+        pane.scroll.layer?.mask = pane.fade
     }
 
     private func hidePane(_ pane: SpacePane) {
@@ -2799,15 +2890,12 @@ enum DownloadGlyph {
 /// the next space in from.
 @MainActor
 private final class SpacePane {
-    let list = SidebarListView()
-    let scroll = NSScrollView()
+    var list = SidebarListView()
+    var scroll = NSScrollView()
     let fade = CAGradientLayer()
 
     init() {
-        scroll.drawsBackground = false
-        scroll.hasVerticalScroller = false
-        scroll.hasHorizontalScroller = false
-        scroll.automaticallyAdjustsContentInsets = false
+        SidebarView.setUpScroll(scroll)
         scroll.documentView = list
         scroll.isHidden = true
         scroll.wantsLayer = true
