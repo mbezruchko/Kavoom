@@ -20,15 +20,28 @@ extension BrowserWindowController {
         // What a page offered (to translate it, say), and Find in it, are about a page Settings now cover.
         if Toast.owner(in: self) is Tab { Toast.hide(in: self) }
         if findBar.isVisible { findBar.hide() }
-        let view = SettingsView(pane: pane ?? settingsPane)
+        // The window's own Settings, made once and kept: making them takes about a tenth of a second, and shown again
+        // they read afresh whatever changed meanwhile (`SettingsView.viewDidMoveToWindow`).
+        let view: SettingsView
+        if let kept = settingsKept {
+            view = kept
+            _ = view.endSearch()
+            view.show(pane ?? settingsPane)
+        } else {
+            view = SettingsView(pane: pane ?? settingsPane)
+            settingsKept = view
+        }
         if let profile { view.choose(profile: profile) }
         view.onPaneChange = { [weak self] pane in self?.settingsPane = pane }
         settingsView = view
         settingsPane = view.pane
-        root.showSettings(view, animated: true)
+        // The sections first, and to Core Animation at once: putting Settings in the window has them read afresh
+        // whatever changed meanwhile (tens of milliseconds), which the sidebar's slide needn't wait for.
         sidebar.showSettings(view.columnForSidebar(), animated: true)
         showBarAddress(of: selectedTab)
         paintTopBar()
+        CATransaction.flush()
+        root.showSettings(view, animated: true)
         // Their sections are in the sidebar, which keeps its own ways: hidden, it slides out over the page, as it does
         // for the space panel, and stays out while they show (`keepsRevealed`), tucking away once they close.
         if !root.sidebarVisible && !root.isSidebarFloatingVisible { root.reveal(true) }

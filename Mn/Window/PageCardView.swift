@@ -952,7 +952,12 @@ final class PageCardView: NSView {
 
         /// Pictures made ahead, by the picture they're of.
         private final class Made { let image: CGImage; init(_ image: CGImage) { self.image = image } }
-        private static let made = NSCache<NSImage, Made>()
+        /// A few at most (each a page's worth of pixels, a few megabytes): the spaces either side, and a little more.
+        private static let made: NSCache<NSImage, Made> = {
+            let cache = NSCache<NSImage, Made>()
+            cache.countLimit = 6
+            return cache
+        }()
         static func isPrepared(_ image: NSImage) -> Bool { made.object(forKey: image) != nil }
 
         /// Makes the pictures of the pages a swipe would bring in next, off the main thread, so its first step finds

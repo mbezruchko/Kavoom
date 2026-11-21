@@ -33,6 +33,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     var settingsView: SettingsView?
     /// The section Settings showed last: where they open again.
     var settingsPane = SettingsPane.general
+    /// This window's Settings, kept between showings (`showSettings`).
+    var settingsKept: SettingsView?
     /// Esc while Settings show, wherever the keyboard is in the window (`showSettings`).
     var settingsKeyMonitor: Any?
     private var fadeTimer: Timer?
