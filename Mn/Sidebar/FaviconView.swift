@@ -102,7 +102,7 @@ final class FaviconView: NSView {
         /// The icon inside the ring, as a share of its usual side.
         var iconScale: CGFloat
     }
-    static let asleepStyle = AsleepStyle(gap: 1.5, lineWidth: 0.75, dash: 1.5, space: 1.3, iconScale: 0.85)
+    static let asleepStyle = AsleepStyle(gap: 1.5, lineWidth: 0.75, dash: 1.5, space: 1.3, iconScale: 0.82)
 
     /// A dash and the space after it, stretched or squeezed a little so a whole number of them goes exactly round a
     /// circle of this circumference: no short dash or long gap where the circle starts and ends.

@@ -17,7 +17,7 @@ protocol SidebarDelegate: SidebarListDelegate {
 final class AddressView: InteractiveView {
     /// In the bar above the page, on the page's own color: a page's neutral field rather than the frame's wash.
     var isOnPage = false { didSet { if isOnPage != oldValue { stateDidChange(animated: false) } } }
-    private let label = Label("", font: Tokens.Font.sidebarRow(), color: Tokens.Color.textSecondary)
+    private let label = Label("", font: Tokens.Font.sidebarAddress(), color: Tokens.Color.textSecondary)
     private var sizeObserver: NSObjectProtocol?
     private let lock = NSImageView()
     /// Shows while the page uses the camera or microphone; click for options.
@@ -357,7 +357,7 @@ final class AddressView: InteractiveView {
         sizeObserver = NotificationCenter.default.addObserver(forName: Tokens.Sidebar.sizeChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.label.font = Tokens.Font.sidebarRow()
+                self.label.font = Tokens.Font.sidebarAddress()
                 self.needsLayout = true
             }
         }
@@ -518,7 +518,7 @@ final class AddressView: InteractiveView {
         // Without the site, buttons get the whole width, including a gap after the last.
         let room = buttonsOnly ? bounds.width + 2 : bounds.width - x - inset - Tokens.Space.x1
         // Pins make room for the site.
-        let text = (label.stringValue as NSString).size(withAttributes: [.font: label.font ?? Tokens.Font.sidebarRow()]).width
+        let text = (label.stringValue as NSString).size(withAttributes: [.font: label.font ?? Tokens.Font.sidebarAddress()]).width
         let fit = Self.pinsThatFit(count: pinEntries.count, otherButtons: others.count + 1, room: room, text: buttonsOnly ? nil : text)
         // The one furthest from Site Controls gives way first.
         let showing = pinEntries.suffix(fit)

@@ -165,12 +165,12 @@ enum Tokens {
     /// Mn's built-in pages (History, Settings) and, from here on, its other surfaces: one plain surface, the
     /// small wordmark and a semibold title at the top left, the search field and actions at the top right, quiet
     /// rows under it. History's CSS is generated from these values (`PageStyle`), so the two never drift.
-    /// The sidebar's own proportions: compact and precise, in the spirit of Linear and shadcn on the window's glass.
-    /// 13pt rows 30 tall, 16pt favicons, small favorites as many to a row as fit, 26pt toolbar buttons with 14pt glyphs. Nothing
-    /// bigger than its role needs. Light structure, always visible: faint fills and 1px edges on the address and the
-    /// favorites, a clear fill on the row you're on. One left edge runs down it: the traffic lights and every icon at
-    /// 12pt, every title and label at 36pt. Pages (Settings, History) keep the calmer app scale (`Metric`,
-    /// `TypeSize.row`).
+    /// The sidebar's own proportions: precise, in the spirit of Linear and shadcn on the window's glass. Its rows are
+    /// the pages' rows (Settings' sections, History): 14pt titles, 34 tall and 36 apart, 18pt icons, so the two read
+    /// alike. Small favorites as many to a row as fit, 26pt toolbar buttons with 14pt glyphs. Nothing bigger than its
+    /// role needs. Light structure, always visible: faint fills and 1px edges on the address and the favorites, a
+    /// clear fill on the row you're on. One left edge runs down it: the traffic lights and every icon at 14pt, every
+    /// title at 40pt.
     enum Sidebar {
         /// Settings › Appearance › Sidebar size (#183), as macOS's own Sidebar icon size: the rows' text, icons and
         /// heights, the space's name, the favorites' tiles and the address, all together. Medium is the sizes written
@@ -209,16 +209,18 @@ enum Tokens {
         static let edge: CGFloat = 6
         /// The icon column (12), from the sidebar's leading edge.
         static var iconColumn: CGFloat { edge + rowInset }
-        /// A row's title (tabs, pinned pages, folders, New Tab) and the address's host.
-        static var rowText: CGFloat { scaled(TypeSize.body) }
+        /// A row's title (tabs, pinned pages, folders, New Tab): a page's row title (`TypeSize.row`).
+        static var rowText: CGFloat { scaled(TypeSize.row) }
+        /// The address's host, and what you type over it: a field's text, a size under a row's.
+        static var addressText: CGFloat { scaled(TypeSize.body) }
         /// A section's label ("Personal", "Tabs", Clear): small, medium, muted.
         static var labelText: CGFloat { scaled(TypeSize.small) }
-        /// A row, and the gap between two: rows sit 34pt apart.
-        static var rowHeight: CGFloat { scaledEven(32) }
+        /// A row, and the gap between two: rows sit 36pt apart, as a page's do (`Metric.rowHeight`).
+        static var rowHeight: CGFloat { scaledEven(34) }
         static let rowGap: CGFloat = 2
         /// A row's favicon, or the symbol in its place.
-        static var favicon: CGFloat { scaledEven(16) }
-        static func favicon(for size: Size) -> CGFloat { scaledEven(16, for: size) }
+        static var favicon: CGFloat { scaledEven(18) }
+        static func favicon(for size: Size) -> CGFloat { scaledEven(18, for: size) }
         /// Minimum title width in a split row; narrower shows only the icon.
         static func splitTitleMin(for size: Size? = nil) -> CGFloat { scaled(20, for: size) }
         /// From a row's edge to its icon, and from the icon to its title's first letter.
@@ -498,6 +500,7 @@ enum Tokens {
         static func control() -> NSFont { .systemFont(ofSize: TypeSize.body) }
         /// The sidebar's rows and address (13 regular), and its section labels (11 medium): `Tokens.Sidebar`.
         static func sidebarRow() -> NSFont { .systemFont(ofSize: Sidebar.rowText) }
+        static func sidebarAddress() -> NSFont { .systemFont(ofSize: Sidebar.addressText) }
         static func sidebarLabel() -> NSFont { .systemFont(ofSize: Sidebar.labelText, weight: .medium) }
         /// Mn's voice: SF Pro Light, set a touch tight. The one type style that's ours, for every
         /// name and title that speaks for the app (a space's name, a page's title, a panel's title, the welcome) and,

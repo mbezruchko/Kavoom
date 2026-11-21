@@ -34,7 +34,7 @@ enum IconChoice {
     /// colors. A missing image file shows the globe.
     static func pageIcon(_ icon: String) -> NSImage {
         if let made = pageIcons[icon] { return made }
-        let side: CGFloat = 16
+        let side = Tokens.Metric.favicon
         let image: NSImage
         if PageImageIcon.isImage(icon) {
             guard let kept = PageImageIcon.image(icon, points: side) else { return pageIcon("globe") }

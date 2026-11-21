@@ -331,7 +331,7 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         // From the address: the sidebar's own size, so the text doesn't change as you click in; the centered bar for
         // a new tab is large. Regular weight both ways: what you type reads as text, not a heading.
         // Light type, the space name's voice: the sidebar's size over the address, large and airy for a new tab.
-        let font = Tokens.Font.voice(isAnchored ? Tokens.Font.sidebarRow().pointSize : 22)
+        let font = Tokens.Font.voice(isAnchored ? Tokens.Font.sidebarAddress().pointSize : 22)
         field.font = font
         let placeholder = mode == .history ? String(localized: "Search history", comment: "Placeholder of the command bar's field while it searches history.") : String(localized: "Search or enter address", comment: "Placeholder of the command bar's field.")
         field.placeholderAttributedString = NSAttributedString(string: placeholder,
@@ -432,7 +432,7 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
             // The address field itself, opened in place: its own height and corners, as wide as it is unless the
             // address needs more room (then only as wide as the address), suggestions below once you type.
             let bounds = host.commandBarOverlay.bounds
-            let font = field.font ?? Tokens.Font.sidebarRow()
+            let font = field.font ?? Tokens.Font.sidebarAddress()
             let textWidth = ceil((field.stringValue as NSString).size(withAttributes: [.font: font]).width)
             // The same 12pt on both sides of the text as the resting field, and a hair for the caret.
             let needed = textWidth + Tokens.Space.x3 * 2 - 1
