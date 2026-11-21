@@ -931,67 +931,68 @@ final class PageCardView: NSView {
         DispatchQueue.main.async { [weak self] in self?.leftPicture = nil }
     }
 
-    // MARK: A page back from the mini player
+    // MARK: A page coming in, until it has drawn
 
     /// The picture under the page a switch brought, until the switch lands (`show`).
     private weak var standing: PeekPicture?
-    /// A page back from the mini player, out of sight over what stands under it until it has drawn here
-    /// (`coverUntilDrawn`).
-    private var returning: (holder: PageHolder, stand: NSView?, end: DispatchWorkItem)?
+    /// A page that came in, out of sight until WebKit has shown it drawn here (`cover`): what stands under it meanwhile,
+    /// to go once it shows, and which of that is a picture of the page itself.
+    private var covering: (holder: PageHolder, under: [NSView], picture: NSView?, fades: Bool, end: DispatchWorkItem)?
 
-    /// The page the mini player gave back, which it hid (`MiniPlayer.finish`): WebKit shows at once what it last drew,
-    /// as the card had it (only its video, on black), and draws it whole a moment later, slowly on a heavy page. Until
-    /// it has drawn here it stays out of sight, and what stands under it stays too, past the switch's landing: the
-    /// switch's picture of it, or the tab's own, with `video` over the frame it had when you left (the card's last
-    /// picture, at the video's place in the page, in the web view's points). At most `coverWait`.
-    func coverUntilDrawn(_ webView: WKWebView, video: (picture: NSImage, rect: NSRect)?) {
+    /// A page coming into the card shows at once whatever WebKit last drew of it: nothing, if it was put away a while
+    /// (a blink of its plain color), or only its video on black, back from the mini player. It draws itself a moment
+    /// later, slowly on a heavy page, and WebKit no longer holds the whole window still until then (`WebKitSetup`):
+    /// the page stays out of sight meanwhile, over what's `under` it (the switch's picture of it, `picture`; or the
+    /// page it replaces), past the switch's landing. At most `coverWait`. Over a picture it fades in (`endCover`); over
+    /// the page it replaces it simply takes its place, as a tab you choose always has.
+    private func cover(_ holder: PageHolder, of webView: WKWebView, under: [NSView], picture: NSView?) {
         endCover()
-        guard webView === self.webView, let holder, holder.superview === clip else { return }
-        var stand: NSView? = standing
-        if let standing {
-            spaceSlide?.views.removeAll { $0 === standing }
-        } else if let picture = (webView as? BrowserWebView)?.owner?.snapshot {
-            let view = PeekPicture()
-            view.show(picture, colorSpace: window?.colorSpace?.cgColorSpace)
-            Tokens.Motion.withoutAnimation { view.layer?.backgroundColor = cgColor(ground) }
-            view.frame = clip.bounds
-            view.top = contentTop
-            clip.addSubview(view, positioned: .below, relativeTo: holder)
-            stand = view
-        }
-        if let stand, let video {
-            let frame = NSView(frame: stand.convert(video.rect, from: webView))
-            frame.wantsLayer = true
-            frame.layer?.contents = video.picture
-            frame.layer?.contentsGravity = .resize
-            frame.layer?.masksToBounds = true
-            stand.addSubview(frame)
-        }
+        Tokens.Motion.withoutAnimation { holder.alphaValue = 0 }
         let end = DispatchWorkItem { [weak self, weak holder] in self?.endCover(holder, animated: true) }
-        returning = (holder, stand, end)
-        webView.afterNextPresentation { end.perform() }
+        covering = (holder, under, picture, picture != nil, end)
+        guard webView.afterNextPresentation({ end.perform() }) else { endCover(); return }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.coverWait, execute: end)
     }
 
-    /// The longest a page back from the mini player waits out of sight to have drawn (`coverUntilDrawn`).
+    /// The longest a page that came in waits out of sight to have drawn (`cover`).
     private static let coverWait: TimeInterval = 1
 
-    /// The page back from the mini player in sight, and what stood under it gone: `holder`'s only, when given.
-    /// `animated`: drawn now, it comes in over its picture in a quick fade, so what differs (the card's frame in the
-    /// video's place, a few times smaller than the page's) changes softly rather than at a cut.
+    /// The page back from the mini player, still out of sight (`cover`): its picture here has the card's last frame
+    /// (`video.picture`) in the video's place (`video.rect`, in the web view's points), over the frame it had as you
+    /// left it.
+    func showVideoFrame(_ video: (picture: NSImage, rect: NSRect), of webView: WKWebView) {
+        guard let covering, webView === self.webView, covering.holder === holder, let picture = covering.picture,
+              picture.superview === clip else { return }
+        let frame = NSView(frame: clip.convert(video.rect, from: webView))
+        frame.wantsLayer = true
+        frame.layer?.contents = video.picture
+        frame.layer?.contentsGravity = .resize
+        frame.layer?.masksToBounds = true
+        clip.addSubview(frame, positioned: .above, relativeTo: picture)
+        self.covering?.under.append(frame)
+    }
+
+    /// The page that came in in sight, and what stood under it gone (a page it replaced, only if it's still here and
+    /// not shown again): `holder`'s only, when given. `animated`: drawn now, it comes in over what's under it in a
+    /// quick fade, so whatever differs (a picture taken a while ago, the card's frame a few times smaller than the
+    /// page's) changes softly rather than at a cut.
     private func endCover(_ holder: PageHolder? = nil, animated: Bool = false) {
-        guard let returning, holder == nil || returning.holder === holder else { return }
-        self.returning = nil
-        returning.end.cancel()
-        let stand = returning.stand
-        guard animated, stand != nil else {
-            Tokens.Motion.withoutAnimation { returning.holder.alphaValue = 1 }
-            stand?.removeFromSuperview()
+        guard let covering, holder == nil || covering.holder === holder else { return }
+        self.covering = nil
+        covering.end.cancel()
+        let shown = self.holder
+        let under = covering.under
+        let clear = { [weak self] in
+            for view in under where view.superview === self?.clip && view !== shown { view.removeFromSuperview() }
+        }
+        guard animated, covering.fades, !under.isEmpty else {
+            Tokens.Motion.withoutAnimation { covering.holder.alphaValue = 1 }
+            clear()
             return
         }
         Tokens.Motion.animate(Tokens.Motion.change, evenFromKeyboard: true, {
-            returning.holder.animator().alphaValue = 1
-        }, completion: { stand?.removeFromSuperview() })
+            covering.holder.animator().alphaValue = 1
+        }, completion: { clear() })
     }
 
     // MARK: Swiping between spaces
@@ -1282,6 +1283,10 @@ final class PageCardView: NSView {
         // The page you were on goes with the switch, here still or already taken elsewhere (its video into the mini
         // player, which takes the page before the cards change).
         let switching = slide != nil && oldHolder != nil && oldHolder !== newHolder
+        // With no switch, the page you were on stays under the new one until that has drawn (`cover`).
+        let keepsOld: PageHolder? = slide == nil && newWebView != nil && old?.fullscreenState == .notInFullscreen
+            && oldHolder !== newHolder && oldHolder?.superview === clip ? oldHolder : nil
+        var covers: PageHolder?
         if let newHolder {
             let top = contentTop
             let content = NSRect(x: 0, y: 0, width: clip.bounds.width, height: clip.bounds.height - top)
@@ -1295,7 +1300,15 @@ final class PageCardView: NSView {
                 // the main thread until a page coming into a window has painted (tens of milliseconds, the landing's
                 // longest part), and the page is unseen for the switch's first part anyway.
                 if switching { lateHolder = newHolder } else {
-                    clip.addSubview(newHolder, positioned: .below, relativeTo: placeholder)
+                    if newWebView != nil {
+                        Tokens.Motion.withoutAnimation { newHolder.alphaValue = 0 }
+                        covers = newHolder
+                    }
+                    if let keepsOld {
+                        clip.addSubview(newHolder, positioned: .above, relativeTo: keepsOld)
+                    } else {
+                        clip.addSubview(newHolder, positioned: .below, relativeTo: placeholder)
+                    }
                 }
             }
         }
@@ -1324,7 +1337,7 @@ final class PageCardView: NSView {
                 }
             } else if let slide, newHolder != nil {
                 comingMove = slideSpaces(from: oldHolder, slide, progress: progress, ground: groundBefore, leavingWebView: old)
-            } else {
+            } else if oldHolder !== keepsOld {
                 oldHolder.removeFromSuperview()
             }
         } else if switching, let slide, newHolder != nil {
@@ -1332,6 +1345,7 @@ final class PageCardView: NSView {
             comingMove = slideSpaces(from: nil, picture: picture, slide, progress: progress, ground: groundBefore)
         }
         leftPicture = nil
+        if let covers, let newWebView { cover(covers, of: newWebView, under: keepsOld.map { [$0] } ?? [], picture: nil) }
         if let lateHolder {
             // The new page's colors first, the card's and its web view's own, so the switch never shows the old
             // page's color where the new one's is to be; then the switch to Core Animation, so it runs while WebKit
@@ -1364,6 +1378,7 @@ final class PageCardView: NSView {
             if let stand { comingMove?(stand) }
             // Its own layer now, for the move to go on: one coming into a window for the first time has none yet.
             lateHolder.wantsLayer = true
+            Tokens.Motion.withoutAnimation { lateHolder.alphaValue = 0 }
             CATransaction.flush()
             if let stand {
                 clip.addSubview(lateHolder, positioned: .above, relativeTo: stand)
@@ -1371,6 +1386,11 @@ final class PageCardView: NSView {
                 clip.addSubview(lateHolder, positioned: .below, relativeTo: placeholder)
             }
             comingMove?(lateHolder)
+            if let newWebView {
+                // Its picture stays past the switch's landing until the page has drawn.
+                if let stand { spaceSlide?.views.removeAll { $0 === stand } }
+                cover(lateHolder, of: newWebView, under: stand.map { [$0] } ?? [], picture: stand)
+            }
         } else {
             taken?.picture?.removeFromSuperview()
         }

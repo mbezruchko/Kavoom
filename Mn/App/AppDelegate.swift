@@ -65,6 +65,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static let isHostingTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        #if DEBUG
+        _ = MnApplication.stayingAwake
+        #endif
         guard !Self.isHostingTests else { return }
         settleSpaceNameStyle()
         // Search history by meaning: its model found, or fetched once if it's on.

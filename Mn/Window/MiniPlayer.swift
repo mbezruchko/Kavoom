@@ -446,7 +446,7 @@ final class MiniPlayer {
             browser.makeFirstResponder(controller?.tabManager.selectedTab?.webView)
         }
         // What the card shows now: it holds still on that as it goes, and coming back to its page, the page's picture
-        // has it in the video's place until the page has drawn (`coverUntilDrawn`), when nothing of the card's own
+        // has it in the video's place until the page has drawn (`PageCardView.cover`), when nothing of the card's own
         // is over the video.
         var last: NSImage?, lastIsVideo = false, lastSize = CGSize.zero
         if !closing, let card, let webView, webView.isDescendant(of: card) {
@@ -472,18 +472,12 @@ final class MiniPlayer {
                 card.disappear()
             }
         }
-        // Back on screen, its page card would show at once what it last drew (as the card had it): it goes there out
-        // of sight, and stays so over its picture until it has drawn whole (`PageCardView.coverUntilDrawn`).
-        if onScreen, let webView, let holder = tab?.pageHolder {
-            Tokens.Motion.withoutAnimation { holder.alphaValue = 0 }
-            let video = lastIsVideo ? last.flatMap { Self.videoAlone($0, of: lastSize) }.flatMap { picture in leftAt.map { (picture: picture, rect: $0) } } : nil
-            DispatchQueue.main.async { [weak self, weak holder] in
+        // Back on screen, its page card keeps it out of sight over its picture until it has drawn whole
+        // (`PageCardView.cover`): the picture has the card's last frame in the video's place.
+        if onScreen, let webView, lastIsVideo, let video = last.flatMap({ Self.videoAlone($0, of: lastSize) }).flatMap({ picture in leftAt.map { (picture: picture, rect: $0) } }) {
+            DispatchQueue.main.async { [weak self] in
                 // In its card by now (`showPages`).
-                if let card = self?.controller?.root.paneCards.first(where: { $0.webView === webView }) {
-                    card.coverUntilDrawn(webView, video: video)
-                } else {
-                    Tokens.Motion.withoutAnimation { holder?.alphaValue = 1 }
-                }
+                self?.controller?.root.paneCards.first { $0.webView === webView }?.showVideoFrame(video, of: webView)
             }
         }
         leftAt = nil

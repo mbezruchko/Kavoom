@@ -12,6 +12,11 @@ final class MnApplication: NSApplication {
 
     #if DEBUG
     static let staysBehind = ProcessInfo.processInfo.environment["MN_STAY_BEHIND"] == "1"
+    /// Out of sight behind other apps, on another desktop, macOS would let a test copy nap, and the commands sent to
+    /// check it would wait until it woke.
+    static let stayingAwake: NSObjectProtocol? = staysBehind
+        ? ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "Test copy checked from outside")
+        : nil
 
     override func activate() {
         guard !Self.staysBehind else { return }

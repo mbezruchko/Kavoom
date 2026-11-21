@@ -26,6 +26,18 @@
   const sharpness = 0.2;
   // Past about 4K the GPU's cost grows faster than what shows: the compositor takes the last step.
   const maxPixels = 3840 * 2160;
+  // How often the canvas's place is looked at again when nothing said it moved, in milliseconds.
+  const recheck = 500;
+  // More frames missed than this within `missWindow` milliseconds while drawing frame after frame, and the video is left
+  // to itself. A page that's busy every frame (YouTube) misses some whatever is done in them: a picture drawn over the
+  // video from the page stutters there, where the video's own, which the page doesn't draw, plays smoothly.
+  const maxMisses = 3;
+  const missWindow = 2000;
+  // Callbacks further apart than this aren't frame after frame (the tab out of sight, the video paused): a gap
+  // across them isn't a miss.
+  const steady = 100;
+  // A video just starting (its first frames, still settling) isn't judged for this long.
+  const settle = 1000;
 
   const shaders = `
 // origin and span: the part of the frame shown, in its pixels (all of it, but for object-fit: cover).
@@ -141,6 +153,8 @@ fn encode(l: vec3f) -> vec3f { return select(1.055 * pow(l, vec3f(1.0 / 2.4)) - 
 }`;
 
   const failed = new WeakSet();
+  // Videos it couldn't keep up with (`follow`): their own picture from then on.
+  const slow = new WeakSet();
   let active = null;
   // Why the last video was left alone, for stats().
   let problem = null;
@@ -211,7 +225,7 @@ fn encode(l: vec3f) -> vec3f { return select(1.055 * pow(l, vec3f(1.0 / 2.4)) - 
 
   // Whether this video is one to draw now: shown inline, in the page's reach, and shown larger than encoded.
   function wanted(video) {
-    if (!on || failed.has(video) || !video.isConnected || video.hasAttribute('controls')) return false;
+    if (!on || failed.has(video) || slow.has(video) || !video.isConnected || video.hasAttribute('controls')) return false;
     if (video.mediaKeys || video.webkitKeys) return false;
     if (video.webkitPresentationMode && video.webkitPresentationMode !== 'inline') return false;
     if (document.pictureInPictureElement === video) return false;
@@ -245,15 +259,31 @@ fn encode(l: vec3f) -> vec3f { return select(1.055 * pow(l, vec3f(1.0 / 2.4)) - 
       this.params = gpu.device.createBuffer({size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST});
       this.frames = 0;
       this.box = null;
+      this.stale = true;
+      this.misses = [];
       video.after(this.canvas);
-      this.resize = new ResizeObserver(() => { if (active === this) this.frame(); });
+      this.resize = new ResizeObserver(() => { this.stale = true; if (active === this) this.frame(); });
       this.resize.observe(video);
     }
 
-    // Lays the canvas over the picture and draws the frame showing now; false once it no longer should.
+    // Draws the frame showing now, the canvas laid over the picture again first when something may have moved it; false
+    // once it no longer should draw. The page's styles and layout are read only then (a resize, the page's own events,
+    // and every `recheck`): read every frame, a busy page (YouTube) styled itself again for them, and frames went missing.
     frame() {
       const video = this.video;
-      if (!wanted(video) || this.canvas.previousElementSibling !== video) { release(); return false; }
+      if (this.stale || performance.now() - this.placed > recheck) {
+        if (!this.place()) { release(); return false; }
+      } else if (!video.isConnected || this.canvas.previousElementSibling !== video || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+        release();
+        return false;
+      }
+      return this.draw(this.out.w, this.out.h, this.out.crop);
+    }
+
+    // Lays the canvas over the picture; false once it no longer should draw.
+    place() {
+      const video = this.video;
+      if (!wanted(video) || this.canvas.previousElementSibling !== video) return false;
       const style = getComputedStyle(video);
       const box = pictureBox(video, style);
       const ratio = window.devicePixelRatio || 1;
@@ -270,7 +300,10 @@ fn encode(l: vec3f) -> vec3f { return select(1.055 * pow(l, vec3f(1.0 / 2.4)) - 
         this.box = box;
       }
       if (canvas.width !== outW || canvas.height !== outH) { canvas.width = outW; canvas.height = outH; }
-      return this.draw(outW, outH, box.crop);
+      this.out = {w: outW, h: outH, crop: box.crop};
+      this.placed = performance.now();
+      this.stale = false;
+      return true;
     }
 
     // Keeps a texture of this size under `key`, made again when the size changes.
@@ -302,19 +335,31 @@ fn encode(l: vec3f) -> vec3f { return select(1.055 * pow(l, vec3f(1.0 / 2.4)) - 
         return false;
       }
       const source = this.texture('source', srcW, srcH), middle = this.texture('middle', outW, outH);
-      device.queue.writeBuffer(this.params, 0, new Float32Array([srcW, srcH, outW, outH, crop.x, crop.y, crop.w, crop.h,
-        Math.pow(2, -sharpness), takesVideoGamma(video) ? 1 : 0, 0, 0]));
+      // What stays from frame to frame is made once: the sizes, and what each pass reads.
+      const gamma = takesVideoGamma(video) ? 1 : 0;
+      const sizes = [srcW, srcH, outW, outH, crop.x, crop.y, crop.w, crop.h, gamma].join();
+      if (sizes !== this.sizes) {
+        device.queue.writeBuffer(this.params, 0, new Float32Array([srcW, srcH, outW, outH, crop.x, crop.y, crop.w, crop.h,
+          Math.pow(2, -sharpness), gamma, 0, 0]));
+        this.sizes = sizes;
+      }
+      if (this.reads?.source !== source || this.reads?.middle !== middle) {
+        this.reads = {source, middle, sourceView: source.createView(), middleView: middle.createView(),
+          easu: device.createBindGroup({layout: easu.getBindGroupLayout(0), entries: [{binding: 0, resource: {buffer: this.params}}, {binding: 2, resource: source.createView()}]}),
+          rcas: device.createBindGroup({layout: rcas.getBindGroupLayout(0), entries: [{binding: 0, resource: {buffer: this.params}}, {binding: 3, resource: middle.createView()}]})};
+      }
+      const reads = this.reads;
       const encoder = device.createCommandEncoder();
-      const pass = (view, pipeline, entries) => {
+      const pass = (view, pipeline, group) => {
         const render = encoder.beginRenderPass({colorAttachments: [{view, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1]}]});
         render.setPipeline(pipeline);
-        render.setBindGroup(0, device.createBindGroup({layout: pipeline.getBindGroupLayout(0), entries}));
+        render.setBindGroup(0, group);
         render.draw(3);
         render.end();
       };
-      pass(source.createView(), convert, [{binding: 1, resource: external}]);
-      pass(middle.createView(), easu, [{binding: 0, resource: {buffer: this.params}}, {binding: 2, resource: source.createView()}]);
-      pass(this.context.getCurrentTexture().createView(), rcas, [{binding: 0, resource: {buffer: this.params}}, {binding: 3, resource: middle.createView()}]);
+      pass(reads.sourceView, convert, device.createBindGroup({layout: convert.getBindGroupLayout(0), entries: [{binding: 1, resource: external}]}));
+      pass(reads.middleView, easu, reads.easu);
+      pass(this.context.getCurrentTexture().createView(), rcas, reads.rcas);
       device.queue.submit([encoder.finish()]);
       frame.close();
       this.frames += 1;
@@ -325,9 +370,18 @@ fn encode(l: vec3f) -> vec3f { return select(1.055 * pow(l, vec3f(1.0 / 2.4)) - 
     follow() {
       if (this.following || !this.video.requestVideoFrameCallback) return;
       this.following = true;
+      this.followed = performance.now();
       const next = () => {
-        this.callback = this.video.requestVideoFrameCallback(() => {
+        this.callback = this.video.requestVideoFrameCallback((now, meta) => {
           if (active !== this) return;
+          // A frame the video showed that this didn't draw over: its last one stood there twice, a stutter. Several in
+          // a short while and it steps aside, the video's own picture smooth rather than a sharper one that stutters.
+          if (this.presented != null && meta.presentedFrames - this.presented > 1 && now - this.last < steady
+              && now - this.followed > settle) this.misses.push(now);
+          this.presented = meta.presentedFrames;
+          this.last = now;
+          this.misses = this.misses.filter((time) => now - time < missWindow);
+          if (this.misses.length > maxMisses) { slow.add(this.video); problem = 'too slow'; release(); return; }
           if (this.frame()) next();
         });
       };
@@ -364,7 +418,7 @@ fn encode(l: vec3f) -> vec3f { return select(1.055 * pow(l, vec3f(1.0 / 2.4)) - 
   function consider(video) {
     if (!(video instanceof HTMLVideoElement)) return;
     watchTracks(video);
-    if (active?.video === video) { if (active.frame()) active.follow(); return; }
+    if (active?.video === video) { active.stale = true; if (active.frame()) active.follow(); return; }
     if (!wanted(video) || pending === video) return;
     if (active && !active.video.paused && video.paused) return;
     pending = video;

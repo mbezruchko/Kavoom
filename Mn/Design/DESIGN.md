@@ -442,6 +442,12 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   (`Color.surface` at night) and Auto, from `Reader.Palette`. Its one control, Aa, sits on the article's paper at
   the top right, there at the top and when you scroll back up, away while you read on; its panel holds size, face,
   width and colors. Reader itself comes and goes with the address's Reader button, ⌘⇧R or Esc.
+- **A page coming into its card** (`PageCardView.cover`): WebKit is told not to hold the window still until a page
+  that comes into it has drawn (`WebKitSetup`, `_waitsForPaintAfterViewDidMoveToWindow`): a heavy page put away a
+  while took a quarter of a second, and every animation in the window stopped meanwhile, so switching spaces froze and
+  then jumped. The page stays out of sight instead until WebKit has shown it drawn, at most a second, over what's
+  under it: the switch's picture of it (kept past the switch's landing), or with no switch the page it replaces; then
+  it fades in over that in `state`.
 - **Mini player** (`MiniPlayer`): leave a tab while a video you were watching plays and it follows you in a card that
   floats in a panel of its own (`MiniPlayerPanel`, #172), over the window and other apps, on every space and beside a
   full screen window, as Picture in Picture does: one you can hear, or one you started or turned up yourself; never a muted autoplay, a page's moving
@@ -457,7 +463,7 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   video and all (`PageCardView.keepPicture`), and that steps away as the page would have. Going back to the tab, the
   card holds still on its last picture and fades in its corner, while the video plays on in its page: the page is
   made whole and scrolled back before it moves (sent ahead, so it's done by its first drawing there), and stays out
-  of sight until WebKit has shown it drawn there (`PageCardView.coverUntilDrawn`), over its picture with the card's
+  of sight until WebKit has shown it drawn there (`PageCardView.cover`), over its picture with the card's
   last frame in the video's place (inside the card's rim: its rounded corners and hairline, a few times bigger there,
   showed as a light border), then fades in over it in `state`, never shown for a moment as the card had it. In the card, only the video's player
   (its box not much bigger than the video) and what lies over the video are hidden, never the page around, so coming

@@ -73,6 +73,15 @@ enum WebKitSetup {
         turnOffBackspaceNavigation(configuration.preferences)
         configuration.allowsAirPlayForMediaPlayback = true
         configuration.upgradeKnownHostsToHTTPS = true
+        // A page coming into a window: WebKit would hold the window still until it has drawn there, a quarter of a
+        // second for a heavy page put away a while, every animation in the window stopped meanwhile (switching
+        // spaces froze, then jumped). The page card keeps the page out of sight until it has drawn instead
+        // (`PageCardView.cover`). Not public API: where WebKit lacks it, it waits as before.
+        let waits = NSSelectorFromString("_setWaitsForPaintAfterViewDidMoveToWindow:")
+        if configuration.responds(to: waits) {
+            typealias SetBool = @convention(c) (AnyObject, Selector, Bool) -> Void
+            unsafeBitCast(configuration.method(for: waits), to: SetBool.self)(configuration, waits, false)
+        }
         configuration.preferences.setValue(true, forKey: "developerExtrasEnabled")
         // The WebKit feature flags changed in Settings › Developer (#173), after Mn's own preferences above.
         FeatureFlags.apply(to: configuration.preferences)

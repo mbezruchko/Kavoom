@@ -1953,8 +1953,13 @@ final class SidebarView: NSView {
         neighborWork?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.prepareNeighbors(next: 0) }
         neighborWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.neighborsWait, execute: work)
     }
+
+    /// How long after a switch the neighbors are made: past the page's shade lifting and its coming in over its picture
+    /// (`PageCardView.cover`). Made sooner, their lists' tens of milliseconds held up those last frames, a stutter as
+    /// the switch ended.
+    private static let neighborsWait: TimeInterval = 0.9
 
     /// One side per turn of the run loop, so neither holds up a scroll that has just started.
     private func prepareNeighbors(next index: Int) {
