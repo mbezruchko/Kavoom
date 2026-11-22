@@ -665,10 +665,9 @@ window is out of sight. Text stays on the wash or a solid surface, at AA contras
 
 US English. No em dashes, no "A · B · C" lines, no filler. Labels say what a thing is; nothing explains itself.
 
-## Next: panels rebuilt in the TE language
+## Floating panels
 
-The floating panels (Downloads, Site Controls, the address bar opened over the page) are still the old card UI with a
-new material. They get rebuilt from scratch to match the sidebar's language, not adapted:
+The floating panels (Downloads, Site Controls, the address bar opened over the page) speak the sidebar's language:
 
 - **One sheet, no boxes inside.** A panel is a single calm sheet of the space's own color family (a lighter step of
   the frame by day, a deeper one by night), with one hairline edge and the one panel shadow. No tiles, no grouped
@@ -682,6 +681,8 @@ new material. They get rebuilt from scratch to match the sidebar's language, not
 - **Empty states are one quiet line**, never a big icon and sentence ("Nothing downloaded yet").
 - **The address bar over the page** is the same sheet: the address in large light type, suggestions as plain rows
   below, the chosen row a soft wash, no dark slab.
+
+One box is left: Site Controls' Dark page choice is still a dropdown.
 
 ## The voice
 
