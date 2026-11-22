@@ -316,3 +316,124 @@ nonisolated enum SleepMemory {
             : String(localized: "Asleep to save memory.", comment: "Under a sleeping tab's title in its hover card, or its tooltip: Mn put it to sleep because it wasn't used for a while or the Mac was low on memory.")
     }
 }
+
+/// How often you come back to each site's tabs: every time one is shown counts, older returns weighing less (half as
+/// much every `halfLife`), so a site you live in scores high and one you looked at once fades. Kept on this Mac
+/// only, in "Tab Returns.json", never for a private window, and cleared with history. Measured for now, in the dev
+/// build (`SleepStats`), to see whether sleep should go by it.
+@MainActor
+enum TabReturns {
+    struct Entry: Codable, Equatable {
+        var score: Double
+        var at: Date
+    }
+
+    nonisolated static let halfLife: TimeInterval = 3 * 24 * 3600
+
+    /// A site's score at `now`, from what it had at its last return.
+    nonisolated static func decayed(_ entry: Entry, at now: Date) -> Double {
+        entry.score * pow(0.5, max(0, now.timeIntervalSince(entry.at)) / halfLife)
+    }
+
+    /// One more return to a site, at `now`.
+    nonisolated static func adding(to entry: Entry?, at now: Date) -> Entry {
+        Entry(score: (entry.map { decayed($0, at: now) } ?? 0) + 1, at: now)
+    }
+
+    private static var entries: [String: Entry] = {
+        guard let data = try? Data(contentsOf: file) else { return [:] }
+        return (try? JSONDecoder().decode([String: Entry].self, from: data)) ?? [:]
+    }()
+    private static var file: URL { Paths.file("Tab Returns.json") }
+    private static var saveWork: DispatchWorkItem?
+
+    static func note(_ site: String, at now: Date = Date()) {
+        entries[site] = adding(to: entries[site], at: now)
+        scheduleSave()
+    }
+
+    static func score(of site: String?, at now: Date = Date()) -> Double {
+        site.flatMap { entries[$0] }.map { decayed($0, at: now) } ?? 0
+    }
+
+    /// History cleared: which sites you come back to is history too.
+    static func forget() {
+        entries = [:]
+        saveWork?.cancel()
+        try? FileManager.default.removeItem(at: file)
+    }
+
+    private static func scheduleSave() {
+        saveWork?.cancel()
+        let work = DispatchWorkItem {
+            MainActor.assumeIsolated {
+                // Sites faded to nothing go: the file never grows past what you still come back to.
+                let now = Date()
+                entries = entries.filter { decayed($0.value, at: now) >= 0.05 }
+                guard let data = try? JSONEncoder().encode(entries) else { return }
+                let url = file
+                DispatchQueue.global(qos: .utility).async {
+                    try? data.write(to: url, options: .atomic)
+                    Paths.makePrivate(url)
+                }
+            }
+        }
+        saveWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: work)
+    }
+}
+
+/// Measured in the dev build, to see whether sleep should go by how often you come back to a site (`TabReturns`):
+/// how many tabs sleep and why, and how soon you come back to one, by how often its site is come back to. Counts
+/// only, no sites, in "Sleep Stats.json".
+@MainActor
+enum SleepStats {
+    /// How often a tab's site is come back to, by its `TabReturns` score as it slept.
+    nonisolated enum Often: String { case rarely, sometimes, often }
+    nonisolated static func often(_ score: Double) -> Often { score >= 5 ? .often : score >= 1 ? .sometimes : .rarely }
+
+    /// How soon after it slept you came back to a tab.
+    nonisolated enum Soon: String { case within5m, within30m, within2h, later }
+    nonisolated static func soon(_ asleep: TimeInterval) -> Soon {
+        asleep < 5 * 60 ? .within5m : asleep < 30 * 60 ? .within30m : asleep < 2 * 3600 ? .within2h : .later
+    }
+
+    /// Why it slept, from what `Tab.suspend` was told.
+    nonisolated static func why(_ reason: String?) -> String {
+        switch reason {
+        case "unseen for an hour": "idle"
+        case "more than \(TabSleep.crowd) tabs awake": "crowd"
+        case "Mac low on memory": "memory"
+        case EnergyWatch.sleepReason: "energy"
+        default: "other"
+        }
+    }
+
+    private static var counts: [String: Int] = {
+        guard let data = try? Data(contentsOf: file) else { return [:] }
+        return (try? JSONDecoder().decode([String: Int].self, from: data)) ?? [:]
+    }()
+    private static var file: URL { Paths.file("Sleep Stats.json") }
+    private static var saveWork: DispatchWorkItem?
+
+    static func slept(why: String, often: Often) { count("slept \(why) \(often.rawValue)") }
+
+    static func cameBack(after asleep: TimeInterval, why: String, often: Often, wokeAhead: Bool) {
+        count("back \(soon(asleep).rawValue) \(why) \(often.rawValue)")
+        if wokeAhead { count("back ahead") }
+    }
+
+    private static func count(_ key: String) {
+        counts[key, default: 0] += 1
+        saveWork?.cancel()
+        let work = DispatchWorkItem {
+            MainActor.assumeIsolated {
+                guard let data = try? JSONSerialization.data(withJSONObject: counts, options: [.prettyPrinted, .sortedKeys]) else { return }
+                let url = file
+                DispatchQueue.global(qos: .utility).async { try? data.write(to: url, options: .atomic) }
+            }
+        }
+        saveWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: work)
+    }
+}

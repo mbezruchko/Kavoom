@@ -656,6 +656,15 @@ final class Tab: NSObject {
             self.freedMemory = freed
             self.isAsleep = true
             self.sleptForEnergy = reason == EnergyWatch.sleepReason
+            #if DEBUG
+            // Asleep again before you came back (woken ahead, never shown): still counted from the first time.
+            if !self.isPrivate, self.sleptAt == nil {
+                self.sleptAt = Date()
+                self.sleptWhy = SleepStats.why(reason)
+                self.sleptOften = SleepStats.often(TabReturns.score(of: ContentBlocker.site(of: self.url)))
+                SleepStats.slept(why: self.sleptWhy, often: self.sleptOften)
+            }
+            #endif
             self.changed.send(.webView)
             if let reason { Diagnostics.note("Tab put to sleep", site: self.url?.host(), reason, isPrivate: self.isPrivate) }
         }
@@ -1157,6 +1166,27 @@ final class Tab: NSObject {
     func markActivated() {
         lastActivated = Date()
         changed.send(.activity)
+    }
+
+    #if DEBUG
+    /// As it last went to sleep, for the dev build's measure of how soon a tab is come back to (`SleepStats`): when,
+    /// why, and how often its site was come back to then. Nil once you've come back.
+    private var sleptAt: Date?
+    private var sleptWhy = "other"
+    private var sleptOften = SleepStats.Often.rarely
+    #endif
+
+    /// Shown again, chosen or with its space: one more return to its site (`TabReturns`), and to this tab if it slept
+    /// meanwhile (`SleepStats`). Measured in the dev build only.
+    func noteCameBack() {
+        #if DEBUG
+        guard !isPrivate else { return }
+        if let site = ContentBlocker.site(of: url) { TabReturns.note(site) }
+        if let sleptAt {
+            SleepStats.cameBack(after: Date().timeIntervalSince(sleptAt), why: sleptWhy, often: sleptOften, wokeAhead: wokeAheadRecently)
+            self.sleptAt = nil
+        }
+        #endif
     }
 
     // MARK: Audio

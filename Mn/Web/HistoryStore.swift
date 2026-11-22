@@ -139,6 +139,8 @@ final class HistoryStore {
         // What went wrong lately names its sites too. That, where you were in PDFs and the sites' icons aren't
         // kept by profile, so with several profiles they go for all: cleared never leaves a trace behind.
         Diagnostics.forget(since: date)
+        // Which sites you come back to, and how often, is history too: all of it, as it has no dates to keep by.
+        TabReturns.forget()
         // What its pages were about goes with them.
         MeaningSearch.forget(date == nil ? nil : visits.map(\.url), profile: profile)
         // Dark pages' sites seen dark are a list of sites visited in the profile, so they go too.

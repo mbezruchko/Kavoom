@@ -687,6 +687,7 @@ final class TabManager {
         selectedBySpace[tab.spaceID] = tab.id
         let losers = claiming ? claim(panes(of: tab)) : []
         tab.markActivated()
+        if previous !== tab { tab.noteCameBack() }
         promote(tab)
         tab.ensureWebView()
         tab.reloadIfItStopped()
@@ -879,6 +880,7 @@ final class TabManager {
         if left !== selectedTab { left?.readPageState() }
         if let tab = selectedTab {
             tab.markActivated()
+            if tab !== left { tab.noteCameBack() }
             promote(tab)
             tab.ensureWebView()
             if tab !== left { tab.shown() }
@@ -999,6 +1001,7 @@ final class TabManager {
         Brand.themeChanged.send(())
         if let tab = selectedTab {
             tab.markActivated()
+            tab.noteCameBack()
             promote(tab)
             tab.ensureWebView()
         }

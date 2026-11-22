@@ -303,3 +303,48 @@ struct WakeAheadTests {
         #expect(!tab.wokeAheadRecently)
     }
 }
+
+/// How often you come back to a site fades with time, and the dev build's sleep measure sorts by it.
+struct TabReturnsTests {
+    private let day: TimeInterval = 24 * 3600
+
+    @Test func aReturnCountsOneAndHalvesEveryHalfLife() {
+        let now = Date()
+        let first = TabReturns.adding(to: nil, at: now)
+        #expect(first.score == 1)
+        #expect(abs(TabReturns.decayed(first, at: now.addingTimeInterval(TabReturns.halfLife)) - 0.5) < 0.0001)
+    }
+
+    @Test func returnsAddUpWithOlderOnesWeighingLess() {
+        let start = Date()
+        var entry = TabReturns.adding(to: nil, at: start)
+        entry = TabReturns.adding(to: entry, at: start.addingTimeInterval(TabReturns.halfLife))
+        // The first faded to a half by the time of the second.
+        #expect(abs(entry.score - 1.5) < 0.0001)
+        #expect(entry.at == start.addingTimeInterval(TabReturns.halfLife))
+    }
+
+    @Test func aSiteGoesFromOftenToRarelyAsItFades() {
+        #expect(SleepStats.often(12) == .often)
+        #expect(SleepStats.often(2) == .sometimes)
+        #expect(SleepStats.often(0.4) == .rarely)
+        let busy = TabReturns.Entry(score: 12, at: Date())
+        #expect(SleepStats.often(TabReturns.decayed(busy, at: Date().addingTimeInterval(3 * TabReturns.halfLife))) == .sometimes)
+        #expect(SleepStats.often(TabReturns.decayed(busy, at: Date().addingTimeInterval(4 * TabReturns.halfLife))) == .rarely)
+    }
+
+    @Test func howSoonATabIsComeBackTo() {
+        #expect(SleepStats.soon(60) == .within5m)
+        #expect(SleepStats.soon(20 * 60) == .within30m)
+        #expect(SleepStats.soon(90 * 60) == .within2h)
+        #expect(SleepStats.soon(3 * 3600) == .later)
+    }
+
+    @Test func whyATabSleptFromWhatItWasTold() {
+        #expect(SleepStats.why("unseen for an hour") == "idle")
+        #expect(SleepStats.why("more than \(TabSleep.crowd) tabs awake") == "crowd")
+        #expect(SleepStats.why("Mac low on memory") == "memory")
+        #expect(SleepStats.why(EnergyWatch.sleepReason) == "energy")
+        #expect(SleepStats.why("debug") == "other")
+    }
+}
