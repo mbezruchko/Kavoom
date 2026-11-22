@@ -52,23 +52,42 @@ struct TabSleepTests {
         #expect(TabSleep.sleepers([loading, other], awake: 40, memory: .critical) == [other.id])
     }
 
-    @Test func aFavoriteStaysAwakeHoweverLongUnseenOrManyAwake() {
-        let favorite = TabSleep.Candidate(id: UUID(), unseen: 5 * 60 * minute, mustStay: false, hasTypedText: false, isFavorite: true)
-        #expect(TabSleep.sleepers([favorite], awake: 40, memory: .normal).isEmpty)
+    private func favorite(_ unseen: TimeInterval, typed: Bool = false, pinned: Bool = false) -> TabSleep.Candidate {
+        TabSleep.Candidate(id: UUID(), unseen: unseen, mustStay: false, hasTypedText: typed, isFavorite: !pinned, isPinned: pinned)
     }
 
-    @Test func aFavoriteStaysAwakeOnMacOSFirstMemoryWarning() {
+    @Test func aFavoriteOrPinnedPageUnseenForAnHourSleepsAsAnyTab() {
+        let fav = favorite(61 * minute), pinned = favorite(61 * minute, pinned: true)
+        #expect(Set(TabSleep.sleepers([fav, pinned, favorite(30 * minute)], awake: 3, memory: .normal)) == [fav.id, pinned.id])
+    }
+
+    @Test func withManyAwakeFavoritesGoOnlyOnceOtherTabsHaveGone() {
+        // 22 awake: two must go. The favorite is the longest unseen, yet the two others go first.
+        let fav = favorite(50 * minute)
+        let others = [tab(20 * minute), tab(25 * minute)]
+        #expect(Set(TabSleep.sleepers([fav] + others, awake: 22, memory: .normal)) == Set(others.map(\.id)))
+        // 23 awake: the favorite is the third to go.
+        #expect(TabSleep.sleepers([fav] + others, awake: 23, memory: .normal).last == fav.id)
+    }
+
+    @Test func aFavoriteStaysAwakeOnMacOSFirstMemoryWarningWhileOtherTabsCanSleep() {
         // macOS warns often in everyday use: one warning put every favorite left five minutes ago to sleep at once.
-        let favorite = TabSleep.Candidate(id: UUID(), unseen: 30 * minute, mustStay: false, hasTypedText: false, isFavorite: true)
+        let fav = favorite(30 * minute)
         let other = tab(30 * minute)
-        #expect(TabSleep.sleepers([favorite, other], awake: 3, memory: .low) == [other.id])
+        #expect(TabSleep.sleepers([fav, other], awake: 3, memory: .low) == [other.id])
     }
 
-    @Test func aFavoriteSleepsOnlyWhenMemoryIsCritical() {
-        let away = TabSleep.Candidate(id: UUID(), unseen: 30 * minute, mustStay: false, hasTypedText: false, isFavorite: true)
-        let recent = TabSleep.Candidate(id: UUID(), unseen: 2 * minute, mustStay: false, hasTypedText: false, isFavorite: true)
-        let typed = TabSleep.Candidate(id: UUID(), unseen: 30 * minute, mustStay: false, hasTypedText: true, isFavorite: true)
-        #expect(TabSleep.sleepers([away, recent, typed], awake: 3, memory: .critical) == [away.id])
+    @Test func onAMemoryWarningWithNothingElseLeftOneFavoriteSleepsAtATime() {
+        let older = favorite(40 * minute), newer = favorite(30 * minute, pinned: true)
+        #expect(TabSleep.sleepers([newer, older], awake: 3, memory: .low) == [older.id])
+    }
+
+    @Test func whenMemoryIsCriticalFavoritesSleepAfterTheOthers() {
+        let away = favorite(30 * minute)
+        let recent = favorite(2 * minute)
+        let typed = favorite(30 * minute, typed: true)
+        let other = tab(10 * minute)
+        #expect(TabSleep.sleepers([away, recent, typed, other], awake: 4, memory: .critical) == [other.id, away.id])
     }
 
     // MARK: A site kept awake (#91)
@@ -91,7 +110,7 @@ struct TabSleepTests {
     @Test func atCriticalMemoryASiteKeptAwakeWaitsForEverythingElse() {
         let awake = kept(3 * 60 * minute), other = tab(30 * minute)
         let favorite = TabSleep.Candidate(id: UUID(), unseen: 30 * minute, mustStay: false, hasTypedText: false, isFavorite: true)
-        // Others first, favorites among them, however much longer the kept one has been unseen.
+        // Others first, then favorites, however much longer the kept one has been unseen.
         #expect(TabSleep.sleepers([awake, other, favorite], awake: 3, memory: .critical) == [other.id, favorite.id])
     }
 

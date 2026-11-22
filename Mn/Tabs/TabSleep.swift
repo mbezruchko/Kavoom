@@ -9,11 +9,11 @@ import Foundation
 /// five minutes only while macOS says it's short of memory (sooner Mn's choice of tab than macOS's choice of
 /// process). Never while something you typed is still in it.
 ///
-/// A favorite never sleeps for being idle or one of many, as in Arc: it's the page you keep coming back to, so it
-/// stays as you left it. Only memory running critically short puts it to sleep; macOS's first warning, which a Mac
-/// in everyday use gives often, doesn't.
+/// A favorite or pinned page sleeps as any tab does once unseen for an hour, but where tabs sleep to make room (many
+/// awake, memory short) it goes last: only once no other tab is left to sleep, and on macOS's first memory warning,
+/// which a Mac in everyday use gives often, one at a time. It's the page you keep coming back to.
 ///
-/// A site you keep awake (its site controls, `KeepAwake`) never sleeps for being idle or one of many either, favorite
+/// A site you keep awake (its site controls, `KeepAwake`) never sleeps for being idle or one of many, favorite
 /// or not. When memory is critically short it's the last to go: one at a time, and only once nothing else is left to
 /// sleep, since a Mac that runs out ends a page itself, maybe the one you're looking at.
 nonisolated enum TabSleep {
@@ -25,6 +25,8 @@ nonisolated enum TabSleep {
         let mustStay: Bool
         let hasTypedText: Bool
         var isFavorite = false
+        /// A pinned page's: sleeps as a favorite does.
+        var isPinned = false
         /// From a site kept awake in its site controls.
         var keptAwake = false
         /// Loading: let it finish first (#305).
@@ -51,16 +53,28 @@ nonisolated enum TabSleep {
         var out: [UUID] = []
         var keptAwake: UUID?
         let lowOnMemory = memory != .normal
+        var kept: [Candidate] = []
         for tab in tabs.sorted(by: { $0.unseen > $1.unseen }) where !tab.mustStay && !tab.hasTypedText && !tab.isLoading {
             if tab.keptAwake {
                 if memory == .critical, tab.unseen > lowOnMemoryIdle, keptAwake == nil { keptAwake = tab.id }
                 continue
             }
-            if tab.isFavorite {
-                guard memory == .critical, tab.unseen > lowOnMemoryIdle else { continue }
-            } else {
-                guard tab.unseen > idle || (lowOnMemory && tab.unseen > lowOnMemoryIdle) || (awake > crowd && tab.unseen > crowdedIdle) else { continue }
+            if tab.isFavorite || tab.isPinned {
+                kept.append(tab)
+                continue
             }
+            guard tab.unseen > idle || (lowOnMemory && tab.unseen > lowOnMemoryIdle) || (awake > crowd && tab.unseen > crowdedIdle) else { continue }
+            out.append(tab.id)
+            awake -= 1
+        }
+        // Favorites and pinned pages after every other tab, longest unseen first.
+        let othersSleeping = !out.isEmpty
+        var warnedOne = false
+        for tab in kept {
+            let warned = memory == .low && tab.unseen > lowOnMemoryIdle && !othersSleeping && !warnedOne
+            guard tab.unseen > idle || (memory == .critical && tab.unseen > lowOnMemoryIdle) || warned
+                    || (awake > crowd && tab.unseen > crowdedIdle) else { continue }
+            if warned { warnedOne = true }
             out.append(tab.id)
             awake -= 1
         }

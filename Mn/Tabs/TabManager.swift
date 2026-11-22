@@ -2386,9 +2386,9 @@ final class TabManager {
     /// Background tabs nobody has looked at in a while give their memory back (TabSleep says when): every minute,
     /// and at once when macOS says memory is short.
     func sleepIdleTabs() {
-        // Kept awake: what's on screen (both halves of a split), calls, floating pages and notifying sites. Favorites
-        // and keep-awake sites too, unless memory is critical (TabSleep). Other spaces sleep normally; snapshots cover
-        // swipes. With shared tabs (#162) the oldest window checks for all, keeping each one's visible pages.
+        // Kept awake: what's on screen (both halves of a split), calls, floating pages and notifying sites. Keep-awake
+        // sites too, unless memory is critical; favorites and pinned pages go last (TabSleep). Other spaces sleep
+        // normally; snapshots cover swipes. With shared tabs (#162) the oldest window checks for all, keeping each one's visible pages.
         let windows = store.managers.isEmpty ? [self] : store.managers
         guard windows.first === self else { return }
         var selectedIDs = Set<UUID>()
@@ -2402,15 +2402,15 @@ final class TabManager {
             TabSleep.Candidate(id: $0.id, unseen: now.timeIntervalSince($0.lastActivated),
                                mustStay: selectedIDs.contains($0.id) || $0.isPlayingAudio || $0.isInUse || $0.notifiesUser
                                    || $0.wokeAheadRecently,
-                               hasTypedText: $0.pageState?.hasTypedText == true, isFavorite: $0.isFavorite,
+                               hasTypedText: $0.pageState?.hasTypedText == true, isFavorite: $0.isFavorite, isPinned: $0.bookmarkID != nil,
                                keptAwake: KeepAwake.isOn(for: $0.url), isLoading: $0.isLoading)
         }
         let byID = Dictionary(live.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for id in TabSleep.sleepers(candidates, awake: live.count, memory: memory) {
             guard let tab = byID[id] else { continue }
             let unseen = now.timeIntervalSince(tab.lastActivated)
-            // A favorite or a site kept awake sleeps only for memory, however long unseen.
-            let shielded = tab.isFavorite || KeepAwake.isOn(for: tab.url)
+            // A site kept awake sleeps only for memory, however long unseen.
+            let shielded = KeepAwake.isOn(for: tab.url)
             let reason = unseen > TabSleep.idle && !shielded ? "unseen for an hour"
                 : memory != .normal ? "Mac low on memory" : "more than \(TabSleep.crowd) tabs awake"
             // A few at a time; one you've gone back to meanwhile stays awake.
