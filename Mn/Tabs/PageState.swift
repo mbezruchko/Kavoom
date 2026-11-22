@@ -113,6 +113,20 @@ nonisolated struct PageState: Equatable, Sendable {
     /// Puts the page back: what you typed into fields that are empty again, and the scroll, unless the page has put
     /// itself somewhere or you've scrolled or typed since. Tried again as the page builds, for up to five seconds.
     /// `waits`: a page that does its own scrolling gets a second and a half to put itself somewhere first.
+    /// Resolves once nothing has come into the page for a moment (what it fetches once loaded, filled in), or after
+    /// a second and a half at most: a page back from sleep shows only then (`Tab.isWaking`). Only content counts, not
+    /// attributes, which a page's own animations change all the time.
+    static let settled = """
+    await new Promise((resolve) => {
+      let quiet;
+      const done = () => { observer.disconnect(); clearTimeout(quiet); resolve(); };
+      const observer = new MutationObserver(() => { clearTimeout(quiet); quiet = setTimeout(done, 250); });
+      observer.observe(document, { subtree: true, childList: true, characterData: true });
+      quiet = setTimeout(done, 250);
+      setTimeout(done, 1500);
+    });
+    """
+
     static let restorer = """
     \(fieldRules)
     const waitFor = waits ? 6 : 0;

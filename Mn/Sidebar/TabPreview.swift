@@ -147,6 +147,7 @@ final class TabPreviewController {
     private var panel: TabPreviewView?
     private var showWork: DispatchWorkItem?
     private var hideWork: DispatchWorkItem?
+    private var wakeWork: DispatchWorkItem?
     private var refreshTimer: Timer?
     private weak var tab: Tab?
     private weak var row: NSView?
@@ -186,10 +187,12 @@ final class TabPreviewController {
             // One about to appear doesn't: leaving the row, or starting to drag it, means you've moved on.
             showWork?.cancel()
             showWork = nil
+            wakeWork?.cancel()
             scheduleHide()
             return
         }
         hideWork?.cancel()
+        wakeAhead(tab, row: row)
         // No preview for the page you're already looking at, or the split it's in.
         if let tab, let selected = controller?.tabManager.selectedTab,
            controller?.tabManager.panes(of: tab).contains(where: { $0 === selected }) == true {
@@ -212,6 +215,27 @@ final class TabPreviewController {
             DispatchQueue.main.asyncAfter(deadline: .now() + Tokens.Motion.previewDelay, execute: work)
         }
     }
+
+    /// Resting on a sleeping tab's row starts its page loading, well before the click (`Tab.wakeAhead`), and makes its
+    /// picture ready for the card to hold over it meanwhile.
+    private func wakeAhead(_ tab: Tab?, row: NSView) {
+        wakeWork?.cancel()
+        guard let tab, let manager = controller?.tabManager else { return }
+        let pages = manager.panes(of: tab).filter(\.isSuspended)
+        guard !pages.isEmpty else { return }
+        let work = DispatchWorkItem { [weak self, weak row] in
+            MainActor.assumeIsolated {
+                guard let self, let row, self.isPointer(over: row), NSEvent.pressedMouseButtons == 0 else { return }
+                PageCardView.PeekPicture.prepareAhead(pages.compactMap(\.snapshot), colorSpace: row.window?.colorSpace?.cgColorSpace)
+                pages.forEach { $0.wakeAhead() }
+            }
+        }
+        wakeWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.wakeDelay, execute: work)
+    }
+
+    /// How long the pointer rests on a row before its page wakes: past a pass over the list on the way elsewhere.
+    private static let wakeDelay: TimeInterval = 0.2
 
     private func present(_ tab: Tab?, bookmark: Bookmark?, row: NSView) {
         guard let controller else { return }
@@ -318,6 +342,7 @@ final class TabPreviewController {
 
     func hide() {
         showWork?.cancel()
+        wakeWork?.cancel()
         watchTimer?.invalidate()
         watchTimer = nil
         refreshTimer?.invalidate()

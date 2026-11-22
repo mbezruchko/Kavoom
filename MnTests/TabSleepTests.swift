@@ -262,3 +262,25 @@ struct PageRetirementTests {
         #expect(first == nil && second == nil)
     }
 }
+
+/// A sleeping tab you're about to go to starts loading before you're there, and stays awake a while for you to come.
+@MainActor
+struct WakeAheadTests {
+    @Test func wakingAheadLoadsASleepingTabAndKeepsItAwakeAWhile() {
+        let tab = Tab(url: URL(string: "http://localhost:1/"), spaceID: UUID())
+        #expect(tab.isSuspended)
+        #expect(!tab.wokeAheadRecently)
+        tab.wakeAhead()
+        #expect(tab.isLoaded)
+        // The next sleep pass leaves it be, for you to come to it.
+        #expect(tab.wokeAheadRecently)
+        tab.close()
+    }
+
+    @Test func wakingAheadLeavesATabWithNoPageAlone() {
+        let tab = Tab(url: nil, spaceID: UUID())
+        tab.wakeAhead()
+        #expect(tab.isSuspended)
+        #expect(!tab.wokeAheadRecently)
+    }
+}

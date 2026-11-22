@@ -448,6 +448,16 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   then jumped. The page stays out of sight instead until WebKit has shown it drawn, at most a second, over what's
   under it: the switch's picture of it (kept past the switch's landing), or with no switch the page it replaces; then
   it fades in over that in `state`.
+- **A tab back from sleep** (`Tab.isWaking`, `PageCardView.cover`): it seems never to have gone. Its picture, as you
+  left it, stands in the card while its page loads, is put back where you were and has filled in what it fetches
+  (`PageState.settled`: nothing new for a quarter second), at most 2.5 seconds; then the page fades in over it. Past
+  half a second the picture says so (`WakeVeil`): dimmed 20%, "Waking up…" in a floating panel in its middle, and the
+  page then surfaces over both at `large`; a quicker one simply takes the picture's place, no dimming in a blink. A
+  click on the picture only shows the page, which isn't yet where the picture shows it; a scroll or typing goes on
+  to it. Where you're about to go, the page starts loading ahead (`Tab.wakeAhead`): the pointer resting 0.2 s on its
+  row in the sidebar, or its card chosen in the ⌃Tab switcher. One woken so that you never came to sleeps again on
+  the next pass a minute on, its picture unchanged. Measured on a tab left asleep: a white page and the page building
+  for 0.4 s (Wikipedia), 1.1 s (GitHub) and 1.6 s (YouTube) became the picture and one fade.
 - **A space's list in the sidebar** (`SidebarView.trade`, `keptLists`): built once, then kept. A switch never builds
   one: the list that brought the space in (the pane's, built ahead) becomes the list, scroll view and all, and the
   one left goes in the pane on the other side; a space's list out of sight stays as it was, and coming back it's

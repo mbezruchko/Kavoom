@@ -409,6 +409,7 @@ final class TabSwitcher {
     private var thumbs: [TabThumbnailView] = []
     private var tabs: [Tab] = []
     private var index = 0
+    private var wakeWork: DispatchWorkItem?
     /// Cards in a row, for ↑ and ↓.
     private var columns = 1
     private(set) var isActive = false
@@ -517,6 +518,7 @@ final class TabSwitcher {
         controller.tabManager.selectedTab?.captureSnapshot()
         isActive = true
         index = backwards ? tabs.count - 1 : 1
+        wakeChosen()
         // A quick Control+Tab switches without flashing any UI, like Command+Tab.
         let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.show() } }
         showWork = work
@@ -579,6 +581,24 @@ final class TabSwitcher {
 
     private func updateSelection() {
         for (i, thumb) in thumbs.enumerated() { thumb.isSelected = i == index }
+        wakeChosen()
+    }
+
+    /// The card you stop on starts its page loading if it sleeps, while you still hold Control (`Tab.wakeAhead`).
+    private func wakeChosen() {
+        wakeWork?.cancel()
+        guard tabs.indices.contains(index), let manager = controller?.tabManager else { return }
+        let chosen = index
+        let pages = manager.panes(of: tabs[chosen]).filter(\.isSuspended)
+        guard !pages.isEmpty else { return }
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.isActive, self.index == chosen else { return }
+                pages.forEach { $0.wakeAhead() }
+            }
+        }
+        wakeWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
     }
 
     private func commit() {
@@ -597,6 +617,7 @@ final class TabSwitcher {
     private func finish() {
         isActive = false
         showWork?.cancel()
+        wakeWork?.cancel()
         // Letting go of Control is a key event of its own (flags changed), so the switcher simply goes.
         if shown { panel.dismiss(instantly: true) }
         shown = false

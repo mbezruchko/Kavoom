@@ -52,6 +52,8 @@ final class Tab: NSObject {
         case developer
         /// The count of its page's errors changed (`pageErrorCount`).
         case pageErrors
+        /// Its page, back from sleep or after a relaunch, has loaded and is back where you were (`isWaking`).
+        case woke
     }
 
     let id: UUID
@@ -364,6 +366,16 @@ final class Tab: NSObject {
     private(set) var freedMemory: UInt64?
     /// What the sidebar says of it while it sleeps, nil awake.
     var asleepNote: String? { isAsleep ? SleepMemory.note(forEnergy: sleptForEnergy, freed: freedMemory) : nil }
+    /// Its page is coming back, from sleep or after a relaunch, into a new web view: until it has loaded and is back
+    /// where you were (`woke`). The card holds the tab's picture over it meanwhile.
+    private(set) var isWaking = false
+    /// The page it was on as it began to wake: the one its picture shows.
+    private var wakingFrom: URL?
+    /// When its page was woken before it was shown (`wakeAhead`).
+    private var wokeAheadAt: Date?
+    /// Woken ahead a moment ago: it doesn't go back to sleep before you've had the chance to come to it.
+    var wokeAheadRecently: Bool { wokeAheadAt.map { Date().timeIntervalSince($0) < Self.wakeAheadGrace } ?? false }
+    private static let wakeAheadGrace: TimeInterval = 60
     /// What its hover card says while its page runs: about how much memory that holds now, counted as `freedMemory`
     /// is. Nil while it isn't running, or when WebKit didn't say which process is its.
     var memoryNote: String? { webView.flatMap(memoryInUse(by:)).map(SleepMemory.inUseNote) }
@@ -594,6 +606,8 @@ final class Tab: NSObject {
             pendingInteractionState = nil
             loadOwn(url, in: webView)
         } else if let state = pendingInteractionState {
+            isWaking = true
+            wakingFrom = url
             restoreState(state, in: webView)
             pendingInteractionState = nil
             restoresPageState = pageState?.belongs(to: webView.url ?? url) == true
@@ -683,11 +697,44 @@ final class Tab: NSObject {
     }
 
     private func restorePageState(in webView: WKWebView) {
+        let waking = isWaking
+        if waking {
+            wakeParts += 1
+            webView.callAsyncJavaScript(PageState.settled, arguments: [:], in: nil, in: .defaultClient) { [weak self] _ in self?.wakePartDone() }
+        }
         guard restoresPageState else { return }
         restoresPageState = false
         defer { pageState = nil }
         guard let state = pageState, state.belongs(to: webView.url) else { return }
-        webView.callAsyncJavaScript(PageState.restorer, arguments: state.restoreArguments, in: nil, in: .defaultClient) { _ in }
+        if waking { wakeParts += 1 }
+        webView.callAsyncJavaScript(PageState.restorer, arguments: state.restoreArguments, in: nil, in: .defaultClient) { [weak self] _ in
+            if waking { self?.wakePartDone() }
+        }
+    }
+
+    /// What a page back from sleep still waits for to count as back: being put back where you were, and what it
+    /// fetches once loaded having come in (`PageState.settled`).
+    private var wakeParts = 0
+
+    private func wakePartDone() {
+        wakeParts -= 1
+        if wakeParts <= 0 { finishWaking() }
+    }
+
+    private func finishWaking() {
+        wakeParts = 0
+        guard isWaking else { return }
+        isWaking = false
+        changed.send(.woke)
+    }
+
+    /// Wakes its page before it's shown, as you're about to show it (the pointer resting on its row, its card chosen
+    /// in the ⌃Tab switcher), so it has loaded by the time you're there. If you don't come, the next sleep pass after
+    /// `wakeAheadGrace` puts it back to sleep, its picture still the one from when you last saw it.
+    func wakeAhead() {
+        guard isSuspended, !isClosed, url != nil else { return }
+        wokeAheadAt = Date()
+        ensureWebView()
     }
 
     /// `keepingSnapshot`: its window closed but the tab may come back (reopening the last window), so its
@@ -710,6 +757,7 @@ final class Tab: NSObject {
     }
 
     private func tearDown(_ webView: BrowserWebView) {
+        finishWaking()
         Autofill.shared.forget(webView)
         // Tabs that shared the rule keep their images.
         PageImages.set(false, in: webView)
@@ -1951,7 +1999,9 @@ extension Tab: WKNavigationDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.refreshFavicon() }
         // A new page under a tab that isn't showing: its picture is of the old one, and can't be retaken until it
         // shows. The card falls back to the site's icon rather than show the wrong page.
-        if webView.window == nil, snapshot != nil {
+        // One waking back onto the page in its picture keeps it, for the card to hold until the page is back.
+        let wokeOntoPicture = isWaking && wakingFrom.map(TabManager.normalize) == webView.url.map(TabManager.normalize)
+        if webView.window == nil, snapshot != nil, !wokeOntoPicture {
             snapshot = nil
             SnapshotStore.remove(id)
             changed.send(.snapshot)
@@ -2046,6 +2096,7 @@ extension Tab: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {}
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        finishWaking()
         isLeavingPage = false
         addressWaitsForCommit = false
         // Failed load: clear rule-opened and declined state.
@@ -2116,6 +2167,7 @@ extension Tab: WKNavigationDelegate {
     }
 
     private func pageStopped(_ webView: WKWebView, reason: Int?) {
+        finishWaking()
         let stop = PageStop(webKitReason: reason, lowOnMemoryAgo: MemoryPressure.shared.warningAgo)
         let site = (url ?? webView.url)?.host()
         stoppedFor = stop

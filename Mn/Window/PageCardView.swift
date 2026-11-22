@@ -938,6 +938,13 @@ final class PageCardView: NSView {
     /// A page that came in, out of sight until WebKit has shown it drawn here (`cover`): what stands under it meanwhile,
     /// to go once it shows, and which of that is a picture of the page itself.
     private var covering: (holder: PageHolder, under: [NSView], picture: NSView?, fades: Bool, end: DispatchWorkItem)?
+    /// While a page back from sleep is out of sight under its picture: what says it's ready, and what gives it to you
+    /// at once if you reach for it first.
+    private var wakeToken: SignalToken?
+    private var reachMonitor: Any?
+    /// Over the picture once the page is taking a while (`veilDelay`), until it shows.
+    private var wakeVeil: WakeVeil?
+    private var veilWork: DispatchWorkItem?
 
     /// A page coming into the card shows at once whatever WebKit last drew of it: nothing, if it was put away a while
     /// (a blink of its plain color), or only its video on black, back from the mini player. It draws itself a moment
@@ -945,18 +952,68 @@ final class PageCardView: NSView {
     /// the page stays out of sight meanwhile, over what's `under` it (the switch's picture of it, `picture`; or the
     /// page it replaces), past the switch's landing. At most `coverWait`. Over a picture it fades in (`endCover`); over
     /// the page it replaces it simply takes its place, as a tab you choose always has.
-    private func cover(_ holder: PageHolder, of webView: WKWebView, under: [NSView], picture: NSView?) {
+    ///
+    /// A page coming back from sleep (`waking`) stays out of sight longer, under the tab's picture as you left it:
+    /// until it has loaded and is back where you were, so it seems never to have gone. At most `wakeWait`; a click,
+    /// a scroll or typing into it shows it at once.
+    private func cover(_ holder: PageHolder, of webView: WKWebView, under: [NSView], picture: NSView?, waking: Tab? = nil) {
         endCover()
-        debugLog("cover \(ObjectIdentifier(holder).hashValue % 10000) under=\(under.count) picture=\(picture != nil)")
+        debugLog("cover \(ObjectIdentifier(holder).hashValue % 10000) under=\(under.count) picture=\(picture != nil) waking=\(waking != nil)")
         Tokens.Motion.withoutAnimation { holder.alphaValue = 0 }
         let end = DispatchWorkItem { [weak self, weak holder] in self?.endCover(holder, animated: true) }
         covering = (holder, under, picture, picture != nil, end)
+        if let waking, waking.isWaking, picture != nil {
+            wakeToken = waking.changed.observe { [weak webView] change in
+                guard change == .woke else { return }
+                // Drawn where it was put back before it shows.
+                if webView?.afterNextPresentation({ end.perform() }) != true { end.perform() }
+            }
+            watchReach(for: holder)
+            let veil = DispatchWorkItem { [weak self, weak holder] in
+                guard let self, let holder, self.covering?.holder === holder, let picture = self.covering?.picture else { return }
+                let view = WakeVeil(frame: picture.frame)
+                view.top = self.contentTop
+                view.autoresizingMask = [.width, .height]
+                self.clip.addSubview(view, positioned: .above, relativeTo: picture)
+                self.covering?.under.append(view)
+                self.wakeVeil = view
+                view.show()
+            }
+            veilWork = veil
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.veilDelay, execute: veil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.wakeWait, execute: end)
+            return
+        }
         guard webView.afterNextPresentation({ end.perform() }) else { endCover(); return }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.coverWait, execute: end)
     }
 
     /// The longest a page that came in waits out of sight to have drawn (`cover`).
     private static let coverWait: TimeInterval = 1
+    /// The longest a page back from sleep waits under its picture to have loaded (`cover`): past it you see it finish.
+    private static let wakeWait: TimeInterval = 2.5
+    /// How long a page back from sleep may take before its picture says it's coming (`WakeVeil`): a quick one simply
+    /// takes the picture's place, without a dimming that would come and go in a blink.
+    private static let veilDelay: TimeInterval = 0.5
+    /// The page coming in over its dimmed picture: slower than a plain change, so it seems to surface rather than cut in.
+    private static let reveal = Tokens.Motion.Curve(duration: Tokens.Motion.large)
+
+    /// A page back from sleep held under its picture shows as you reach for it: a click on the picture shows the page
+    /// and goes no further, since the page isn't yet where the picture shows it; a scroll, or a key while typing goes
+    /// to the page, goes on to it.
+    private func watchReach(for holder: PageHolder) {
+        reachMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .keyDown]) { [weak self, weak holder] event in
+            guard let self, let holder, event.window === self.window, self.covering?.holder === holder else { return event }
+            if event.type == .keyDown {
+                guard let responder = self.window?.firstResponder as? NSView, responder.isDescendant(of: holder) else { return event }
+                self.endCover(holder)
+                return event
+            }
+            guard self.clip.bounds.contains(self.clip.convert(event.locationInWindow, from: nil)) else { return event }
+            self.endCover(holder)
+            return event.type == .scrollWheel ? event : nil
+        }
+    }
 
     /// The page back from the mini player, still out of sight (`cover`): its picture here has the card's last frame
     /// (`video.picture`) in the video's place (`video.rect`, in the web view's points), over the frame it had as you
@@ -980,6 +1037,15 @@ final class PageCardView: NSView {
     /// page's) changes softly rather than at a cut.
     private func endCover(_ holder: PageHolder? = nil, animated: Bool = false) {
         guard let covering, holder == nil || covering.holder === holder else { return }
+        wakeToken = nil
+        veilWork?.cancel()
+        veilWork = nil
+        let veil = wakeVeil
+        wakeVeil = nil
+        if let reachMonitor {
+            NSEvent.removeMonitor(reachMonitor)
+            self.reachMonitor = nil
+        }
         debugLog("cover end \(ObjectIdentifier(covering.holder).hashValue % 10000) animated=\(animated) in=\(covering.holder.superview === clip) shown=\(covering.holder === self.holder)")
         self.covering = nil
         covering.end.cancel()
@@ -993,8 +1059,9 @@ final class PageCardView: NSView {
             clear()
             return
         }
-        Tokens.Motion.animate(Tokens.Motion.change, evenFromKeyboard: true, {
+        Tokens.Motion.animate(veil == nil ? Tokens.Motion.change : Self.reveal, evenFromKeyboard: true, {
             covering.holder.animator().alphaValue = 1
+            veil?.animator().alphaValue = 0
         }, completion: { clear() })
     }
 
@@ -1422,7 +1489,20 @@ final class PageCardView: NSView {
             comingMove = slideSpaces(from: nil, picture: picture, slide, progress: progress, ground: groundBefore)
         }
         leftPicture = nil
-        if let covers, let newWebView { cover(covers, of: newWebView, under: keepsOld.map { [$0] } ?? [], picture: nil) }
+        if let covers, let newWebView {
+            // Back from sleep: its picture, as you left it, over the page you were on, until it's back for real.
+            let waking = owner?.isWaking == true ? owner : nil
+            let stand = waking?.snapshot.map { picture in
+                let view = PeekPicture()
+                view.show(picture, colorSpace: window?.colorSpace?.cgColorSpace)
+                Tokens.Motion.withoutAnimation { view.layer?.backgroundColor = cgColor(ground) }
+                view.frame = clip.bounds
+                view.top = contentTop
+                clip.addSubview(view, positioned: .below, relativeTo: covers)
+                return view
+            }
+            cover(covers, of: newWebView, under: (keepsOld.map { [$0] } ?? []) + (stand.map { [$0] } ?? []), picture: stand, waking: waking)
+        }
         if let lateHolder {
             // The new page's colors first, the card's and its web view's own, so the switch never shows the old
             // page's color where the new one's is to be; then the switch to Core Animation, so it runs while WebKit
@@ -1474,7 +1554,7 @@ final class PageCardView: NSView {
             if let newWebView, !hosted {
                 // Its picture stays past the switch's landing until the page has drawn.
                 if let stand { spaceSlide?.views.removeAll { $0 === stand } }
-                cover(lateHolder, of: newWebView, under: stand.map { [$0] } ?? [], picture: stand)
+                cover(lateHolder, of: newWebView, under: stand.map { [$0] } ?? [], picture: stand, waking: owner)
             }
         } else {
             taken?.picture?.removeFromSuperview()
@@ -1575,6 +1655,52 @@ final class PageCardView: NSView {
 
 /// Placeholder for a page shown in another window (#162): the card background, "Shown in another window" and Show Here.
 /// No page snapshot: its content would clash with the text.
+/// Over a sleeping tab's picture while its page takes a while to come back (`PageCardView.cover`): the picture dimmed
+/// a little, so it doesn't pass for the page you can use, and a word on what's happening, in a panel as the bar's.
+final class WakeVeil: NSView {
+    private let dim = ColorView(color: NSColor.black.withAlphaComponent(0.2))
+    private let chip = FloatingPanelView()
+    private let message = Label(String(localized: "Waking up…", comment: "Over a sleeping tab's picture while its page loads again, when that takes a moment. The page then fades in over it."),
+                                font: Tokens.Font.body(), color: Tokens.Color.textPrimary)
+    /// Where the page starts, under the card's band.
+    var top: CGFloat = 0 { didSet { if top != oldValue { needsLayout = true } } }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        addSubview(dim)
+        addSubview(chip)
+        chip.addSubview(message)
+        chip.onLayout = { [weak self] in self?.layoutMessage() }
+        setAccessibilityElement(true)
+        setAccessibilityRole(.staticText)
+        setAccessibilityLabel(message.stringValue)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+
+    override func layout() {
+        super.layout()
+        let page = NSRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top))
+        dim.frame = page
+        let size = NSSize(width: message.inkWidth + Tokens.Space.x4 * 2, height: message.lineHeight + Tokens.Space.x3 * 2)
+        chip.frame = NSRect(x: (page.midX - size.width / 2).rounded(), y: (page.midY - size.height / 2).rounded(), width: size.width, height: size.height)
+    }
+
+    private func layoutMessage() {
+        message.frame = NSRect(x: Tokens.Space.x4 - Label.inset, y: Tokens.Space.x3, width: max(0, chip.bounds.width - Tokens.Space.x4 * 2 + Label.inset * 2), height: message.lineHeight)
+    }
+
+    func show() {
+        layoutSubtreeIfNeeded()
+        Tokens.Motion.withoutAnimation { dim.alphaValue = 0 }
+        Tokens.Motion.animate(Tokens.Motion.entering, evenFromKeyboard: true) { self.dim.animator().alphaValue = 1 }
+        chip.present()
+    }
+}
+
 final class ShownElsewhereView: NSView {
     private let ground = ColorView(color: Tokens.Color.cardBackground)
     private let message = Label(String(localized: "Shown in another window", comment: "Over a tab's picture, in place of its page, when another window has that page on screen."),
