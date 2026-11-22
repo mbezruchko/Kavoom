@@ -453,7 +453,10 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   one left goes in the pane on the other side; a space's list out of sight stays as it was, and coming back it's
   only brought up to date. A list with many pinned tabs took tens of milliseconds to build, two or three of them a
   switch, so switching and swiping between such spaces stuttered. Nothing moves between scroll views: moving a list
-  out of one takes each row out of the window and back, as slow as building it.
+  out of one takes each row out of the window and back, as slow as building it. Every space's list is built ahead
+  (`prepareLists`): two seconds after the window shows a space, and after each switch, one list at a time, the spaces
+  either side first, then the rest nearest first, each only once nothing has been typed, clicked or scrolled for half
+  a second, so a first visit after launch finds its list made and no build lands on a key or a scroll.
 - **Mini player** (`MiniPlayer`): leave a tab while a video you were watching plays and it follows you in a card that
   floats in a panel of its own (`MiniPlayerPanel`, #172), over the window and other apps, on every space and beside a
   full screen window, as Picture in Picture does: one you can hear, or one you started or turned up yourself; never a muted autoplay, a page's moving

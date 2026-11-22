@@ -1978,18 +1978,23 @@ final class SidebarView: NSView {
     /// Fills a pane with a space's list, scrolled where you left that space.
     private func load(_ pane: SpacePane, space: UUID) {
         if pane.space != space { keep(pane, bringing: space) }
-        pane.list.privateLabel = list.privateLabel
         Tokens.Motion.withoutAnimation {
-            pane.scroll.frame = scrollView.frame
-            pane.list.spaceOverride = space
-            pane.list.setFrameSize(NSSize(width: pane.scroll.contentSize.width, height: max(pane.list.frame.height, pane.scroll.contentSize.height)))
-            pane.list.reload(animated: false)
-            pane.list.layoutSubtreeIfNeeded()
-            let maxY = max(0, pane.list.frame.height - pane.scroll.contentView.bounds.height)
-            pane.scroll.contentView.scroll(to: NSPoint(x: 0, y: min(listScroll[space] ?? 0, maxY)))
-            pane.scroll.reflectScrolledClipView(pane.scroll.contentView)
+            fill(pane.list, in: pane.scroll, space: space)
             Self.fade(pane.fade, for: pane.scroll, list: pane.list)
         }
+    }
+
+    /// Brings a list up to date with a space, in the list's place and scrolled where you left that space.
+    private func fill(_ shown: SidebarListView, in scroll: NSScrollView, space: UUID) {
+        shown.privateLabel = list.privateLabel
+        scroll.frame = scrollView.frame
+        shown.spaceOverride = space
+        shown.setFrameSize(NSSize(width: scroll.contentSize.width, height: max(shown.frame.height, scroll.contentSize.height)))
+        shown.reload(animated: false)
+        shown.layoutSubtreeIfNeeded()
+        let maxY = max(0, shown.frame.height - scroll.contentView.bounds.height)
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: min(listScroll[space] ?? 0, maxY)))
+        scroll.reflectScrolledClipView(scroll.contentView)
     }
 
     /// Lists of spaces out of sight, as they were last built, with their scroll views (hidden, in the sidebar): a
@@ -2010,24 +2015,25 @@ final class SidebarView: NSView {
             gone.scroll.removeFromSuperview()
             keptLists[id] = nil
         }
-        if let kept = keptLists.removeValue(forKey: space) {
-            pane.list = kept.list
-            pane.scroll = kept.scroll
-        } else {
-            let made = SidebarListView()
-            made.delegate = delegate
-            made.headerInTopRow = !holdsAddress
-            made.placeHeaderInTopRow = { $0.isHidden = true }
-            let scroll = NSScrollView()
-            Self.setUpScroll(scroll)
-            scroll.documentView = made
-            scroll.isHidden = true
-            scroll.wantsLayer = true
-            addSubview(scroll, positioned: .above, relativeTo: panes.right.scroll)
-            pane.list = made
-            pane.scroll = scroll
-        }
+        let kept = keptLists.removeValue(forKey: space) ?? makeList()
+        pane.list = kept.list
+        pane.scroll = kept.scroll
         pane.scroll.layer?.mask = pane.fade
+    }
+
+    /// A list of its own for a space out of sight, empty, in a hidden scroll view in the sidebar.
+    private func makeList() -> (list: SidebarListView, scroll: NSScrollView) {
+        let made = SidebarListView()
+        made.delegate = delegate
+        made.headerInTopRow = !holdsAddress
+        made.placeHeaderInTopRow = { $0.isHidden = true }
+        let scroll = NSScrollView()
+        Self.setUpScroll(scroll)
+        scroll.documentView = made
+        scroll.isHidden = true
+        scroll.wantsLayer = true
+        addSubview(scroll, positioned: .above, relativeTo: panes.right.scroll)
+        return (made, scroll)
     }
 
     private func hidePane(_ pane: SpacePane) {
@@ -2039,33 +2045,60 @@ final class SidebarView: NSView {
     private var neighborWork: DispatchWorkItem?
 
     /// After a switch, once things are still, the spaces either side are put in their panes, out of sight, so the next
-    /// swipe finds them made and only has to bring them up to date.
-    private func scheduleNeighbors() {
+    /// swipe finds them made and only has to bring them up to date; then every other space's list is made and kept.
+    private func scheduleNeighbors(after wait: TimeInterval = SidebarView.neighborsWait) {
         neighborWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.prepareNeighbors(next: 0) }
+        let work = DispatchWorkItem { [weak self] in self?.prepareLists(step: 0) }
         neighborWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.neighborsWait, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: work)
     }
 
     /// How long after a switch the neighbors are made: past the page's shade lifting and its coming in over its picture
     /// (`PageCardView.cover`). Made sooner, their lists' tens of milliseconds held up those last frames, a stutter as
     /// the switch ended.
     private static let neighborsWait: TimeInterval = 0.9
+    /// How long after the window first shows a space the lists are made: past launch's own work, the pages restoring.
+    private static let launchWait: TimeInterval = 2
+    /// How long nothing is typed, clicked or scrolled before a list is made, and the wait to look again when something was.
+    private static let quietWait: TimeInterval = 0.5
 
-    /// One side per turn of the run loop, so neither holds up a scroll that has just started.
-    private func prepareNeighbors(next index: Int) {
-        guard index < 2, handOff == nil, swipeState != .tracking, let current = currentSpaceID else { return }
+    /// One list per turn, and only once nothing has been typed, clicked or scrolled for a moment, so none holds up a
+    /// key or a scroll: the spaces either side first, in their panes, then each other space's, nearest first, kept
+    /// (`keptLists`). Made only as you first went to a space, a list with many pinned tabs took tens of milliseconds
+    /// as the switch began.
+    private func prepareLists(step: Int) {
+        guard handOff == nil, swipeState != .tracking, !list.isDragging, let current = currentSpaceID else { return }
+        guard window != nil, bounds.width > 0 else { return prepareLater(step, after: Self.launchWait) }
         let spaces = Library.shared.spaces
         guard let at = spaces.firstIndex(where: { $0.id == current }) else { return }
-        let side: CGFloat = index == 0 ? 1 : -1
-        let neighbor = at + Int(side)
-        let pane = pane(side)
-        if pane.scroll.isHidden, spaces.indices.contains(neighbor), pane.space != spaces[neighbor].id || pane.list.subviews.isEmpty {
-            load(pane, space: spaces[neighbor].id)
+        guard Self.sinceInput >= Self.quietWait else { return prepareLater(step, after: Self.quietWait) }
+        if step < 2 {
+            let side: CGFloat = step == 0 ? 1 : -1
+            let neighbor = at + Int(side)
+            let pane = pane(side)
+            if pane.scroll.isHidden, spaces.indices.contains(neighbor), pane.space != spaces[neighbor].id || pane.list.subviews.isEmpty {
+                load(pane, space: spaces[neighbor].id)
+            }
+            return prepareLater(step + 1, after: 0)
         }
-        let work = DispatchWorkItem { [weak self] in self?.prepareNeighbors(next: index + 1) }
+        let made = Set([current, panes.left.space, panes.right.space].compactMap { $0 }).union(keptLists.keys)
+        guard let nearest = spaces.indices.filter({ !made.contains(spaces[$0].id) }).min(by: { abs($0 - at) < abs($1 - at) }) else { return }
+        let kept = makeList()
+        Tokens.Motion.withoutAnimation { fill(kept.list, in: kept.scroll, space: spaces[nearest].id) }
+        keptLists[spaces[nearest].id] = kept
+        prepareLater(step + 1, after: 0.1)
+    }
+
+    private func prepareLater(_ step: Int, after wait: TimeInterval) {
+        let work = DispatchWorkItem { [weak self] in self?.prepareLists(step: step) }
         neighborWork = work
-        DispatchQueue.main.async(execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: work)
+    }
+
+    /// Seconds since the last key, click or scroll anywhere; the pointer only moving doesn't count.
+    private static var sinceInput: TimeInterval {
+        let kinds: [CGEventType] = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .leftMouseDragged, .scrollWheel]
+        return kinds.map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min() ?? .infinity
     }
 
     func listSnapshot() -> NSImage? {
@@ -2656,6 +2689,7 @@ final class SidebarView: NSView {
     /// The space this sidebar shows; set by the window. Leaving one remembers how far down its list was scrolled.
     var currentSpaceID: UUID? {
         didSet {
+            if oldValue == nil, currentSpaceID != nil { scheduleNeighbors(after: Self.launchWait) }
             guard let old = oldValue, old != currentSpaceID else { return }
             // The new space's name at once, whatever the list still shows while it slides in.
             if let new = currentSpaceID, (list.headerView as? SpaceHeaderView)?.spaceID != new { showTitle(of: new, share: 1, animated: true) }
