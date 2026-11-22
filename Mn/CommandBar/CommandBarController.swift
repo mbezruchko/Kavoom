@@ -1128,8 +1128,12 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
             TabArchive.shared.remove(url: url)
             open(url, httpFallback: httpFallback)
         case .history(let url):
-            TabArchive.shared.remove(url: url)
-            open(url)
+            if let id = result.openTab, !forceNew, !inBackground, let tab = manager.tab(with: id) {
+                manager.select(tab)
+            } else {
+                TabArchive.shared.remove(url: url)
+                open(url)
+            }
         case .search(let query), .suggestion(let query):
             open(Library.shared.searchEngine.searchURL(query), search: true)
         case .searchOn(let url):

@@ -61,4 +61,29 @@ struct CommandBarRankingTests {
         #expect(!typed.isEmpty)
         #expect(!typed.contains { if case .switchTo = $0.kind { true } else { false } })
     }
+
+    /// A page from History that's open in another tab, in any space: its row stays a History row, and Return goes to
+    /// that tab. Not the page on screen, and not one closed or never open.
+    @MainActor @Test func historyPageOpenInATabGoesToThatTab() {
+        let spaces = Library.shared.spaces
+        let space = spaces[0].id
+        let manager = TabManager(spaceID: space)
+        defer { manager.invalidate() }
+        let profile = Profiles.shared.profile(forSpace: space)
+        let elsewhere = URL(string: "https://zqopen.example/elsewhere")!
+        let here = URL(string: "https://zqopen.example/here")!
+        let never = URL(string: "https://zqopen.example/never")!
+        let other = spaces.first { $0.id != space && Profiles.shared.profile(forSpace: $0.id) === profile }?.id ?? space
+        let away = manager.newTab(url: elsewhere, spaceID: other, select: false, title: "zqopen elsewhere")
+        manager.newTab(url: here, spaceID: space, title: "zqopen here")
+        let history = [elsewhere, here, never].map { HistoryEntry(url: $0, title: "zqopen \($0.lastPathComponent)", visitCount: 1, lastVisit: Date()) }
+        let results = CommandRanker.results(for: "zqopen", manager: manager, profile: profile, suggestions: [], history: history,
+                                            editingCurrent: false, historyOnly: false)
+        func row(_ url: URL) -> CommandResult? { results.first { $0.kind == .history(url) } }
+        #expect(row(elsewhere)?.openTab == away.id)
+        #expect(row(elsewhere)?.actionLabel == CommandResult(kind: .switchTo(away.id), title: "", detail: "").actionLabel)
+        #expect(row(here)?.openTab == nil)
+        #expect(row(never)?.openTab == nil)
+        #expect(!results.contains { if case .switchTo = $0.kind { true } else { false } })
+    }
 }

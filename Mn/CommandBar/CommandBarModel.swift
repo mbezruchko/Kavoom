@@ -25,9 +25,13 @@ struct CommandResult: Equatable {
     var symbol: String?
     /// A bookmark that's a favorite rather than a pinned tab, so the bar says which it opens.
     var isFavorite = false
+    /// A page from History that's open in a tab already, in any space: Return goes to that tab rather than opening the
+    /// page a second time (⌥↩ still does). The row stays as it was; only what Return does says so.
+    var openTab: UUID?
 
     var actionLabel: String {
         switch kind {
+        case .history where openTab != nil: String(localized: "Switch to Tab", comment: "Action label at the right of the selected command bar result, saying what Return does: goes to the open tab.")
         case .open, .history: String(localized: "Open", comment: "Action label at the right of the selected command bar result, saying what Return does: opens the page.")
         case .search, .suggestion, .searchOn: String(localized: "Search", comment: "Action label at the right of the selected command bar result, saying what Return does: searches for it.")
         case .switchTo: String(localized: "Switch to Tab", comment: "Action label at the right of the selected command bar result, saying what Return does: goes to the open tab.")
@@ -144,6 +148,19 @@ enum CommandRanker {
     /// `leavingOutFailed` (Mn Mini, on its own), none that are only showing an error page, as there's nothing there to go back to.
     static func recentChoices<T: AnyObject>(_ tabs: [T], selected: T?, failed: (T) -> Bool, leavingOutFailed: Bool) -> [T] {
         tabs.filter { !(leavingOutFailed && failed($0)) }.prefix(6).filter { $0 !== selected }
+    }
+
+    /// This profile's open pages but the ones on screen, by address, each the tab used most lately that has it.
+    static func openPages(in manager: TabManager, profile: Profile) -> [String: UUID] {
+        let onScreen = Set(manager.allTabsShownNow.map(\.id))
+        var pages: [String: UUID] = [:]
+        // Most lately used first; tabs never chosen yet (opened in the background) after them.
+        for tab in manager.recentTabs + manager.allTabs where !tab.isClosed && tab.homeProfile === profile && !onScreen.contains(tab.id) {
+            guard let url = tab.url else { continue }
+            let key = TabManager.normalize(url)
+            if pages[key] == nil { pages[key] = tab.id }
+        }
+        return pages
     }
 
     /// For display: no "https://", no "www.", never user info before the host (`AddressText`).
@@ -478,12 +495,15 @@ enum CommandRanker {
 
         var historyCount = 0
         let shown = historyOnly ? 10 : 4
+        let open = history?.isEmpty == false ? manager.map { openPages(in: $0, profile: profile) } ?? [:] : [:]
         for entry in history ?? [] where historyCount < shown {
             let key = TabManager.normalize(entry.url)
             guard !seen.contains(key), !SearchFolding.isSearchResultsPage(entry.url) else { continue }
             let title = entry.title.isEmpty ? displayURL(entry.url) : entry.title
-            add(CommandResult(kind: .history(entry.url), title: title,
-                              detail: detail(displayURL(entry.url), under: title), icon: SiteIcons.shownIcon(for: entry.url, privateStore: manager?.privateStore)), key: key)
+            var result = CommandResult(kind: .history(entry.url), title: title,
+                                       detail: detail(displayURL(entry.url), under: title), icon: SiteIcons.shownIcon(for: entry.url, privateStore: manager?.privateStore))
+            result.openTab = open[key]
+            add(result, key: key)
             historyCount += 1
         }
 
