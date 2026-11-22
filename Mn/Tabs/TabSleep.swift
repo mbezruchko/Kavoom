@@ -263,7 +263,7 @@ extension TabSleep {
     @MainActor static let queue = StagedQueue<UUID>()
 }
 
-/// What a sleeping tab gave back, and how that's said where you point at it.
+/// What a tab's page holds, or a sleeping one gave back, and how that's said where you point at it.
 nonisolated enum SleepMemory {
     /// One tab's part of its page process's memory: WebKit runs a site's tabs in one process, so the tabs still awake
     /// in it share what it holds evenly. Nil when the process didn't say.
@@ -282,6 +282,11 @@ nonisolated enum SleepMemory {
         formatter.isAdaptive = false
         formatter.formattingContext = .middleOfSentence
         return formatter.string(fromByteCount: Int64(rounded))
+    }
+
+    /// Said of a running page in its hover card.
+    static func inUseNote(_ bytes: UInt64) -> String {
+        String(localized: "Using about \(formatted(bytes)) of memory.", comment: "Under a tab's title in its hover card while its page is running: about how much memory the page holds now, like 180 MB.")
     }
 
     /// Said of a tab Mn put to sleep: why, and about how much memory that gave back when it's known.

@@ -364,6 +364,9 @@ final class Tab: NSObject {
     private(set) var freedMemory: UInt64?
     /// What the sidebar says of it while it sleeps, nil awake.
     var asleepNote: String? { isAsleep ? SleepMemory.note(forEnergy: sleptForEnergy, freed: freedMemory) : nil }
+    /// What its hover card says while its page runs: about how much memory that holds now, counted as `freedMemory`
+    /// is. Nil while it isn't running, or when WebKit didn't say which process is its.
+    var memoryNote: String? { webView.flatMap(memoryInUse(by:)).map(SleepMemory.inUseNote) }
     /// A name you gave the tab (double-click to rename); it stays whatever the page calls itself.
     /// While a pinned page is first loading, where it ends up on its own (a site that redirects, like
     /// calendar.google.com) counts as the pinned page, so it's never "moved on" before you've done anything.

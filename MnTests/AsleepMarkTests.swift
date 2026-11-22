@@ -57,6 +57,14 @@ import Testing
         #expect(SleepMemory.note(forEnergy: true, freed: nil) == "Asleep to save energy.")
     }
 
+    @Test func aRunningPageSaysWhatItHolds() {
+        #expect(SleepMemory.inUseNote(454 * mb) == "Using about 454 MB of memory.")
+    }
+
+    @Test func aPageNotRunningHasNoMemoryNote() {
+        #expect(Tab(url: URL(string: "https://example.com"), spaceID: UUID()).memoryNote == nil)
+    }
+
     @Test func anAwakeTabSaysNothing() {
         #expect(Tab(url: URL(string: "https://example.com"), spaceID: UUID()).asleepNote == nil)
     }

@@ -21252,6 +21252,17 @@
         }
       }
     },
+    "Using about %@ of memory." : {
+      "comment" : "Under a tab's title in its hover card while its page is running: about how much memory the page holds now, like 180 MB.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在使用约 %@ 内存。"
+          }
+        }
+      }
+    },
     "Using your camera" : {
       "comment" : "Tooltip of the address bar's capture button: the page uses the camera.",
       "localizations" : {
