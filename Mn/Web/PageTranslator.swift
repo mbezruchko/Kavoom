@@ -94,7 +94,40 @@ enum PageTranslator {
 
     /// Whether Apple can translate this pair here: installed, downloadable, or unsupported.
     static func status(from source: Locale.Language, to target: Locale.Language) async -> LanguageAvailability.Status {
-        await LanguageAvailability().status(from: source, to: target)
+        await route(from: source, to: target).status
+    }
+
+    /// Apple's quick translation where it has the pair, else its default. With Apple Intelligence on (macOS 26.4 and
+    /// later) the default is that model, which takes minutes for a page; the quick one needs its own download.
+    static func route(from source: Locale.Language, to target: Locale.Language) async -> (status: LanguageAvailability.Status, quick: Bool) {
+        if #available(macOS 26.4, *) {
+            let quick = await LanguageAvailability(preferredStrategy: .lowLatency).status(from: source, to: target)
+            if quick != .unsupported { return (quick, true) }
+        }
+        return (await LanguageAvailability().status(from: source, to: target), false)
+    }
+
+    static func configuration(from source: Locale.Language, to target: Locale.Language, quick: Bool) -> TranslationSession.Configuration {
+        if quick, #available(macOS 26.4, *) { return .init(source: source, target: target, preferredStrategy: .lowLatency) }
+        return .init(source: source, target: target)
+    }
+
+    /// A group's pieces in page order, split so each answer comes back in seconds: at most `count` pieces, and no
+    /// more than `characters` of text unless one piece alone is longer.
+    nonisolated static func batches(of indices: [Int], in pieces: [String], count: Int, characters: Int) -> [[Int]] {
+        var batches: [[Int]] = [], batch: [Int] = [], size = 0
+        for index in indices where index < pieces.count {
+            let length = pieces[index].count
+            if !batch.isEmpty, batch.count >= count || size + length > characters {
+                batches.append(batch)
+                batch = []
+                size = 0
+            }
+            batch.append(index)
+            size += length
+        }
+        if !batch.isEmpty { batches.append(batch) }
+        return batches
     }
 
     /// The page's main language, or nil when there's too little text. Each visible paragraph is detected separately
@@ -208,6 +241,8 @@ enum PageTranslator {
     struct Group: Equatable {
         let source: Locale.Language
         let pieces: [Int]
+        /// Translated with Apple's quick translation (`route`).
+        var quick = false
     }
 
     /// The text pieces to translate, in page order, and the blocks they're in. Translations put back with `apply`
@@ -598,8 +633,13 @@ final class TranslationHost {
         guard let first = groups.first else { completion(.success(())); return }
         model.job = Job(webView: webView, url: webView.url, pieces: pieces, groups: groups, target: target,
                         total: groups.reduce(0) { $0 + $1.pieces.count }, progress: progress, completion: completion)
-        model.start(from: first.source, to: target)
+        model.start(first, to: target)
     }
+
+    /// Small enough that each comes back well within the watchdog's wait even from Apple Intelligence's model (2 to 4
+    /// pieces, about 60 characters, a second), so the page fills in as it goes.
+    static let batchPieces = 30
+    static let batchCharacters = 1200
 
     /// The page went away before it was done: navigated elsewhere, or its tab closed.
     struct Cancelled: Error {}
@@ -624,13 +664,16 @@ final class TranslationHost {
         @ObservationIgnored var job: Job?
         @ObservationIgnored var isCancelled = false
 
-        /// Runs the task with a session for these languages. The same languages as last time take the same
+        @ObservationIgnored private var quick = false
+
+        /// Runs the task with a session for this group's language. The same languages as last time take the same
         /// configuration, invalidated: a new one would equal the last (invalidated just as often) and never run.
-        func start(from source: Locale.Language, to target: Locale.Language) {
-            if configuration?.source == source, configuration?.target == target {
+        func start(_ group: PageTranslator.Group, to target: Locale.Language) {
+            if configuration?.source == group.source, configuration?.target == target, quick == group.quick {
                 configuration?.invalidate()
             } else {
-                configuration = TranslationSession.Configuration(source: source, target: target)
+                quick = group.quick
+                configuration = PageTranslator.configuration(from: group.source, to: target, quick: group.quick)
             }
         }
 
@@ -641,14 +684,12 @@ final class TranslationHost {
             let group = job.groups[job.current]
             do {
                 // In page order, a batch at a time, so the top of the page changes first.
-                let batch = 120
-                for start in stride(from: 0, to: group.pieces.count, by: batch) {
-                    let chunk = group.pieces[start..<min(start + batch, group.pieces.count)]
+                var finished = 0
+                for chunk in PageTranslator.batches(of: group.pieces, in: job.pieces, count: TranslationHost.batchPieces,
+                                                    characters: TranslationHost.batchCharacters) {
                     // The framework hands the session to this task alone, and it's used one batch at a time;
                     // its types just aren't marked as safe to pass to the framework's own executor.
-                    nonisolated(unsafe) let requests = chunk.compactMap { index in
-                        index < job.pieces.count ? TranslationSession.Request(sourceText: job.pieces[index], clientIdentifier: String(index)) : nil
-                    }
+                    nonisolated(unsafe) let requests = chunk.map { TranslationSession.Request(sourceText: job.pieces[$0], clientIdentifier: String($0)) }
                     nonisolated(unsafe) let session = session
                     let responses = try await session.translations(from: requests)
                     var translated: [Int: String] = [:]
@@ -657,7 +698,8 @@ final class TranslationHost {
                     if isCancelled { return }
                     guard webView.url == job.url else { throw Cancelled() }
                     await PageTranslator.apply(translated, in: webView)
-                    job.progress(Double(job.done + start + chunk.count) / Double(max(job.total, 1)))
+                    finished += chunk.count
+                    job.progress(Double(job.done + finished) / Double(max(job.total, 1)))
                 }
             } catch {
                 job.completion(.failure(error))
@@ -667,9 +709,9 @@ final class TranslationHost {
             job.current += 1
             guard job.current < job.groups.count else { job.completion(.success(())); return }
             // The next language takes a session of its own: the task runs again with it.
-            let next = job.groups[job.current].source
+            let next = job.groups[job.current]
             self.job = job
-            start(from: next, to: job.target)
+            start(next, to: job.target)
         }
     }
 

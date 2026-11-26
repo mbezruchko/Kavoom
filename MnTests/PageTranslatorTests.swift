@@ -528,4 +528,22 @@ struct PageLanguageChoiceTests {
         #expect(missing != PageTranslator.failureMessage(notDownloaded: nil))
         #expect(PageTranslator.failureMessage(notDownloaded: nil) == String(localized: "Couldn’t translate this page. Try again in a moment.", comment: "Toast when translating a page fails."))
     }
+
+    @Test func aPageIsSentInSmallBatchesInPageOrder() {
+        let pieces = (0..<10).map { "piece \($0)" }
+        let batches = PageTranslator.batches(of: [0, 2, 3, 5, 6, 7, 9], in: pieces, count: 3, characters: 1000)
+        #expect(batches == [[0, 2, 3], [5, 6, 7], [9]])
+    }
+
+    @Test func longTextMakesABatchSmaller() {
+        let pieces = [String(repeating: "a", count: 40), "short", String(repeating: "b", count: 30), "x"]
+        #expect(PageTranslator.batches(of: [0, 1, 2, 3], in: pieces, count: 10, characters: 50) == [[0, 1], [2, 3]])
+    }
+
+    @Test func aPieceLongerThanABatchStillGoesOnItsOwn() {
+        let pieces = ["a", String(repeating: "z", count: 500), "b"]
+        #expect(PageTranslator.batches(of: [0, 1, 2], in: pieces, count: 10, characters: 100) == [[0], [1], [2]])
+        // Pieces no longer on the page are left out.
+        #expect(PageTranslator.batches(of: [0, 7], in: pieces, count: 10, characters: 100) == [[0]])
+    }
 }

@@ -1823,8 +1823,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     private var translationOffered: Set<String> = []
     /// Sites translated this session and their source language; their other pages auto-translate when in that language.
     private var translatedSites: [String: Locale.Language] = [:]
-    /// How long a translation may take before it says so instead of spinning on: Apple's translation can wait on
-    /// a prompt that never comes up, or not answer at all.
+    /// How long a translation may go without putting anything in the page before it says so instead of spinning on:
+    /// Apple's translation can wait on a prompt that never comes up, or not answer at all.
     private static let translationTimeout: TimeInterval = 45
 
     /// The page in view: the one peeked at while Peek is open, otherwise the tab you're on.
@@ -1903,9 +1903,14 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
                 let page = PageTranslator.keeping(kept, over: PageTranslator.sourceLanguage(seen: seen, text: text, into: target))
                 return PageTranslator.plan(text, page: page, into: target)
             }.value
-            var status: [LanguageAvailability.Status] = []
-            for group in planned { status.append(await PageTranslator.status(from: group.source, to: target)) }
-            let (groups, unsupported, offer) = PageTranslator.runnable(planned, status: status, asked: asked)
+            var routed: [PageTranslator.Group] = [], status: [LanguageAvailability.Status] = []
+            for var group in planned {
+                let route = await PageTranslator.route(from: group.source, to: target)
+                group.quick = route.quick
+                routed.append(group)
+                status.append(route.status)
+            }
+            let (groups, unsupported, offer) = PageTranslator.runnable(routed, status: status, asked: asked)
             guard let self, tab.webView === webView, !tab.isClosed else { return }
             // Language not installed: offer it so the user starts the download.
             if offer {
@@ -1928,7 +1933,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     private func showTranslating(_ run: PageTranslation) {
         guard let tab = run.tab else { return }
         translationToastTab = tab
-        Toast.show(String(localized: "Translating from \(run.name)…", comment: "Toast while a page is translated. The language is its name, like French."), symbol: "translate", duration: Self.translationTimeout + 5, in: self)
+        Toast.show(String(localized: "Translating from \(run.name)…", comment: "Toast while a page is translated. The language is its name, like French."), symbol: "translate", duration: Self.translationTimeout + 5, owner: run, in: self)
     }
 
     /// Another page came into view (another tab chosen, Peek opened or put away): the toast of a translation
@@ -1958,7 +1963,11 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         }
         if translationInView(tab) { showTranslating(run) }
         watchTranslation(run, for: key)
-        run.host.translate(webView, pieces: pieces, groups: groups, into: target, progress: { _ in }, completion: { [weak self, weak run, weak tab] result in
+        run.host.translate(webView, pieces: pieces, groups: groups, into: target, progress: { [weak self, weak run] _ in
+            guard let self, let run, self.translations.isCurrent(run, for: key) else { return }
+            self.watchTranslation(run, for: key)
+            if Toast.owner(in: self) === run { self.showTranslating(run) }
+        }, completion: { [weak self, weak run, weak tab] result in
             guard let self, let run, self.translations.isCurrent(run, for: key) else { return }
             self.endTranslation(run, for: key)
             guard let tab, !tab.isClosed, tab.webView?.url == run.page else { return }
@@ -2000,9 +2009,11 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    /// No answer in time: it stops, the page goes back to how it was, and it says it couldn't. While macOS asks
-    /// to download the language (its sheet on this window), it waits for you, however long that takes.
+    /// No answer in time: it stops, the page goes back to how it was, and it says it couldn't. Each batch put in the
+    /// page starts the wait again, so a long page takes as long as it needs. While macOS asks to download the
+    /// language (its sheet on this window), it waits for you, however long that takes.
     private func watchTranslation(_ run: PageTranslation, for key: ObjectIdentifier) {
+        run.timeout?.cancel()
         let work = DispatchWorkItem { [weak self, weak run] in
             guard let self, let run, self.translations.isCurrent(run, for: key) else { return }
             guard let tab = run.tab, !tab.isClosed else { self.endTranslation(run, for: key); return }
