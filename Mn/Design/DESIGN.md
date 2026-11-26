@@ -500,9 +500,38 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   part (clear of the menu bar and the Dock); let go over its window, it glides (`Motion.snappy`) into the page area's
   nearest corner, 12pt in, and keeps to that corner as the window moves and changes; let go anywhere else, into the
   screen's nearest corner, 12pt in, as the Mac's Picture in Picture does, and stays there whatever the window does.
+  On a trackpad, two fingers move it as a drag does, going where they go, the pointer carried along as far as the card
+  stays on screen but never as it's sent past an edge; the rest of the gesture reaches the card by way of an unseen
+  catcher under the pointer (`GestureCatcher`) wherever the card has gone. Held past an edge of the screen it gives way, the stiffer the further, never by half of
+  itself, and springs back as it's let go; across an edge another screen shares it goes straight on; past a side with
+  no screen beyond that it was already against as it was taken hold of (in its corner will do), all but a 28pt tab may
+  go, and no further: it goes out of sight in two moves, to the side and then on, never in one fling from across the
+  screen. Every way it's let go, it leaves at the speed it was
+  going and eases to a stop with nothing past the end (`MiniPlayerLayout.carried`: a cubic that starts at the fingers'
+  speed, within `large`, never a spring's kick from that speed to far faster); the panel isn't a layer the render
+  server can move, so it's moved a frame at a time on the display's own clock, and taking hold of it again (pointer,
+  fingers or a pinch) takes it from where it is on screen. Let go on the move, it carries on a step and stops in
+  `state`; thrown (faster than 1000pt a second), it flies on into a corner of the screen, 12pt in, the way it went on
+  each axis it went along (mostly sideways, it keeps to its top or bottom), and keeps to that corner, while the
+  momentum the trackpad sends after the lift lands on that catcher rather than scrolling what the card uncovered.
+  Going away from where it lands (pushed down past the screen's bottom, its corner above), it starts from still
+  rather than carrying on off the screen. A pinch resizes it about the point under the pointer, giving way past its smallest and largest
+  and coming back to them as it's let go, its size kept as an edge's resize is. Let go a quarter of its width or more
+  past a side of the screen with no screen beyond and no Dock, counting where a sideways flick would carry it in a
+  quarter of a second (so a light flick at the side it's beside will do), it tucks away there as an iPhone's Picture
+  in Picture does: only the tab stays, a handle of Liquid Glass over its edge of the video (`NSGlassEffectView`, its
+  rounded side catching the light, wider than the tab off the screen so no other side shows; before macOS 26 the
+  `hudWindow` material with a light gray through it; a step brighter under the pointer; solid with Reduce
+  Transparency) with a white chevron pointing back in. The glass can't fade, so it's there at once as the card slides
+  off and gone at once as it's taken back out; the chevron comes in `entering`; no controls, no resize; the video plays on. A click on
+  the tab (VoiceOver's Show Video), or the least pull or flick back in (12pt, or 200pt a second), brings it back out
+  against that side, however hard it was flicked; pulled on until less than a quarter of it is past, it's let go as
+  any drag is. Not kept: the next video comes out against that side. With Reduce Motion it's simply put where it
+  goes, the tab still fading.
   Let go with ⌘ held, it stays where it's let go, settling a margin in only within 16pt of an edge, and keeps its
-  distance from the screen's nearest corner. Clicked, it takes the keyboard without bringing Mn in front of the app
-  you're in: Space plays or pauses, Esc and ⌘W close it. Double-click it, or its arrow or site name, to go back to the
+  distance from the screen's nearest corner. Pointed at, it takes the keyboard (and the trackpad's gestures) at once,
+  without bringing Mn in front of the app you're in, and gives it back as the pointer leaves: to Mn's window it was
+  in, or to the app in front; clicked, it keeps it: Space plays or pauses, Esc and ⌘W close it. Double-click it, or its arrow or site name, to go back to the
   tab, in its own space, its window coming forward. Minimize makes it a pill in the card's corner, `Radius.tile`, on
   `panelBackground`: the video live in a 54 by 32 thumbnail, the tab's title, play or pause, and expand; a click
   brings the card back there. The video plays on all the while. (Not the sidebar's Now Playing row: that shows only

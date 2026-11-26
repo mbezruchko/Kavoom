@@ -38,6 +38,9 @@ final class MiniPlayer {
     private var isolatedFrame: PageVideos.Frame?
     /// Minimized videos' pages, playing on out of sight (MiniPlayerParking).
     private var parked: [Parked] = []
+    /// Tucked away past that side of the screen, only its tab showing, the video playing on. Not kept: the next video
+    /// comes out where this one was let go.
+    private var tucked: MiniPlayerLayout.Side?
     private struct Parked {
         weak var tab: Tab?
         weak var webView: BrowserWebView?
@@ -369,9 +372,11 @@ final class MiniPlayer {
         card.onToggle = { [weak self] in self?.command("toggle") }
         card.onSeek = { [weak self] by in self?.command("seek", [("by", by)]) }
         card.onSeekTo = { [weak self] fraction in self?.command("seekTo", [("f", fraction)]) }
-        card.onMoved = { [weak self] in self?.dropped() }
+        card.onMoved = { [weak self] release in self?.dropped(release) }
         card.onResize = { [weak self] in self?.place() }
         card.onResized = { [weak self] in self?.resized() }
+        card.onUntuck = { [weak self] in self?.untuck() }
+        tucked = nil
         // A tab's hover preview never stays over the card you're on.
         card.onPointer = { [weak self] in self?.controller?.previews.hide() }
         card.onMenu = { [weak self] in self?.menu() }
@@ -461,7 +466,8 @@ final class MiniPlayer {
         // has it in the video's place until the page has drawn (`PageCardView.cover`), when nothing of the card's own
         // is over the video.
         var last: NSImage?, lastIsVideo = false, lastSize = CGSize.zero
-        if !closing, let card, let webView, webView.isDescendant(of: card) {
+        // Tucked away, almost all of it is off screen: nothing of it to hold still on.
+        if !closing, tucked == nil, let card, let webView, webView.isDescendant(of: card) {
             lastIsVideo = card.showsOnlyVideo
             last = webView.windowPicture(of: card.globalFrame)
             lastSize = card.globalFrame.size
@@ -494,6 +500,7 @@ final class MiniPlayer {
         }
         leftAt = nil
         followsSwipe = false
+        tucked = nil
         if parking, let index = parked.indices.last { parked[index].card = card }
         card = nil
         tab = nil
@@ -525,7 +532,7 @@ final class MiniPlayer {
         }
         if !followsSwipe {
             followsSwipe = true
-            takePageAlong(card: card, into: controller.root.card)
+            if tucked == nil { takePageAlong(card: card, into: controller.root.card) }
             debugLog("mini swipe toward its page, page=\(hostsPage)")
         }
         panel.alphaValue = CGFloat(PageCardView.SpacePeek.look(at: share, onward: true).leaving.opacity)
@@ -780,6 +787,45 @@ final class MiniPlayer {
         }
     }
 
+    /// The sides of the screen at a point (the nearest, off every screen) with no screen beyond them and no Dock along
+    /// them: tucked there, the card would hang under the Dock beside its tab.
+    private static func openSides(at point: NSPoint) -> Set<MiniPlayerLayout.Side> {
+        let all = screens
+        guard let screen = screen(at: point, among: all) else { return [] }
+        return openSides(of: screen, among: all)
+    }
+
+    private static func openSides(of screen: (id: UInt32?, visible: NSRect, frame: NSRect),
+                                  among all: [(id: UInt32?, visible: NSRect, frame: NSRect)]) -> Set<MiniPlayerLayout.Side> {
+        var sides = MiniPlayerLayout.openSides(of: screen.frame, among: all.map(\.frame))
+        if screen.visible.minX > screen.frame.minX + 1 { sides.remove(.left) }
+        if screen.visible.maxX < screen.frame.maxX - 1 { sides.remove(.right) }
+        return sides
+    }
+
+    /// The screen that has this point, or the one nearest it.
+    private static func screen(at point: NSPoint, among all: [(id: UInt32?, visible: NSRect, frame: NSRect)])
+        -> (id: UInt32?, visible: NSRect, frame: NSRect)? {
+        func distance(_ frame: NSRect) -> CGFloat { hypot(frame.midX - point.x, frame.midY - point.y) }
+        return all.first { $0.frame.contains(point) } ?? all.min { distance($0.frame) < distance($1.frame) }
+    }
+
+    /// Where a card this size may be held with the pointer at a point (`MiniPlayerLayout.room`), past only those of
+    /// the open sides it was against as it was taken hold of (`tuckable`).
+    private static func dragRoom(at point: NSPoint, size: CGSize, tuckable: Set<MiniPlayerLayout.Side>) -> MiniPlayerLayout.Room {
+        let all = screens
+        guard let screen = screen(at: point, among: all) else { return MiniPlayerLayout.Room(rect: movableArea(at: point)) }
+        return MiniPlayerLayout.room(for: size, in: MiniPlayerLayout.movableArea(onScreen: screen.visible),
+                                     open: openSides(of: screen, among: all).intersection(tuckable),
+                                     shared: MiniPlayerLayout.sharedEdges(of: screen.frame, among: all.map(\.frame)))
+    }
+
+    /// The open sides of its screen a card at `frame` is against (`MiniPlayerLayout.sidesAgainst`).
+    private static func sidesAgainst(_ frame: NSRect) -> Set<MiniPlayerLayout.Side> {
+        let middle = NSPoint(x: frame.midX, y: frame.midY)
+        return MiniPlayerLayout.sidesAgainst(frame, in: movableArea(at: middle), open: openSides(at: middle))
+    }
+
     /// Whether the window is where you can see it: open, not put away in the Dock, and on the space you're on (the
     /// card floats on every space; a window on another one is nowhere near it).
     private static func isShowing(_ window: NSWindow?) -> Bool {
@@ -831,7 +877,28 @@ final class MiniPlayer {
 
     /// Sizes the card for the video, where you left it (or where it's being dragged).
     func place() {
-        guard let controller, let card, let webView else { return }
+        guard let card, let webView, let rest = restFrame() else { return }
+        var target = rest.frame
+        if let side = tucked {
+            // A screen put beside it meanwhile: out again, rather than showing on that one.
+            if Self.openSides(at: NSPoint(x: target.midX, y: target.midY)).contains(side) {
+                target = MiniPlayerLayout.tucked(target, at: side, in: rest.area)
+            } else {
+                tucked = nil
+                card.tuckedSide = nil
+            }
+        }
+        card.dragArea = { Self.movableArea(at: $0) }
+        card.dragRoom = { Self.dragRoom(at: $0, size: $1, tuckable: $2) }
+        card.sidesAgainst = { Self.sidesAgainst($0) }
+        if !card.isDragging, !card.isSettling, card.globalFrame != target { card.globalFrame = target }
+        card.show(card.shown(rest.picture, of: webView))
+    }
+
+    /// Where the card rests at its place, out on screen even while tucked away; the room it has there; and where the
+    /// video is in its page.
+    private func restFrame() -> (frame: NSRect, area: NSRect, picture: NSRect)? {
+        guard let controller, let webView else { return nil }
         let place = currentPlace
         let area = movableArea(for: place)
         let picture = pictureRect(in: webView)
@@ -839,11 +906,15 @@ final class MiniPlayer {
         let size = Self.extent.map { MiniPlayerLayout.cardSize(aspect: aspect, extent: $0, in: area.size) }
             ?? MiniPlayerLayout.cardSize(aspect: aspect, in: controller.root.cardFrame.size)
         // Until it's first moved, at the bottom of the page away from the sidebar.
-        let target = MiniPlayerLayout.frame(for: place, size: size, page: pageArea ?? area, in: area)
-        card.dragArea = { Self.movableArea(at: $0) }
-        if !card.isDragging, !card.isSettling, card.globalFrame != target { card.globalFrame = target }
-        let shown = card.isDragging || card.isSettling ? card.globalFrame.size : target.size
-        card.show(MiniPlayerLayout.placement(showing: card.shown(picture, of: webView), in: shown))
+        return (MiniPlayerLayout.frame(for: place, size: size, page: pageArea ?? area, in: area), area, picture)
+    }
+
+    /// Its tab clicked, or the card brought back in: out again where it was let go, carrying on at the fingers' speed.
+    private func untuck(velocity: CGVector = .zero) {
+        guard let card, tucked != nil, let rest = restFrame() else { return }
+        tucked = nil
+        card.tuckedSide = nil
+        card.settle(at: rest.frame, velocity: velocity)
     }
 
     /// Follows the window as it moves, resizes or goes to the Dock, and the screens as they change.
@@ -863,27 +934,53 @@ final class MiniPlayer {
 
     /// Let go after a drag: it stays exactly where it was let go, kept on screen. Its place, and its screen, are kept
     /// for the next video too.
-    private func dropped() {
+    /// `frame`: where it comes to rest from, if not where it is (a pinch let go past its smallest).
+    private func dropped(_ release: MiniPlayerView.Release = .init(), from frame: NSRect? = nil) {
         guard let card else { return }
-        let frame = card.globalFrame
+        let frame = frame ?? card.globalFrame
         let middle = NSPoint(x: frame.midX, y: frame.midY)
         let area = Self.movableArea(at: middle)
-        let (target, place) = MiniPlayerLayout.rest(frame, free: true, page: pageArea ?? area, window: windowArea, in: area)
-        Self.place = place
-        if let id = Self.screens.first(where: { $0.frame.contains(middle) })?.id { Self.screenID = id }
-        card.settle(at: target)
+        let outcome = MiniPlayerLayout.letGo(frame, velocity: release.velocity, moved: release.moved, fromTucked: release.fromTucked,
+                                             in: area, open: Self.openSides(at: middle).intersection(release.tuckable))
+        debugLog("mini player let go \(outcome) from=\(release.fromTucked.map { "\($0)" } ?? "-") moved=\(Int(release.moved.width)),\(Int(release.moved.height)) at \(Int(release.velocity.dx)),\(Int(release.velocity.dy))/s")
+        switch outcome {
+        case .comesOut(let side):
+            tucked = side
+            untuck(velocity: release.velocity)
+        case .thrown(let corner):
+            // On into that corner of the screen, kept there for the next video too.
+            let place = MiniPlayerLayout.Place.screen(corner)
+            Self.place = place
+            if let id = Self.screens.first(where: { MiniPlayerLayout.movableArea(onScreen: $0.visible) == area })?.id { Self.screenID = id }
+            tucked = nil
+            card.tuckedSide = nil
+            card.settle(at: MiniPlayerLayout.frame(for: place, size: frame.size, page: pageArea ?? area, in: area), velocity: release.velocity)
+        case .stays, .tucks:
+            // Let go on the move, it carries on a little way before it stops, as far as it was found to be going.
+            let landing = outcome == .stays ? MiniPlayerLayout.coasted(frame, velocity: release.velocity, duration: Tokens.Motion.state) : frame
+            let (target, place) = MiniPlayerLayout.rest(landing, free: true, page: pageArea ?? area, window: windowArea, in: area)
+            Self.place = place
+            let resting = NSPoint(x: target.midX, y: target.midY)
+            if let id = Self.screens.first(where: { $0.frame.contains(resting) })?.id { Self.screenID = id }
+            // Tucked away, kept in place as if let go against that side.
+            if case .tucks(let side) = outcome { tucked = side } else { tucked = nil }
+            card.tuckedSide = tucked
+            let shown = tucked.map { MiniPlayerLayout.tucked(target, at: $0, in: area) } ?? target
+            card.settle(at: shown, velocity: release.velocity)
+        }
     }
 
     /// Let go after resizing: its size is kept, for the next video too, and it stays where it is (or, never moved
     /// yet, in its first corner).
     private func resized() {
         guard let card else { return }
-        Self.extent = max(card.globalFrame.width, card.globalFrame.height)
+        let sized = card.resizedTo ?? card.globalFrame
+        Self.extent = max(sized.width, sized.height)
         let place = currentPlace
-        if case .free = place { dropped(); return }
+        if case .free = place { dropped(from: sized); return }
         if Self.place == nil { Self.place = firstPlace }
         let area = movableArea(for: place)
-        card.settle(at: MiniPlayerLayout.frame(for: place, size: card.globalFrame.size, page: pageArea ?? area, in: area))
+        card.settle(at: MiniPlayerLayout.frame(for: place, size: sized.size, page: pageArea ?? area, in: area))
     }
 
     static func siteName(_ url: URL?) -> String {
@@ -895,7 +992,7 @@ final class MiniPlayer {
     /// The card's state for scripted checks.
     var debugState: [String: Any] {
         ["showing": isShowing, "tab": tab?.displayTitle ?? "", "frame": card.map { NSStringFromRect($0.globalFrame) } ?? "",
-         "anchor": Self.place?.stored ?? "", "area": NSStringFromRect(movableArea(for: currentPlace)),
+         "anchor": Self.place?.stored ?? "", "area": NSStringFromRect(movableArea(for: currentPlace)), "tucked": tucked.map { "\($0)" } ?? "",
          "page": pageArea.map(NSStringFromRect) ?? "",
          "panel": panel.map { ["number": $0.windowNumber, "visible": $0.isVisible, "level": $0.level.rawValue, "key": $0.isKeyWindow] as [String: Any] } ?? [:], "playing": video?.isPlaying ?? false, "time": video?.time ?? 0,
          "selected": controller?.tabManager.selectedTab?.displayTitle ?? "", "space": controller?.tabManager.currentSpaceID.uuidString ?? "",
@@ -988,8 +1085,17 @@ final class MiniPlayerView: NSView {
     var onToggle: (() -> Void)?
     var onSeek: ((Double) -> Void)?
     var onSeekTo: ((Double) -> Void)?
-    /// Let go after a drag.
-    var onMoved: (() -> Void)?
+    /// Let go after a drag or a swipe.
+    var onMoved: ((Release) -> Void)?
+    /// How a drag or a swipe let go: how fast (points a second, y running down; still, for the pointer), how far it
+    /// moved, and whether it was tucked away as it began.
+    struct Release {
+        var velocity: CGVector = .zero
+        var moved: CGSize = .zero
+        var fromTucked: MiniPlayerLayout.Side?
+        /// The sides it was against as it was taken hold of: the only ones it may tuck away past.
+        var tuckable: Set<MiniPlayerLayout.Side> = []
+    }
     /// Resized by an edge or a corner: as it goes, and once let go.
     var onResize: (() -> Void)?
     var onResized: (() -> Void)?
@@ -1001,6 +1107,32 @@ final class MiniPlayerView: NSView {
     private(set) var isPlaying = true
     /// Where it may be dragged, for the pointer at a point: the room on that point's screen.
     var dragArea: (NSPoint) -> NSRect = { _ in .infinite }
+    /// Where a card this size may be held, for the pointer at a point (`MiniPlayerLayout.room`).
+    var dragRoom: (NSPoint, CGSize, Set<MiniPlayerLayout.Side>) -> MiniPlayerLayout.Room = { _, _, _ in MiniPlayerLayout.Room(rect: .infinite) }
+    /// The open sides of its screen a card at a frame is against: the ones a hold taken there may send it past.
+    var sidesAgainst: (NSRect) -> Set<MiniPlayerLayout.Side> = { _ in [] }
+    /// Those, as this hold began.
+    private var tuckable: Set<MiniPlayerLayout.Side> = []
+    /// Tucked away past that side of the screen: only its tab shows, an arrow on it pointing back in. Clicked, or
+    /// pulled back out, it comes back.
+    var tuckedSide: MiniPlayerLayout.Side? {
+        didSet {
+            guard tuckedSide != oldValue else { return }
+            if let tuckedSide { tuckTab.side = tuckedSide }
+            tuckTab.isHovered = false
+            if tuckedSide != nil { setControls(false, animated: true) }
+            showControls(animated: true)
+            // The tab comes as the card slides off, there as it lands; it goes at once as the card is taken back out.
+            tuckTab.show(tuckedSide != nil)
+            toolTip = tuckedSide == nil ? nil : MiniPlayerTuckTab.label
+            window?.invalidateCursorRects(for: self)
+            needsLayout = true
+        }
+    }
+    var onUntuck: (() -> Void)?
+    private let tuckTab = MiniPlayerTuckTab()
+    /// The first click of a double-click brought it back: the second isn't one to go to the tab.
+    private var untuckedByClick = false
 
     /// Where the card is on screen, y running down from the top of the main screen (`MiniPlayer.global`): its panel's
     /// frame. Set, the panel moves.
@@ -1069,6 +1201,8 @@ final class MiniPlayerView: NSView {
         // change, after the page is here, and the card's own resizes would otherwise reflow the page by as much.
         host.autoresizesSubviews = false
         clip.addSubview(host)
+        tuckTab.onPress = { [weak self] in self?.onUntuck?() }
+        clip.addSubview(tuckTab)
 
         // The controls draw as they would at night: white glyphs and washes over the picture.
         controls.appearance = NSAppearance(named: .darkAqua)
@@ -1135,12 +1269,14 @@ final class MiniPlayerView: NSView {
         return holder
     }
 
-    private var placement = MiniPlayerLayout.Placement(scale: 1, origin: .zero)
+    /// The part of the page it shows (the video's, in the web view's points), filling the card at whatever size it
+    /// is: worked out again at every layout, so a card resized on its way somewhere (a pinch let go past its largest,
+    /// a glide into a corner at a new size) never shows the page around the video for a frame.
+    private var showing: CGRect = .zero
 
-    /// Which part of the page shows, and how big.
-    func show(_ placement: MiniPlayerLayout.Placement) {
-        guard placement != self.placement else { return }
-        self.placement = placement
+    func show(_ picture: CGRect) {
+        guard picture != showing else { return }
+        showing = picture
         needsLayout = true
     }
 
@@ -1151,7 +1287,9 @@ final class MiniPlayerView: NSView {
             clip.frame = bounds
             clip.layer?.cornerRadius = radius
             host.frame = clip.bounds
-            host.bounds = placement.visible(in: bounds.size)
+            host.bounds = MiniPlayerLayout.placement(showing: showing, in: bounds.size).visible(in: bounds.size)
+            let tab = MiniPlayerLayout.tuckedShowing
+            tuckTab.frame = NSRect(x: tuckTab.side == .right ? 0 : bounds.width - tab, y: 0, width: tab, height: bounds.height)
             edge.frame = bounds
             edge.radius = radius
             controls.layer?.cornerRadius = radius
@@ -1230,6 +1368,8 @@ final class MiniPlayerView: NSView {
     /// Fades as it goes, then lets the page go: to `handOff` when given (a minimized video's page, to be kept in the
     /// window), unless something else took it meanwhile.
     func disappear(handOff: ((PageHolder) -> Void)? = nil) {
+        stopGliding()
+        giveKeyboardBack()
         isGoing = true
         setControls(false, animated: false)
         Tokens.Motion.present(self, from: .point(CGPoint(x: 0.5, y: 0.5)), entering: false) { [weak self] in
@@ -1275,6 +1415,7 @@ final class MiniPlayerView: NSView {
     /// inside never gets the pointer, so it can't be clicked or scrolled from here.
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard !isGoing, !isHidden, frame.contains(point) else { return nil }
+        if tuckedSide != nil { return self }
         let local = convert(point, from: superview)
         // A button wins over the edge it sits near, so a press on close or the site's corner is never a resize; the
         // edges resize everywhere else, the time line's bottom included, which the time line has the rest of.
@@ -1299,20 +1440,51 @@ final class MiniPlayerView: NSView {
         tracking = area
     }
 
-    override func mouseEntered(with event: NSEvent) { onPointer?(); keepControls() }
+    override func mouseEntered(with event: NSEvent) {
+        onPointer?()
+        keepControls()
+        tuckTab.isHovered = tuckedSide != nil
+        takeKeyboard()
+    }
     override func mouseMoved(with event: NSEvent) {
         keepControls()
         showResizeCursor(at: convert(event.locationInWindow, from: nil))
     }
     override func mouseExited(with event: NSEvent) {
+        tuckTab.isHovered = false
         if !isDragging { NSCursor.arrow.set() }
         guard !isDragging, !progress.isScrubbing else { return }
+        giveKeyboardBack()
         hideTimer?.invalidate()
         setControls(false, animated: true)
     }
-    override func scrollWheel(with event: NSEvent) {}
-
     // MARK: Keyboard
+
+    /// Where the keyboard goes back to as the pointer leaves, having come to the card only because the pointer did:
+    /// Mn's window it was in, or the app in front if that wasn't Mn.
+    private var keyboardFrom: (window: NSWindow?, app: NSRunningApplication?)?
+
+    /// Pointed at, it takes the keyboard (and a trackpad's gestures) at once, as a click does, never bringing Mn in
+    /// front of the app you're in.
+    private func takeKeyboard() {
+        guard let window, !window.isKeyWindow, !isGoing else { return }
+        let front = NSWorkspace.shared.frontmostApplication
+        keyboardFrom = (NSApp.isActive ? NSApp.keyWindow : nil, NSApp.isActive || front == .current ? nil : front)
+        window.makeKey()
+        window.makeFirstResponder(self)
+    }
+
+    /// The pointer gone, the keyboard goes back where it was, unless the card was clicked meanwhile.
+    private func giveKeyboardBack() {
+        guard let from = keyboardFrom else { return }
+        keyboardFrom = nil
+        guard window?.isKeyWindow == true else { return }
+        if let app = from.app {
+            app.activate(options: [])
+        } else if let back = from.window, back.isVisible {
+            back.makeKey()
+        }
+    }
 
     /// Clicked, it takes the keyboard, as a player window does: Space plays or pauses, Esc and ⌘W close it. The
     /// page you were on gets it back when you click there, or as the card goes.
@@ -1351,6 +1523,7 @@ final class MiniPlayerView: NSView {
 
     /// Up, and up for a while longer: the pointer is on the card.
     private func keepControls() {
+        guard tuckedSide == nil else { return }
         setControls(true, animated: true)
         hideTimer?.invalidate()
         hideTimer = Timer.scheduledTimer(withTimeInterval: Self.idleHide, repeats: false) { [weak self] _ in
@@ -1375,7 +1548,7 @@ final class MiniPlayerView: NSView {
     /// When paused, the play button stays visible without hover; other controls show only on hover.
     private func showControls(animated: Bool) {
         let all: CGFloat = showsControls ? 1 : 0
-        let play: CGFloat = showsControls || !isPlaying ? 1 : 0
+        let play: CGFloat = (showsControls || !isPlaying) && tuckedSide == nil ? 1 : 0
         let rest: [NSView] = [scrim, backButton, minimizeButton, closeButton, rewindButton, forwardButton, progress]
         let apply = {
             self.controls.animator().alphaValue = play
@@ -1401,14 +1574,20 @@ final class MiniPlayerView: NSView {
     private var resizing: MiniPlayerLayout.Edges = []
 
     override func mouseDown(with event: NSEvent) {
-        let edges = MiniPlayerLayout.edges(at: convert(event.locationInWindow, from: nil), in: bounds.size)
+        stopGliding()
+        let edges = tuckedSide == nil ? MiniPlayerLayout.edges(at: convert(event.locationInWindow, from: nil), in: bounds.size) : []
+        let afterUntuck = untuckedByClick
+        untuckedByClick = false
         // Twice on the card: back to its tab, as Arc's does.
-        if event.clickCount == 2, edges.isEmpty { pressPoint = nil; onBack?(); return }
+        if event.clickCount == 2, edges.isEmpty, tuckedSide == nil, !afterUntuck { pressPoint = nil; onBack?(); return }
         onPointer?()
         pressPoint = Self.pointer
         pressFrame = globalFrame
         resizing = edges
+        tuckedAtPress = tuckedSide
+        tuckable = sidesAgainst(pressFrame)
     }
+    private var tuckedAtPress: MiniPlayerLayout.Side?
 
     override func mouseDragged(with event: NSEvent) {
         guard let start = pressPoint else { return }
@@ -1419,6 +1598,8 @@ final class MiniPlayerView: NSView {
             // An edge takes hold at once; the card itself after a few points, so a click stays a click.
             guard !resizing.isEmpty || hypot(dx, dy) > 4 else { return }
             isDragging = true
+            // Pulled back out: where it's let go decides whether it tucks away again.
+            tuckedSide = nil
         }
         if resizing.isEmpty {
             moveTo(NSPoint(x: pressFrame.minX + dx, y: pressFrame.minY + dy))
@@ -1444,7 +1625,7 @@ final class MiniPlayerView: NSView {
     override func resetCursorRects() {
         super.resetCursorRects()
         let w = bounds.width, h = bounds.height, g = MiniPlayerLayout.grip, c = MiniPlayerLayout.cornerGrip
-        guard w > c * 2, h > c * 2 else { return }
+        guard tuckedSide == nil, w > c * 2, h > c * 2 else { return }
         let zones: [(NSRect, NSCursor.FrameResizePosition)] = [
             (NSRect(x: c, y: 0, width: w - c * 2, height: g), .top),
             (NSRect(x: c, y: h - g, width: w - c * 2, height: g), .bottom),
@@ -1463,7 +1644,7 @@ final class MiniPlayerView: NSView {
     private func showResizeCursor(at point: NSPoint) {
         guard !isDragging else { return }
         // Over a button the pointer is a pointer: the button takes the press, not the edge.
-        let edges: MiniPlayerLayout.Edges = controlHit(at: point) is InteractiveView ? [] : MiniPlayerLayout.edges(at: point, in: bounds.size)
+        let edges: MiniPlayerLayout.Edges = tuckedSide != nil || controlHit(at: point) is InteractiveView ? [] : MiniPlayerLayout.edges(at: point, in: bounds.size)
         let position: NSCursor.FrameResizePosition? = switch edges {
         case [.top, .left]: .topLeft
         case [.top, .right]: .topRight
@@ -1478,27 +1659,108 @@ final class MiniPlayerView: NSView {
         (position.map { NSCursor.frameResize(position: $0, directions: .all) } ?? .arrow).set()
     }
 
-    /// Glides to where it comes to rest after a drag, briefly, as a window snaps; at once with Reduce Motion.
-    /// Meanwhile the page inside keeps the card's size, so nothing jumps.
-    func settle(at target: NSRect) {
+    // MARK: Gliding
+
+    /// Glides to where it comes to rest, its panel moved a frame at a time (a panel isn't a layer the render server can
+    /// move), so taking hold of it again takes it from where it is on screen. Let go on the move (`velocity`, points a
+    /// second), it leaves at that speed and eases to a stop (`MiniPlayerLayout.carried`), within `large`; otherwise
+    /// it goes on `curve`. At once with Reduce Motion. The page inside keeps the card's size on the way, so nothing
+    /// jumps.
+    func settle(at target: NSRect, velocity: CGVector = .zero, curve: Tokens.Motion.Curve = Tokens.Motion.snappy) {
+        stopGliding()
         guard target != globalFrame else { return }
-        guard let window else { frame = target; return }
-        isSettling = true
-        Tokens.Motion.animate(Tokens.Motion.snappy, moves: true) {
-            window.animator().setFrame(MiniPlayer.global(target), display: true)
-        } completion: { [weak self] in
-            self?.isSettling = false
-            // The window may have changed meanwhile: placed again for it.
-            self?.onResize?()
+        // Off every screen its display stops ticking: it's simply put there.
+        guard let window, window.screen != nil, !Tokens.Motion.reduceMotion else {
+            globalFrame = target
+            onResize?()
+            return
+        }
+        let duration = velocity == .zero ? curve.duration
+            : MiniPlayerLayout.carryDuration(from: globalFrame, to: target, velocity: velocity, shortest: Tokens.Motion.state, longest: Tokens.Motion.large)
+        let start = CACurrentMediaTime()
+        gliding = Glide(from: globalFrame, to: target, velocity: velocity, duration: duration, timing: velocity == .zero ? curve.timing : nil, start: start)
+        let link = displayLink(target: self, selector: #selector(glideStep(_:)))
+        link.add(to: .main, forMode: .common)
+        glideLink = link
+        // Should its display stop ticking on the way (the panel carried off every screen), it lands all the same.
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration * Tokens.Motion.debugSlowdown + 0.25) { [weak self] in
+            guard let self, let glide = self.gliding, glide.start == start else { return }
+            debugLog("mini player glide landed late, \(glide.frames) frames shown")
+            self.globalFrame = glide.to
+            self.stopGliding()
+            self.onResize?()
         }
     }
-    private(set) var isSettling = false
+    var isSettling: Bool { gliding != nil }
+    private var settlingTo: NSRect? { gliding?.to }
 
-    /// Follows the pointer, never off the screen it's on.
+    private struct Glide {
+        var from: NSRect
+        var to: NSRect
+        var velocity: CGVector
+        var duration: TimeInterval
+        /// Its ease when it wasn't let go on the move; nil, it carries on from the fingers' speed.
+        var timing: CAMediaTimingFunction?
+        var start: CFTimeInterval
+        /// For the log: frames shown, the longest step between two, and how fast the first went.
+        var frames = 0
+        var shown: NSRect?
+        var longestStep: CGFloat = 0
+        var firstSpeed: CGFloat = 0
+
+        /// Where it is `t` seconds in, and whether it's there.
+        func frame(at t: TimeInterval) -> (NSRect, Bool) {
+            let done = t >= duration
+            guard !done else { return (to, true) }
+            guard let timing else {
+                func axis(_ a: CGFloat, _ b: CGFloat, _ v: CGFloat) -> CGFloat { MiniPlayerLayout.carried(from: a, to: b, velocity: v, duration: duration, at: t) }
+                return (NSRect(x: axis(from.minX, to.minX, velocity.dx), y: axis(from.minY, to.minY, velocity.dy),
+                               width: axis(from.width, to.width, 0), height: axis(from.height, to.height, 0)), false)
+            }
+            let p = CGFloat(MiniPlayerLayout.eased(t / max(duration, 0.001), timing))
+            return (done ? to : NSRect(x: from.minX + (to.minX - from.minX) * p, y: from.minY + (to.minY - from.minY) * p,
+                                       width: from.width + (to.width - from.width) * p, height: from.height + (to.height - from.height) * p), done)
+        }
+    }
+    private var gliding: Glide?
+    private var glideLink: CADisplayLink?
+
+    @objc private func glideStep(_ link: CADisplayLink) {
+        guard var glide = gliding else { stopGliding(); return }
+        let (frame, done) = glide.frame(at: (link.targetTimestamp - glide.start) / Tokens.Motion.debugSlowdown)
+        globalFrame = pixelAligned(frame)
+        let step = hypot(frame.minX - (glide.shown ?? glide.from).minX, frame.minY - (glide.shown ?? glide.from).minY)
+        if glide.frames == 0 { glide.firstSpeed = step / max(link.targetTimestamp - glide.start, link.duration) }
+        glide.longestStep = max(glide.longestStep, step)
+        glide.frames += 1
+        glide.shown = frame
+        gliding = glide
+        guard done else { return }
+        debugLog("mini player glided \(glide.frames) frames in \(Int((CACurrentMediaTime() - glide.start) * 1000)) ms, let go at \(Int(hypot(glide.velocity.dx, glide.velocity.dy)))/s, first frame \(Int(glide.firstSpeed))/s, longest step \(Int(glide.longestStep.rounded()))pt")
+        stopGliding()
+        // The window may have changed meanwhile: placed again for it.
+        onResize?()
+    }
+
+    /// Stops where it is on screen, for a new hold to take it from there.
+    private func stopGliding() {
+        glideLink?.invalidate()
+        glideLink = nil
+        gliding = nil
+    }
+
+    private func pixelAligned(_ rect: NSRect) -> NSRect {
+        let scale = window?.backingScaleFactor ?? 2
+        func a(_ v: CGFloat) -> CGFloat { (v * scale).rounded() / scale }
+        return NSRect(x: a(rect.minX), y: a(rect.minY), width: a(rect.width), height: a(rect.height))
+    }
+
+    /// Follows the pointer: a side with no screen beyond lets all but its tab past, an edge another screen shares lets it
+    /// on across, and anywhere else it gives way, the stiffer the further, until it's let go.
     private func moveTo(_ origin: NSPoint, pointer: NSPoint? = nil) {
         let size = globalFrame.size
         let at = pointer ?? Self.pointer
-        globalFrame = MiniPlayerLayout.clamp(NSRect(origin: origin, size: size), in: dragArea(at))
+        globalFrame = pixelAligned(MiniPlayerLayout.rubberBanded(NSRect(origin: origin, size: size), in: dragRoom(at, size, tuckable)))
     }
 
     /// The pointer on screen, as `globalFrame` has it.
@@ -1507,21 +1769,177 @@ final class MiniPlayerView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
-        guard pressPoint != nil else { return }
+        guard let start = pressPoint else { return }
         pressPoint = nil
         let resized = !resizing.isEmpty
         resizing = []
         if isDragging {
             isDragging = false
+            let point = Self.pointer
             // It stays where it was let go: a player you place yourself shouldn't jump to a corner.
-            if resized { onResized?() } else { onMoved?() }
+            if resized { onResized?() } else {
+                onMoved?(Release(moved: CGSize(width: point.x - start.x, height: point.y - start.y), fromTucked: tuckedAtPress, tuckable: tuckable))
+            }
+        } else if tuckedSide != nil {
+            untuckedByClick = true
+            onUntuck?()
         } else {
             // The keyboard, as a player's window takes it; its panel never brings Mn in front of the app you're in.
+            // Clicked, it keeps it after the pointer leaves.
+            keyboardFrom = nil
             window?.makeKey()
             window?.makeFirstResponder(self)
             keepControls()
         }
     }
+
+    // MARK: Two fingers
+
+    private var isPanning = false
+    /// Where two fingers have taken it, unrounded, so a slow move adds up.
+    private var panOrigin: NSPoint = .zero
+    private var panStart: NSPoint = .zero
+    private var tuckedAtPan: MiniPlayerLayout.Side?
+    /// The fingers' last moves and when, for how fast they were going as they lifted.
+    private var panMoves: [(time: TimeInterval, delta: CGSize)] = []
+    private var panSteps = 0
+    /// How far back the fingers' speed as they lift is taken from.
+    private static let releaseWindow: TimeInterval = 0.1
+
+    /// Two fingers on a trackpad move it as a drag does, going where they go; a mouse's wheel does nothing here.
+    /// Thrown, it flies on into a corner of the screen.
+    override func scrollWheel(with event: NSEvent) {
+        guard event.hasPreciseScrollingDeltas, event.momentumPhase.isEmpty, !isPinching else { return }
+        let phase = event.phase
+        if phase.contains(.began) || (phase.contains(.changed) && !isPanning) {
+            beginPan()
+            // The fingers move the card, not the pointer: the rest of the gesture comes by way of a catcher left under
+            // the pointer, wherever the card goes.
+            GestureCatcher.start(at: NSEvent.mouseLocation, for: self)
+        }
+        guard isPanning else { return }
+        if phase.contains(.changed) {
+            // The deltas are where the page under the fingers would go: the other way unless scrolling is natural.
+            let sign: CGFloat = event.isDirectionInvertedFromDevice ? 1 : -1
+            let delta = CGSize(width: event.scrollingDeltaX * sign, height: event.scrollingDeltaY * sign)
+            panMoves.append((event.timestamp, delta))
+            panMoves.removeAll { event.timestamp - $0.time > Self.releaseWindow }
+            pan(by: delta, live: true)
+        }
+        if phase.contains(.ended) || phase.contains(.cancelled) { endPan(velocity: releaseVelocity(at: event.timestamp), live: true) }
+    }
+
+    private func beginPan() {
+        stopGliding()
+        isPanning = true
+        isDragging = true
+        tuckedAtPan = tuckedSide
+        tuckedSide = nil
+        tuckable = sidesAgainst(globalFrame)
+        panOrigin = globalFrame.origin
+        panStart = panOrigin
+        panMoves = []
+        panSteps = 0
+        onPointer?()
+    }
+
+    /// The fingers' speed over their last moves: still, if they stopped before lifting.
+    private func releaseVelocity(at time: TimeInterval) -> CGVector {
+        let recent = panMoves.filter { time - $0.time <= Self.releaseWindow }
+        guard let first = recent.first else { return .zero }
+        let span = max(time - first.time, 1.0 / 60)
+        return CGVector(dx: recent.reduce(0) { $0 + $1.delta.width } / span, dy: recent.reduce(0) { $0 + $1.delta.height } / span)
+    }
+
+    /// The pointer goes along as far as the card stays on screen, not as it's sent past an edge; the catcher goes with
+    /// the pointer, so the rest of the gesture reaches the card either way. `live`: real fingers, a real pointer.
+    private func pan(by delta: CGSize, live: Bool) {
+        let before = globalFrame
+        panOrigin.x += delta.width
+        panOrigin.y += delta.height
+        let middle = NSPoint(x: panOrigin.x + before.width / 2, y: panOrigin.y + before.height / 2)
+        moveTo(panOrigin, pointer: middle)
+        panSteps += 1
+        guard live else { return }
+        let area = dragArea(middle)
+        let was = MiniPlayerLayout.clamp(before, in: area), now = MiniPlayerLayout.clamp(globalFrame, in: area)
+        Self.movePointer(by: CGSize(width: now.minX - was.minX, height: now.minY - was.minY))
+        GestureCatcher.follow(NSEvent.mouseLocation)
+    }
+
+    private static func movePointer(by delta: CGSize) {
+        guard abs(delta.width) >= 0.5 || abs(delta.height) >= 0.5 else { return }
+        let at = pointer
+        CGWarpMouseCursorPosition(CGPoint(x: at.x + delta.width, y: at.y + delta.height))
+        // A warp holds the mouse still for a quarter of a second; tying them again lets it go at once.
+        CGAssociateMouseAndMouseCursorPosition(1)
+    }
+
+    /// `live`: real fingers lifted, whose catcher goes with them.
+    private func endPan(velocity: CGVector, live: Bool) {
+        guard isPanning else { return }
+        isPanning = false
+        isDragging = false
+        debugLog("mini player panned \(panSteps) steps to \(globalFrame) at \(Int(velocity.dx)),\(Int(velocity.dy))/s")
+        onMoved?(Release(velocity: velocity, moved: CGSize(width: panOrigin.x - panStart.x, height: panOrigin.y - panStart.y),
+                         fromTucked: tuckedAtPan, tuckable: tuckable))
+        // Gone from under the pointer, the catcher stays for the momentum the trackpad sends after the lift, which would
+        // scroll whatever the card uncovered; still under it, the card takes the momentum itself.
+        if live { GestureCatcher.lift(staying: !(settlingTo ?? globalFrame).contains(Self.pointer)) }
+    }
+
+    private var isPinching = false
+    private var pinchFrame: NSRect = .zero
+    private var pinchPoint: NSPoint = .zero
+    private var pinchScale: CGFloat = 1
+
+    /// Pinched on a trackpad, it grows or shrinks about the point under the pointer, which stays under it, so the rest
+    /// of the pinch still comes to the card. Let go, its size is kept, as a resize's is.
+    override func magnify(with event: NSEvent) {
+        // Two fingers that started as a move and turned into a pinch: the move is let go where it is, and the catcher
+        // (if the pinch comes by way of it) stays on until the pinch ends.
+        debugLog("TEMP card magnify phase=\(event.phase.rawValue) panning=\(isPanning) pinching=\(isPinching) tucked=\(tuckedSide != nil)")
+        if isPanning { endPan(velocity: .zero, live: false) }
+        guard tuckedSide == nil else { return }
+        if event.phase.contains(.began) || !isPinching { beginPinch() }
+        pinch(by: event.magnification)
+        if event.phase.contains(.ended) || event.phase.contains(.cancelled) { endPinch() }
+    }
+
+    private func beginPinch() {
+        stopGliding()
+        resizedTo = nil
+        isPinching = true
+        isDragging = true
+        pinchFrame = globalFrame
+        pinchPoint = Self.pointer
+        pinchScale = 1
+        debugLog("mini player pinch began at \(pinchFrame)")
+        onPointer?()
+    }
+
+    private func pinch(by magnification: CGFloat) {
+        guard magnification != 0, pinchFrame.width > 0 else { return }
+        pinchScale *= 1 + magnification
+        let target = MiniPlayerLayout.pinched(pinchFrame, scale: pinchScale, about: pinchPoint, in: dragArea(pinchPoint), giving: true)
+        guard target != globalFrame else { return }
+        globalFrame = target
+        onResize?()
+    }
+
+    private func endPinch() {
+        guard isPinching else { return }
+        isPinching = false
+        isDragging = false
+        GestureCatcher.lift(staying: false)
+        // Past its smallest or largest, it comes back to it as it's placed.
+        resizedTo = MiniPlayerLayout.pinched(pinchFrame, scale: pinchScale, about: pinchPoint, in: dragArea(pinchPoint))
+        debugLog("mini player pinched to \(resizedTo ?? globalFrame)")
+        onResized?()
+        resizedTo = nil
+    }
+    /// The size a pinch let go of comes to, while it's placed (`onResized`).
+    private(set) var resizedTo: NSRect?
 
     #if DEBUG
     /// Scripted checks: the controls as the pointer brings them, without a pointer.
@@ -1545,6 +1963,7 @@ final class MiniPlayerView: NSView {
         case "rewind": onSeek?(-15)
         case "forward": onSeek?(15)
         case "double": onBack?()
+        case "untuck": onUntuck?()
         default: break
         }
     }
@@ -1562,11 +1981,28 @@ final class MiniPlayerView: NSView {
     /// A drag of the card by this much, let go where it ends.
     func debugDrag(dx: CGFloat, dy: CGFloat) {
         isDragging = true
+        tuckable = sidesAgainst(globalFrame)
         let from = globalFrame
         let to = NSPoint(x: from.minX + dx, y: from.minY + dy)
         moveTo(to, pointer: NSPoint(x: to.x + from.width / 2, y: to.y + from.height / 2))
         isDragging = false
-        onMoved?()
+        onMoved?(Release(moved: CGSize(width: dx, height: dy), tuckable: tuckable))
+    }
+    /// Two fingers moving it this far, in this many steps, then lifted going this fast; the pointer left where it is.
+    func debugPan(dx: CGFloat, dy: CGFloat, steps: Int, velocity: CGVector = .zero) {
+        beginPan()
+        let n = CGFloat(max(steps, 1))
+        for _ in 0..<max(steps, 1) { pan(by: CGSize(width: dx / n, height: dy / n), live: false) }
+        endPan(velocity: velocity, live: false)
+    }
+    /// A pinch to this scale, about this point on the card (0 to 1 from its top left), in this many steps.
+    func debugPinch(scale: CGFloat, at point: CGPoint, steps: Int) {
+        beginPinch()
+        let frame = globalFrame
+        pinchPoint = NSPoint(x: frame.minX + frame.width * point.x, y: frame.minY + frame.height * point.y)
+        let step = pow(scale, 1 / CGFloat(max(steps, 1))) - 1
+        for _ in 0..<max(steps, 1) { pinch(by: step) }
+        endPinch()
     }
     #endif
 }
@@ -1642,6 +2078,93 @@ extension MiniPlayerView {
 }
 
 /// The dim under the card's controls: even over the whole picture, deeper toward the top and bottom edges.
+/// What shows of a tucked card: a handle of Liquid Glass over its edge, as an iPhone's tucked Picture in Picture has,
+/// the video showing through it bent and blurred and its rounded side catching the light, a white arrow on it pointing
+/// back in; a step brighter under the pointer. Before macOS 26, frosted glass with a light gray through it. With Reduce
+/// Transparency the glass is solid. The glass can't fade (it ignores alpha), so it's simply there while tucked; the
+/// arrow fades.
+private final class MiniPlayerTuckTab: NSView {
+    static let label = String(localized: "Show Video", comment: "VoiceOver name and tooltip of the mini player tucked away past the side of the screen; pressed, it comes back.")
+    private let surface: NSView = {
+        if #available(macOS 26.0, *) {
+            let glass = NSGlassEffectView()
+            glass.style = .regular
+            glass.cornerRadius = Tokens.Radius.panel
+            return glass
+        }
+        let frosted = NSVisualEffectView()
+        frosted.material = .hudWindow
+        frosted.blendingMode = .withinWindow
+        frosted.state = .active
+        frosted.appearance = NSAppearance(named: .darkAqua)
+        frosted.addSubview(ColorView(color: NSColor(white: 0.62, alpha: 0.42)))
+        return frosted
+    }()
+    /// Under the pointer, a step brighter.
+    private let wash = ColorView(color: .white)
+    private let arrow = NSImageView()
+    var onPress: (() -> Void)?
+    var side: MiniPlayerLayout.Side = .right {
+        didSet {
+            arrow.image = MiniPlayerView.overlayGlyph(side == .right ? "chevron.left" : "chevron.right", size: 17)
+            needsLayout = true
+        }
+    }
+    var isHovered = false {
+        didSet {
+            guard isHovered != oldValue else { return }
+            Tokens.Motion.animate(Tokens.Motion.feedback) { self.wash.animator().alphaValue = self.isHovered ? 0.1 : 0 }
+        }
+    }
+    /// Tucked: the glass there at once, the arrow coming in `entering`; out, both gone at once.
+    func show(_ on: Bool) {
+        surface.isHidden = !on
+        wash.isHidden = !on
+        Tokens.Motion.animate(on ? Tokens.Motion.entering : Tokens.Motion.feedback) { self.arrow.animator().alphaValue = on ? 1 : 0 }
+    }
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        surface.isHidden = true
+        addSubview(surface)
+        wash.alphaValue = 0
+        wash.isHidden = true
+        addSubview(wash)
+        arrow.imageScaling = .scaleNone
+        arrow.contentTintColor = .white
+        arrow.alphaValue = 0
+        arrow.shadow = {
+            let shadow = NSShadow()
+            shadow.shadowColor = NSColor.black.withAlphaComponent(0.35)
+            shadow.shadowBlurRadius = 3
+            return shadow
+        }()
+        addSubview(arrow)
+        side = .right
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(Self.label)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func accessibilityPerformPress() -> Bool { onPress?(); return true }
+    override func isAccessibilityElement() -> Bool { !surface.isHidden }
+
+    override func layout() {
+        super.layout()
+        // Wider than the tab on its far side, off the screen, so only its own rounded side shows, catching the light.
+        let reach = Tokens.Radius.panel * 2
+        surface.frame = NSRect(x: side == .right ? 0 : -reach, y: 0, width: bounds.width + reach, height: bounds.height)
+        surface.subviews.first?.frame = surface.bounds
+        wash.frame = bounds
+        let size = arrow.image?.size ?? .zero
+        arrow.frame = NSRect(x: round((bounds.width - size.width) / 2), y: round((bounds.height - size.height) / 2), width: size.width, height: size.height)
+    }
+}
+
 private final class MiniPlayerScrim: NSView {
     private let dim = CALayer()
     private let top = CAGradientLayer()
@@ -1811,4 +2334,75 @@ final class MiniPlayerPanel: NSPanel {
 /// The panel's view, running down as the card's places on screen do.
 private final class MiniPlayerPanelContent: NSView {
     override var isFlipped: Bool { true }
+}
+
+/// Under the pointer while two fingers move the card. The fingers move the card, not the pointer, so the gesture would
+/// soon be over whatever the card left behind: here, it comes on to the card wherever it's gone. After the lift, it
+/// stays for the momentum the trackpad keeps sending, if the card has gone from under the pointer, so that doesn't
+/// scroll the page or app it uncovered. Never seen: one step short of transparent, which is enough for the window server
+/// to send it events. It goes when the momentum ends, at a click, or in a second and a half.
+private final class GestureCatcher: NSPanel {
+    private static var current: GestureCatcher?
+    private static let side: CGFloat = 160
+    private static let longest: TimeInterval = 1.5
+    fileprivate weak var card: MiniPlayerView?
+
+    /// At `point` on screen, as `NSEvent.mouseLocation` has it.
+    static func start(at point: NSPoint, for card: MiniPlayerView) {
+        current?.close()
+        let catcher = GestureCatcher(contentRect: NSRect(x: point.x - side / 2, y: point.y - side / 2, width: side, height: side),
+                                     styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        catcher.card = card
+        catcher.level = .floating
+        catcher.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .transient]
+        catcher.isOpaque = false
+        catcher.backgroundColor = NSColor.black.withAlphaComponent(1 / 255)
+        catcher.hasShadow = false
+        catcher.hidesOnDeactivate = false
+        catcher.isReleasedWhenClosed = false
+        catcher.isExcludedFromWindowsMenu = true
+        catcher.animationBehavior = .none
+        catcher.contentView = GestureCatcherView()
+        catcher.orderFrontRegardless()
+        current = catcher
+    }
+
+    /// Under the pointer again, where the card took it.
+    static func follow(_ point: NSPoint) {
+        current?.setFrameOrigin(NSPoint(x: point.x - side / 2, y: point.y - side / 2))
+    }
+
+    /// The fingers lifted: nothing more goes on to the card; `staying`, it waits out the momentum.
+    static func lift(staying: Bool) {
+        guard let catcher = current else { return }
+        catcher.card = nil
+        guard staying else { catcher.close(); return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + longest) { [weak catcher] in catcher?.close() }
+    }
+
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+
+    override func close() {
+        super.close()
+        if Self.current === self { Self.current = nil }
+    }
+}
+
+private final class GestureCatcherView: NSView {
+    private var catcher: GestureCatcher? { window as? GestureCatcher }
+
+    override func scrollWheel(with event: NSEvent) {
+        if let card = catcher?.card { card.scrollWheel(with: event); return }
+        // Lifted: the momentum is swallowed until it ends; anything else means it's over.
+        let momentum = event.momentumPhase
+        if momentum.contains(.ended) || momentum.contains(.cancelled) || momentum.isEmpty { window?.close() }
+    }
+    override func magnify(with event: NSEvent) {
+        debugLog("TEMP catcher magnify phase=\(event.phase.rawValue) card=\(catcher?.card != nil)")
+        catcher?.card?.magnify(with: event)
+    }
+    override func mouseDown(with event: NSEvent) { window?.close() }
+    override func rightMouseDown(with event: NSEvent) { window?.close() }
+    override func isAccessibilityElement() -> Bool { false }
 }

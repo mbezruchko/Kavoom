@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import QuartzCore
 
 /// A video on a page, as the page's own script sees it (`PageVideos`): where it is in its frame, in CSS pixels from
 /// the top left of the frame's viewport, and how it's playing.
@@ -407,6 +408,243 @@ nonisolated enum MiniPlayerLayout {
         width = round(width)
         let height = round(width / ratio)
         let rect = CGRect(x: keepsRight ? fixed.x - width : fixed.x, y: keepsBottom ? fixed.y - height : fixed.y, width: width, height: height)
+        return clamp(rect, in: area)
+    }
+
+    // MARK: Tucked away
+
+    /// A side of the screen a card can be tucked away past.
+    enum Side: Sendable { case left, right }
+
+    /// How much of a tucked card stays on screen: a tab to bring it back by, as an iPhone's Picture in Picture leaves.
+    static let tuckedShowing: CGFloat = 28
+    /// Let go this much of its width past an open side, it tucks away there.
+    static let tuckShare: CGFloat = 0.25
+
+    /// The sides of a screen with no other screen beyond them, where a card can go past the edge without showing on
+    /// the next screen.
+    static func openSides(of screen: CGRect, among screens: [CGRect]) -> Set<Side> {
+        var sides: Set<Side> = [.left, .right]
+        for other in screens where other != screen && other.maxY > screen.minY && other.minY < screen.maxY {
+            if abs(other.maxX - screen.minX) < 1 { sides.remove(.left) }
+            if abs(other.minX - screen.maxX) < 1 { sides.remove(.right) }
+        }
+        return sides
+    }
+
+    /// How near a side of its room a card has to be to count as against it: in its corner (`margin` in) will do.
+    static let againstSide: CGFloat = margin + edgeInset
+
+    /// The open sides a card at `frame` is against (or tucked past): the only ones it can be sent past, so it goes
+    /// out of sight in two moves, to the side and then on, never by one fling from across the screen.
+    static func sidesAgainst(_ frame: CGRect, in area: CGRect, open: Set<Side>) -> Set<Side> {
+        var sides: Set<Side> = []
+        if open.contains(.left), frame.minX <= area.minX + againstSide { sides.insert(.left) }
+        if open.contains(.right), frame.maxX >= area.maxX - againstSide { sides.insert(.right) }
+        return sides
+    }
+
+    /// The side a card let go at `frame` tucks away past, if any: an open one it's `tuckShare` or more past.
+    static func tuckSide(of frame: CGRect, in area: CGRect, open: Set<Side>) -> Side? {
+        let enough = frame.width * tuckShare
+        if open.contains(.right), frame.maxX - area.maxX >= enough { return .right }
+        if open.contains(.left), area.minX - frame.minX >= enough { return .left }
+        return nil
+    }
+
+    /// A card tucked past that side of `area`'s screen, only its tab on screen, at the height it had inside `area`.
+    static func tucked(_ frame: CGRect, at side: Side, in area: CGRect) -> CGRect {
+        let inside = clamp(frame, in: area)
+        let x = side == .right ? area.maxX + edgeInset - tuckedShowing : area.minX - edgeInset - frame.width + tuckedShowing
+        return CGRect(x: round(x), y: inside.minY, width: frame.width, height: frame.height)
+    }
+
+    // MARK: Held past an edge
+
+    /// How far past a limit something pulled `over` past it shows: less and less the further it's pulled, as a scroll
+    /// view's end gives, never as far as `dimension`.
+    static func rubberBand(_ over: CGFloat, dimension: CGFloat) -> CGFloat {
+        guard over > 0, dimension > 0 else { return 0 }
+        return (1 - 1 / (over * 0.55 / dimension + 1)) * dimension
+    }
+
+    /// Where a card may be held: `rect`, past whose `firm` edges it doesn't go at all.
+    struct Room: Equatable, Sendable {
+        var rect: CGRect
+        var firm: Edges = []
+    }
+
+    /// `frame` kept to `room`, giving way past its edges the stiffer the further it's pushed, never by half its size,
+    /// so it's never pushed off the screen; past a firm edge, not at all. Bigger than the room, it keeps to its top left.
+    static func rubberBanded(_ frame: CGRect, in room: Room) -> CGRect {
+        func axis(_ start: CGFloat, _ size: CGFloat, _ low: CGFloat, _ high: CGFloat, firmLow: Bool, firmHigh: Bool) -> CGFloat {
+            if high - low < size { return low }
+            if start < low { return firmLow ? low : low - rubberBand(low - start, dimension: size / 2) }
+            if start + size > high { return firmHigh ? high - size : high - size + rubberBand(start + size - high, dimension: size / 2) }
+            return start
+        }
+        let r = room.rect
+        return CGRect(x: axis(frame.minX, frame.width, r.minX, r.maxX, firmLow: room.firm.contains(.left), firmHigh: room.firm.contains(.right)),
+                      y: axis(frame.minY, frame.height, r.minY, r.maxY, firmLow: room.firm.contains(.top), firmHigh: room.firm.contains(.bottom)),
+                      width: frame.width, height: frame.height)
+    }
+
+    /// The edges of a screen another screen touches, along which a card goes straight on to it.
+    static func sharedEdges(of screen: CGRect, among screens: [CGRect]) -> Edges {
+        var edges: Edges = []
+        for other in screens where other != screen {
+            let besideY = other.maxY > screen.minY && other.minY < screen.maxY
+            let besideX = other.maxX > screen.minX && other.minX < screen.maxX
+            if besideY, abs(other.maxX - screen.minX) < 1 { edges.insert(.left) }
+            if besideY, abs(other.minX - screen.maxX) < 1 { edges.insert(.right) }
+            // y runs down: a screen above ends where this one starts.
+            if besideX, abs(other.maxY - screen.minY) < 1 { edges.insert(.top) }
+            if besideX, abs(other.minY - screen.maxY) < 1 { edges.insert(.bottom) }
+        }
+        return edges
+    }
+
+    /// Where a card this size may be held in `area`: past an open side until only its tab shows, and no further; on
+    /// across an edge another screen shares; anywhere else it gives way (`rubberBanded`).
+    static func room(for size: CGSize, in area: CGRect, open: Set<Side>, shared: Edges) -> Room {
+        let reach = max(0, size.width - tuckedShowing) + edgeInset
+        let openLeft = !shared.contains(.left) && open.contains(.left), openRight = !shared.contains(.right) && open.contains(.right)
+        let left = shared.contains(.left) ? size.width : openLeft ? reach : 0
+        let right = shared.contains(.right) ? size.width : openRight ? reach : 0
+        let top = shared.contains(.top) ? size.height : 0, bottom = shared.contains(.bottom) ? size.height : 0
+        var firm: Edges = []
+        if openLeft { firm.insert(.left) }
+        if openRight { firm.insert(.right) }
+        return Room(rect: CGRect(x: area.minX - left, y: area.minY - top, width: area.width + left + right, height: area.height + top + bottom), firm: firm)
+    }
+
+    // MARK: Gliding
+
+    /// Where one coordinate of a glide that starts at `velocity` (points a second) is `t` seconds into `duration`, from
+    /// `from` to `to`: a cubic that leaves at the fingers' speed and lands still, so letting go never kicks or lurches.
+    /// Going toward the end faster than three times the average, it'd pass it: it starts at that pace instead. Going
+    /// the other way, it'd carry on away first (past a screen's edge, off it): it starts from still.
+    static func carried(from: CGFloat, to: CGFloat, velocity: CGFloat, duration: TimeInterval, at t: TimeInterval) -> CGFloat {
+        let span = CGFloat(max(duration, 0.001)), s = CGFloat(min(max(t, 0) / max(duration, 0.001), 1))
+        let distance = to - from
+        var v = velocity
+        if v * distance <= 0 { v = 0 } else { v = min(abs(v), 3 * abs(distance) / span) * (distance > 0 ? 1 : -1) }
+        // Hermite: from and to at either end, leaving at v, landing at rest.
+        let s2 = s * s, s3 = s2 * s
+        return from * (2 * s3 - 3 * s2 + 1) + to * (3 * s2 - 2 * s3) + v * span * (s3 - 2 * s2 + s)
+    }
+
+    /// How long a glide let go at `velocity` takes from `from` to `to`: as long as easing out from the fingers' speed
+    /// takes, within `longest`, and no less than `shortest`.
+    static func carryDuration(from: CGRect, to: CGRect, velocity: CGVector, shortest: TimeInterval, longest: TimeInterval) -> TimeInterval {
+        let dx = to.minX - from.minX, dy = to.minY - from.minY, distance = hypot(dx, dy)
+        guard distance > 0.5 else { return shortest }
+        let along = (velocity.dx * dx + velocity.dy * dy) / distance
+        guard along > 0 else { return longest }
+        return min(max(TimeInterval(3 * distance / along), shortest), longest)
+    }
+
+    /// Where a card let go going at `velocity` stops, easing out to rest in `duration`: a step past where it was let
+    /// go, never a lurch from the fingers' speed to standing still.
+    static func coasted(_ frame: CGRect, velocity: CGVector, duration: TimeInterval) -> CGRect {
+        let reach = CGFloat(duration) / 3
+        return frame.offsetBy(dx: velocity.dx * reach, dy: velocity.dy * reach)
+    }
+
+    /// How far along a timing curve is, `progress` (0 to 1) of the way through its time.
+    static func eased(_ progress: Double, _ timing: CAMediaTimingFunction) -> Double {
+        let p = min(max(progress, 0), 1)
+        var a: [Float] = [0, 0], b: [Float] = [0, 0]
+        timing.getControlPoint(at: 1, values: &a)
+        timing.getControlPoint(at: 2, values: &b)
+        let x1 = Double(a[0]), y1 = Double(a[1]), x2 = Double(b[0]), y2 = Double(b[1])
+        func bezier(_ s: Double, _ c1: Double, _ c2: Double) -> Double { 3 * (1 - s) * (1 - s) * s * c1 + 3 * (1 - s) * s * s * c2 + s * s * s }
+        // Newton's method on x, then halving where its slope gives out.
+        var s = p
+        for _ in 0..<8 {
+            let slope = 3 * (1 - s) * (1 - s) * x1 + 6 * (1 - s) * s * (x2 - x1) + 3 * s * s * (1 - x2)
+            guard abs(slope) > 1e-6 else { break }
+            s = min(max(s - (bezier(s, x1, x2) - p) / slope, 0), 1)
+        }
+        if abs(bezier(s, x1, x2) - p) > 1e-4 {
+            var low = 0.0, high = 1.0
+            for _ in 0..<30 { s = (low + high) / 2; if bezier(s, x1, x2) < p { low = s } else { high = s } }
+        }
+        return bezier(s, y1, y2)
+    }
+
+    // MARK: Thrown
+
+    /// Let go of faster than this (points a second), a swipe throws the card into a corner of the screen.
+    static let throwSpeed: CGFloat = 1000
+    /// A tucked card comes back out with this little: pulled this far in, or flicked in this fast.
+    static let pullOut: CGFloat = 12
+    static let pullOutSpeed: CGFloat = 200
+
+    /// The corner of the screen a card let go of at `velocity` (points a second, y running down) is thrown into, if
+    /// it was thrown: on each axis the way it went along it, or, thrown mostly along the other, the side it's on.
+    static func thrownCorner(of frame: CGRect, velocity: CGVector, in area: CGRect) -> Corner? {
+        let speed = hypot(velocity.dx, velocity.dy)
+        guard speed >= throwSpeed else { return nil }
+        let right = abs(velocity.dx) >= speed * 0.4 ? velocity.dx > 0 : frame.midX > area.midX
+        let bottom = abs(velocity.dy) >= speed * 0.4 ? velocity.dy > 0 : frame.midY > area.midY
+        switch (right, bottom) {
+        case (false, false): return .topLeft
+        case (true, false): return .topRight
+        case (false, true): return .bottomLeft
+        case (true, true): return .bottomRight
+        }
+    }
+
+    /// Whether a card tucked past `side` was brought back out: moved in a little, or flicked in.
+    static func pulledOut(from side: Side, moved: CGSize, velocity: CGVector) -> Bool {
+        let inward: CGFloat = side == .right ? -1 : 1
+        return moved.width * inward >= pullOut || velocity.dx * inward >= pullOutSpeed
+    }
+
+    /// How far on a card let go on the move counts as going: its speed over this long, so a light flick at a side it's
+    /// beside tucks it away there, where a drag would have to take it a quarter past.
+    static let carry: TimeInterval = 0.25
+
+    /// What a card does as it's let go.
+    enum LetGo: Equatable {
+        /// Where it is, kept on screen.
+        case stays
+        case tucks(Side)
+        /// Out from under its tab, against that side.
+        case comesOut(Side)
+        case thrown(Corner)
+    }
+
+    /// What a card let go at `frame` does, going at `velocity` (points a second, y running down), having moved by
+    /// `moved`, tucked past `fromTucked` as it began: brought back in at all, it comes out; carried a quarter past an
+    /// open side by a sideways flick or a drag, it tucks away there; thrown, into a corner; otherwise it stays.
+    static func letGo(_ frame: CGRect, velocity: CGVector, moved: CGSize, fromTucked: Side?, in area: CGRect, open: Set<Side>) -> LetGo {
+        let past = tuckSide(of: frame, in: area, open: open)
+        if let side = fromTucked, past == side, pulledOut(from: side, moved: moved, velocity: velocity) { return .comesOut(side) }
+        let sideways = abs(velocity.dx) >= abs(velocity.dy) * 2
+        let carried = frame.offsetBy(dx: sideways ? velocity.dx * carry : 0, dy: 0)
+        if let side = tuckSide(of: carried, in: area, open: open) { return .tucks(side) }
+        if let corner = thrownCorner(of: frame, velocity: velocity, in: area) { return .thrown(corner) }
+        return .stays
+    }
+
+    /// A card at `frame` pinched to `scale` times its size about `point`, which stays where it is on it: the video's
+    /// shape kept, within the sizes a card may take, wholly inside `area`.
+    /// `giving`: past the smallest or largest it gives way, the stiffer the further (`rubberBand`), as while the fingers
+    /// still hold it.
+    static func pinched(_ frame: CGRect, scale: CGFloat, about point: CGPoint, in area: CGRect, giving: Bool = false) -> CGRect {
+        guard frame.width > 0, frame.height > 0, scale.isFinite, scale > 0 else { return frame }
+        let ratio = frame.width / frame.height
+        let range = widthRange(aspect: ratio, in: area.size)
+        let wanted = frame.width * scale
+        let width = round(!giving ? min(max(wanted, range.lowerBound), range.upperBound)
+            : wanted < range.lowerBound ? range.lowerBound - rubberBand(range.lowerBound - wanted, dimension: range.lowerBound)
+            : wanted > range.upperBound ? range.upperBound + rubberBand(wanted - range.upperBound, dimension: range.upperBound)
+            : wanted)
+        let height = round(width / ratio)
+        let factor = width / frame.width
+        let rect = CGRect(x: point.x - (point.x - frame.minX) * factor, y: point.y - (point.y - frame.minY) * factor, width: width, height: height)
         return clamp(rect, in: area)
     }
 

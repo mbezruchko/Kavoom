@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import Testing
+import QuartzCore
 @testable import Mn
 
 /// The mini player's arithmetic and its rules: which video follows you out of a tab, the card's size and corner, how
@@ -394,6 +395,176 @@ struct MiniPlayerTests {
         #expect(pulled.minX == card.minX)
         #expect(pulled.minY == card.minY)
         #expect(abs(pulled.width / pulled.height - 16 / 9) < 0.02)
+    }
+
+    @Test func pinchingGrowsAboutThePointUnderTheFingers() {
+        let card = CGRect(x: 400, y: 300, width: 320, height: 180)
+        let fromCorner = MiniPlayerLayout.pinched(card, scale: 1.25, about: CGPoint(x: 400, y: 300), in: window)
+        #expect(fromCorner == CGRect(x: 400, y: 300, width: 400, height: 225))
+        let fromMiddle = MiniPlayerLayout.pinched(card, scale: 1.25, about: CGPoint(x: 560, y: 390), in: window)
+        #expect(fromMiddle.size == CGSize(width: 400, height: 225))
+        #expect(abs(fromMiddle.midX - 560) <= 1)
+        #expect(abs(fromMiddle.midY - 390) <= 1)
+    }
+
+    @Test func pinchingInStopsAtTheSmallestCard() {
+        let card = CGRect(x: 400, y: 300, width: 320, height: 180)
+        let pinched = MiniPlayerLayout.pinched(card, scale: 0.1, about: CGPoint(x: 560, y: 390), in: window)
+        #expect(pinched.width == MiniPlayerLayout.smallestCard.width)
+        #expect(abs(pinched.width / pinched.height - 16 / 9) < 0.02)
+    }
+
+    @Test func pinchingOutInACornerStaysOnScreen() {
+        let card = CGRect(x: window.maxX - 320, y: window.maxY - 180, width: 320, height: 180)
+        let pinched = MiniPlayerLayout.pinched(card, scale: 1.5, about: CGPoint(x: card.midX, y: card.midY), in: window)
+        #expect(pinched.size == CGSize(width: 480, height: 270))
+        #expect(window.contains(pinched))
+        #expect(pinched.maxX == window.maxX)
+        #expect(pinched.maxY == window.maxY)
+    }
+
+    @Test func itTucksAwayOnlyPastASideWithNoScreenBeyond() {
+        let main = CGRect(x: 0, y: 0, width: 2560, height: 1440)
+        let right = CGRect(x: 2560, y: 200, width: 1920, height: 1080)
+        let above = CGRect(x: 0, y: -1080, width: 1920, height: 1080)
+        #expect(MiniPlayerLayout.openSides(of: main, among: [main, right, above]) == [.left])
+        #expect(MiniPlayerLayout.openSides(of: right, among: [main, right, above]) == [.right])
+        #expect(MiniPlayerLayout.openSides(of: main, among: [main, above]) == [.left, .right])
+    }
+
+    @Test func pastAnOpenSideAllButItsTabMayGoAndNoFurther() {
+        let size = CGSize(width: 320, height: 180)
+        let room = MiniPlayerLayout.room(for: size, in: window, open: [.right], shared: [])
+        let pushed = MiniPlayerLayout.rubberBanded(CGRect(origin: CGPoint(x: 5000, y: 300), size: size), in: room)
+        #expect(pushed.minX == window.maxX + MiniPlayerLayout.edgeInset - MiniPlayerLayout.tuckedShowing)
+        #expect(pushed.minY == 300)
+        let closed = MiniPlayerLayout.room(for: size, in: window, open: [], shared: [])
+        #expect(closed == MiniPlayerLayout.Room(rect: window))
+        let left = MiniPlayerLayout.rubberBanded(CGRect(origin: CGPoint(x: -5000, y: 300), size: size),
+                                                 in: MiniPlayerLayout.room(for: size, in: window, open: [.left], shared: []))
+        #expect(left.maxX == window.minX - MiniPlayerLayout.edgeInset + MiniPlayerLayout.tuckedShowing)
+    }
+
+    @Test func pushedPastAnEdgeItGivesWayLessAndLessButNeverByHalfOfItself() {
+        let size = CGSize(width: 320, height: 180)
+        let room = MiniPlayerLayout.Room(rect: window)
+        let above = { (by: CGFloat) in MiniPlayerLayout.rubberBanded(CGRect(origin: CGPoint(x: 400, y: window.minY - by), size: size), in: room) }
+        let a = window.minY - above(50).minY, b = window.minY - above(100).minY, c = window.minY - above(10_000).minY
+        #expect(a > 0 && a < 50)
+        #expect(b > a && b - a < a)
+        #expect(c < size.height / 2)
+        // Inside, it's where it's put.
+        #expect(MiniPlayerLayout.rubberBanded(CGRect(origin: CGPoint(x: 400, y: 300), size: size), in: room).origin == CGPoint(x: 400, y: 300))
+    }
+
+    @Test func itGoesStraightOnAcrossAnEdgeAnotherScreenShares() {
+        let main = CGRect(x: 0, y: 0, width: 2560, height: 1440)
+        let above = CGRect(x: 300, y: -1080, width: 1920, height: 1080)
+        let left = CGRect(x: -1920, y: 0, width: 1920, height: 1200)
+        #expect(MiniPlayerLayout.sharedEdges(of: main, among: [main, above, left]) == [.top, .left])
+        let size = CGSize(width: 320, height: 180)
+        let room = MiniPlayerLayout.room(for: size, in: window, open: [], shared: [.top])
+        #expect(room.rect.minY == window.minY - size.height)
+        #expect(room.firm.isEmpty)
+    }
+
+    @Test func letGoOnTheMoveItLeavesAtThatSpeedAndLandsStill() {
+        let duration = MiniPlayerLayout.carryDuration(from: CGRect(x: 0, y: 0, width: 10, height: 10), to: CGRect(x: 300, y: 0, width: 10, height: 10),
+                                                      velocity: CGVector(dx: 1500, dy: 0), shortest: 0.16, longest: 0.28)
+        #expect(abs(duration - 0.28) < 0.001)
+        let at = { (t: TimeInterval) in MiniPlayerLayout.carried(from: 0, to: 300, velocity: 1500, duration: duration, at: t) }
+        let step = 0.001
+        #expect(abs(at(step) / CGFloat(step) - 1500) < 30)
+        #expect(at(duration) == 300)
+        #expect(abs(at(duration) - at(duration - step)) / CGFloat(step) < 30)
+        // Never past where it lands, however fast it was going.
+        let fast = (0...100).map { MiniPlayerLayout.carried(from: 0, to: 100, velocity: 9000, duration: 0.16, at: Double($0) * 0.0016) }
+        #expect(fast.allSatisfy { $0 <= 100.001 })
+        #expect(zip(fast, fast.dropFirst()).allSatisfy { $0 <= $1 + 0.001 })
+        // Let go going the other way (pushed down past the screen's bottom, its corner above): never further away.
+        let back = (0...100).map { MiniPlayerLayout.carried(from: 1319, to: 1242, velocity: 8166, duration: 0.28, at: Double($0) * 0.0028) }
+        #expect(back.allSatisfy { $0 <= 1319.001 && $0 >= 1241.999 })
+    }
+
+    @Test func aTimingCurveRunsFromStartToEnd() {
+        let curve = CAMediaTimingFunction(controlPoints: 0.32, 0.72, 0, 1)
+        #expect(MiniPlayerLayout.eased(0, curve) == 0)
+        #expect(abs(MiniPlayerLayout.eased(1, curve) - 1) < 1e-6)
+        let values = (0...50).map { MiniPlayerLayout.eased(Double($0) / 50, curve) }
+        #expect(zip(values, values.dropFirst()).allSatisfy { $0 <= $1 + 1e-9 })
+        // Eased out: well past half way at half the time.
+        #expect(MiniPlayerLayout.eased(0.5, curve) > 0.75)
+    }
+
+    @Test func onlyACardAlreadyAgainstASideCanBeSentPastIt() {
+        let size = CGSize(width: 320, height: 180)
+        let atRight = CGRect(origin: CGPoint(x: window.maxX - size.width, y: 300), size: size)
+        let inCorner = atRight.offsetBy(dx: -MiniPlayerLayout.margin, dy: 0)
+        let inMiddle = CGRect(origin: CGPoint(x: 400, y: 300), size: size)
+        #expect(MiniPlayerLayout.sidesAgainst(atRight, in: window, open: [.left, .right]) == [.right])
+        #expect(MiniPlayerLayout.sidesAgainst(inCorner, in: window, open: [.left, .right]) == [.right])
+        #expect(MiniPlayerLayout.sidesAgainst(inMiddle, in: window, open: [.left, .right]).isEmpty)
+        // A side with a screen beyond isn't one to tuck past at all.
+        #expect(MiniPlayerLayout.sidesAgainst(atRight, in: window, open: [.left]).isEmpty)
+    }
+
+    @Test func letGoAQuarterPastAnOpenSideItTucksAway() {
+        let past = { (x: CGFloat) in CGRect(x: x, y: 300, width: 320, height: 180) }
+        #expect(MiniPlayerLayout.tuckSide(of: past(window.maxX - 320 + 80), in: window, open: [.left, .right]) == .right)
+        #expect(MiniPlayerLayout.tuckSide(of: past(window.maxX - 320 + 79), in: window, open: [.left, .right]) == nil)
+        #expect(MiniPlayerLayout.tuckSide(of: past(window.maxX - 320 + 200), in: window, open: [.left]) == nil)
+        #expect(MiniPlayerLayout.tuckSide(of: past(window.minX - 80), in: window, open: [.left, .right]) == .left)
+    }
+
+    @Test func tuckedOnlyItsTabShowsAtItsHeight() {
+        let card = CGRect(x: 900, y: 700, width: 320, height: 180)
+        let right = MiniPlayerLayout.tucked(card, at: .right, in: window)
+        #expect(right.minX == window.maxX + MiniPlayerLayout.edgeInset - MiniPlayerLayout.tuckedShowing)
+        #expect(right.maxY == window.maxY)
+        #expect(right.size == card.size)
+        let left = MiniPlayerLayout.tucked(card, at: .left, in: window)
+        #expect(left.maxX == window.minX - MiniPlayerLayout.edgeInset + MiniPlayerLayout.tuckedShowing)
+    }
+
+    @Test func thrownItGoesToTheCornerTheWayItWent() {
+        let bottomRight = CGRect(x: window.maxX - 320, y: window.maxY - 180, width: 320, height: 180)
+        #expect(MiniPlayerLayout.thrownCorner(of: bottomRight, velocity: CGVector(dx: 0, dy: -3000), in: window) == .topRight)
+        #expect(MiniPlayerLayout.thrownCorner(of: bottomRight, velocity: CGVector(dx: -3000, dy: 200), in: window) == .bottomLeft)
+        #expect(MiniPlayerLayout.thrownCorner(of: bottomRight, velocity: CGVector(dx: -2000, dy: -2000), in: window) == .topLeft)
+        // Too slow to be a throw: it stays where it was let go.
+        #expect(MiniPlayerLayout.thrownCorner(of: bottomRight, velocity: CGVector(dx: -600, dy: -600), in: window) == nil)
+    }
+
+    @Test func aLittlePullOrFlickInBringsATuckedCardOut() {
+        #expect(MiniPlayerLayout.pulledOut(from: .right, moved: CGSize(width: -12, height: 0), velocity: .zero))
+        #expect(!MiniPlayerLayout.pulledOut(from: .right, moved: CGSize(width: -8, height: 0), velocity: .zero))
+        #expect(MiniPlayerLayout.pulledOut(from: .right, moved: .zero, velocity: CGVector(dx: -400, dy: 0)))
+        #expect(!MiniPlayerLayout.pulledOut(from: .right, moved: CGSize(width: 40, height: 0), velocity: CGVector(dx: 400, dy: 0)))
+        #expect(MiniPlayerLayout.pulledOut(from: .left, moved: CGSize(width: 20, height: 0), velocity: .zero))
+    }
+
+    @Test func whatACardLetGoDoesFromRealSwipes() {
+        // A 2560 by 1440 screen and a 330 by 186 card, as swipes on a real trackpad left it.
+        let area = MiniPlayerLayout.movableArea(onScreen: CGRect(x: 0, y: 30, width: 2560, height: 1410))
+        let card = { (x: CGFloat) in CGRect(x: x, y: 1250, width: 330, height: 186) }
+        func letGo(_ x: CGFloat, _ vx: CGFloat, _ vy: CGFloat, moved: CGFloat = 0, from: MiniPlayerLayout.Side? = nil) -> MiniPlayerLayout.LetGo {
+            MiniPlayerLayout.letGo(card(x), velocity: CGVector(dx: vx, dy: vy), moved: CGSize(width: moved, height: 0), fromTucked: from,
+                                   in: area, open: [.left, .right])
+        }
+        // A light flick at the side it's beside tucks it away, though it's only 52pt past.
+        #expect(letGo(2278, 1528, 58) == .tucks(.right))
+        // Tucked, a flick back in, or the least pull, brings it out.
+        #expect(letGo(2402, -1394, 203, moved: -130, from: .right) == .comesOut(.right))
+        #expect(letGo(2526, -347, 115, moved: -6, from: .right) == .comesOut(.right))
+        // Tucked, a nudge too small stays tucked.
+        #expect(letGo(2526, -50, 0, moved: -6, from: .right) == .tucks(.right))
+        // Let go slowly near the side: it stays.
+        #expect(letGo(2240, 176, 555) == .stays)
+        #expect(letGo(2226, -600, 0) == .stays)
+        // Thrown up and out from the side: the corner, not the tab.
+        #expect(letGo(2226, 1500, -1500) == .thrown(.topRight))
+        // Thrown sideways from far off: the corner on that side.
+        #expect(letGo(1100, 3000, 40) == .thrown(.bottomRight))
     }
 
     // MARK: Minimized

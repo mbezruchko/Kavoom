@@ -504,6 +504,23 @@ enum DebugBridge {
         case "mpresize":
             let f = arg.split(separator: " ").map(String.init)
             if f.count == 3, let dx = Double(f[1]), let dy = Double(f[2]) { player.card?.debugResize(f[0], dx: dx, dy: dy) }
+        // mppan <dx> <dy> [steps]: two fingers moving it that far and lifted.
+        case "mppan":
+            let n = arg.split(separator: " ").compactMap { Double($0) }
+            if n.count >= 2 { player.card?.debugPan(dx: n[0], dy: n[1], steps: n.count > 2 ? Int(n[2]) : 20) }
+        // mpfling <vx> <vy> [dx dy]: two fingers moving it that far (none by default), lifted going that fast (points a second).
+        case "mpfling":
+            let n = arg.split(separator: " ").compactMap { Double($0) }
+            if n.count >= 2 {
+                player.card?.debugPan(dx: n.count >= 4 ? n[2] : 0, dy: n.count >= 4 ? n[3] : 0, steps: 5, velocity: CGVector(dx: n[0], dy: n[1]))
+            }
+        // mppinch <scale> [x y] [steps]: a pinch to that scale about that point on the card (0 to 1, the middle by default).
+        case "mppinch":
+            let n = arg.split(separator: " ").compactMap { Double($0) }
+            if let scale = n.first {
+                let point = n.count >= 3 ? CGPoint(x: n[1], y: n[2]) : CGPoint(x: 0.5, y: 0.5)
+                player.card?.debugPinch(scale: scale, at: point, steps: n.count >= 4 ? Int(n[3]) : 20)
+            }
         case "mpselect": controller.tabManager.select(at: Int(arg) ?? 0)
         case "mpwindow":
             if let window = controller.window {
@@ -1867,6 +1884,9 @@ enum DebugBridge {
                 let page = tab.webView?.pageMutedState.map { WKWebView.isAudioMuted($0) ? "muted" : "sounding" } ?? "no page"
                 debugLog("mutestate \(tab.url?.absoluteString ?? "") tab=\(tab.isMuted ? "muted" : "sounding") page=\(page)")
             }
+        // mutetab [off]: the front tab muted (or not), as its sound button does: the page plays as it would, unheard.
+        case "mutetab":
+            WindowManager.shared.controllers.first?.tabManager.selectedTab?.setMuted(arg != "off")
         case "slowmo":
             // slowmo <factor>: every animation in the window runs that many times slower, to film and judge it.
             let factor = max(1, Float(arg) ?? 1)

@@ -17589,6 +17589,17 @@
         }
       }
     },
+    "Show Video" : {
+      "comment" : "VoiceOver name and tooltip of the mini player tucked away past the side of the screen; pressed, it comes back.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示视频"
+          }
+        }
+      }
+    },
     "Show a mini player when you leave Mn" : {
       "comment" : "A setting in Settings › Tabs, below “Show a mini player when you switch tabs”: a playing video moves into Mn's small player, over other apps, when you switch to another app or desktop.",
       "localizations" : {
