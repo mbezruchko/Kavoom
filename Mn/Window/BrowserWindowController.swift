@@ -157,6 +157,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             return nil
         }
         sidebar.address.readerButton.onClick = { [weak self] _ in self?.toggleReader() }
+        sidebar.address.translateButton.onClick = { [weak self] _ in self?.translatePage() }
         // The site pill above the page (#275) acts as the address: click opens the command bar over it, as in split
         // panes; right-click, middle-click and drop act as on the sidebar address.
         let pill = root.topBar.pill
@@ -823,6 +824,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         updateNowPlaying()
         offerWebStoreExtension()
         updateReaderButton()
+        updateTranslateButton()
         findBar.pageChanged()
     }
 
@@ -1776,6 +1778,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             updateReaderButton()
         case .language:
             offerTranslation()
+            updateTranslateButton()
         case .themeColor, .darkPage:
             paintTopBar()
         default:
@@ -1794,20 +1797,22 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         weak var webView: WKWebView?
         /// The page it was asked for: another page in the tab ends it.
         let page: URL?
-        /// "Chinese", or "Chinese and Japanese" for a page with both.
-        let name: String
+        /// The language it's translated into, by name ("English").
+        let into: String
         let site: String?
         /// The page's main language, assumed for the site's next pages.
         let source: Locale.Language?
         let host = TranslationHost()
         var token: SignalToken?
         var timeout: DispatchWorkItem?
+        /// Some of the page is in the new language now.
+        var started = false
 
-        init(tab: Tab, webView: WKWebView, name: String, site: String?, source: Locale.Language?) {
+        init(tab: Tab, webView: WKWebView, into: String, site: String?, source: Locale.Language?) {
             self.tab = tab
             self.webView = webView
             self.page = webView.url
-            self.name = name
+            self.into = into
             self.site = site
             self.source = source
         }
@@ -1817,8 +1822,6 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     private var translations = TranslationRuns<ObjectIdentifier, PageTranslation>()
     /// Tabs whose page is being read to work out what to translate, before their translation starts.
     private var planningTranslation: Set<ObjectIdentifier> = []
-    /// The tab whose "Translating…" is showing.
-    private weak var translationToastTab: Tab?
     /// Sites already offered this session, so browsing a site in another language doesn't ask on every page.
     private var translationOffered: Set<String> = []
     /// Sites translated this session and their source language; their other pages auto-translate when in that language.
@@ -1871,18 +1874,18 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     func translatePage(tab chosen: Tab? = nil, asked: Bool = true) {
         guard let tab = chosen ?? tabManager.selectedTab, let webView = tab.webView else { return }
         let key = ObjectIdentifier(tab)
-        // Already on its way: asked again, it just says so.
+        let site = ContentBlocker.site(of: tab.url)
+        // Asked again while it's on its way, or once it's done: the page as it was.
         if let running = translations.run(for: key) {
-            if translationInView(tab) { showTranslating(running) }
+            guard asked else { return }
+            Toast.hide(for: running, in: self)
+            endTranslation(running, for: key)
+            showOriginal(tab, webView: webView, site: site)
             return
         }
         guard !planningTranslation.contains(key) else { return }
-        let site = ContentBlocker.site(of: tab.url)
         if tab.isTranslated {
-            PageTranslator.restore(in: webView)
-            tab.isTranslated = false
-            if let site { translatedSites[site] = nil }
-            if translationInView(tab) { Toast.hide(in: self) }
+            showOriginal(tab, webView: webView, site: site)
             return
         }
         planningTranslation.insert(key)
@@ -1930,62 +1933,74 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    private func showTranslating(_ run: PageTranslation) {
-        guard let tab = run.tab else { return }
-        translationToastTab = tab
-        Toast.show(String(localized: "Translating from \(run.name)…", comment: "Toast while a page is translated. The language is its name, like French."), symbol: "translate", duration: Self.translationTimeout + 5, owner: run, in: self)
+    /// The page as it was, and its site no longer translated on its own.
+    private func showOriginal(_ tab: Tab, webView: WKWebView, site: String?) {
+        PageTranslator.restore(in: webView)
+        tab.isTranslated = false
+        if let site { translatedSites[site] = nil }
+        updateTranslateButton()
     }
 
-    /// Another page came into view (another tab chosen, Peek opened or put away): the toast of a translation
-    /// running for the page that left goes, and the one for the page now in view, if it's translating, shows.
+    /// The first words of the page are in your language: says so for a moment, with the way back.
+    private func showTranslated(_ run: PageTranslation) {
+        Toast.show(String(localized: "Translated to \(run.into)", comment: "Toast once a page starts showing translated. The language is the one it's translated into, by name, like English."), symbol: "translate",
+                   action: (title: String(localized: "Show Original", comment: "Button in the toast after a page is translated: shows it untranslated again."), run: { [weak self, run] in
+                       if let tab = run.tab { self?.translatePage(tab: tab) }
+                   }), duration: Self.translatedToastDuration, owner: run, in: self)
+    }
+
+    private static let translatedToastDuration: TimeInterval = 3
+
+    /// Another page came into view (another tab chosen, Peek opened or put away): the toast of a translation for the
+    /// page that left goes.
     func translationViewChanged() {
         withdrawStaleTranslationOffer()
-        if let shown = translationToastTab, !translationInView(shown) || translations.run(for: ObjectIdentifier(shown)) == nil {
-            translationToastTab = nil
-            Toast.hide(in: self)
-        }
-        let inView = peek.isVisible ? peek.tab : tabManager.selectedTab
-        if translationToastTab == nil, let inView, let run = translations.run(for: ObjectIdentifier(inView)) { showTranslating(run) }
+        if let run = Toast.owner(in: self) as? PageTranslation, run.tab.map(translationInView) != true { Toast.hide(for: run, in: self) }
+        updateTranslateButton()
+    }
+
+    /// The address's Translate button for the page in view: there on a page in another language, on while it's shown
+    /// translated or on its way.
+    private func updateTranslateButton() {
+        let tab = tabManager.selectedTab
+        let translated = tab.map { $0.isTranslated || translations.run(for: ObjectIdentifier($0)) != nil } ?? false
+        let available = tab.map { $0.foreignLanguage != nil && PageTranslator.canTranslate($0) } ?? false
+        sidebar.address.setTranslate(available: available, translated: translated)
     }
 
     private func startTranslating(_ tab: Tab, webView: WKWebView, pieces: [String], groups: [PageTranslator.Group],
                                   into target: Locale.Language, site: String?) {
-        var names: [String] = []
-        for group in groups where !names.contains(PageTranslator.name(of: group.source)) { names.append(PageTranslator.name(of: group.source)) }
-        let run = PageTranslation(tab: tab, webView: webView, name: Words.list(names), site: site, source: groups.first?.source)
+        let run = PageTranslation(tab: tab, webView: webView, into: PageTranslator.name(of: target), site: site, source: groups.first?.source)
         let key = ObjectIdentifier(tab)
         guard translations.begin(run, for: key) else { return }
         root.overlay.addSubview(run.host.view)
+        updateTranslateButton()
         // Another page in the tab: that page isn't translated, and there's nothing to say.
         run.token = tab.changed.observe { [weak self, weak run, weak tab] change in
             guard change == .url, let self, let run, tab?.webView?.url != run.page else { return }
+            Toast.hide(for: run, in: self)
             self.endTranslation(run, for: key)
         }
-        if translationInView(tab) { showTranslating(run) }
         watchTranslation(run, for: key)
-        run.host.translate(webView, pieces: pieces, groups: groups, into: target, progress: { [weak self, weak run] _ in
+        run.host.translate(webView, pieces: pieces, groups: groups, into: target, progress: { [weak self, weak run, weak tab] _ in
             guard let self, let run, self.translations.isCurrent(run, for: key) else { return }
             self.watchTranslation(run, for: key)
-            if Toast.owner(in: self) === run { self.showTranslating(run) }
+            guard !run.started, let tab else { return }
+            run.started = true
+            tab.isTranslated = true
+            if self.translationInView(tab) { self.showTranslated(run) }
         }, completion: { [weak self, weak run, weak tab] result in
             guard let self, let run, self.translations.isCurrent(run, for: key) else { return }
             self.endTranslation(run, for: key)
             guard let tab, !tab.isClosed, tab.webView?.url == run.page else { return }
             if case .failure(let error) = result, error is TranslationHost.Cancelled { return }
-            let inView = self.translationInView(tab)
             switch result {
             case .success:
-                tab.isTranslated = true
                 if let site = run.site, let source = run.source { self.translatedSites[site] = source }
-                guard inView else { return }
-                Toast.show(String(localized: "Translated from \(run.name)", comment: "Toast after a page is translated. The language is its name, like French."), symbol: "translate",
-                           action: (title: String(localized: "Show Original", comment: "Button in the toast after a page is translated: shows it untranslated again."), run: { [weak self, weak tab] in
-                               if let tab { self?.translatePage(tab: tab) }
-                           }), duration: 4, in: self)
             case .failure:
                 // Half done is no use to read: the page goes back to how it was.
-                if let webView = tab.webView { PageTranslator.restore(in: webView) }
-                guard inView else { return }
+                if let webView = tab.webView { self.showOriginal(tab, webView: webView, site: nil) }
+                guard self.translationInView(tab) else { return }
                 self.showTranslationFailed(tab, from: groups.map(\.source), into: target)
             }
         })
@@ -2018,12 +2033,11 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             guard let self, let run, self.translations.isCurrent(run, for: key) else { return }
             guard let tab = run.tab, !tab.isClosed else { self.endTranslation(run, for: key); return }
             if self.window?.attachedSheet != nil {
-                if self.translationInView(tab) { self.showTranslating(run) }
                 self.watchTranslation(run, for: key)
                 return
             }
             self.endTranslation(run, for: key)
-            if let webView = run.webView, webView.url == run.page { PageTranslator.restore(in: webView) }
+            if let webView = run.webView, webView.url == run.page { self.showOriginal(tab, webView: webView, site: nil) }
             guard self.translationInView(tab) else { return }
             self.showTranslationFailed(tab, from: run.source.map { [$0] } ?? [], into: PageTranslator.readerLanguage)
         }
@@ -2031,17 +2045,14 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.translationTimeout, execute: work)
     }
 
-    /// Done, given up, or its page gone: its session stops and its toast, if showing, goes.
+    /// Done, given up, or its page gone: its session stops. Its toast stays its moment.
     private func endTranslation(_ run: PageTranslation, for key: ObjectIdentifier) {
         guard translations.end(run, for: key) else { return }
         run.host.cancel()
         run.host.view.removeFromSuperview()
         run.token = nil
         run.timeout?.cancel()
-        if let tab = run.tab, translationToastTab === tab {
-            translationToastTab = nil
-            Toast.hide(in: self)
-        }
+        updateTranslateButton()
     }
 
     // MARK: Reader

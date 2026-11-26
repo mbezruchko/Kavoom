@@ -20225,24 +20225,13 @@
         }
       }
     },
-    "Translated from %@" : {
-      "comment" : "Toast after a page is translated. The language is its name, like French.",
+    "Translated to %@" : {
+      "comment" : "Toast once a page starts showing translated. The language is the one it's translated into, by name, like English.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已从%@翻译"
-          }
-        }
-      }
-    },
-    "Translating from %@…" : {
-      "comment" : "Toast while a page is translated. The language is its name, like French.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在从%@翻译…"
+            "value" : "已翻译成%@"
           }
         }
       }

@@ -542,8 +542,13 @@ class FloatingPanelView: NSView {
     /// with `SpaceInfo.glassPanels`); an arrowed one keeps its shape (glass takes no mask).
     private var usesGlass: Bool {
         guard #available(macOS 26.0, *), arrowX == nil, liftedFrom == nil, surfaceTint == nil, !Tokens.Contrast.isOpaque else { return false }
-        return SpaceInfo.glassPanels || (seeThrough > 0.005 && Brand.Theme.for(self).clearGlass)
+        return prefersGlass || SpaceInfo.glassPanels || (seeThrough > 0.005 && Brand.Theme.for(self).clearGlass)
     }
+
+    /// Liquid Glass whatever the space's See-through (toasts).
+    var prefersGlass: Bool { false }
+    var glassTintAmount: CGFloat { Self.glassTint }
+    var glassWashAmount: CGFloat { Self.glassWash }
 
     /// How thick the space's panel color lies over the glass or the material: thinning with See-through, never so
     /// thin that text fights the page.
@@ -570,7 +575,7 @@ class FloatingPanelView: NSView {
         view.isHidden = false
         view.frame = bounds
         view.cornerRadius = shapeRadius
-        view.tintColor = (panelColor ?? Brand.Theme.for(self).panel).withAlphaComponent(cover(solid: Self.glassTint))
+        view.tintColor = (panelColor ?? Brand.Theme.for(self).panel).withAlphaComponent(cover(solid: glassTintAmount))
     }
 
     var onLayout: (() -> Void)?
@@ -794,7 +799,7 @@ class FloatingPanelView: NSView {
             } else {
                 // The Mac's popover material with the space's panel color thinly over it: native, calm, and opaque
                 // enough that text never fights the page behind. Solid with Reduce Transparency or Increase Contrast.
-                surface.color = (panelColor ?? Brand.Theme.for(self).panel).withAlphaComponent(glassy ? Self.glassWash : Tokens.Contrast.isOpaque ? 1 : cover(solid: 0.88))
+                surface.color = (panelColor ?? Brand.Theme.for(self).panel).withAlphaComponent(glassy ? glassWashAmount : Tokens.Contrast.isOpaque ? 1 : cover(solid: 0.88))
             }
             surface.layer?.borderColor = cgColor(edgeColor ?? Tokens.Color.panelEdge)
             // Glass draws its own edge.
@@ -970,6 +975,11 @@ class ToastView: FloatingPanelView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    override var prefersGlass: Bool { true }
+    /// A toast sits over any page, white ones too: tinted and washed enough that its words read at AA.
+    override var glassTintAmount: CGFloat { 0.9 }
+    override var glassWashAmount: CGFloat { 0.55 }
 
     static let height = Tokens.Metric.toastHeight
 
