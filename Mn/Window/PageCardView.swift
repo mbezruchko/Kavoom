@@ -1468,17 +1468,30 @@ final class PageCardView: NSView {
             comingMove = slideSpaces(from: nil, picture: picture, slide, progress: progress, ground: groundBefore)
         }
         leftPicture = nil
+        var keptPeek: PeekPicture?
         if let covers, let newWebView {
             // Back from sleep: its picture, as you left it, over the page you were on, until it's back for real.
+            // Coming with a switch from a space with no page, there's no page to stay under it: the swipe's picture
+            // or the tab's own (only if made already), else the bare card shows until it has drawn, a blink.
             let waking = owner?.isWaking == true ? owner : nil
-            let stand = waking?.snapshot.map { picture in
+            let picture = { (image: NSImage) -> PeekPicture in
                 let view = PeekPicture()
-                view.show(picture, colorSpace: window?.colorSpace?.cgColorSpace)
-                Tokens.Motion.withoutAnimation { view.layer?.backgroundColor = cgColor(ground) }
-                view.frame = clip.bounds
-                view.top = contentTop
-                clip.addSubview(view, positioned: .below, relativeTo: covers)
+                view.show(image, colorSpace: self.window?.colorSpace?.cgColorSpace)
                 return view
+            }
+            let stand = waking?.snapshot.map(picture) ?? (slide == nil ? nil : taken?.picture
+                ?? owner?.snapshot.flatMap { PeekPicture.isPrepared($0) ? picture($0) : nil })
+            if let stand {
+                Tokens.Motion.withoutAnimation {
+                    stand.layer?.removeAllAnimations()
+                    stand.layer?.opacity = 1
+                    stand.layer?.transform = CATransform3DIdentity
+                    stand.layer?.backgroundColor = cgColor(ground)
+                }
+                stand.frame = clip.bounds
+                stand.top = contentTop
+                clip.addSubview(stand, positioned: .below, relativeTo: covers)
+                if stand === taken?.picture { keptPeek = stand }
             }
             cover(covers, of: newWebView, under: (keepsOld.map { [$0] } ?? []) + (stand.map { [$0] } ?? []), picture: stand, waking: waking)
         }
@@ -1535,7 +1548,7 @@ final class PageCardView: NSView {
                 if let stand { spaceSlide?.views.removeAll { $0 === stand } }
                 cover(lateHolder, of: newWebView, under: stand.map { [$0] } ?? [], picture: stand, waking: owner)
             }
-        } else {
+        } else if keptPeek == nil {
             taken?.picture?.removeFromSuperview()
         }
         documentToken = owner?.changed.observe { [weak self] change in
