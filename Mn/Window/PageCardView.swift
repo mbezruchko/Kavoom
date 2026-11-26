@@ -1091,6 +1091,7 @@ final class PageCardView: NSView {
         init(frame: NSRect, flipped: Bool) {
             flips = flipped
             super.init(frame: frame)
+            autoresizesSubviews = false
         }
         required init?(coder: NSCoder) { fatalError() }
         override var isFlipped: Bool { flips }

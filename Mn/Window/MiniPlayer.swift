@@ -927,6 +927,7 @@ final class MiniPlayerParking: NSView {
         layer?.masksToBounds = true
         alphaValue = 0
         autoresizingMask = []
+        autoresizesSubviews = false
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -1064,6 +1065,9 @@ final class MiniPlayerView: NSView {
         clip.layer?.cornerCurve = .continuous
         clip.layer?.backgroundColor = .black
         addSubview(clip)
+        // The page keeps its size whatever its holder's mask says: the page card it left sets that mask as the cards
+        // change, after the page is here, and the card's own resizes would otherwise reflow the page by as much.
+        host.autoresizesSubviews = false
         clip.addSubview(host)
 
         // The controls draw as they would at night: white glyphs and washes over the picture.
