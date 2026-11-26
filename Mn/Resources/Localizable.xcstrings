@@ -21468,17 +21468,6 @@
         }
       }
     },
-    "Waking up…" : {
-      "comment" : "Over a sleeping tab's picture while its page loads again, when that takes a moment. The page then fades in over it.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在唤醒…"
-          }
-        }
-      }
-    },
     "Weak" : {
       "comment" : "A kind of password in the Passwords window's column: easy to guess.",
       "localizations" : {
