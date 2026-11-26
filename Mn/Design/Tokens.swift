@@ -750,7 +750,7 @@ enum Tokens {
         /// How far the new page is shaded by its own color as a switch starts. The shade lifts over the rest of the
         /// switch on the drawer's curve, slower and slower to the end, so the page settles into its own light rather
         /// than lighting up at the last moment, a flash.
-        static let spaceShade: CGFloat = 0.7
+        static let spaceShade: CGFloat = 0
         /// When in the switch the shade starts to lift: as the last of the old page goes, so it's seen.
         static let spaceShadeLifts: Double = 0.3
         static let spaceLeaving: Double = 0.4
