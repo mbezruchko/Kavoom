@@ -582,7 +582,11 @@ final class SidebarListView: NSView {
     private func grow(_ view: NSView) {
         guard let layer = view.layer, !Tokens.Motion.reduceMotion else { return }
         CATransaction.begin()
-        CATransaction.setCompletionBlock { [weak layer] in layer?.mask = nil }
+        // Not if it was closed meanwhile: it's folding away through a mask of its own, which this one gave way to.
+        CATransaction.setCompletionBlock { [weak layer] in
+            guard let layer, layer.mask?.animation(forKey: "reveal") == nil else { return }
+            layer.mask = nil
+        }
         reveal(layer, from: 0, to: layer.bounds.height)
         CATransaction.commit()
     }
