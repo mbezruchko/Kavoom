@@ -1,8 +1,8 @@
 import AppKit
 
 /// What follows the pointer while a row or tile is dragged, the same in the sidebar's list, the favorites grid and
-/// Settings: the item itself stays in its place, faint, and this see-through copy of it is carried, turning solid as it
-/// lands on its new place. A copy can have a second shape it turns into over somewhere else (a favorite over the tab
+/// Settings: the item itself stays faint (in its place, or in the sidebar's list in the room the rows make for it), and
+/// this see-through copy of it is carried, lifted a little, turning solid as it lands on its new place. A copy can have a second shape it turns into over somewhere else (a favorite over the tab
 /// list becomes the row it would be there).
 @MainActor
 final class CarriedCopy {
@@ -151,6 +151,19 @@ final class CarriedCopy {
         panel.alphaValue = 1
         panel.orderFront(nil)
         Tokens.Motion.animate(Tokens.Motion.feedback) { self.panel.animator().alphaValue = Self.opacity }
+        scale(to: Tokens.Motion.liftScale, over: Tokens.Motion.feedbackIn)
+    }
+
+    /// Grows (lifted) or settles back (landing) about its middle, on the render server, from the size it's drawn at.
+    private func scale(to k: CGFloat, over duration: TimeInterval) {
+        guard let layer = card.layer, !Tokens.Motion.reduceMotion else { return }
+        let target = Tokens.Motion.scale(k, of: layer)
+        let from = layer.presentation()?.transform ?? layer.transform
+        Tokens.Motion.withoutAnimation { layer.transform = target }
+        let change = Tokens.Motion.easeAnimation(keyPath: "transform", duration: duration)
+        change.fromValue = NSValue(caTransform3D: from)
+        change.toValue = NSValue(caTransform3D: target)
+        layer.add(change, forKey: "lift")
     }
 
     /// Keeps the pointer where it holds the copy.
@@ -198,6 +211,7 @@ final class CarriedCopy {
         let card = card.frame
         let target = NSRect(x: rect.minX - card.minX, y: rect.minY - card.minY, width: panel.frame.width, height: panel.frame.height)
         view.alphaValue = 0
+        scale(to: 1, over: Tokens.Motion.snappy.duration)
         Tokens.Motion.animate(Tokens.Motion.snappy, moves: true, {
             panel.animator().setFrame(target, display: true)
             panel.animator().alphaValue = 1

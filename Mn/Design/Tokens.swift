@@ -736,6 +736,9 @@ enum Tokens {
         /// go (`pressSettle`), both eased out, never overshooting. The action never waits on it.
         static let pressScale: CGFloat = 0.97
         static let pressIn: TimeInterval = feedbackIn
+        /// Picked up to be carried (a row, a favorite), it comes up off the list a little, growing this much as it lifts
+        /// (`feedbackIn`) and settling back as it lands.
+        static let liftScale: CGFloat = 1.03
         /// The sink: keys, switches, pill buttons and favorites go down this far as they're pressed (`pressIn`), and
         /// settle back over `pressSettle`, eased out, with no bounce (`showSink`).
         static let pressSink: CGFloat = 1

@@ -333,4 +333,19 @@ struct KeptByActivityTests {
     @Test func none() {
         #expect(kept(minutes: []) == 0)
     }
+
+    /// The rows part for a carried row: where the pointer is counts in the list without that room, and in the room it
+    /// stays put, so the rows don't follow the pointer back and forth. Rows 32pt with 4pt between, the room under the
+    /// second row.
+    @Test func theRoomHoldsStillUnderThePointer() {
+        let room = NSRect(x: 0, y: 36, width: 200, height: 32)
+        // Above it: as it is.
+        #expect(SidebarListView.height(20, withoutRoom: room, gap: 4) == 20)
+        // In it: nowhere new.
+        #expect(SidebarListView.height(36, withoutRoom: room, gap: 4) == nil)
+        #expect(SidebarListView.height(60, withoutRoom: room, gap: 4) == nil)
+        #expect(SidebarListView.height(68, withoutRoom: room, gap: 4) == nil)
+        // Below it: as high as it would be with the room closed, so passing the next row's middle moves it on.
+        #expect(SidebarListView.height(90, withoutRoom: room, gap: 4) == 54)
+    }
 }

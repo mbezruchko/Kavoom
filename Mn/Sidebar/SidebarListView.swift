@@ -214,6 +214,8 @@ final class SidebarListView: NSView {
         let item: SidebarItem
         let view: NSView
         let copy: CarriedCopy
+        /// The row as it looked picked up: its faint stand-in in the room the rows make for it.
+        let picture: NSImage?
         /// What lands together, in list order: the picked rows, or just this one.
         let together: [SidebarItem]
         /// Rows that leave with it and so don't count where it lands: a folder's pages go with the folder.
@@ -543,8 +545,9 @@ final class SidebarListView: NSView {
             Tokens.Motion.glide(view, to: frame, duration: Tokens.Motion.standard, timing: Tokens.Motion.drawer)
         }
         if !changes.isEmpty { Tokens.Motion.animate(evenFromKeyboard: true) { changes.forEach { $0() } } }
-        // The carried row's faint stand-in, and the rows going with it, show only in its own space.
-        drag?.view.isHidden = !carriedRowShown
+        // The carried row is out of the list (its stand-in waits in the room the rows make, `makeRoom`); rows picked
+        // with it stay faint in their places, in its own space.
+        drag?.view.isHidden = true
         if carriedRowShown { for item in drag?.faint ?? [] { rows[item]?.alphaValue = CarriedCopy.faint } }
         shownPages = [:]
         for item in displayed { if let id = pageID(item) { shownPages[item] = id } }
@@ -988,8 +991,8 @@ final class SidebarListView: NSView {
             separator.showsLine = hasPinnedRows || drag != nil
             return separator
         case .placeholder:
-            // The room the carried row will land in: empty, the row's own size.
-            return NSView()
+            // The room the carried row will land in, the row's own size, its faint stand-in in it.
+            return DropSlotView()
         case .newTab:
             let row = NewTabRowView()
             row.onClick = { [weak self] _ in self?.delegate?.listNewTab() }
@@ -1896,7 +1899,7 @@ final class SidebarListView: NSView {
         (view as? SidebarRowView)?.isLifted = false
         let copy = CarriedCopy(of: view, picture: picture, grabbedAt: window.convertPoint(toScreen: event.locationInWindow),
                                ground: Tokens.Color.panelBackground, radius: Tokens.Sidebar.rowRadius)
-        drag = DragState(item: item, view: view, copy: copy, together: together, carried: carried, faint: faint,
+        drag = DragState(item: item, view: view, copy: copy, picture: picture, together: together, carried: carried, faint: faint,
                          targetSection: nil, targetIndex: 0, originSpace: shownSpaceID ?? manager.currentSpaceID)
         if case .tab(let id) = item {
             drag?.originParent = manager.tab(with: id)?.parentID
@@ -1912,6 +1915,8 @@ final class SidebarListView: NSView {
         for case let row as InteractiveView in rows.values { row.isHovered = false }
         (rows[.separator] as? SeparatorRowView)?.showsClear = false
         for item in faint { rows[item]?.alphaValue = CarriedCopy.faint }
+        // It comes out of the list: its room stays open where it was, its faint stand-in in it, until it's carried on.
+        if let start = drag?.targetSection { makeRoom(at: (start, drag?.targetIndex ?? 0)) }
         copy.lift()
         let released = CarriedCopy.track(in: window) { self.dragMoved(to: $0) }
         endDrag(released: released.map { window.convertPoint(toScreen: $0.locationInWindow) })
@@ -1923,11 +1928,23 @@ final class SidebarListView: NSView {
         let onRight: Bool
     }
 
-    /// Which slot the pointer is over, counted in the list without the carried rows (which stay where they were
-    /// while you drag): below them, every row sits that much lower than it will.
+    /// The pointer's height `y` in the list as it would be without the `room` the rows have made (and the `gap` under
+    /// it): above it, as it is; below it, that much higher; in it, nil: the room stays where it is.
+    nonisolated static func height(_ y: CGFloat, withoutRoom room: NSRect, gap: CGFloat) -> CGFloat? {
+        if y > room.maxY { return y - room.height - gap }
+        return y >= room.minY ? nil : y
+    }
+
+    /// Which slot the pointer is over, counted in the list without the carried rows: below the room the rows have made
+    /// for them (or, before it opens, below where they were), every row sits that much lower than it will.
     private func reorderTarget(pointerY y: CGFloat, dragging drag: DragState) -> (Section, Int) {
         var y = y
-        if carriedRowShown, let block = drag.carried.compactMap({ shownFrames[$0] }).reduce(nil, { $0?.union($1) ?? $1 }) {
+        // With the rows parted for it: in the room it stays where it is (so the rows don't follow the pointer back
+        // and forth), and below the room every row sits that much lower than in the list without it.
+        if let room = shownFrames[.placeholder], let place = gapPlace {
+            guard let without = Self.height(y, withoutRoom: room, gap: rowGap) else { return place }
+            y = without
+        } else if carriedRowShown, let block = drag.carried.compactMap({ shownFrames[$0] }).reduce(nil, { $0?.union($1) ?? $1 }) {
             if y > block.maxY { y -= block.height + rowGap } else if y >= block.minY { y = block.minY }
         }
         let isGroup = if case .tabGroup = drag.item { true } else { false }
@@ -1976,6 +1993,40 @@ final class SidebarListView: NSView {
 
     private let insertionLine = InsertionLineView()
 
+    /// Where the rows have parted for the carried row; nil with them closed up.
+    private var gapPlace: (section: Section, index: Int)?
+    private struct Room: Equatable { let section: Section?; let index: Int; let depth: Int }
+    /// The room as laid out last, so the rows move only when it does; nil before the first layout of a drag.
+    private var shownRoom: Room?
+
+    /// The rows part where the carried row would land, as a list on iOS does, and close up behind it as it goes: they
+    /// glide there (carrying on at their speed when the room moves again), and its faint stand-in waits in the room,
+    /// set in as deep as it would land (in a folder, under a tab, in a group). `place` nil: away from the list, they
+    /// close up.
+    private func makeRoom(at place: (section: Section, index: Int)?, animated: Bool = true) {
+        guard let drag else { return }
+        let base = items.filter { !drag.carried.contains($0) }
+        var placed = base
+        var depth = 0
+        if let place {
+            placed = withPlaceholder(base, section: place.section, index: place.index, carried: drag.carried)
+            if place.section == .tabs {
+                let parent = tabGapParent(row: place.index, pointX: drag.pointX, carried: drag.carried)
+                let group = tabGapGroup(row: place.index, pointX: drag.pointX, carried: drag.carried, parent: parent)
+                depth = (group == nil ? 0 : 1) + (parent.map { TabTree.shownLevel((tabLevels[$0] ?? 0) + 1) } ?? 0)
+            } else {
+                depth = folderForGap(in: placed, pointX: drag.pointX).map { Library.shared.depth(ofFolder: $0) + 1 } ?? 0
+            }
+        }
+        let room = Room(section: place?.section, index: place?.index ?? 0, depth: depth)
+        guard room != shownRoom else { return }
+        shownRoom = room
+        gapPlace = place
+        rowDepth[.placeholder] = depth
+        apply(items: placed, animated: animated)
+        (rows[.placeholder] as? DropSlotView)?.picture = drag.picture
+    }
+
     /// Whether the row being carried is in the list on show: in its own space it stays there, faint; carried to
     /// another space, it isn't there at all.
     private var carriedRowShown: Bool {
@@ -1983,9 +2034,13 @@ final class SidebarListView: NSView {
         return shownSpaceID == drag.originSpace
     }
 
-    /// The line between the rows where the carried row (or something from elsewhere) would land, set in when it
-    /// would go into a folder. Hidden when it would land where it already is, or while a split is on offer.
+    /// The line between the rows where something carried in from elsewhere would land, set in when it would go into a
+    /// folder. A row of this list's own makes room instead (`makeRoom`).
     private func placeLine() {
+        if drag != nil {
+            insertionLine.isHidden = true
+            return
+        }
         let section: Section?, index: Int, pointX: CGFloat
         if let drag {
             let home = carriedRowShown && drag.targetSection == drag.originSection && drag.targetIndex == drag.originIndex
@@ -2138,6 +2193,9 @@ final class SidebarListView: NSView {
         var section: Section? = nil
         var index = drag.targetIndex
         var candidate: SplitDrop?
+        // Where the rows part for it; nil off the list, where they close up. Kept as it is while it rests on something.
+        var roomPlace: (section: Section, index: Int)?
+        var keepsRoom = false
         if let (_, list) = hit, list === self, !overFavorites {
             autoscroll(with: event)
             let point = convert(window.convertPoint(fromScreen: mouse), from: nil)
@@ -2161,10 +2219,14 @@ final class SidebarListView: NSView {
                 showFolderTarget(folderHit ?? groupHit)
             }
             if folderHit == nil, groupHit == nil {
-                // On a row's middle: offer to open the two side by side, the line out of the way. On its edges: the
-                // line shows where it would go.
+                // On a row's middle: offer to open the two side by side, the rows holding still. On its edges: they
+                // part where it would go.
                 candidate = splitTarget(pointer: point, dragging: drag.item)
                 (section, index) = candidate == nil ? reorderTarget(pointerY: point.y, dragging: drag) : (drag.targetSection, drag.targetIndex)
+                if candidate == nil, let section { roomPlace = (section, index) } else { keepsRoom = true }
+            } else {
+                // Resting on a folder or a group to go in it: the rows hold still under the pointer.
+                keepsRoom = true
             }
         } else if drag.folderTarget != nil || drag.groupTarget != nil {
             drag.folderTarget = nil
@@ -2227,6 +2289,7 @@ final class SidebarListView: NSView {
         drag.targetIndex = index
         self.drag = drag
         placeLine()
+        if !keepsRoom { makeRoom(at: roomPlace) }
     }
 
     /// Ends a drag: let go at a point on screen, or called off with Esc (nil), changing nothing. The copy lands on
@@ -2261,6 +2324,13 @@ final class SidebarListView: NSView {
             landing = drag.view
         }
         delegate?.listDropFinished()
+        // The room goes at once: the row takes its place there as the copy lands on it, or, called off, the rows close
+        // up and part again where it came from.
+        rows[.placeholder]?.removeFromSuperview()
+        rows[.placeholder] = nil
+        rowDepth[.placeholder] = nil
+        gapPlace = nil
+        shownRoom = nil
         reload(animated: true)
         drag.view.isHidden = false
         for item in drag.faint { rows[item]?.alphaValue = 1 }
@@ -2511,6 +2581,42 @@ final class SidebarListView: NSView {
     func refreshDuringDrag() {
         guard drag != nil else { return }
         items = buildItems()
-        apply(items: items, animated: false)
+        // Closed up in the space that comes; they part again where the pointer goes next.
+        shownRoom = nil
+        makeRoom(at: nil, animated: false)
+    }
+}
+
+/// The room the rows make for a row being carried, where it would land: its faint stand-in, set in as deep as it would
+/// land there.
+final class DropSlotView: NSView {
+    private let stand = NSImageView()
+    var picture: NSImage? {
+        didSet {
+            guard picture !== oldValue else { return }
+            stand.image = picture
+            needsLayout = true
+        }
+    }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.masksToBounds = true
+        stand.imageScaling = .scaleNone
+        stand.imageAlignment = .alignLeft
+        stand.alphaValue = CarriedCopy.faint
+        addSubview(stand)
+        setAccessibilityElement(false)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+
+    override func layout() {
+        super.layout()
+        let size = picture?.size ?? bounds.size
+        stand.frame = NSRect(x: 0, y: round((bounds.height - size.height) / 2), width: size.width, height: size.height)
     }
 }

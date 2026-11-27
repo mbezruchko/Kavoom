@@ -215,7 +215,15 @@ One look for each state, everywhere:
   With it or Reduce Transparency, floating panels are opaque. Debug builds force it with MN_HIGH_CONTRAST=1 or
   `contrast on|off|system`.
 - Drop target: the accent at 14% with a 1.5pt accent edge; an insertion is a 2pt accent line with round ends. A
-  carried item stays faint in place (`CarriedCopy.faint`) while a see-through copy follows the pointer.
+  carried item stays faint in place (`CarriedCopy.faint`) while a see-through copy follows the pointer, lifted a
+  little (`Motion.liftScale`, 1.03) and settling back as it lands.
+- A row carried within its own sidebar list doesn't get a line: the list makes room for it, as a list on iOS does.
+  It comes out of the list and the rows part where it would land, gliding there and closing up behind it, its faint
+  stand-in waiting in the room, set in as deep as it would land (in a folder, under a tab, in a group); within the
+  room it holds still, and only past the middle of the next row does the room move on (`SidebarListView.makeRoom`).
+  Resting on a row's middle to open the two side by side, or on a folder or group to go in it, the rows hold still
+  under the pointer. Off the list they close up; let go, the row takes the room's place as the copy lands on it.
+  Something carried in from elsewhere (another window's tab) still shows the line.
 
 ## Motion
 
