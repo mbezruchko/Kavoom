@@ -66,7 +66,7 @@ struct MotionTests {
         #expect(Motion.edgeSlide.duration == drawerIn && Motion.edgeTuck.duration == drawerOut)
         #expect(Motion.spaceSwitch.duration == large && Motion.gentle.duration == large)
         #expect(Motion.noticeIn == drawerIn && Motion.noticeOut == drawerOut)
-        // Nothing springs except a swipe let go mid-move.
+        // No role springs: only what's already moving does, a swipe let go mid-move or a glide turned mid-way.
         for curve in [Motion.feedback, Motion.change, Motion.snappy, Motion.edgeSlide, Motion.edgeTuck, Motion.snap,
                       Motion.spaceSwitch, Motion.gentle, Motion.entering, Motion.leaving, Motion.crossfading] {
             #expect(curve.bounce == nil)
@@ -266,43 +266,42 @@ struct MotionTests {
         #expect(rates2.allSatisfy { $0 >= -1e-6 })
     }
 
-    /// Turned toward somewhere else mid-way, a move carries on at the speed it had rather than surging off at its
-    /// curve's opening speed; from rest it opens as the curve does; it never runs past the end.
+    /// From rest a glide is its role's curve and lands on time. Turned mid-way, it's a spring with no bounce set off at
+    /// the speed it had, whichever way that was, and never faster toward its place than the spring's own pace, so it
+    /// can't run past it.
     @Test func aTurnedMoveCarriesOnAtItsSpeed() {
-        let curve = Motion.easeOut, duration = 0.16
-        let (x1, y1, x2, y2) = Motion.controlPoints(curve)
-        // From rest: the curve as it is.
-        #expect(Motion.continuing(curve, from: 40, at: 0, over: duration) === curve)
-        // Heading the right way at 250 pt/s, 40 pt to go: opens at that speed, ends as the curve does.
-        let offset: CGFloat = 40, speed: CGFloat = -250
-        let carried = Motion.continuing(curve, from: offset, at: speed, over: duration)
-        let opening = Double(Motion.slope(of: carried, at: 0)) * Double(abs(offset)) / duration
-        #expect(abs(opening - 250) < 2)
-        let (cx1, _, cx2, cy2) = Motion.controlPoints(carried)
-        #expect(abs(cx1 - x1) < 0.0001 && abs(cx2 - x2) < 0.0001 && abs(cy2 - y2) < 0.0001)
-        // The same speed the other way round (offset below, moving up): the same curve.
-        let mirrored = Motion.continuing(curve, from: -offset, at: -speed, over: duration)
-        #expect(abs(Motion.controlPoints(mirrored).1 - Motion.controlPoints(carried).1) < 0.0001)
-        // Far faster than the curve opens: capped where it would run past the end.
-        let fast = Motion.continuing(curve, from: offset, at: -10_000, over: duration)
-        #expect(Motion.controlPoints(fast).1 <= 1)
-        #expect(Motion.controlPoints(fast).1 >= y1 - 0.0001)
-        // Heading away is a spring's to turn round (`carryingOn`): the curve stays as it is.
-        #expect(Motion.continuing(curve, from: offset, at: 250, over: duration) === curve)
-    }
-
-    /// Heading on, a turned move rides its role's curve and lands on time; heading away, Core Animation's curves would
-    /// hold it still at its start, so it's a spring with no bounce, set off the way it was going, that comes round
-    /// without passing its place.
-    @Test func aMoveTurnedRoundComesRoundOnASpring() {
         let duration = 0.16
-        let on = Motion.carryingOn("transform.translation.x", from: CGFloat(40), distance: 40, velocity: -250,
-                                   duration: duration, timing: Motion.easeOut)
-        #expect(!(on is CASpringAnimation))
-        #expect(on.duration == duration && on.keyPath == "transform.translation.x")
         let still = Motion.carryingOn("transform.translation.x", from: CGFloat(40), distance: 40, velocity: 0,
                                       duration: duration, timing: Motion.easeOut)
-        #expect(!(still is CASpringAnimation) && still.timingFunction === Motion.easeOut)
+        #expect(!(still is CASpringAnimation) && still.timingFunction === Motion.easeOut && still.duration == duration)
+        #expect(still.keyPath == "transform.translation.x")
+        // Heading on at 250 pt/s with 40 pt to go: 6.25 ways a second, whichever side the offset is on.
+        for (offset, speed) in [(CGFloat(40), CGFloat(-250)), (-40, 250)] {
+            let on = Motion.carryingOn("transform.translation.x", from: offset, distance: offset, velocity: speed,
+                                       duration: duration, timing: Motion.easeOut)
+            guard let spring = on as? CASpringAnimation else { Issue.record("not a spring"); continue }
+            #expect(abs(spring.initialVelocity - 6.25) < 0.001)
+            #expect(spring.duration == spring.settlingDuration)
+        }
+        // Barely moving, near the end of its last move: still a spring, which gets going at the curve's pace rather
+        // than creeping off.
+        let slow = Motion.carryingOn("transform.translation.x", from: CGFloat(40), distance: 40, velocity: -1,
+                                     duration: duration, timing: Motion.easeOut)
+        #expect(slow is CASpringAnimation)
+        // Far faster than that: held to the spring's own pace, so it can't run past its place.
+        let fast = Motion.carryingOn("transform.translation.x", from: CGFloat(40), distance: 40, velocity: -10_000,
+                                     duration: duration, timing: Motion.easeOut)
+        if let spring = fast as? CASpringAnimation {
+            #expect(abs(spring.initialVelocity - (spring.stiffness / spring.mass).squareRoot()) < 0.001)
+        } else {
+            Issue.record("not a spring")
+        }
+    }
+
+    /// Heading away, Core Animation's curves would hold it still at its start; the spring, set off the way it was
+    /// going, carries it on a little and comes round without passing its place.
+    @Test func aMoveTurnedRoundComesRoundOnASpring() {
+        let duration = 0.16
         let round = Motion.carryingOn("transform.translation.x", from: CGFloat(40), distance: 40, velocity: 1_000,
                                       duration: duration, timing: Motion.easeOut)
         guard let spring = round as? CASpringAnimation else { Issue.record("not a spring"); return }
@@ -345,5 +344,12 @@ struct MotionTests {
         t = 0
         while (1 + omega * t) * exp(-omega * t) > 0.01 { t += 0.0005 }
         #expect(abs(t - curveEnd) / curveEnd < 0.1)
+        // And it answers as quickly: after one frame at 60 Hz it's most of as far along as the curve.
+        let frame = 1.0 / 60
+        low = 0; high = 1
+        for _ in 0..<50 { let s = (low + high) / 2; if bezier(s, x1, x2) < frame / duration { low = s } else { high = s } }
+        let curveFirst = bezier(low, y1, y2)
+        let springFirst = 1 - (1 + omega * frame) * exp(-omega * frame)
+        #expect(springFirst > curveFirst * 0.75)
     }
 }

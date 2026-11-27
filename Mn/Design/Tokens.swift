@@ -932,7 +932,8 @@ enum Tokens {
         /// covering half of it in the first frame or two.
         static let drawer = CAMediaTimingFunction(controlPoints: 0.32, 0.72, 0, 1)
 
-        // The roles as curves. Nothing eases in, and nothing springs unless the fingers threw it (`swipeSettle`).
+        // The roles as curves. Nothing eases in, and nothing springs unless it was already moving: the fingers threw
+        // it (`swipeSettle`), or a glide was turned mid-way (`carryingOn`).
 
         /// Feedback: a hint or a drop marker fading.
         static let feedback = Role.feedback.curve()
@@ -1228,23 +1229,26 @@ enum Tokens {
 
         /// The move from `value` (an offset `distance` from where it's going, along the way) to nothing, over a role's
         /// `duration` on `timing`, for something already moving at `velocity` points per second along that way
-        /// (toward the end is against the offset). Heading on toward its new place, or from rest, it's the role's
-        /// curve opening at the speed it has (`continuing`), so it lands on time. Heading away, it's a spring with no
-        /// bounce, set off at that speed: it carries on a hair, comes round and settles without passing its place,
-        /// since Core Animation's curves can't run back past their start (they hold there instead, a stop).
+        /// (toward the end is against the offset). From rest it's the role's curve, landing on time. Already moving,
+        /// it's a spring with no bounce set off at the speed it has, over `springShare` of the role's time, which
+        /// keeps the curve's pace: heading on it neither surges off again at the curve's opening speed nor, slow near
+        /// the end of its last move, creeps off as a reshaped curve would; heading away it carries on a hair, comes
+        /// round and settles, where Core Animation's curves would hold at their start, a stop. Never past its place:
+        /// going faster than the spring's own pace toward it, it's held to that pace.
         static func carryingOn(_ keyPath: String, from value: Any, distance: CGFloat, velocity: CGFloat,
                                duration: TimeInterval, timing: CAMediaTimingFunction) -> CABasicAnimation {
-            let toward = distance != 0 ? -velocity / distance : 0
             let animation: CABasicAnimation
-            if carriesSpeed, toward < 0, abs(distance) > 0.5, duration > 0 {
+            if carriesSpeed, velocity != 0, abs(distance) > 0.5, duration > 0 {
                 let spring = CASpringAnimation(perceptualDuration: duration * springShare, bounce: 0)
-                spring.initialVelocity = toward
+                // In whole ways per second toward the end, which is against the offset.
+                let toward = -velocity / distance
+                spring.initialVelocity = min(toward, (spring.stiffness / spring.mass).squareRoot())
                 spring.duration = spring.settlingDuration
                 animation = spring
             } else {
                 animation = CABasicAnimation()
                 animation.duration = duration
-                animation.timingFunction = continuing(timing, from: distance, at: velocity, over: duration)
+                animation.timingFunction = timing
             }
             animation.keyPath = keyPath
             animation.fromValue = value
@@ -1253,24 +1257,9 @@ enum Tokens {
 
         /// A spring with no bounce has a long tail: over the same perceptual time it's nine tenths of the way there
         /// about 1.7 times as late as the house ease-out. Given this share of a role's time, it keeps pace with the
-        /// curve, at nine tenths and at the last hundredth.
-        static let springShare: Double = 0.6
-
-        /// `timing` reshaped to start at `velocity` (points per second toward the end) for a move of `distance` points
-        /// over `duration`, ending as it would: what was already moving carries on at its speed instead of surging
-        /// off at the curve's own opening speed. From rest, or heading away (`carryingOn` turns that round), it's
-        /// `timing` as it is.
-        static func continuing(_ timing: CAMediaTimingFunction, from distance: CGFloat, at velocity: CGFloat,
-                               over duration: TimeInterval) -> CAMediaTimingFunction {
-            guard carriesSpeed, velocity != 0, abs(distance) > 0.5, duration > 0 else { return timing }
-            let (x1, _, x2, y2) = controlPoints(timing)
-            // The offset closes toward zero, so speed toward the end is speed against the offset's sign.
-            let start = Double(-velocity * CGFloat(duration) / distance)
-            guard x1 > 0, start > 0 else { return timing }
-            // Never past the end (no overshoot).
-            let y1 = min(start * x1, 1)
-            return CAMediaTimingFunction(controlPoints: Float(x1), Float(y1), Float(x2), Float(y2))
-        }
+        /// curve from rest: a third of the way after a frame at 60 Hz (the curve: four tenths), and nine tenths and
+        /// the last hundredth a little before the curve.
+        static let springShare: Double = 0.55
 
         /// Debug builds: MN_CARRY_SPEED=0 starts every turned move afresh on its curve, as before, to compare.
         static let carriesSpeed: Bool = {
@@ -1305,8 +1294,9 @@ enum Tokens {
             return animation
         }
 
-        /// A critically damped spring: it never overshoots, and runs until it has settled. Only for something the
-        /// fingers let go of mid-move (a swipe), so it carries on at their speed.
+        /// A critically damped spring: it never overshoots, and runs until it has settled. Only for something already
+        /// moving: let go of by the fingers mid-move (a swipe), so it carries on at their speed. (A glide turned
+        /// mid-way gets its own, `carryingOn`.)
         static func springAnimation(keyPath: String, duration: TimeInterval = standard) -> CASpringAnimation {
             let spring = CASpringAnimation(perceptualDuration: duration * debugSlowdown, bounce: 0)
             spring.keyPath = keyPath
