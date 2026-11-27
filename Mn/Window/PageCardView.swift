@@ -1307,6 +1307,7 @@ final class PageCardView: NSView {
         let fade = CABasicAnimation(keyPath: "opacity")
         fade.fromValue = SpacePeek.look(at: peek.share, onward: peek.direction > 0).coming.opacity
         fade.duration = length
+        fade.timingFunction = curve.timing
         peek.picture.layer?.add(fade, forKey: "peek.opacity")
         let veil = peekVeil
         peekVeil = nil
@@ -1315,6 +1316,7 @@ final class PageCardView: NSView {
             let out = CABasicAnimation(keyPath: "opacity")
             out.fromValue = shown
             out.duration = length
+            out.timingFunction = curve.timing
             veil.layer?.add(out, forKey: "peek.opacity")
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + length) {

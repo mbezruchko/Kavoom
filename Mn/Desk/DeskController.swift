@@ -791,6 +791,7 @@ final class DeskController {
         fade.fromValue = 1
         fade.toValue = 0
         fade.duration = Tokens.Motion.quick * Tokens.Motion.debugSlowdown
+        fade.timingFunction = Tokens.Motion.easeOut
         Tokens.Motion.withoutAnimation { layer.opacity = 0 }
         layer.add(fade, forKey: "handOff")
         CATransaction.commit()

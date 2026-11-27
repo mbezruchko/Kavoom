@@ -491,6 +491,7 @@ final class TopBarView: NSView {
         for view in views where view.alphaValue != shown {
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = Tokens.Motion.exit
+                context.timingFunction = Tokens.Motion.easeOut
                 view.animator().alphaValue = shown
             }
         }

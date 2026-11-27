@@ -1452,9 +1452,11 @@ final class SeparatorRowView: NSView {
         if show { clearShownAt = Date() }
         needsLayout = true
         NSAnimationContext.runAnimationGroup({ context in
-            context.duration = Tokens.Motion.selection
+            // From a key (Tab to it) it's simply there; with Reduce Motion the label makes room at once and only the
+            // button fades.
+            context.duration = Tokens.Motion.isFromKey ? 0 : Tokens.Motion.selection
             context.timingFunction = Tokens.Motion.easeOut
-            context.allowsImplicitAnimation = true
+            context.allowsImplicitAnimation = !Tokens.Motion.reduceMotion
             clearButton.animator().alphaValue = show ? 1 : 0
             layoutSubtreeIfNeeded()
         }, completionHandler: { [weak self] in

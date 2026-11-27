@@ -57,6 +57,7 @@ final class AttentionEdge: NSView {
         alphaValue = 0
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Tokens.Motion.drawerIn
+            context.timingFunction = Tokens.Motion.easeOut
             animator().alphaValue = 1
         }
     }
