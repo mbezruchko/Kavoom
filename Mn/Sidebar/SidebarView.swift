@@ -802,7 +802,7 @@ final class SidebarView: NSView {
     private func pane(_ side: CGFloat) -> SpacePane { side < 0 ? panes.left : panes.right }
 
     private let bottomBar = NSView()
-    /// The dots, between Downloads and +. Too many to fit at a size you can click, they scroll sideways, keeping
+    /// The dots, between Settings and +. Too many to fit at a size you can click, they scroll sideways, keeping
     /// the space you're in in view, with their ends faded.
     private let dotStrip = DotStrip()
     /// Now Playing cards top to bottom, one per background tab playing (`NowPlayingChoice`), including fading ones.
@@ -816,7 +816,11 @@ final class SidebarView: NSView {
     /// Ready update above the dots; Restart installs it.
     let updateCard = UpdateCard()
 
+    /// Settings, at the start of the bar at the bottom; while Settings shows, its back arrow stands in the same place.
+    let settingsButton = SidebarView.chromeButton("gearshape", toolTip: String(localized: "Settings", comment: "Tooltip of the sidebar's Settings button."))
+    var onOpenSettings: (() -> Void)?
     /// A circle with an arrow, drawn in code so the progress ring lies exactly on the circle: one center, one size.
+    /// It stands at the end of the space name's line (`placeDownloads`).
     let downloadsButton: IconButton = {
         let button = SidebarView.chromeButton("arrow.down.circle", toolTip: String(localized: "Downloads", comment: "Tooltip of the sidebar's downloads button."))
         button.glyph = DownloadGlyph.image(.arrow)
@@ -953,8 +957,9 @@ final class SidebarView: NSView {
         addSubview(updateCard)
 
         bottomBar.addSubview(dotStrip)
-        bottomBar.addSubview(downloadsButton)
+        bottomBar.addSubview(settingsButton)
         bottomBar.addSubview(newSpaceButton)
+        addSubview(downloadsButton)
         settingsBackButton.alphaValue = 0
         settingsBackButton.isHidden = true
         settingsBackButton.onClick = { [weak self] _ in self?.onCloseSettings?() }
@@ -978,6 +983,7 @@ final class SidebarView: NSView {
             guard let self else { return }
             self.delegate?.sidebarShowDownloads(from: self.downloadsButton)
         }
+        settingsButton.onClick = { [weak self] _ in self?.onOpenSettings?() }
         // A menu, as Arc's + is: a tab, a folder or a space, which a single space has no other button for.
         newSpaceButton.onClick = { [weak self] _ in self?.showAddMenu() }
         address.onClick = { [weak self] _ in self?.delegate?.sidebarOpenCommandBar() }
@@ -1143,9 +1149,40 @@ final class SidebarView: NSView {
             list.setFrameSize(NSSize(width: scrollView.contentSize.width, height: max(list.frame.height, scrollView.contentSize.height)))
         }
         layoutBottomBar()
+        placeDownloads()
         updateBottomFade()
         placePanes()
         layoutSettings()
+    }
+
+    /// Where Downloads stands: at the end of the space name's line, as far in from the sidebar's edge as + is at the
+    /// bottom. On the top row beside the window's buttons (left of the sidebar's toggle, when that's at this end), or
+    /// over the list's own name, pinned at its top, where the address holds the top row.
+    private var downloadsX: CGFloat {
+        let button = Tokens.Sidebar.button
+        let inset = round(Tokens.Sidebar.iconColumn + Tokens.Sidebar.favicon / 2 - button / 2)
+        var x = bounds.width - inset - button
+        if list.headerInTopRow, !sidebarButton.isHidden, sidebarButton.frame.maxX > x - Tokens.Space.x1 {
+            x = sidebarButton.frame.minX - Tokens.Space.x1 - button
+        }
+        return x
+    }
+
+    /// The room a space's name leaves at the end of its line for Downloads.
+    private var downloadsRoom: CGFloat { bounds.width - downloadsX + Tokens.Space.x1 }
+
+    private func placeDownloads() {
+        let button = Tokens.Sidebar.button
+        let middle: CGFloat
+        if list.headerInTopRow {
+            middle = trafficLightCenterY + lightsShift.dy
+        } else {
+            middle = scrollView.frame.minY + list.headerHeight / 2
+        }
+        downloadsButton.frame = NSRect(x: downloadsX, y: round(middle - button / 2), width: button, height: button)
+        // A name in the list runs under it otherwise; one on the top row is set short of it (`topRowNameFrame`).
+        let room = list.headerInTopRow ? 0 : max(0, downloadsRoom - (bounds.width - scrollView.frame.maxX))
+        for list in allLists { (list.headerView as? SpaceHeaderView)?.trailingRoom = room }
     }
 
     private func updateBottomFade() {
@@ -1173,13 +1210,13 @@ final class SidebarView: NSView {
 
     private func layoutBottomBar() {
         let button = Tokens.Sidebar.button
-        // Downloads' glyph centered on the icon column, + mirrored at the other end.
+        // Settings' glyph centered on the icon column, + mirrored at the other end.
         let pad = round(Tokens.Sidebar.iconColumn + Tokens.Sidebar.favicon / 2 - button / 2)
         let h = bottomBar.bounds.height
-        downloadsButton.frame = NSRect(x: pad, y: (h - button) / 2, width: button, height: button)
+        settingsButton.frame = NSRect(x: pad, y: (h - button) / 2, width: button, height: button)
         newSpaceButton.frame = NSRect(x: bottomBar.bounds.width - pad - button, y: (h - button) / 2, width: button, height: button)
-        let available = newSpaceButton.frame.minX - downloadsButton.frame.maxX - Tokens.Space.x2
-        dotStrip.frame = NSRect(x: downloadsButton.frame.maxX + Tokens.Space.x1, y: 0, width: max(0, available), height: h)
+        let available = newSpaceButton.frame.minX - settingsButton.frame.maxX - Tokens.Space.x2
+        dotStrip.frame = NSRect(x: settingsButton.frame.maxX + Tokens.Space.x1, y: 0, width: max(0, available), height: h)
         // Never smaller than a comfortable target; past that, the row scrolls.
         let dotSize = Tokens.Sidebar.spaceKeyWidth(available: available, count: dots.count, hasIcons: dots.contains { $0.icon != nil },
                                                    smallest: DotStrip.smallest, size: Tokens.Sidebar.size)
@@ -1219,7 +1256,8 @@ final class SidebarView: NSView {
         let height = SpaceHeaderView.rowHeight
         let center = trafficLightCenterY + lightsShift.dy
         let x = round(lead - inset)
-        return NSRect(x: x, y: round(center - height / 2), width: max(0, bounds.width - pad - x), height: height)
+        // Short of Downloads at the line's end.
+        return NSRect(x: x, y: round(center - height / 2), width: max(0, downloadsX - Tokens.Space.x1 - x), height: height)
     }
 
     /// The name of the space a swipe pulls in, or a switch brings, over the top row's own while it changes.
@@ -2152,9 +2190,10 @@ final class SidebarView: NSView {
 
     /// What moves aside for Settings' sections: the space's pages.
     private var spaceContent: [NSView] { [favorites, scrollView, updateCard] + nowPlayingCards }
-    /// What fades for Settings' title and back arrow: the space's name, the address, Downloads, the spaces and +.
+    /// What fades for Settings' title and back arrow: the space's name, the address, Downloads, Settings, the spaces
+    /// and +.
     private var spaceChrome: [NSView] {
-        var views: [NSView] = [dotStrip, downloadsButton, newSpaceButton, topSeparator]
+        var views: [NSView] = [dotStrip, downloadsButton, settingsButton, newSpaceButton, topSeparator]
         if holdsAddress { views += addressViews }
         if list.headerInTopRow, let header = list.headerView { views.append(header) }
         return views
@@ -2292,7 +2331,7 @@ final class SidebarView: NSView {
         }
         let bottom = bottomBar.frame.minY - Tokens.Space.x1
         column.frame = NSRect(x: pad, y: top, width: max(0, bounds.width - pad * 2), height: max(0, bottom - top))
-        settingsBackButton.frame = downloadsButton.frame
+        settingsBackButton.frame = settingsButton.frame
         if showsSettings { spaceChrome.forEach { $0.alphaValue = 0 } }
         if settingsSettled { spaceContent.forEach { $0.alphaValue = 0 } }
     }

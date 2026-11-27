@@ -135,6 +135,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         sidebar.onEditSpace = { [weak self] id in self?.openSpaceEditor(id, anchor: self?.sidebar.dot(for: id)) }
 
         sidebar.onCloseSettings = { [weak self] in self?.closeSettings() }
+        sidebar.onOpenSettings = { [weak self] in self.map { SettingsPage.open(in: $0) } }
         sidebar.onSwipeSpace = { [weak self] offset in
             guard let self else { return false }
             let before = self.tabManager.currentSpaceID

@@ -347,7 +347,9 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   shows once and one row is lit. Pointing at a part names its page, and a double-click renames that page (over its
   title, or the row for the moment when the part shows no title).
   A pinned page that has wandered reads "<its name> / <the page it's on>". Then
-  the bottom bar: downloads, space dots, +. A space with an icon shows it in place of its dot, at the sidebar's size
+  the bottom bar: Settings, space dots, +. Downloads stands at the end of the space name's line, as far in from the
+  sidebar's edge as + is below: on the top row beside the window's buttons, or over the list's pinned name when the
+  address holds the top row; its panel opens downward out of it. A space with an icon shows it in place of its dot, at the sidebar's size
   (`Sidebar.spaceIcon`: a favorite's icon, 16, 18, 20), each in a 26pt key (28 at Large, `Sidebar.spaceTarget`).
   With many spaces the keys narrow, but never past the icon and 4pt (`Sidebar.spaceKeyWidth`): the row scrolls first.
 - **Sidebar on the right** (#166, Settings › Appearance, View › Move Sidebar to Right): the whole layout is the
@@ -595,8 +597,9 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   name is, and the chosen section on one card over the pages and the bar above them, whatever panes are under it.
   The sections slide in as the next space's rows do, a whole width from the right as the space's go off to the left
   (the space switch's curve), and the chosen section changes in depth as a page does on a space switch: the card's
-  ground comes over the page and Settings settle down onto it; with Reduce Motion they only fade. Out again: Esc, the back arrow in
-  Downloads' place (Downloads' circle, the arrow turned back), two fingers back over the sidebar, ⌘W or ⌘[, or any
+  ground comes over the page and Settings settle down onto it; with Reduce Motion they only fade. In: the gear at
+  the bottom bar's start, or ⌘,. Out again: Esc, the back arrow in the gear's place, two fingers back over the
+  sidebar, ⌘W or ⌘[, or any
   page coming forward (a tab, ⌘T, a link from another app, another space). The sidebar keeps its own ways with them
   in it: docked, hidden or sliding out, ⌘S as ever; hidden, it slides out as they open and stays out while they
   show, the section laid out beside it. The bar above the page names them, and the card joins it as a page's does; in split view, whose strips

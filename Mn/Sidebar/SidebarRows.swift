@@ -1228,6 +1228,8 @@ final class SpaceHeaderView: InteractiveView {
     static let styleChanged = Notification.Name("SpaceNameStyleChanged")
     /// The space it names.
     var spaceID: UUID?
+    /// Room left at the end of its line for what stands over it there: Downloads, over the list's own name.
+    var trailingRoom: CGFloat = 0 { didSet { if trailingRoom != oldValue { needsLayout = true } } }
     /// The name's font for the style in use.
     static var nameFont: NSFont { isLarge ? Tokens.Font.spaceName() : .systemFont(ofSize: Tokens.Sidebar.rowText, weight: .semibold) }
     /// How tall the name's row is for the style in use.
@@ -1319,18 +1321,20 @@ final class SpaceHeaderView: InteractiveView {
             iconView.frame = NSRect(x: round(column - side / 2), y: round(capMiddle - side / 2), width: side, height: side)
             x = iconView.frame.maxX + Tokens.Space.x2 - Label.inset - bearing - (Self.isLarge ? 2 : 0)
         }
-        label.frame = NSRect(x: x, y: y, width: min(label.textWidth, bounds.width - x - Tokens.Space.x6), height: h)
+        // Short of what stands at the line's end over it (Downloads).
+        let end = bounds.width - trailingRoom
+        label.frame = NSRect(x: x, y: y, width: min(label.textWidth, end - x - Tokens.Space.x6), height: h)
         let side = Tokens.Space.x4
         chevron.frame = NSRect(x: label.frame.maxX + Tokens.Space.x2, y: xMiddle - side / 2, width: side, height: side)
         // The profile's name, at the line's end where Clear ends on the row below, standing on the name's baseline.
         // It has what the name and its chevron leave, and under a few letters' room it isn't there at all.
-        let room = bounds.width - SidebarRowView.inset - (chevron.frame.maxX + Tokens.Space.x2)
+        let room = end - SidebarRowView.inset - (chevron.frame.maxX + Tokens.Space.x2)
         let width = min(ceil(profileLabel.textWidth), room)
         profileLabel.isHidden = profileName == nil || room < Self.profileRoom
         let small = profileLabel.font ?? Tokens.Font.sidebarLabel()
         let lh = profileLabel.lineHeight
         let labelY = isFlipped ? baseline - (lh + small.ascender + small.descender) / 2 : baseline - (lh - small.ascender - small.descender) / 2
-        profileLabel.frame = NSRect(x: bounds.width - SidebarRowView.inset + Label.inset - width, y: round(labelY), width: width, height: lh)
+        profileLabel.frame = NSRect(x: end - SidebarRowView.inset + Label.inset - width, y: round(labelY), width: width, height: lh)
         // Cut short, the whole name is under the pointer (#189).
         removeAllToolTips()
         profileTip = nil

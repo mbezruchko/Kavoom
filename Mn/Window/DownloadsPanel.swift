@@ -373,7 +373,9 @@ final class DownloadsPanelView: FloatingPanelView {
         reload()
         // Out of its button: at the panel's bottom right from the stand-in in a right sidebar's corner.
         let standIn = !(controller.root.sidebarVisible || controller.root.isSidebarFloatingVisible)
-        growsFrom = CGPoint(x: standIn && controller.root.sidebarOnRight ? 0.9 : 0.1, y: 1)
+        // Out of its button: at the panel's top when it opens downward from the sidebar's top, else its bottom.
+        let x: CGFloat = standIn && controller.root.sidebarOnRight ? 0.9 : 0.1
+        growsFrom = CGPoint(x: opensDown ? 0.9 : x, y: opensDown ? 0 : 1)
         present(arrival: arrival)
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in
             // Only its own window: keys and clicks in Settings or another window are theirs. A menu open over it
@@ -494,7 +496,18 @@ final class DownloadsPanelView: FloatingPanelView {
         }
         let anchorFrame = anchor.convert(anchor.bounds, to: controller.root.overlay)
         let lane = sidebarLane ?? (max(Tokens.Metric.cardInset, anchorFrame.minX), 300)
-        frame = NSRect(x: lane.x, y: anchorFrame.minY - Tokens.Space.x2 - height, width: lane.width, height: height)
+        // Out of the button toward the room: down from one at the sidebar's top, up from one at its foot.
+        let y = opensDown ? anchorFrame.maxY + Tokens.Space.x2 : anchorFrame.minY - Tokens.Space.x2 - height
+        frame = NSRect(x: lane.x, y: y, width: lane.width, height: height)
+    }
+
+    /// Whether its button is in the window's top half (the sidebar's Downloads, at the end of the space's name), so it
+    /// opens downward from it.
+    private var opensDown: Bool {
+        guard let controller, let anchor, controller.root.sidebarVisible || controller.root.isSidebarFloatingVisible else { return false }
+        let overlay = controller.root.overlay
+        let middle = anchor.convert(anchor.bounds, to: overlay).midY
+        return overlay.isFlipped ? middle < overlay.bounds.midY : middle > overlay.bounds.midY
     }
 
     private func layoutContent() {
