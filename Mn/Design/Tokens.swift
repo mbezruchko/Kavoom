@@ -1034,7 +1034,9 @@ enum Tokens {
         static func slide(_ view: NSView, fromOffsetX offset: CGFloat, curve: Curve = snappy, fromKeyboard: Bool = false,
                           velocity: CGFloat = 0) -> TimeInterval {
             guard let layer = view.layer, fromKeyboard || !isKeyboardDriven, !reduceMotion else { return 0 }
-            // Interrupting a slide carries on from where it is on screen, not from where it was headed.
+            // Interrupting a slide carries on from where it is on screen, not from where it was headed. (Not at its
+            // speed, as a glide does: what slides moves in step with things on other clocks, the page with the
+            // sidebar, the lists with the page, and they have to stay together.)
             var offset = offset
             if layer.animation(forKey: "slide") != nil,
                let shown = layer.presentation()?.value(forKeyPath: "transform.translation.x") as? CGFloat {
@@ -1074,15 +1076,27 @@ enum Tokens {
         /// it goes with it: it's laid out for its new size at once, and the subviews that moves glide to their new
         /// places as well, so one that keeps to its far edge (a button at the address's end) stays on that edge
         /// all the way.
+        /// `keepsSpeed` false: turned mid-way it starts afresh on its curve, for something that has to stay in step
+        /// with a move on another clock (the bar's controls with the page as the sidebar comes or goes).
         static func glide(_ view: NSView, to frame: NSRect, duration: TimeInterval = standard,
-                          timing: CAMediaTimingFunction = drawer, resizes: Bool = false) {
+                          timing: CAMediaTimingFunction = drawer, resizes: Bool = false, keepsSpeed: Bool = true) {
             guard let layer = view.layer else { view.frame = frame; return }
-            let size = view.frame.size
             var shown = view.frame.origin
-            if layer.animation(forKey: "glide") != nil, let drawn = layer.presentation()?.transform {
-                shown.x += drawn.m41
-                shown.y += drawn.m42
+            var moving = CGVector.zero
+            if let running = layer.animation(forKey: "glide") as? CABasicAnimation, let drawnLayer = layer.presentation() {
+                let drawn = drawnLayer.transform
+                if running.beginTime > 0 {
+                    shown.x += drawn.m41
+                    shown.y += drawn.m42
+                } else {
+                    // Turned again before its last turn was ever drawn: it's still where it was drawn before that.
+                    shown = drawnLayer.frame.origin
+                }
+                if keepsSpeed { moving = velocity(of: running, in: layer) }
             }
+            // Resizing again mid-way, it grows or shrinks on from the size it's drawn at, not the one it was headed to.
+            var size = view.frame.size
+            if layer.animation(forKey: "glideSize") != nil, let drawn = layer.presentation()?.bounds.size { size = drawn }
             let resized = resizes && (abs(size.width - frame.width) > 0.5 || abs(size.height - frame.height) > 0.5)
             let inside = resized ? view.subviews.filter { !$0.isHidden }.map { ($0, $0.frame) } : []
             withoutAnimation {
@@ -1095,7 +1109,7 @@ enum Tokens {
             for (subview, was) in inside where !subview.isHidden && subview.frame.origin != was.origin {
                 let place = subview.frame
                 withoutAnimation { subview.frame.origin = was.origin }
-                glide(subview, to: place, duration: duration, timing: timing)
+                glide(subview, to: place, duration: duration, timing: timing, keepsSpeed: keepsSpeed)
             }
             if resized {
                 let grow = CABasicAnimation(keyPath: "bounds.size")
@@ -1109,13 +1123,163 @@ enum Tokens {
             // A layer's y runs the way its view's superview does, so the offset carries over as it is.
             let dx = shown.x - frame.minX, dy = shown.y - frame.minY
             guard abs(dx) > 0.5 || abs(dy) > 0.5 else { return }
-            let animation = CABasicAnimation(keyPath: "transform")
-            animation.fromValue = CATransform3DMakeTranslation(dx, dy, 0)
+            // Turned toward a new place mid-way, it keeps the speed it had along the new way, rather than surging
+            // off again at the curve's opening speed: a pill chasing the pointer down a menu runs smoothly.
+            let way = (dx * dx + dy * dy).squareRoot()
+            let along = way > 0 ? (moving.dx * dx + moving.dy * dy) / way : 0
+            let animation = carryingOn("transform", from: CATransform3DMakeTranslation(dx, dy, 0), distance: way, velocity: along,
+                                       duration: duration * debugSlowdown, timing: timing)
             animation.toValue = CATransform3DIdentity
-            animation.duration = duration * debugSlowdown
-            animation.timingFunction = timing
             animation.fillMode = .backwards
             layer.add(animation, forKey: "glide")
+        }
+
+        // MARK: Carrying on at speed
+
+        /// How fast a running glide is moving what it moves right now, in points per second each way, read off its
+        /// curve at this moment. Nothing moving, finished, or not yet on screen: zero.
+        static func velocity(of animation: CABasicAnimation, in layer: CALayer) -> CGVector {
+            guard let from = transform(animation.fromValue), let to = transform(animation.toValue) else { return .zero }
+            let rate = progressRate(of: animation, at: elapsed(animation, in: layer))
+            return CGVector(dx: (to.m41 - from.m41) * rate, dy: (to.m42 - from.m42) * rate)
+        }
+
+        private static func transform(_ value: Any?) -> CATransform3D? {
+            if let value = value as? NSValue { return value.caTransform3DValue }
+            return value as? CATransform3D
+        }
+
+        /// How long an animation has been running, in its own time. One added this turn (not yet given a start) hasn't.
+        private static func elapsed(_ animation: CAAnimation, in layer: CALayer) -> TimeInterval {
+            guard animation.beginTime > 0 else { return 0 }
+            return layer.convertTime(CACurrentMediaTime(), from: nil) - animation.beginTime
+        }
+
+        /// How fast an animation is getting through its way at `time` into it, in whole ways per second.
+        static func progressRate(of animation: CABasicAnimation, at time: TimeInterval) -> CGFloat {
+            guard time > 0 else { return 0 }
+            if let spring = animation as? CASpringAnimation {
+                return springRate(mass: spring.mass, stiffness: spring.stiffness, damping: spring.damping,
+                                  initialVelocity: spring.initialVelocity, at: time)
+            }
+            let duration = animation.duration
+            guard duration > 0, time < duration else { return 0 }
+            let timing = animation.timingFunction ?? CAMediaTimingFunction(name: .linear)
+            return slope(of: timing, at: time / duration) / duration
+        }
+
+        /// A timing curve's steepness where it is `progress` (0 to 1) of the way through its time: how many times its
+        /// average speed it's going there.
+        static func slope(of timing: CAMediaTimingFunction, at progress: Double) -> CGFloat {
+            let (x1, y1, x2, y2) = controlPoints(timing)
+            func bezier(_ s: Double, _ a: Double, _ b: Double) -> Double { 3 * (1 - s) * (1 - s) * s * a + 3 * (1 - s) * s * s * b + s * s * s }
+            func derivative(_ s: Double, _ a: Double, _ b: Double) -> Double { 3 * (1 - s) * (1 - s) * a + 6 * (1 - s) * s * (b - a) + 3 * s * s * (1 - b) }
+            let u = min(max(progress, 0), 1)
+            // The curve's parameter where its time is `u`: a few Newton steps, falling back to halving.
+            var s = u
+            for _ in 0..<8 {
+                let dx = derivative(s, x1, x2)
+                guard abs(dx) > 1e-6 else { break }
+                let next = s - (bezier(s, x1, x2) - u) / dx
+                guard next >= 0, next <= 1 else { break }
+                s = next
+            }
+            if abs(bezier(s, x1, x2) - u) > 1e-4 {
+                var low = 0.0, high = 1.0
+                for _ in 0..<40 {
+                    s = (low + high) / 2
+                    if bezier(s, x1, x2) < u { low = s } else { high = s }
+                }
+            }
+            let dx = derivative(s, x1, x2)
+            guard abs(dx) > 1e-9 else { return 0 }
+            return CGFloat(derivative(s, y1, y2) / dx)
+        }
+
+        /// How fast a spring (Core Animation's, from 0 to 1) is going at `time`, in whole ways per second.
+        static func springRate(mass: CGFloat, stiffness: CGFloat, damping: CGFloat, initialVelocity: CGFloat, at time: TimeInterval) -> CGFloat {
+            let omega = Double((stiffness / mass).squareRoot()), zeta = Double(damping / (2 * (stiffness * mass).squareRoot()))
+            let v0 = Double(initialVelocity), t = time
+            // What's left of the way, x, starts at 1 and closes at v0; the speed is how fast x shrinks.
+            // Critically damped, as every spring here is (bounce 0), within rounding: the other two forms divide by
+            // nearly nothing there.
+            if abs(zeta - 1) < 1e-3 {
+                let b = omega - v0
+                return CGFloat(-((b - omega * (1 + b * t)) * exp(-omega * t)))
+            } else if zeta < 1 {
+                let wd = omega * (1 - zeta * zeta).squareRoot()
+                let b = (zeta * omega - v0) / wd
+                let decay = exp(-zeta * omega * t)
+                let dx = decay * ((-zeta * omega) * (cos(wd * t) + b * sin(wd * t)) + (-wd * sin(wd * t) + b * wd * cos(wd * t)))
+                return CGFloat(-dx)
+            } else {
+                let root = (zeta * zeta - 1).squareRoot()
+                let r1 = -omega * (zeta - root), r2 = -omega * (zeta + root)
+                let c2 = (-v0 - r1) / (r2 - r1), c1 = 1 - c2
+                return CGFloat(-(c1 * r1 * exp(r1 * t) + c2 * r2 * exp(r2 * t)))
+            }
+        }
+
+        /// The move from `value` (an offset `distance` from where it's going, along the way) to nothing, over a role's
+        /// `duration` on `timing`, for something already moving at `velocity` points per second along that way
+        /// (toward the end is against the offset). Heading on toward its new place, or from rest, it's the role's
+        /// curve opening at the speed it has (`continuing`), so it lands on time. Heading away, it's a spring with no
+        /// bounce, set off at that speed: it carries on a hair, comes round and settles without passing its place,
+        /// since Core Animation's curves can't run back past their start (they hold there instead, a stop).
+        static func carryingOn(_ keyPath: String, from value: Any, distance: CGFloat, velocity: CGFloat,
+                               duration: TimeInterval, timing: CAMediaTimingFunction) -> CABasicAnimation {
+            let toward = distance != 0 ? -velocity / distance : 0
+            let animation: CABasicAnimation
+            if carriesSpeed, toward < 0, abs(distance) > 0.5, duration > 0 {
+                let spring = CASpringAnimation(perceptualDuration: duration * springShare, bounce: 0)
+                spring.initialVelocity = toward
+                spring.duration = spring.settlingDuration
+                animation = spring
+            } else {
+                animation = CABasicAnimation()
+                animation.duration = duration
+                animation.timingFunction = continuing(timing, from: distance, at: velocity, over: duration)
+            }
+            animation.keyPath = keyPath
+            animation.fromValue = value
+            return animation
+        }
+
+        /// A spring with no bounce has a long tail: over the same perceptual time it's nine tenths of the way there
+        /// about 1.7 times as late as the house ease-out. Given this share of a role's time, it keeps pace with the
+        /// curve, at nine tenths and at the last hundredth.
+        static let springShare: Double = 0.6
+
+        /// `timing` reshaped to start at `velocity` (points per second toward the end) for a move of `distance` points
+        /// over `duration`, ending as it would: what was already moving carries on at its speed instead of surging
+        /// off at the curve's own opening speed. From rest, or heading away (`carryingOn` turns that round), it's
+        /// `timing` as it is.
+        static func continuing(_ timing: CAMediaTimingFunction, from distance: CGFloat, at velocity: CGFloat,
+                               over duration: TimeInterval) -> CAMediaTimingFunction {
+            guard carriesSpeed, velocity != 0, abs(distance) > 0.5, duration > 0 else { return timing }
+            let (x1, _, x2, y2) = controlPoints(timing)
+            // The offset closes toward zero, so speed toward the end is speed against the offset's sign.
+            let start = Double(-velocity * CGFloat(duration) / distance)
+            guard x1 > 0, start > 0 else { return timing }
+            // Never past the end (no overshoot).
+            let y1 = min(start * x1, 1)
+            return CAMediaTimingFunction(controlPoints: Float(x1), Float(y1), Float(x2), Float(y2))
+        }
+
+        /// Debug builds: MN_CARRY_SPEED=0 starts every turned move afresh on its curve, as before, to compare.
+        static let carriesSpeed: Bool = {
+            #if DEBUG
+            return ProcessInfo.processInfo.environment["MN_CARRY_SPEED"] != "0"
+            #else
+            return true
+            #endif
+        }()
+
+        static func controlPoints(_ timing: CAMediaTimingFunction) -> (Double, Double, Double, Double) {
+            var a: [Float] = [0, 0], b: [Float] = [0, 0]
+            timing.getControlPoint(at: 1, values: &a)
+            timing.getControlPoint(at: 2, values: &b)
+            return (Double(a[0]), Double(a[1]), Double(b[0]), Double(b[1]))
         }
 
         /// Applies changes immediately with no implicit animation.

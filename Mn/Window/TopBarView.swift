@@ -216,7 +216,7 @@ final class TopBarView: NSView {
             if #available(macOS 26.0, *) { (view as? NSGlassEffectView)?.cornerRadius = rect.height / 2 }
             if let curve, let start {
                 Tokens.Motion.withoutAnimation { view.frame = start }
-                Tokens.Motion.glide(view, to: rect, duration: curve.duration, timing: curve.timing, resizes: true)
+                Tokens.Motion.glide(view, to: rect, duration: curve.duration, timing: curve.timing, resizes: true, keepsSpeed: false)
             } else {
                 view.frame = rect
             }
@@ -521,8 +521,9 @@ final class TopBarView: NSView {
         placeCapsules(capsuleFrames(ends), glide: curve, from: capsuleFrames(starts))
         for place in places {
             let start = old[ObjectIdentifier(place.view)]?.offsetBy(dx: -frame.minX, dy: -frame.minY) ?? place.frame
+            // In step with the page, whose own move starts afresh on the curve when the sidebar is sent back mid-way.
             Tokens.Motion.withoutAnimation { place.view.frame = start }
-            Tokens.Motion.glide(place.view, to: place.frame, duration: curve.duration, timing: curve.timing, resizes: true)
+            Tokens.Motion.glide(place.view, to: place.frame, duration: curve.duration, timing: curve.timing, resizes: true, keepsSpeed: false)
         }
     }
 }

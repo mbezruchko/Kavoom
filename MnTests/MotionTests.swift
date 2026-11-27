@@ -223,4 +223,127 @@ struct MotionTests {
         above.grow(from: field)
         #expect(above.growsFrom.y == 1)
     }
+
+    /// The house curves' speed, read where they are: the ease-out opens at about four times its average speed and
+    /// comes to rest; halfway through its time it's well under average.
+    @Test func aCurvesSpeedIsReadWhereItIs() {
+        let (x1, y1, _, _) = Motion.controlPoints(Motion.easeOut)
+        #expect(abs(Double(Motion.slope(of: Motion.easeOut, at: 0)) - y1 / x1) < 0.01)
+        #expect(Motion.slope(of: Motion.easeOut, at: 1) < 0.01)
+        #expect(Motion.slope(of: Motion.easeOut, at: 0.5) < 1)
+        #expect(abs(Motion.slope(of: CAMediaTimingFunction(name: .linear), at: 0.37) - 1) < 0.001)
+        // Speed through the way, per second: the curve's slope over its time; nothing once it's done or before it starts.
+        let glide = CABasicAnimation(keyPath: "transform.translation.x")
+        glide.duration = 0.2
+        glide.timingFunction = Motion.easeOut
+        #expect(abs(Motion.progressRate(of: glide, at: 0.05) - Motion.slope(of: Motion.easeOut, at: 0.25) / 0.2) < 0.001)
+        #expect(Motion.progressRate(of: glide, at: 0.2) == 0)
+        #expect(Motion.progressRate(of: glide, at: 0) == 0)
+    }
+
+    /// A spring let go from rest and one already moving: their speed through the way matches what they're known to do.
+    @Test func aSpringsSpeedIsReadWhereItIs() {
+        let spring = CASpringAnimation(perceptualDuration: 0.3, bounce: 0)
+        // At its start it goes at the speed it was given, and comes to rest as it settles.
+        let given: CGFloat = 4
+        let start = Motion.springRate(mass: spring.mass, stiffness: spring.stiffness, damping: spring.damping, initialVelocity: given, at: 1e-6)
+        #expect(abs(start - given) < 0.01)
+        let late = Motion.springRate(mass: spring.mass, stiffness: spring.stiffness, damping: spring.damping, initialVelocity: 0, at: spring.settlingDuration)
+        #expect(abs(late) < 0.05)
+        // From rest it speeds up first: faster a little way in than at the start.
+        let early = Motion.springRate(mass: spring.mass, stiffness: spring.stiffness, damping: spring.damping, initialVelocity: 0, at: 0.03)
+        #expect(early > 0.5)
+        // A bouncy one goes back the other way for a moment as it swings past.
+        let bouncy = CASpringAnimation(perceptualDuration: 0.3, bounce: 0.4)
+        let rates = stride(from: 0.0, to: bouncy.settlingDuration, by: 0.005).map {
+            Motion.springRate(mass: bouncy.mass, stiffness: bouncy.stiffness, damping: bouncy.damping, initialVelocity: 0, at: $0)
+        }
+        #expect(rates.contains { $0 < -0.1 })
+        // An overdamped one never does.
+        let rates2 = stride(from: 0.0, to: 1.0, by: 0.005).map {
+            Motion.springRate(mass: 1, stiffness: 100, damping: 40, initialVelocity: 0, at: $0)
+        }
+        #expect(rates2.allSatisfy { $0 >= -1e-6 })
+    }
+
+    /// Turned toward somewhere else mid-way, a move carries on at the speed it had rather than surging off at its
+    /// curve's opening speed; from rest it opens as the curve does; it never runs past the end.
+    @Test func aTurnedMoveCarriesOnAtItsSpeed() {
+        let curve = Motion.easeOut, duration = 0.16
+        let (x1, y1, x2, y2) = Motion.controlPoints(curve)
+        // From rest: the curve as it is.
+        #expect(Motion.continuing(curve, from: 40, at: 0, over: duration) === curve)
+        // Heading the right way at 250 pt/s, 40 pt to go: opens at that speed, ends as the curve does.
+        let offset: CGFloat = 40, speed: CGFloat = -250
+        let carried = Motion.continuing(curve, from: offset, at: speed, over: duration)
+        let opening = Double(Motion.slope(of: carried, at: 0)) * Double(abs(offset)) / duration
+        #expect(abs(opening - 250) < 2)
+        let (cx1, _, cx2, cy2) = Motion.controlPoints(carried)
+        #expect(abs(cx1 - x1) < 0.0001 && abs(cx2 - x2) < 0.0001 && abs(cy2 - y2) < 0.0001)
+        // The same speed the other way round (offset below, moving up): the same curve.
+        let mirrored = Motion.continuing(curve, from: -offset, at: -speed, over: duration)
+        #expect(abs(Motion.controlPoints(mirrored).1 - Motion.controlPoints(carried).1) < 0.0001)
+        // Far faster than the curve opens: capped where it would run past the end.
+        let fast = Motion.continuing(curve, from: offset, at: -10_000, over: duration)
+        #expect(Motion.controlPoints(fast).1 <= 1)
+        #expect(Motion.controlPoints(fast).1 >= y1 - 0.0001)
+        // Heading away is a spring's to turn round (`carryingOn`): the curve stays as it is.
+        #expect(Motion.continuing(curve, from: offset, at: 250, over: duration) === curve)
+    }
+
+    /// Heading on, a turned move rides its role's curve and lands on time; heading away, Core Animation's curves would
+    /// hold it still at its start, so it's a spring with no bounce, set off the way it was going, that comes round
+    /// without passing its place.
+    @Test func aMoveTurnedRoundComesRoundOnASpring() {
+        let duration = 0.16
+        let on = Motion.carryingOn("transform.translation.x", from: CGFloat(40), distance: 40, velocity: -250,
+                                   duration: duration, timing: Motion.easeOut)
+        #expect(!(on is CASpringAnimation))
+        #expect(on.duration == duration && on.keyPath == "transform.translation.x")
+        let still = Motion.carryingOn("transform.translation.x", from: CGFloat(40), distance: 40, velocity: 0,
+                                      duration: duration, timing: Motion.easeOut)
+        #expect(!(still is CASpringAnimation) && still.timingFunction === Motion.easeOut)
+        let round = Motion.carryingOn("transform.translation.x", from: CGFloat(40), distance: 40, velocity: 1_000,
+                                      duration: duration, timing: Motion.easeOut)
+        guard let spring = round as? CASpringAnimation else { Issue.record("not a spring"); return }
+        // Set off the way it was going (away: negative, in whole ways per second), and critically damped.
+        #expect(abs(spring.initialVelocity + 25) < 0.001)
+        #expect(abs(spring.damping - 2 * (spring.stiffness * spring.mass).squareRoot()) < 0.01)
+        // It goes on a little, turns, and never passes its place on the way in: what's left of the way stays above 0.
+        var left = 1.0, furthest = 1.0
+        for step in 0..<Int(spring.settlingDuration / 0.001) {
+            // Each millisecond's speed read at its middle, so the sum follows the spring rather than drifting off it.
+            let rate = Motion.springRate(mass: spring.mass, stiffness: spring.stiffness, damping: spring.damping,
+                                         initialVelocity: spring.initialVelocity, at: (Double(step) + 0.5) * 0.001)
+            left -= Double(rate) * 0.001
+            furthest = max(furthest, left)
+            #expect(left > -0.005)
+        }
+        #expect(furthest > 1 && furthest < 1.25)
+    }
+
+    /// The spring that turns a move round gets nine tenths of the way at about the moment the house ease-out does
+    /// over the same role, so a turned move doesn't trail behind one that wasn't.
+    @Test func theTurningSpringKeepsPaceWithTheCurve() {
+        let duration = Motion.selection
+        let (x1, y1, x2, y2) = Motion.controlPoints(Motion.easeOut)
+        func bezier(_ s: Double, _ a: Double, _ b: Double) -> Double { 3 * (1 - s) * (1 - s) * s * a + 3 * (1 - s) * s * s * b + s * s * s }
+        // The ease-out's time at nine tenths: the parameter where its value is 0.9, then its time there.
+        var low = 0.0, high = 1.0
+        for _ in 0..<50 { let s = (low + high) / 2; if bezier(s, y1, y2) < 0.9 { low = s } else { high = s } }
+        let curveTime = bezier(low, x1, x2) * duration
+        let spring = CASpringAnimation(perceptualDuration: duration * Motion.springShare, bounce: 0)
+        let omega = Double((spring.stiffness / spring.mass).squareRoot())
+        // From rest, critically damped: what's left is (1 + ωt)e^(−ωt); a tenth is left at ωt ≈ 3.89.
+        var t = 0.0
+        while (1 + omega * t) * exp(-omega * t) > 0.1 { t += 0.0005 }
+        #expect(abs(t - curveTime) / curveTime < 0.1)
+        // And at the last hundredth.
+        low = 0; high = 1
+        for _ in 0..<50 { let s = (low + high) / 2; if bezier(s, y1, y2) < 0.99 { low = s } else { high = s } }
+        let curveEnd = bezier(low, x1, x2) * duration
+        t = 0
+        while (1 + omega * t) * exp(-omega * t) > 0.01 { t += 0.0005 }
+        #expect(abs(t - curveEnd) / curveEnd < 0.1)
+    }
 }

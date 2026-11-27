@@ -247,7 +247,7 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
 - Animate from where it came from: a popover grows out of its control, never from its middle or from nothing.
 - What you do many times an hour, from the keyboard most of all, is instant or nearly so.
 - Springs only for what the fingers threw (a swipe let go mid-move), so it carries on at their speed.
-- Interruptible: a new change starts from what's on screen now, never jumps.
+- Interruptible: a new change starts from what's on screen now, at the speed it's moving there, never jumps or surges.
 - Reduce Motion is respected everywhere, with a crossfade or nothing.
 
 - Showing up and going: one vocabulary, `Motion.present(_:from:entering:)`, and `FloatingPanelView.present` and
@@ -277,6 +277,16 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
 - Interruptible: every animation starts from what's on screen now (`presentation()`), so opening and closing fast,
   or pressing twice, never queues or jumps. Turned around partway, it takes only the time left
   (`Motion.remainingDuration`): ⌘F pressed twice fast lifts the bar a little and brings it straight back.
+  A glide turned toward somewhere else on its way (the menu's pill chasing the pointer, the selection card, a
+  list's selection, rows and favorites making room) keeps the speed it's drawn at, read off its curve
+  (`Motion.carryingOn`): heading on, its role's curve opens at that speed and lands on time (`Motion.continuing`),
+  so it doesn't surge off again at the curve's opening speed; heading back the other way, a spring with no bounce
+  set off at that speed (over `springShare`, 0.6, of the role's time, which keeps pace with the curve) carries it
+  on a hair, turns it and settles it without passing its place, rather than snapping round (Core Animation's
+  curves can't run back past their start; they hold there, a stop). From rest a move opens on its curve as it is.
+  A resize turned mid-way grows on from the size it's drawn at. What moves in step with something on another clock
+  starts afresh instead (`keepsSpeed: false`, `Motion.slide`): the sidebar, the page and the bar's controls, the
+  lists with the page, so they stay together.
 
 - Hover itself is instant both ways: a fade on something you sweep past all day reads as lag.
 - Keys: a panel shows up and goes the same way whether a key or the pointer asked (⌘F, Esc, a menu), because the
