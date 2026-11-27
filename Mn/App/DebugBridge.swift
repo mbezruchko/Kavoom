@@ -3461,7 +3461,8 @@ enum SlideBench {
 }
 
 /// motionlog <path> [seconds]: every 1/240 s, where each layer with a glide or slide running is drawn (its presentation),
-/// one JSON line per sample, so a move's curve and any jump in its speed as it's turned can be read off.
+/// a turning chevron's angle and an opening or folding row's height, one JSON line per sample, so a move's curve and
+/// any jump as it's turned can be read off.
 @MainActor
 enum MotionLog {
     private final class Sampler: NSObject {
@@ -3475,10 +3476,20 @@ enum MotionLog {
         private func visit(_ layer: CALayer) {
             if let keys = layer.animationKeys(), let key = keys.first(where: { $0 == "glide" || $0 == "slide" }), let shown = layer.presentation() {
                 let x = shown.position.x + shown.transform.m41, y = shown.position.y + shown.transform.m42
-                lines.append(String(format: "{\"t\":%.5f,\"id\":%lu,\"k\":\"%@\",\"x\":%.2f,\"y\":%.2f}",
-                                    CACurrentMediaTime() - start, UInt(bitPattern: ObjectIdentifier(layer).hashValue), key, x, y))
+                record(layer, key, x, y)
+            }
+            // A chevron turning (its angle, in degrees, as x) and a row's height opening or folding (as y).
+            if layer.animation(forKey: "turn") != nil, let shown = layer.presentation()?.transform {
+                record(layer, "turn", atan2(shown.m12, shown.m11) * 180 / .pi, 0)
+            }
+            if let mask = layer.mask, mask.animation(forKey: "reveal") != nil, let shown = mask.presentation() {
+                record(layer, "reveal", 0, shown.bounds.height)
             }
             layer.sublayers?.forEach(visit)
+        }
+        private func record(_ layer: CALayer, _ key: String, _ x: CGFloat, _ y: CGFloat) {
+            lines.append(String(format: "{\"t\":%.5f,\"id\":%lu,\"k\":\"%@\",\"x\":%.2f,\"y\":%.2f}",
+                                CACurrentMediaTime() - start, UInt(bitPattern: ObjectIdentifier(layer).hashValue), key, x, y))
         }
     }
 
