@@ -1134,13 +1134,19 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     }
 
     /// A chevron just redrawn pointing its new way turns there from where it pointed: a quarter turn back, about its
-    /// middle, and on to rest. A folder's, and a tab's with tabs nested under it.
+    /// middle, and on to rest. A folder's, and a tab's with tabs nested under it. Clicked again mid-turn, it turns
+    /// back from where it's drawn, over the part of the way that's left, rather than jumping a quarter turn.
     static func turn(_ layer: CALayer?, opening: Bool, size: NSSize) {
         guard let layer, !Tokens.Motion.reduceMotion else { return }
+        // Still turning: how far round it's drawn from the way its old picture pointed.
+        var drawn: CGFloat = 0
+        if layer.animation(forKey: "turn") != nil, let shown = layer.presentation()?.transform { drawn = atan2(shown.m12, shown.m11) }
+        let angle = drawn + (opening ? -.pi / 2 : .pi / 2)
         let from = CATransform3DConcat(CATransform3DConcat(CATransform3DMakeTranslation(-size.width / 2, -size.height / 2, 0),
-                                                           CATransform3DMakeRotation(opening ? -.pi / 2 : .pi / 2, 0, 0, 1)),
+                                                           CATransform3DMakeRotation(angle, 0, 0, 1)),
                                        CATransform3DMakeTranslation(size.width / 2, size.height / 2, 0))
-        let turn = Tokens.Motion.easeAnimation(keyPath: "transform")
+        let share = max(min(abs(angle) / (.pi / 2), 1), 0.4)
+        let turn = Tokens.Motion.easeAnimation(keyPath: "transform", duration: Tokens.Motion.standard * share)
         turn.fromValue = from
         turn.toValue = CATransform3DIdentity
         layer.add(turn, forKey: "turn")

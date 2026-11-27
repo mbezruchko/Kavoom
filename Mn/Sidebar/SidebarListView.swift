@@ -565,7 +565,9 @@ final class SidebarListView: NSView {
         CATransaction.begin()
         CATransaction.setCompletionBlock { view.removeFromSuperview() }
         let shown = layer.presentation()?.opacity ?? 1
-        reveal(layer, from: layer.bounds.height, to: 0)
+        // Closed while it was still opening: it folds from the height it's drawn at, not from its whole height.
+        let open = layer.mask?.animation(forKey: "reveal") != nil ? layer.mask?.presentation()?.bounds.height : nil
+        reveal(layer, from: open ?? layer.bounds.height, to: 0)
         let fade = Tokens.Motion.easeAnimation(keyPath: "opacity", duration: Tokens.Motion.standard)
         fade.fromValue = shown
         fade.toValue = 0
@@ -1382,14 +1384,18 @@ final class SidebarListView: NSView {
         }
         waitingRow?.holdsCardBack = false
         let card = travelingCard
-        // From wherever the card is now: a slide interrupted by another click carries on from there.
-        var start = from.frame
-        if !card.isHidden, let shown = card.layer?.presentation() {
-            start = card.frame.offsetBy(dx: shown.transform.m41, dy: shown.transform.m42)
-        }
+        // From wherever the card is now: a slide interrupted by another click carries on from there. `glide` reads
+        // where it's drawn and how fast it's going, so it stays where it was put; only if putting it back under new
+        // rows (below) took its slide away does it start from where it was drawn.
+        let drawn = card.isHidden ? nil : card.layer?.presentation()?.transform
         // Rows made since the card was go in under everything, the card too: it's put back under them, or it would
         // slide over their titles.
         if subviews.first !== card { addSubview(card, positioned: .below, relativeTo: nil) }
+        var start = from.frame
+        if !card.isHidden {
+            start = card.frame
+            if card.layer?.animation(forKey: "glide") == nil, let drawn { start = start.offsetBy(dx: drawn.m41, dy: drawn.m42) }
+        }
         Tokens.Motion.withoutAnimation { card.frame = start }
         card.isHidden = false
         card.refresh()
