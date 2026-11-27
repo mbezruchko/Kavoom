@@ -646,6 +646,7 @@ enum DebugBridge {
             return
         }
         if name == "slidebench" { SlideBench.run(arg, in: controller); return }
+        if name == "motionlog" { MotionLog.run(arg, in: controller); return }
         if name == "slidewait" { BrowserRootView.slideWaitsForPage = arg != "off"; return }
         // updateready <version>|off: a pretend staged update (Restart only logs); updatedismiss: the card's close
         // button; updatestate <path>: menu title and staged update (JSON).
@@ -738,6 +739,12 @@ enum DebugBridge {
             try? out.joined(separator: "\n").write(toFile: arg, atomically: true, encoding: .utf8)
         case "load": if let url = URL(string: arg) { controller.open(url, disposition: .currentTab) }
         case "sidebar": controller.toggleBrowserSidebar(nil)
+        case "raise":
+            // raise on|off: the window floats over every app without taking focus, so a copy behind them draws its
+            // motion for a screen recording (a window covered by others isn't drawn), and goes back down after.
+            guard let window = controller.window else { break }
+            window.level = arg == "off" ? .normal : .floating
+            if arg == "off" { window.orderBack(nil) } else { window.orderFrontRegardless() }
         // newtabnote <path>: the new tab note's frame (window points, top left) and the selected tab.
         case "newtabnote":
             let frame = controller.newTabNote.debugFrame.map(NSStringFromRect) ?? "none"
@@ -3450,6 +3457,43 @@ enum SlideBench {
             }
         }
         slide(0)
+    }
+}
+
+/// motionlog <path> [seconds]: every 1/240 s, where each layer with a glide or slide running is drawn (its presentation),
+/// one JSON line per sample, so a move's curve and any jump in its speed as it's turned can be read off.
+@MainActor
+enum MotionLog {
+    private final class Sampler: NSObject {
+        var lines: [String] = []
+        weak var root: CALayer?
+        let start = CACurrentMediaTime()
+        @objc func tick() {
+            guard let root else { return }
+            visit(root)
+        }
+        private func visit(_ layer: CALayer) {
+            if let keys = layer.animationKeys(), let key = keys.first(where: { $0 == "glide" || $0 == "slide" }), let shown = layer.presentation() {
+                let x = shown.position.x + shown.transform.m41, y = shown.position.y + shown.transform.m42
+                lines.append(String(format: "{\"t\":%.5f,\"id\":%lu,\"k\":\"%@\",\"x\":%.2f,\"y\":%.2f}",
+                                    CACurrentMediaTime() - start, UInt(bitPattern: ObjectIdentifier(layer).hashValue), key, x, y))
+            }
+            layer.sublayers?.forEach(visit)
+        }
+    }
+
+    static func run(_ arg: String, in controller: BrowserWindowController) {
+        let f = arg.split(separator: " ").map(String.init)
+        guard let path = f.first, let root = controller.window?.contentView?.superview?.layer ?? controller.window?.contentView?.layer else { return }
+        let seconds = f.count > 1 ? Double(f[1]) ?? 2 : 2
+        let sampler = Sampler()
+        sampler.root = root
+        let timer = Timer(timeInterval: 1.0 / 240, target: sampler, selector: #selector(Sampler.tick), userInfo: nil, repeats: true)
+        RunLoop.main.add(timer, forMode: .common)
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+            timer.invalidate()
+            try? sampler.lines.joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
+        }
     }
 }
 
