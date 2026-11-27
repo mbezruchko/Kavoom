@@ -282,10 +282,12 @@ final class UpdateBar: NSView {
             Tokens.Motion.withoutAnimation { fill.frame = CGRect(x: 0, y: 0, width: piece, height: h) }
             guard fill.animation(forKey: "slide") == nil, window != nil else { return }
             fill.removeAnimation(forKey: "grow")
-            let slide = CABasicAnimation(keyPath: "position.x")
-            slide.fromValue = -piece
-            slide.toValue = w
-            slide.duration = 1.3
+            // A loop back and forth, so eased both ways. With Reduce Motion the segment stays and breathes instead.
+            let slide = CABasicAnimation(keyPath: Tokens.Motion.reduceMotion ? "opacity" : "position.x")
+            slide.fromValue = Tokens.Motion.reduceMotion ? 1 : -piece
+            slide.toValue = Tokens.Motion.reduceMotion ? 0.4 : w
+            slide.autoreverses = Tokens.Motion.reduceMotion
+            slide.duration = Tokens.Motion.Ambient.sweep
             slide.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
             slide.repeatCount = .infinity
             fill.add(slide, forKey: "slide")
@@ -299,7 +301,7 @@ final class UpdateBar: NSView {
         let grow = CABasicAnimation(keyPath: "bounds.size.width")
         grow.fromValue = shown
         grow.toValue = target
-        grow.duration = 0.3
+        grow.duration = Tokens.Motion.progressStep
         grow.timingFunction = CAMediaTimingFunction(name: .linear)
         fill.add(grow, forKey: "grow")
     }

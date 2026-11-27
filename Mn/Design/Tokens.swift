@@ -710,6 +710,8 @@ enum Tokens {
         static let edgeHideDelay: TimeInterval = 0.05
         /// The page's loading line inching on between WebKit's steps, linearly, once this often.
         static let progressCreep: TimeInterval = 0.5
+        /// A progress bar moving on to the share now done (the update's download), linearly, so it reads as steady.
+        static let progressStep: TimeInterval = 0.3
         /// Motion that isn't an answer to anything you did: the wordmark drawing itself, the guided tour's beat, a
         /// space's atmosphere drifting. Never on the way of something you asked for.
         enum Ambient {
@@ -722,6 +724,10 @@ enum Tokens {
             static let beat: TimeInterval = 0.45
             /// A space's atmosphere easing into its new look.
             static let atmosphere: TimeInterval = 1.0
+            /// Waiting with no share to show: a bar's segment sweeping across (the update's download), and a spinner's
+            /// turn, a step at a time as the Mac's turns (pull to refresh).
+            static let sweep: TimeInterval = 1.3
+            static let spin: TimeInterval = 0.8
             /// The materials showcase's float (a debug window).
             static let float: TimeInterval = 3.6
         }

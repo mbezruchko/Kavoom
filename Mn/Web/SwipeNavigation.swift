@@ -1164,7 +1164,7 @@ final class PullSpinnerView: NSView {
                 let turn = CAKeyframeAnimation(keyPath: "transform.rotation.z")
                 turn.values = (0...Self.count).map { -CGFloat($0) * 2 * .pi / CGFloat(Self.count) }
                 turn.calculationMode = .discrete
-                turn.duration = 0.8
+                turn.duration = Tokens.Motion.Ambient.spin
                 turn.repeatCount = .infinity
                 wheel.add(turn, forKey: "turn")
             } else {
@@ -1224,11 +1224,12 @@ final class PullSpinnerView: NSView {
 
     /// Swells a little and settles: the reload is on.
     func pop() {
+        guard !Tokens.Motion.reduceMotion else { return }
         let swell = CAKeyframeAnimation(keyPath: "transform.scale")
         swell.values = [1, 1.3, 1]
         swell.keyTimes = [0, 0.4, 1]
-        swell.timingFunctions = [CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeInEaseOut)]
-        swell.duration = 0.28
+        swell.timingFunctions = [Tokens.Motion.easeOut, Tokens.Motion.easeOut]
+        swell.duration = Tokens.Motion.large
         wheel.add(swell, forKey: "pop")
     }
 }
