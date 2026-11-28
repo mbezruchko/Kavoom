@@ -1244,9 +1244,9 @@ final class SidebarView: NSView {
             list.setFrameSize(NSSize(width: scrollView.contentSize.width, height: max(list.frame.height, scrollView.contentSize.height)))
         }
         layoutBottomBar()
+        placePanes()
         placeDownloads()
         updateBottomFade()
-        placePanes()
         layoutSettings()
     }
 
@@ -1299,9 +1299,15 @@ final class SidebarView: NSView {
         if list.headerInTopRow {
             middle = trafficLightCenterY + lightsShift.dy
         } else {
-            middle = scrollView.frame.minY + list.headerHeight / 2
+            // Mid-switch, at the name of the space coming in, as the top row already says it, gliding there with it.
+            middle = (handOff?.pane.scroll.frame.minY ?? scrollView.frame.minY) + list.headerHeight / 2
         }
-        downloadsButton.frame = NSRect(x: downloadsX, y: round(middle - button / 2), width: button, height: button)
+        let frame = NSRect(x: downloadsX, y: round(middle - button / 2), width: button, height: button)
+        if handOff != nil, window != nil, abs(downloadsButton.frame.minY - frame.minY) > 0.5, !Tokens.Motion.reduceMotion {
+            Tokens.Motion.glide(downloadsButton, to: frame)
+        } else {
+            downloadsButton.frame = frame
+        }
         // A name in the list runs under it otherwise; one on the top row is set short of it (`topRowNameFrame`).
         let room = list.headerInTopRow ? 0 : max(0, downloadsRoom - (bounds.width - scrollView.frame.maxX))
         for list in allLists { (list.headerView as? SpaceHeaderView)?.trailingRoom = room }
@@ -1993,6 +1999,7 @@ final class SidebarView: NSView {
             layoutSubtreeIfNeeded()
             placePanes()
         }
+        placeDownloads()
 
         if Tokens.Motion.reduceMotion {
             // Nothing slides: the two lists cross-fade where they stand, the old going as the new comes, so their

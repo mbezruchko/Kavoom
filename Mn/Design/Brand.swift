@@ -224,7 +224,9 @@ enum Brand {
             if let space {
                 theme.seeThrough = max(space.seeThrough, space.asShown.seeThrough)
                 theme.clearGlass = space.usesClearGlass
-                theme.frame = space.asShown.frameColor
+                // Whole: see-through, the frame's color is a thin wash over the desktop, and what takes it (a panel,
+                // the back arrow's fill) lays it as thick as it means to.
+                theme.frame = space.asShown.frameColor.withAlphaComponent(1)
             }
             return theme
         }

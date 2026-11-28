@@ -2337,6 +2337,9 @@ enum DebugBridge {
             DownloadManager.shared.debugAdd(DownloadItem.debugFinished(name, at: URL(fileURLWithPath: "/nonexistent/\(UUID().uuidString)/\(name)"),
                                                                        from: URL(string: "https://example.com/\(name)")))
         case "spacehold": controller.sidebar.debugHoldSwipe(arg)
+        case "gospace":
+            // gospace <index>: to that space as a click on its dot goes, no swipe.
+            if let i = Int(arg), Library.shared.spaces.indices.contains(i) { controller.tabManager.switchToSpace(Library.shared.spaces[i].id) }
         case "swipedownload":
             // swipedownload <points> [seconds]: two fingers to the left across the open panel's first download, through
             // the window as a trackpad's would come.
