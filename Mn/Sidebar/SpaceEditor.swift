@@ -1195,7 +1195,7 @@ final class DisclosureRow: InteractiveView {
     }
 }
 
-/// The space's look: swatches (Default, presets, picture, Custom), the wheel and Shade under Custom, and Effects.
+/// The space's look: swatches (Default, presets, Custom, picture), the wheel and Shade under Custom, and Effects.
 /// `onPreview` fires while dragging, `onCommit` on release or pick.
 final class SpaceLookEditor: NSView {
     private let wheel = ColorWheel()
@@ -1212,10 +1212,10 @@ final class SpaceLookEditor: NSView {
     /// The picture the space's empty page shows; the panel picks and removes it.
     let backgroundSwatch = BackgroundSwatch()
     /// Ringed when the colors match no other swatch; click toggles the wheel and Shade.
-    private let customSwatch = LookSwatch(look: nil, name: String(localized: "Custom", comment: "Tooltip and accessibility label of the last swatch in a space's editor: shows the color wheel for a color of your own."))
+    private let customSwatch = LookSwatch(look: nil, name: String(localized: "Custom", comment: "Tooltip and accessibility label of the swatch after the color presets in a space's editor: shows the color wheel for a color of your own."))
     private var showsCustom = false
-    /// In the row's order, for the arrow keys.
-    private var tiles: [InteractiveView] { [defaultSwatch] + swatches + [backgroundSwatch, customSwatch] }
+    /// In the row's order, for the arrow keys: the colors, then the picture.
+    private var tiles: [InteractiveView] { [defaultSwatch] + swatches + [customSwatch, backgroundSwatch] }
     /// Gradient, see-through and grain: there when you want them, folded away until then.
     private let effects = DisclosureRow(title: String(localized: "Effects", comment: "A folding section of the space editor: gradient, see-through and grain."))
     private var showsEffects = false
