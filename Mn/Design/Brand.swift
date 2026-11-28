@@ -188,10 +188,14 @@ enum Brand {
             }
         }
 
-        /// A floating panel's surface (the command bar, menus, find, downloads, Peek): nearly white by day and a deep
-        /// gray at night, each leaning just perceptibly toward the space, so a panel belongs to the window it's in
-        /// and its text always reads.
+        /// The color the space lays on its window's frame, under the sidebar (`SpaceFrameView`).
+        var frame: NSColor?
+
+        /// A floating panel's surface (the command bar, menus, find, downloads, Peek, a space's editor): the frame's own
+        /// color, so a panel opened from the sidebar is the sidebar's color and belongs to the window it's in. Outside a
+        /// space, nearly white by day and a deep gray at night, leaning just perceptibly toward the hue.
         var panel: NSColor {
+            if let frame { return frame }
             guard let h = surfaceHue else { return Tokens.Color.panelBackground }
             return Tokens.Color.dynamic(light: SpaceColor.tone(hue: h, lightness: Tokens.Frame.panelLightness, chroma: Tokens.Frame.panelChroma),
                                         dark: SpaceColor.tone(hue: h, lightness: Tokens.Frame.panelDarkLightness, chroma: Tokens.Frame.panelDarkChroma))
@@ -220,6 +224,7 @@ enum Brand {
             if let space {
                 theme.seeThrough = max(space.seeThrough, space.asShown.seeThrough)
                 theme.clearGlass = space.usesClearGlass
+                theme.frame = space.asShown.frameColor
             }
             return theme
         }
@@ -244,7 +249,10 @@ enum Brand {
             guard let window = view?.window else { return brand }
             if let owner = window.windowController as? SpaceTinted { return of(owner.tintSpace) }
             guard let controller = WindowManager.shared.controller(for: window) else { return brand }
-            return of(controller.tabManager.currentSpace)
+            var theme = of(controller.tabManager.currentSpace)
+            // A private window's frame is graphite whatever space it borrows.
+            if controller.tabManager.isPrivate { theme.frame = SpaceColor.graphite.background }
+            return theme
         }
 
         /// The space in front: the key browser window's, or the first one's.

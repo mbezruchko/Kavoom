@@ -76,7 +76,7 @@ Four layers, front to back. Each has one material and one depth cue; nothing els
 | 0. Frame | The window behind everything: the space's color, gradient and grain, always solid | Space color (`SpaceColor`) | None |
 | 1. Surfaces | The page card; Settings, History, Passwords pages | Opaque `Color.surface`; Passwords' column of places a light tint of their window's space (`Theme.wash`); Settings' sections are in the sidebar; History has no column and stays plain | `Color.cardShadow`, barely there |
 | 2. Cards | The selected tab, a selected favorite; grouped rows and chosen rows on pages and panels | On the frame `Chrome.card`; elsewhere `Color.selectedFill` / `surfaceGroup` | A quiet edge and a shadow-sm (`Chrome.cardEdge`, `cardShadow`; `setLifted`) |
-| 3. Floating | Panels, popovers, menus, the command bar, find, downloads, Peek, the switcher | Opaque, leaning toward the space (`Brand.Theme.panel`) | Hairline `panelEdge` and one soft small shadow (`Shadow.panelRadius` 16, `panelDrop` 3) |
+| 3. Floating | Panels, popovers, menus, the command bar, find, downloads, Peek, the switcher | Opaque, the window frame's own space color (`Brand.Theme.panel`) | Hairline `panelEdge` and one soft small shadow (`Shadow.panelRadius` 16, `panelDrop` 3) |
 
 The sidebar has no surface of its own: it is the frame, in the space's full color. What sits on it is quiet (rows at
 rest, labels) or a soft wash of that color: the address and the favorites are soft fields (`Chrome.field`) with no
@@ -642,8 +642,10 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   in it: docked, hidden or sliding out, ⌘S as ever; hidden, it slides out as they open and stays out while they
   show, the section laid out beside it. The bar above the page names them, and the card joins it as a page's does; in split view, whose strips
   are up in the bar, the card covers the bar too.
-- **Floating panel** (`FloatingPanelView`): opaque, near white by day and a deep gray at night, each leaning just
-  perceptibly toward the window's space (`Brand.Theme.panel`), so the panel belongs to it and text always reads.
+- **Floating panel** (`FloatingPanelView`): the window's frame color, as the space lays it under the sidebar
+  (`Brand.Theme.panel`, `frame`), over the popover material, so a panel opened from the sidebar is the sidebar's color;
+  graphite in a private window. Windows outside a space: near white by day and a deep gray at night, leaning just
+  perceptibly toward the hue.
   Panel radius, a crisp hairline edge, one soft small shadow, 12pt padding, `CardRow`-style rows inset 4pt. It grows
   out of what opened it. Command bar, space editor, icon picker, site panel, find, downloads, previews, Peek, and the
   Control-Tab switcher, which centers on the page beside the sidebar.
