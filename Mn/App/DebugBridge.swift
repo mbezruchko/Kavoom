@@ -1621,7 +1621,7 @@ enum DebugBridge {
             cg.location = CGPoint(x: screen.x, y: (NSScreen.screens.first?.frame.height ?? 0) - screen.y)
             if let event = NSEvent(cgEvent: cg) { window.sendEvent(event) }
         case "mouse":
-            // mouse <down|drag|up|move|click|rclick> x y [shift|cmd|opt|keep]  (window points, top-left origin)
+            // mouse <down|drag|up|move|moved|click|rclick> x y [shift|cmd|opt|keep]  (window points, top-left origin)
             let f = arg.split(separator: " ").map(String.init)
             guard f.count >= 3, let x = Double(f[1]), let y = Double(f[2]), let window = controller.window else { break }
             var flags: NSEvent.ModifierFlags = []
@@ -1642,6 +1642,14 @@ enum DebugBridge {
             case "click": post(.leftMouseDown); post(.leftMouseUp)
             case "dclick": post(.leftMouseDown, clicks: 2); post(.leftMouseUp, clicks: 2)
             case "rclick": post(.rightMouseDown); post(.rightMouseUp)
+            case "moved":
+                // A real mouse-moved event, handed to the page under the point (its hover, Live Text): the window routes
+                // them by the real pointer, which stays where it is.
+                guard var view = window.contentView?.hitTest(point),
+                      let event = NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                                                     windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0) else { break }
+                while !(view is WKWebView), let up = view.superview { view = up }
+                view.mouseMoved(with: event)
             case "move", "hover":
                 // Tracking areas follow the real cursor, so hover is simulated by telling the view directly.
                 // `keep`: what's hovered stays so (the field under a button the pointer is on).

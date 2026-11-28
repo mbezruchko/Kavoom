@@ -40,6 +40,7 @@ final class TopHitPreload {
         _ = tab.ensureWebView()
         // Muted rather than paused: a page that starts its video as it loads (YouTube) would stay paused once shown.
         tab.setMuted(true)
+        tab.setIgnoresEvents(true)
         // Drawn while it waits, so Return shows it at once; where the card can't take it now, it still loads.
         if let holder = tab.pageHolder { _ = controller.root.card.warm(holder) }
         self.tab = tab

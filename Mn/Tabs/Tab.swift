@@ -263,6 +263,7 @@ final class Tab: NSObject {
         guard isPreloading else { return }
         isPreloading = false
         setMuted(false)
+        setIgnoresEvents(false)
         // The page's title came while it waited, after its visit: the visit takes it now.
         for visit in heldVisits {
             let named = visit.url == url && !title.isEmpty ? title : visit.title
@@ -344,6 +345,16 @@ final class Tab: NSObject {
         onDrawnContent = nil
     }
 
+    /// A page loaded ahead takes no events while it waits out of sight (not public API, `_setIgnoresAllEvents:`):
+    /// WebKit lets any page in the window under the pointer set the pointer, so one drawn hidden under the link you
+    /// rest on turned its hand into an arrow.
+    func setIgnoresEvents(_ ignores: Bool) {
+        let set = NSSelectorFromString("_setIgnoresAllEvents:")
+        guard let webView, webView.responds(to: set) else { return }
+        typealias SetBool = @convention(c) (AnyObject, Selector, Bool) -> Void
+        unsafeBitCast(webView.method(for: set), to: SetBool.self)(webView, set, ignores)
+    }
+
     /// Asks WebKit to say when the page has drawn something (`renderingProgressDidChange`).
     func watchFirstDrawing() {
         let set = NSSelectorFromString("_setObservedRenderingProgressEvents:")
@@ -378,7 +389,10 @@ final class Tab: NSObject {
         let taken = LinkPreload.debugTakenAt
         _ = incoming.afterNextPresentation { debugLog("link preload presented after=\(Int((CACurrentMediaTime() - taken) * 1000))ms") }
         #endif
-        debugLog("link preload shown \(incoming.url?.absoluteString ?? "-") behind=\(cameFrom.count)")
+        #if DEBUG
+        let ignores = (incoming.value(forKey: "_ignoresAllEvents") as? Bool).map(String.init) ?? "?"
+        debugLog("link preload shown \(incoming.url?.absoluteString ?? "-") behind=\(cameFrom.count) ignoresEvents=\(ignores)")
+        #endif
     }
 
     /// The web view, given up to the tab whose place it takes (`adoptPreloaded`), its page untouched.
@@ -415,6 +429,7 @@ final class Tab: NSObject {
         webView = page
         if let pageHolder { pageHolder.hold(page) } else { pageHolder = PageHolder(holding: page) }
         observe(page)
+        setIgnoresEvents(false)
         WebRTCProtection.apply(to: page, for: page.url, in: self)
         isLoading = page.isLoading
         progress = page.estimatedProgress

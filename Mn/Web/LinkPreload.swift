@@ -110,9 +110,10 @@ enum LinkPreload {
         tab.isPreloading = true
         _ = tab.ensureWebView()
         tab.watchFirstDrawing()
+        tab.setIgnoresEvents(true)
         tab.setMuted(true)
         if let holder = tab.pageHolder { _ = controller.root.card.warm(holder) }
-        debugLog("link preload start \(url.absoluteString)")
+        debugLog("link preload start \(url.absoluteString) ignoresEvents=\((tab.webView?.value(forKey: "_ignoresAllEvents") as? Bool).map(String.init) ?? "?")")
         return tab
     }
 
