@@ -55,8 +55,8 @@ final class DownloadItem {
 
     #if DEBUG
     /// A download finished into `destination`, there or not, for tests.
-    static func debugFinished(_ filename: String, at destination: URL) -> DownloadItem {
-        let item = DownloadItem(filename: filename, sourceURL: nil, isPrivate: false)
+    static func debugFinished(_ filename: String, at destination: URL, from source: URL? = nil) -> DownloadItem {
+        let item = DownloadItem(filename: filename, sourceURL: source, isPrivate: false)
         item.destination = destination
         item.state = .finished
         return item
@@ -465,6 +465,14 @@ final class DownloadManager: NSObject {
     var canRetry: (DownloadItem) -> Bool {
         { $0.resumeData != nil || ["http", "https"].contains($0.sourceURL?.scheme?.lowercased() ?? "") }
     }
+
+    #if DEBUG
+    /// gonedownload: a made-up download at the top of the list.
+    func debugAdd(_ item: DownloadItem) {
+        items.insert(item, at: 0)
+        changed.send(nil)
+    }
+    #endif
 
     func remove(_ item: DownloadItem) {
         if item.state == .downloading { cancel(item) }

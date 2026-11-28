@@ -206,7 +206,8 @@ final class DownloadRowView: InteractiveView, NSDraggingSource {
     var onRemove: (() -> Void)?
     /// It was swiped aside: the panel closes the others, and a click on the row puts it back.
     var onSwipeBegan: (() -> Void)?
-    private let content = NSView()
+    /// Everything the row shows, laid out top-down as the row is, so it moves aside as one.
+    private let content = FlippedView()
     private let deleteButton = SwipeDeleteButton()
     /// How far the row is pushed aside, ≤ 0.
     private var swipeX: CGFloat = 0
@@ -214,6 +215,8 @@ final class DownloadRowView: InteractiveView, NSDraggingSource {
     private var swipe: Swipe?
     /// The momentum after a swipe belongs to it, so nothing else scrolls with it.
     private var ownsMomentum = false
+    /// Where the row was lately under the fingers, for how fast they were going as they lifted.
+    private var samples: [(time: TimeInterval, x: CGFloat)] = []
 
     var canSwipe: Bool { item?.state == .finished && item?.fileIsMissing == true }
     var isSwipedOpen: Bool { swipeX < 0 }
@@ -261,11 +264,22 @@ final class DownloadRowView: InteractiveView, NSDraggingSource {
             case nil:
                 super.scrollWheel(with: event)
             }
+            if case .tracking = swipe { samples = (samples + [(event.timestamp, swipeX)]).filter { event.timestamp - $0.time <= SpaceSwipe.velocityWindow } }
         case .ended, .cancelled:
             guard case .tracking = swipe else { swipe = nil; super.scrollWheel(with: event); return }
             swipe = nil
             ownsMomentum = true
-            if -swipeX > bounds.width * Self.deleteShare { remove() } else { setSwipe(-swipeX > -openX / 2 ? openX : 0, animated: true) }
+            // A flick decides on its own, as between spaces: quick to the left opens it, quick back puts it away.
+            var speed: CGFloat = 0
+            if let first = samples.first, let last = samples.last, last.time > first.time { speed = (last.x - first.x) / (last.time - first.time) }
+            samples = []
+            if -swipeX > bounds.width * Self.deleteShare {
+                remove()
+            } else if abs(speed) >= SpaceSwipe.flickSpeed {
+                setSwipe(speed < 0 ? openX : 0, animated: true)
+            } else {
+                setSwipe(-swipeX > -openX / 2 ? openX : 0, animated: true)
+            }
         default:
             super.scrollWheel(with: event)
         }
@@ -408,6 +422,19 @@ enum DownloadsPanel {
     static var isOpen: Bool { current?.superview != nil }
     static func isOpen(in window: NSWindow?) -> Bool { isOpen && current?.window === window }
     static func closeCurrent() { current?.close() }
+
+    #if DEBUG
+    /// The open panel's first download row.
+    static var debugFirstRow: DownloadRowView? {
+        var queue = current.map { [$0 as NSView] } ?? []
+        while !queue.isEmpty {
+            let view = queue.removeFirst()
+            if let row = view as? DownloadRowView { return row }
+            queue += view.subviews
+        }
+        return nil
+    }
+    #endif
 
     /// Opened by a download landing in the button: it goes away by itself a while after that download is done,
     /// unless you're using it; a click elsewhere closes it sooner, as always.

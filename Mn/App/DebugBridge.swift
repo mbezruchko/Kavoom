@@ -376,7 +376,7 @@ enum DebugBridge {
     /// Sends `flick` to the window's own event handling, each event made as it's due, so the sidebar sees the times
     /// and speeds a trackpad gives. Nothing goes to the system.
     private static func sendFlick(toNext: Bool, seconds: Double, width: CGFloat, to window: NSWindow, at point: NSPoint,
-                                  deliver: ((NSEvent) -> Void)? = nil) {
+                                  inWindow: Bool = false, deliver: ((NSEvent) -> Void)? = nil) {
         let screenPoint = window.convertPoint(toScreen: point)
         let flipped = CGPoint(x: screenPoint.x, y: (NSScreen.screens.first?.frame.height ?? 0) - screenPoint.y)
         // Fingers moving left bring in the next space.
@@ -390,6 +390,11 @@ enum DebugBridge {
             DispatchQueue.main.asyncAfter(deadline: start + step.time) {
                 guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: Int32(dx.rounded()), wheel3: 0) else { return }
                 cg.location = flipped
+                // inWindow: the event names the window, so it lands at `point` in it, wherever the window is on screen.
+                if inWindow {
+                    cg.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(window.windowNumber))
+                    cg.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(window.windowNumber))
+                }
                 cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: step.phase)
                 cg.setIntegerValueField(.scrollWheelEventMomentumPhase, value: step.momentum)
                 cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
@@ -2326,6 +2331,24 @@ enum DebugBridge {
             sendFlick(toNext: f.first != "prev", seconds: seconds, width: sidebar.bounds.width * (f.contains("short") ? 0.25 : 1), to: window,
                       at: sidebar.convert(NSPoint(x: sidebar.bounds.midX, y: sidebar.bounds.midY), to: nil),
                       deliver: f.contains("direct") ? { [weak sidebar] in _ = sidebar?.handleSwipe($0) } : nil)
+        case "gonedownload":
+            // gonedownload <name>: a finished download whose file is gone, at the top of the list.
+            let name = arg.isEmpty ? "photo.jpg" : arg
+            DownloadManager.shared.debugAdd(DownloadItem.debugFinished(name, at: URL(fileURLWithPath: "/nonexistent/\(UUID().uuidString)/\(name)"),
+                                                                       from: URL(string: "https://example.com/\(name)")))
+        case "swipedownload":
+            // swipedownload <points> [seconds]: two fingers to the left across the open panel's first download, through
+            // the window as a trackpad's would come.
+            // direct: handed to the row itself, past the window's routing.
+            guard let window = controller.window, let row = DownloadsPanel.debugFirstRow else { break }
+            let point = row.convert(NSPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil)
+            let f = arg.split(separator: " ").compactMap { Double($0) }
+            sendFlick(toNext: true, seconds: f.count > 1 ? f[1] : 0.3, width: CGFloat(f.first ?? 120), to: window, at: point, inWindow: true,
+                      deliver: arg.contains("direct") ? { [weak row] in row?.scrollWheel(with: $0) } : nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak row] in
+                let hit = window.contentView?.superview?.hitTest(window.contentView?.superview?.convert(point, from: nil) ?? point)
+                debugLog("swipedownload open=\(row?.isSwipedOpen ?? false) hit=\(hit.map { String(describing: type(of: $0)) } ?? "nil")")
+            }
         case "copylink": controller.copyPageURL(nil)
         case "zoomout": controller.zoomOut(nil)
         case "scrolllog": try? scrollLog.joined(separator: "\n").write(toFile: arg, atomically: true, encoding: .utf8)
