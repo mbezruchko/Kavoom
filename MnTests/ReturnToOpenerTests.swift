@@ -25,4 +25,17 @@ struct ReturnToOpenerTests {
         manager.close(page)
         #expect(!store.returnsToOpener)
     }
+
+    /// A page that pushed its own address again as it loaded (the Chrome Web Store does) has only itself behind it:
+    /// Back still returns to the page it came from. Gone on to another address, Back goes there first.
+    @Test func aPageThatPushedItselfAgainHasNothingBehindIt() throws {
+        let store = try #require(URL(string: "https://chromewebstore.google.com/category/extensions"))
+        let home = try #require(URL(string: "https://chromewebstore.google.com/"))
+        #expect(Tab.backIsOnly([store], current: store))
+        #expect(Tab.backIsOnly([store, store], current: store))
+        #expect(!Tab.backIsOnly([home], current: store))
+        #expect(!Tab.backIsOnly([store, home], current: store))
+        #expect(!Tab.backIsOnly([], current: store))
+        #expect(!Tab.backIsOnly([store], current: nil))
+    }
 }

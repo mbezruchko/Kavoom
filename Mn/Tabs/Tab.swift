@@ -255,11 +255,21 @@ final class Tab: NSObject {
     /// Opened from a link, with nothing earlier in this tab: Back closes it and goes back to the page that opened
     /// it, as Safari and Chrome do.
     var returnsToOpener: Bool {
-        guard !canGoBack, !isPeek, bookmarkID == nil, let opener, !opener.isClosed else { return false }
+        guard !canGoBack || backIsOnlyThisPage, !isPeek, bookmarkID == nil, let opener, !opener.isClosed else { return false }
         // In another window the opener is no longer beside it (shared tabs still count, #162).
         return opener.spaceID == spaceID && (opener.host === host || (store != nil && opener.store === store))
     }
     var canGoBackOrReturn: Bool { canGoBack || returnsToOpener }
+    /// Earlier in this tab there's only this same address: a page that pushed itself again as it loaded (the Chrome
+    /// Web Store does), where Back would change nothing you can see.
+    private var backIsOnlyThisPage: Bool {
+        guard let list = webView?.backForwardList else { return false }
+        return Self.backIsOnly(list.backList.map(\.url), current: list.currentItem?.url)
+    }
+    static func backIsOnly(_ back: [URL], current: URL?) -> Bool {
+        guard let current, !back.isEmpty else { return false }
+        return back.allSatisfy { $0 == current }
+    }
 
     /// The window that made it, or with shared tabs (#162) the one that last showed it. Links and extensions use it.
     weak var host: TabHost?
@@ -1222,10 +1232,12 @@ final class Tab: NSObject {
     }
 
     func goBack() {
-        if canGoBack {
+        if returnsToOpener {
+            host?.tabWantsToReturnToOpener(self)
+        } else if canGoBack {
             ownHistoryTarget = webView?.backForwardList.backItem?.url
             webView?.goBack()
-        } else if returnsToOpener { host?.tabWantsToReturnToOpener(self) }
+        }
     }
     func goForward() {
         ownHistoryTarget = webView?.backForwardList.forwardItem?.url
