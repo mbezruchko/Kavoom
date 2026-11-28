@@ -249,7 +249,8 @@ final class Tab: NSObject {
         return SitePermissions.notifications(origin: origin) == true
     }
     /// Loaded ahead for the command bar's first row, not yet a tab (`TopHitPreload`): nothing it does reaches you (no
-    /// history, no file saved, no other app opened, its sound held) until it's opened (`preloadOpened`).
+    /// history, no file saved, no other app opened, no question asked, its sound muted) until it's opened
+    /// (`preloadOpened`).
     var isPreloading = false
     /// Loaded ahead, it turned out to be a file or another app's link, so it was stopped: Return opens it the usual way.
     private(set) var preloadMissed = false
@@ -261,7 +262,7 @@ final class Tab: NSObject {
     func preloadOpened() {
         guard isPreloading else { return }
         isPreloading = false
-        setPlaybackPaused(false)
+        setMuted(false)
         // The page's title came while it waited, after its visit: the visit takes it now.
         for visit in heldVisits {
             let named = visit.url == url && !title.isEmpty ? title : visit.title
@@ -2358,7 +2359,11 @@ extension Tab: WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, respondTo challenge: URLAuthenticationChallenge) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
-        await AuthenticationPrompt.respond(to: challenge, window: host?.hostWindow, store: webView.configuration.websiteDataStore, page: webView,
+        // A sign-in the server asks for (not its certificate, which is checked as ever).
+        if challenge.protectionSpace.authenticationMethod != NSURLAuthenticationMethodServerTrust, preloadAsked() {
+            return (.cancelAuthenticationChallenge, nil)
+        }
+        return await AuthenticationPrompt.respond(to: challenge, window: host?.hostWindow, store: webView.configuration.websiteDataStore, page: webView,
                                            tab: isPrivate ? nil : self)
     }
 }
@@ -2528,26 +2533,38 @@ extension Tab: WKUIDelegate {
         host?.tabWantsToBeShown(self)
     }
 
+    /// Loaded ahead, the page asked for something only you can answer: no answer it would remember, and Return loads
+    /// it again the usual way, so it asks you then.
+    private func preloadAsked() -> Bool {
+        if isPreloading { preloadMissed = true }
+        return isPreloading
+    }
+
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async {
+        if preloadAsked() { return }
         await PageDialogs.alert(message: message, frame: frame, window: host?.hostWindow)
     }
 
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async -> Bool {
-        await PageDialogs.confirm(message: message, frame: frame, window: host?.hostWindow)
+        if preloadAsked() { return false }
+        return await PageDialogs.confirm(message: message, frame: frame, window: host?.hostWindow)
     }
 
     func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo) async -> String? {
-        await PageDialogs.prompt(message: prompt, defaultText: defaultText, frame: frame, window: host?.hostWindow)
+        if preloadAsked() { return nil }
+        return await PageDialogs.prompt(message: prompt, defaultText: defaultText, frame: frame, window: host?.hostWindow)
     }
 
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo) async -> [URL]? {
-        await PageDialogs.openPanel(parameters: parameters, window: host?.hostWindow)
+        if preloadAsked() { return nil }
+        return await PageDialogs.openPanel(parameters: parameters, window: host?.hostWindow)
     }
 
     /// WebKit's own question for location (not public API, but how Safari asks): answered with Mn's prompt.
     @objc(_webView:requestGeolocationPermissionForOrigin:initiatedByFrame:decisionHandler:)
     private func webView(_ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin, initiatedBy frame: WKFrameInfo,
                  decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void) {
+        if preloadAsked() { return decisionHandler(.deny) }
         Task { decisionHandler(await SitePermissions.requestLocation(origin: origin, window: host?.hostWindow, isPrivate: isPrivate, tab: self)) }
     }
 
@@ -2555,6 +2572,7 @@ extension Tab: WKUIDelegate {
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo,
                  type: WKMediaCaptureType, decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void) {
         // Camera and microphone don't need WebRTC; it's only offered when a page starts a call (`WebRTCProtection`).
+        if preloadAsked() { return decisionHandler(.deny) }
         Task { decisionHandler(await SitePermissions.request(origin: origin, type: type, window: host?.hostWindow, isPrivate: isPrivate, tab: self)) }
     }
 
@@ -2563,6 +2581,7 @@ extension Tab: WKUIDelegate {
     @objc(_webView:requestDisplayCapturePermissionForOrigin:initiatedByFrame:withSystemAudio:decisionHandler:)
     func webView(_ webView: WKWebView, requestDisplayCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo,
                  withSystemAudio: Bool, decisionHandler: @escaping (Int) -> Void) {
+        if preloadAsked() { return decisionHandler(0) }
         Task { @MainActor in
             decisionHandler(await SitePermissions.requestDisplayCapture(origin: origin, window: host?.hostWindow, tab: self).rawValue)
         }

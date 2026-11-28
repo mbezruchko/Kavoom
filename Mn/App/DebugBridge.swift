@@ -809,6 +809,7 @@ enum DebugBridge {
             if !controller.commandBar.isVisible { controller.commandBar.show(mode: .newTab) }
             if !arg.isEmpty { controller.commandBar.debugType(arg) }
         case "enter": controller.commandBar.debugEnter()
+        case "preloadstate": debugLog(controller.commandBar.debugPreloadState)
         case "edit": controller.commandBar.show(mode: .editCurrent); if !arg.isEmpty { controller.commandBar.debugType(arg) }
         case "dismissbar": controller.commandBar.dismiss()
         // do <selector>: a menu action on the window, as its keys would send it (`do newTab:`).

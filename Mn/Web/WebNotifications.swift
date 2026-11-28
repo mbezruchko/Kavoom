@@ -81,6 +81,8 @@ final class WebNotifications: NSObject, WKScriptMessageHandlerWithReply, UNUserN
         case "state":
             return (permission(origin: origin, tab: tab), nil)
         case "request":
+            // A page loaded ahead isn't anyone's yet: nothing to note, nothing to ask (`Tab.isPreloading`).
+            if tab.isPreloading { return ("default", nil) }
             // Noted answered or not, so Site Controls can offer the answer later: a question that goes before you
             // get to it (a click elsewhere, the page moving on) leaves no other way back.
             SitePermissions.noteAsked(.notifications, origin: origin, isPrivate: tab.isPrivate)

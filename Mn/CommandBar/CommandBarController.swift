@@ -755,11 +755,20 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
               case .open(let url, let httpFallback)? = results.first?.kind,
               ["http", "https"].contains(url.scheme?.lowercased() ?? ""), !SettingsPage.isSettings(url),
               mode == .newTab || controller.tabManager.selectedTab?.isBlank == true,
-              controller.routedSpace(for: url, arrival: .typed) == nil else {
+              controller.routedSpace(for: url, arrival: .typed) == nil, beenTo(url) else {
             preload.consider(nil, httpFallback: false, in: nil)
             return
         }
         preload.consider(url, httpFallback: httpFallback, in: controller)
+    }
+
+    /// Only an address you've been to is loaded ahead, as Safari's Top Hit comes from history: what's typed is the
+    /// first row as soon as it reads as an address, and a pause halfway through one ("paypal.co") mustn't run
+    /// another site's page.
+    private func beenTo(_ url: URL) -> Bool {
+        if let completionURL, Tab.sameAddress(completionURL, url) { return true }
+        if let requested = preload.requested, Tab.sameAddress(requested, url) { return true }
+        return host?.commandBarProfile.history.item(for: url) != nil
     }
 
     private func display(_ fresh: [CommandResult], animated: Bool) {
@@ -1240,6 +1249,12 @@ extension CommandBarController {
         field.stringValue = text
         field.currentEditor()?.selectedRange = NSRange(location: (text as NSString).length, length: 0)
         controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+    }
+
+    /// `preloadstate`: the first row's page loaded ahead, as it is now.
+    var debugPreloadState: String {
+        guard let tab = preload.tab else { return "preload none requested=\(preload.requested?.absoluteString ?? "-")" }
+        return "preload tab url=\(tab.webView?.url?.absoluteString ?? "-") loading=\(tab.webView?.isLoading ?? false) audio=\(tab.isPlayingAudio) missed=\(tab.preloadMissed) muted=\(tab.isMuted)"
     }
 
     /// `bardrag`: drags the bar by its edge; `ending` releases.
