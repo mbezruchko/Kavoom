@@ -33,7 +33,7 @@ enum LinkPrefetch {
         let path = url.path().lowercased()
         return !doesSomething.contains { path.contains($0) }
     }
-    private nonisolated static let doesSomething = ["logout", "log-out", "log_out", "signout", "sign-out", "sign_out", "logoff",
+    nonisolated static let doesSomething = ["logout", "log-out", "log_out", "signout", "sign-out", "sign_out", "logoff",
                                                     "unsubscribe", "delete", "remove", "destroy", "cancel"]
 
     /// The link the pointer rests on now; one pointer, so one at a time.

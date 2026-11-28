@@ -2757,6 +2757,12 @@ extension BrowserWindowController: TabHost {
         tabManager.close(tab)
     }
 
+    /// A page loaded ahead for a link in `source` that opens a new tab (`LinkPreload`), shown as that tab.
+    func openPreloaded(_ tab: Tab, from source: Tab) {
+        tab.preloadOpened()
+        tabManager.insertOpened(tab, from: source)
+    }
+
     func tabWantsToReturnToOpener(_ tab: Tab) {
         guard let opener = tab.opener else { return }
         tabManager.returnPane(of: tab, to: opener)

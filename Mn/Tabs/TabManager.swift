@@ -631,6 +631,14 @@ final class TabManager {
         return Array(zip(pages, places))
     }
 
+    /// A page loaded ahead for a link in `opener` that opens a new tab (`LinkPreload`), placed where that link's tab
+    /// would go, Back taking you to `opener`, and shown.
+    func insertOpened(_ tab: Tab, from opener: Tab) {
+        tab.opener = opener
+        let place = newTabPlacement(in: currentSpaceID, opener: opener, select: true, site: tab.url)
+        insert(tab, at: place.index, under: .some(place.parent))
+    }
+
     /// A page loaded ahead (`TopHitPreload`) in the place of the empty tab it was typed in, which goes, and shown.
     func replaceBlank(_ blank: Tab, with tab: Tab) {
         guard blank.isBlank, let at = tabs(in: currentSpaceID).firstIndex(where: { $0 === blank }) else { return insertAsNewTab(tab) }

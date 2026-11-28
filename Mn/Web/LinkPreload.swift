@@ -1,0 +1,140 @@
+import Foundation
+import QuartzCore
+
+/// A link's page loaded ahead while the pointer rests on it, drawn out of sight, and shown at once on the click, as
+/// the command bar's first row is (`TopHitPreload`): as the new tab a link that opens one asks for, or in this tab's
+/// place for one that goes there (`Tab.adoptPreloaded`). One at a time, kept a moment after the pointer leaves the
+/// link for a click that may still come.
+///
+/// Its scripts run as it loads, with the site's cookies, so only a link to the same site, to a page that can't act: no
+/// query beyond a page's language and campaign tags (`vote?id=…&how=up&auth=…` votes), nothing in its path that sounds
+/// like an action. Until it's shown, nothing it does reaches you (`Tab.isPreloading`). Settings › Privacy › Load pages
+/// ahead turns it off with the rest.
+@MainActor
+enum LinkPreload {
+    /// How long the pointer rests on a link before its page loads: longer than a fetch ahead (`LinkPrefetch.rest`),
+    /// as this runs the page.
+    static let rest: TimeInterval = 0.25
+    /// How long a page loaded ahead waits once the pointer has left its link.
+    static let linger: TimeInterval = 10
+
+    private final class Slot {
+        let requested: URL
+        weak var from: Tab?
+        let newTab: Bool
+        var tab: Tab?
+        var pending: DispatchWorkItem?
+        var expiry: DispatchWorkItem?
+        init(requested: URL, from: Tab, newTab: Bool) {
+            self.requested = requested
+            self.from = from
+            self.newTab = newTab
+        }
+    }
+    private static var slot: Slot?
+    #if DEBUG
+    /// When the last page loaded ahead was taken for a click, to time how soon it shows.
+    static var debugTakenAt: CFTimeInterval = 0
+    #endif
+
+    /// The pointer is on a link to `url` in `source`'s page (nil: on none), the link's `target` saying where it opens.
+    static func hovered(_ url: URL?, target: String, from source: Tab) {
+        guard let url else {
+            // Off the link: one not started yet won't be; one loading or loaded waits a moment for the click.
+            guard let slot, slot.from === source else { return }
+            if slot.tab == nil { return discard() }
+            if slot.expiry == nil { expire(after: linger) }
+            return
+        }
+        if let slot, slot.from === source, Tab.sameAddress(slot.requested, url) {
+            slot.expiry?.cancel()
+            slot.expiry = nil
+            return
+        }
+        guard LinkPrefetch.isOn, let newTab = opensNewTab(target), let controller = source.host as? BrowserWindowController,
+              newTab || source.takesPagesLoadedAhead, loadsAhead(url, from: source.url) else { return }
+        discard()
+        let fresh = Slot(requested: url, from: source, newTab: newTab)
+        let work = DispatchWorkItem { [weak controller, weak source] in
+            guard let controller, let source, slot === fresh else { return }
+            fresh.pending = nil
+            fresh.tab = start(url, from: source, in: controller)
+        }
+        fresh.pending = work
+        slot = fresh
+        DispatchQueue.main.asyncAfter(deadline: .now() + rest, execute: work)
+    }
+
+    /// The page loaded ahead for a click on a link to `url` in `source`, as a new tab or in its place, handed over to
+    /// be shown; nil when there's none for it (or it turned out to be a file, or asked for something).
+    static func take(_ url: URL, from source: Tab, newTab: Bool) -> Tab? {
+        guard let slot, slot.from === source, slot.newTab == newTab, Tab.sameAddress(slot.requested, url),
+              let tab = slot.tab, tab.preloadUsable else { return nil }
+        slot.tab = nil
+        discard()
+        #if DEBUG
+        debugTakenAt = CACurrentMediaTime()
+        #endif
+        debugLog("link preload taken \(url.absoluteString) newTab=\(newTab)")
+        return tab
+    }
+
+    /// Lets go of the page loaded ahead from `source` (any, when nil), and of one about to be.
+    static func discard(from source: Tab? = nil) {
+        guard let current = slot, source == nil || current.from === source || current.from == nil else { return }
+        slot = nil
+        current.pending?.cancel()
+        current.expiry?.cancel()
+        if let tab = current.tab {
+            current.tab = nil
+            tab.close()
+            debugLog("link preload discarded")
+        }
+    }
+
+    private static func expire(after delay: TimeInterval) {
+        guard let current = slot else { return }
+        let work = DispatchWorkItem { if slot === current { discard() } }
+        current.expiry = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    private static func start(_ url: URL, from source: Tab, in controller: BrowserWindowController) -> Tab {
+        let tab = Tab(url: url, spaceID: source.spaceID)
+        tab.privateStore = source.privateStore
+        tab.firstLoad = Tab.FirstLoad(sender: .page)
+        tab.isPreloading = true
+        _ = tab.ensureWebView()
+        tab.setMuted(true)
+        if let holder = tab.pageHolder { _ = controller.root.card.warm(holder) }
+        debugLog("link preload start \(url.absoluteString)")
+        return tab
+    }
+
+    /// Where a link with this `target` opens: a new tab (true), the page's own tab (false), or a named window or
+    /// frame (nil), which isn't loaded ahead.
+    nonisolated static func opensNewTab(_ target: String) -> Bool? {
+        switch target.lowercased() {
+        case "", "_self", "_top", "_parent": false
+        case "_blank": true
+        default: nil
+        }
+    }
+
+    /// Whether the page a link to `url` on `page` goes to is loaded ahead: a web address on the same site, not this
+    /// page again, with no query but a page's language and campaign tags, and nothing in its path that sounds like an
+    /// action.
+    nonisolated static func loadsAhead(_ url: URL, from page: URL?) -> Bool {
+        guard let page, let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), scheme == page.scheme?.lowercased(),
+              let site = Tab.site(of: url), site == Tab.site(of: page) else { return false }
+        if url.host()?.lowercased() == page.host()?.lowercased(), url.path() == page.path(), url.query() == page.query() { return false }
+        let path = url.path().lowercased()
+        guard !LinkPrefetch.doesSomething.contains(where: { path.contains($0) }) else { return false }
+        let names = (URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { $0.name.lowercased() }
+        return names.allSatisfy { harmless.contains($0) || $0.hasPrefix("utm_") }
+    }
+
+    /// Query names that only say how to show a page or where its link came from.
+    private nonisolated static let harmless: Set<String> = ["hl", "gl", "ceid", "lang", "locale", "ref", "ref_src", "fbclid", "gclid",
+                                                            "mc_cid", "mc_eid", "igshid", "si"]
+}

@@ -271,6 +271,171 @@ final class Tab: NSObject {
         heldVisits = []
     }
 
+    /// Whether the page loaded ahead can be shown: not stopped as a file or by a question, and not a PDF, which Mn's
+    /// own viewer shows for the tab it loaded in.
+    var preloadUsable: Bool { !preloadMissed && pdfViewer == nil }
+
+    // MARK: A page loaded ahead in this tab's place (`LinkPreload`)
+
+    /// Pages this tab was on before one loaded ahead took their place (`adoptPreloaded`), the last on top: it waits
+    /// held still, older ones as their history alone. Back goes to them once the page's own history runs out. Not
+    /// kept with the session.
+    private var cameFrom: [CameFrom] = []
+    private struct CameFrom {
+        var page: BrowserWebView?
+        let state: Data?
+        let url: URL?
+        let title: String
+        /// Its web view was one a page opened (`openedByPage`).
+        let openedByPage: Bool
+    }
+    private static let cameFromKept = 20
+
+    /// Whether a page loaded ahead can take this one's place: a web page in a browser window, with nothing a web view
+    /// of its own carries (an extension's page, a development page, a PDF, a video playing outside it).
+    var takesPagesLoadedAhead: Bool {
+        host is BrowserWindowController && webView != nil && !isPeek && !isPreloading && !showsExtensionPage
+            && developer.isUnchanged && !isDevelopment && pdfViewer == nil && !isInMiniPlayer && !isInPageFullScreen
+    }
+
+    /// The page loaded ahead for a link clicked here, shown in this tab at once: its web view comes over, as if the
+    /// page had arrived here, and the page you were on waits behind it for Back.
+    func adoptPreloaded(_ preload: Tab) {
+        guard let incoming = preload.handOverWebView() else { return preload.close() }
+        preload.close()
+        if let old = webView { holdBehind(old) }
+        if let next = incoming.url { leavePage(for: next) }
+        // Its web view is Mn's own, whatever the one before was.
+        openedByPage = false
+        snapshot = nil
+        title = incoming.title ?? ""
+        changed.send(.title)
+        install(incoming)
+        if incoming.url != nil { webView(incoming, didCommit: nil) }
+        if !incoming.isLoading { webView(incoming, didFinish: nil) }
+        #if DEBUG
+        let taken = LinkPreload.debugTakenAt
+        _ = incoming.afterNextPresentation { debugLog("link preload presented after=\(Int((CACurrentMediaTime() - taken) * 1000))ms") }
+        #endif
+        debugLog("link preload shown \(incoming.url?.absoluteString ?? "-") behind=\(cameFrom.count)")
+    }
+
+    /// The web view, given up to the tab whose place it takes (`adoptPreloaded`), its page untouched.
+    private func handOverWebView() -> BrowserWebView? {
+        guard let page = webView else { return nil }
+        detach(page)
+        isLoading = false
+        isPlayingAudio = false
+        return page
+    }
+
+    /// Lets go of `page` without touching it: nothing of the tab hears from it any more.
+    private func detach(_ page: BrowserWebView) {
+        Autofill.shared.forget(page)
+        PageDialogSheet.cancel(for: page)
+        observations.forEach { $0.invalidate() }
+        observations = []
+        if observingAudio {
+            page.removeObserver(self, forKeyPath: "_isPlayingAudio")
+            observingAudio = false
+        }
+        page.navigationDelegate = nil
+        page.uiDelegate = nil
+        page.owner = nil
+        page.removeFromSuperview()
+        if webView === page { webView = nil }
+    }
+
+    /// Makes `page` this tab's: its address, title, loading, questions and sound come here.
+    private func install(_ page: BrowserWebView) {
+        page.owner = self
+        page.navigationDelegate = self
+        page.uiDelegate = self
+        webView = page
+        if let pageHolder { pageHolder.hold(page) } else { pageHolder = PageHolder(holding: page) }
+        observe(page)
+        WebRTCProtection.apply(to: page, for: page.url, in: self)
+        isLoading = page.isLoading
+        progress = page.estimatedProgress
+        canGoBack = page.canGoBack
+        canGoForward = page.canGoForward
+        themeColor = page.themeColor
+        // Loaded ahead with its sound off: as this tab has it now.
+        setMuted(isMuted)
+        changed.send(.loading)
+        changed.send(.navigation)
+        changed.send(.themeColor)
+        changed.send(.webView)
+    }
+
+    /// The page you were on, waiting behind one loaded ahead: held still while it's the last, its history alone
+    /// once another goes behind it.
+    private func holdBehind(_ old: BrowserWebView) {
+        var entry = CameFrom(page: nil, state: old.interactionState as? Data, url: url, title: title, openedByPage: openedByPage)
+        detach(old)
+        for index in cameFrom.indices {
+            if let page = cameFrom[index].page {
+                cameFrom[index].page = nil
+                retireBehind(page)
+            }
+        }
+        if old.canFreeze {
+            old.pauseAllMediaPlayback(completionHandler: nil)
+            entry.page = old
+            old.freeze { [weak self, weak old] ok in
+                guard !ok, let self, let old, let index = self.cameFrom.firstIndex(where: { $0.page === old }) else { return }
+                self.cameFrom[index].page = nil
+                self.retireBehind(old)
+            }
+        } else {
+            retireBehind(old)
+        }
+        cameFrom.append(entry)
+        if cameFrom.count > Self.cameFromKept { cameFrom.removeFirst() }
+    }
+
+    /// Back to the page this tab was on before one loaded ahead took its place: at once if it's still held still,
+    /// else from its history, as a tab wakes.
+    private func goBackBehind() {
+        guard let entry = cameFrom.popLast() else { return }
+        if let current = webView { tearDown(current) }
+        title = entry.title
+        changed.send(.title)
+        if let page = entry.page {
+            if page.isFrozen { page.unfreeze() }
+            openedByPage = entry.openedByPage
+            install(page)
+            webView(page, didCommit: nil)
+            webView(page, didFinish: nil)
+        } else {
+            url = entry.url
+            changed.send(.url)
+            pendingInteractionState = entry.state
+            _ = ensureWebView()
+        }
+        debugLog("link preload back behind=\(cameFrom.count) live=\(entry.page != nil)")
+    }
+
+    /// The pages behind keep only their history (the tab goes to sleep).
+    private func keepCameFromHistoryOnly() {
+        for index in cameFrom.indices {
+            if let page = cameFrom[index].page {
+                cameFrom[index].page = nil
+                retireBehind(page)
+            }
+        }
+    }
+
+    private func letGoOfCameFrom() {
+        keepCameFromHistoryOnly()
+        cameFrom = []
+    }
+
+    private func retireBehind(_ page: BrowserWebView) {
+        if page.isFrozen { page.unfreeze() }
+        PageRetirement.retire(page)
+    }
+
     /// The tab that opened this one, so closing it can return there.
     weak var opener: Tab? { didSet { opener?.openedHere.add(self) } }
     /// Tabs opened from this one: when it closes, their Back stops offering to return here.
@@ -278,11 +443,11 @@ final class Tab: NSObject {
     /// Opened from a link, with nothing earlier in this tab: Back closes it and goes back to the page that opened
     /// it, as Safari and Chrome do.
     var returnsToOpener: Bool {
-        guard !canGoBack || backIsOnlyThisPage, !isPeek, bookmarkID == nil, let opener, !opener.isClosed else { return false }
+        guard !canGoBack || backIsOnlyThisPage, cameFrom.isEmpty, !isPeek, bookmarkID == nil, let opener, !opener.isClosed else { return false }
         // In another window the opener is no longer beside it (shared tabs still count, #162).
         return opener.spaceID == spaceID && (opener.host === host || (store != nil && opener.store === store))
     }
-    var canGoBackOrReturn: Bool { canGoBack || returnsToOpener }
+    var canGoBackOrReturn: Bool { canGoBack || !cameFrom.isEmpty || returnsToOpener }
     /// Earlier in this tab there's only this same address: a page that pushed itself again as it loaded (the Chrome
     /// Web Store does), where Back would change nothing you can see.
     private var backIsOnlyThisPage: Bool {
@@ -740,6 +905,7 @@ final class Tab: NSObject {
     func suspend(because reason: String? = nil) {
         // Held still, it goes on for the moment it takes to read where you were on it and let it go.
         thaw()
+        keepCameFromHistoryOnly()
         guard let webView, !isPlayingAudio, !isInMiniPlayer else { return }
         sleepTicket += 1
         let ticket = sleepTicket
@@ -861,6 +1027,8 @@ final class Tab: NSObject {
     /// thumbnail stays until the next save prunes what isn't kept.
     func close(keepingSnapshot: Bool = false) {
         thaw()
+        LinkPreload.discard(from: self)
+        letGoOfCameFrom()
         isClosed = true
         pageState = nil
         for tab in openedHere.allObjects where !tab.canGoBack { tab.changed.send(.navigation) }
@@ -1255,7 +1423,9 @@ final class Tab: NSObject {
     }
 
     func goBack() {
-        if returnsToOpener {
+        if !cameFrom.isEmpty, !canGoBack || backIsOnlyThisPage {
+            goBackBehind()
+        } else if returnsToOpener {
             host?.tabWantsToReturnToOpener(self)
         } else if canGoBack {
             ownHistoryTarget = webView?.backForwardList.backItem?.url
@@ -1684,6 +1854,20 @@ extension Tab: WKNavigationDelegate {
         let ownSender = decidesMainFrame ? Self.ownSender(of: ownLoadPending, for: navigationAction.request.url) : nil
         let ownLoad = ownSender != nil
         let ownHistory = decidesMainFrame && ownHistoryTarget != nil && navigationAction.request.url == ownHistoryTarget
+        // A link clicked to a page loaded ahead for it (`LinkPreload`): that page takes this one's place at once.
+        if decidesMainFrame {
+            if navigationAction.navigationType == .linkActivated, navigationAction.modifierFlags.isDisjoint(with: [.command, .shift, .option]),
+               (navigationAction.request.httpMethod ?? "GET") == "GET", let target = navigationAction.request.url, takesPagesLoadedAhead,
+               let ready = LinkPreload.take(target, from: self, newTab: false) {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, !self.isClosed else { return ready.close() }
+                    self.adoptPreloaded(ready)
+                }
+                return (.cancel, preferences)
+            }
+            // Going anywhere else: the page loaded ahead from this one isn't wanted.
+            if !isPreloading { LinkPreload.discard(from: self) }
+        }
         if decidesMainFrame {
             // Reset per navigation; redirects keep it. A rule's own load can't be taken by a rule, as a page or a
             // download.
@@ -2372,6 +2556,13 @@ extension Tab: WKNavigationDelegate {
 
 extension Tab: WKUIDelegate {
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        // A link that opens a new tab, to a page loaded ahead for it (`LinkPreload`): that page is the new tab.
+        if BrowserWebView.pendingDisposition(for: webView) == nil, PopupNotice.isUserInitiated(navigationAction),
+           windowFeatures.width == nil, windowFeatures.height == nil, let controller = host as? BrowserWindowController,
+           let target = navigationAction.request.url, let ready = LinkPreload.take(target, from: self, newTab: true) {
+            controller.openPreloaded(ready, from: self)
+            return nil
+        }
         // Mn's own Open in New Tab, New Window or Peek always opens; a page's own request needs a click or your say.
         if BrowserWebView.pendingDisposition(for: webView) == nil, !PopupNotice.isUserInitiated(navigationAction) {
             // Page pop-up: a saved destination for the site opens without asking, else the banner asks and nothing
@@ -2521,9 +2712,10 @@ extension Tab: WKUIDelegate {
     }
 
     /// Reported by our hover script: the link under the pointer, or nil.
-    func hoveredLinkChanged(_ url: URL?) {
+    func hoveredLinkChanged(_ url: URL?, target: String = "") {
         host?.tab(self, hoveringLink: url)
         LinkPrefetch.hovered(url, on: webView?.url, in: webView)
+        LinkPreload.hovered(url, target: target, from: self)
     }
 
     /// The floating video's Return button. WebKit puts the video back only once its page is on screen, and asks the

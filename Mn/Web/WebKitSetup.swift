@@ -224,18 +224,19 @@ enum PageScripts {
         return (try? String(contentsOf: url, encoding: .utf8)) ?? ""
     }()
 
-    /// Tells the browser which link the pointer is over, for the link preview in the corner.
+    /// Tells the browser which link the pointer is over, for the link preview in the corner, and where it opens (its
+    /// `target`), for loading its page ahead (`LinkPreload`).
     static let linkHover = """
     (() => {
       let current = null;
-      const send = (url) => {
+      const send = (url, target) => {
         if (url === current) return;
         current = url;
-        try { window.webkit.messageHandlers.mnHover.postMessage(url || ''); } catch (e) {}
+        try { window.webkit.messageHandlers.mnHover.postMessage(url ? { url, target: target || '' } : ''); } catch (e) {}
       };
       document.addEventListener('mouseover', (e) => {
         const a = e.target && e.target.closest ? e.target.closest('a[href], area[href]') : null;
-        send(a ? a.href : null);
+        send(a ? a.href : null, a ? a.target : '');
       }, true);
       document.addEventListener('mouseout', (e) => { if (!e.relatedTarget) send(null); }, true);
       window.addEventListener('blur', () => send(null));
@@ -260,8 +261,9 @@ final class PageMessages: NSObject, WKScriptMessageHandler {
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.name == "mnHover", let webView = message.webView as? BrowserWebView, let tab = webView.owner else { return }
-        let text = message.body as? String ?? ""
-        tab.hoveredLinkChanged(text.isEmpty ? nil : URL(string: text))
+        let link = message.body as? [String: Any]
+        let text = link?["url"] as? String ?? message.body as? String ?? ""
+        tab.hoveredLinkChanged(text.isEmpty ? nil : URL(string: text), target: link?["target"] as? String ?? "")
     }
 }
 
