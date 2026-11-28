@@ -224,6 +224,10 @@ One look for each state, everywhere:
   Resting on a row's middle to open the two side by side, or on a folder or group to go in it, the rows hold still
   under the pointer. Off the list they close up; let go, the row takes the room's place as the copy lands on it.
   Something carried in from elsewhere (another window's tab) still shows the line.
+- A favorite moved within its grid does the same (`FavoritesView.aimMoving`): its faint tile goes into the place of
+  the favorite the pointer has gone past, out its far side (the middle is for opening the two side by side; where
+  they can't be, past its middle), the rest gliding round it; in its own place or on a middle nothing moves, and off
+  the grid it stands back where it was. A tab carried in over the grid still shows the bar.
 
 ## Motion
 
