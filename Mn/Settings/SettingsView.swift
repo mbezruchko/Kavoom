@@ -47,6 +47,34 @@ final class FormGroup: NSView {
         lines = []
     }
 
+    /// The part of the group near what's in view, in its own terms; nil, all of it. Rows away from it leave the window
+    /// until they near it again, framed all the while: AppKit goes through every view in a scroll view on each step
+    /// of a scroll, and a long page (Developer's hundreds of flags) took longer a step than a frame has.
+    var nearRect: NSRect? { didSet { if nearRect != oldValue { keepNear() } } }
+    #if DEBUG
+    /// sitedata nearrows off: every row stays in the window, to compare.
+    nonisolated(unsafe) static var debugKeepsAll = false
+    #endif
+
+    /// Puts the rows near the view in the window and takes the rest out. The one with the keyboard stays, and with
+    /// VoiceOver on every row does, so nothing it could read or reach is missing.
+    private func keepNear() {
+        var all = nearRect == nil || NSWorkspace.shared.isVoiceOverEnabled
+        #if DEBUG
+        if Self.debugKeepsAll { all = true }
+        #endif
+        let focus = window?.firstResponder as? NSView
+        for row in rows {
+            let wanted = all || (!row.isHidden && nearRect?.intersects(row.frame) == true) || focus?.isDescendant(of: row) == true
+            if wanted, row.superview !== self {
+                // In place at once: a row coming back mustn't fade in.
+                Tokens.Motion.withoutAnimation { addSubview(row) }
+            } else if !wanted, row.superview === self {
+                row.removeFromSuperview()
+            }
+        }
+    }
+
     func fittingHeight(for width: CGFloat) -> CGFloat { rows.filter { !$0.isHidden }.map { rowHeight($0, width) }.reduce(0, +) }
 
     /// Shows only the rows that have every word of a search (all of them when `names`, its heading or its pane,
@@ -95,6 +123,7 @@ final class FormGroup: NSView {
                 lines[i].frame = NSRect(x: x, y: y, width: bounds.width - x - Tokens.Page.groupPad, height: Tokens.Metric.hairline)
             }
         }
+        keepNear()
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -1871,7 +1900,26 @@ final class SettingsView: NSView, NSTextFieldDelegate {
 
     @objc private func scrolled() {
         header.showsEdge = scroll.contentView.bounds.minY > 0
+        keepNearRows()
     }
+
+    /// On a long page each group keeps in the window only its rows within a screen of what's in view
+    /// (`FormGroup.nearRect`). A shorter one keeps them all: a row coming back into the window is drawn again, which
+    /// costs a scroll step more than a few dozen rows spare. Measured a step at a time (`sitedata pagebench`):
+    /// Developer's 424 flags 22.5 ms all in, 6.6 near; Shortcuts' 81 7 ms all in, 8.2 near.
+    private func keepNearRows() {
+        let groups = documentView.subviews.compactMap { $0 as? FormGroup }
+        guard groups.reduce(0, { $0 + $1.rows.count }) >= Self.windowedRows else {
+            groups.forEach { $0.nearRect = nil }
+            return
+        }
+        let visible = scroll.contentView.documentVisibleRect
+        let near = visible.insetBy(dx: 0, dy: -max(visible.height, Tokens.Page.rowHeight * 4))
+        for group in groups { group.nearRect = group.convert(near, from: documentView) }
+    }
+
+    /// Rows on a page from which only those near the view stay in the window.
+    static let windowedRows = 150
 
     /// Lays the sections out down `column` and returns where the last one ends.
     @discardableResult
@@ -3069,6 +3117,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
             for view in documentView.subviews where !placed.contains(ObjectIdentifier(view)) { view.removeFromSuperview() }
             madeParts = madeParts.filter { placed.contains(ObjectIdentifier($0.value)) }
             documentView.frame = NSRect(x: 0, y: 0, width: width, height: y)
+            keepNearRows()
         }
         // The pane lines up with the header over it: the shared margins and maximum width, centered past it.
         let span = contentSpan(in: width)

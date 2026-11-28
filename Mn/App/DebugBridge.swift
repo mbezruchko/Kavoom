@@ -2539,6 +2539,12 @@ enum DebugBridge {
             if f.first == "storage", let count = f.count > 1 ? Int(f[1]) : nil { Task { await SiteDataBench.seedStorage(count, in: store) } }
             if f.first == "bench", f.count > 1, let settings = controller.settingsView {
                 Task { await SiteDataBench.run(settings, to: f[1]) }
+            } else if f.first == "pagebench", f.count > 1, let settings = controller.settingsView {
+                Task { await SiteDataBench.runPage(settings, to: f[1]) }
+            } else if f.first == "nearrows" {
+                // sitedata nearrows on|off: Settings' long groups keep only the rows near the view in the window, or all.
+                FormGroup.debugKeepsAll = f.count > 1 && f[1] == "off"
+                controller.settingsView?.needsLayout = true
             } else if f.first != "seed", f.first != "storage" {
                 controller.settingsView?.debugSiteData(arg)
             }

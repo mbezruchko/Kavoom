@@ -102,5 +102,43 @@ enum SiteDataBench {
         }
         debugLog("sitedata bench \(result)")
     }
+
+    /// sitedata pagebench <path>: the pane in view scrolled from top to bottom 24pt a step, each step's work timed
+    /// (scroll, layout, drawing and the layer commit), and how many rows were in the window, as JSON.
+    static func runPage(_ settings: SettingsView, to path: String) async {
+        guard let window = settings.window, let scroll = settings.debugScroll, let document = scroll.documentView else {
+            debugLog("sitedata pagebench: no Settings"); return
+        }
+        scroll.contentView.scroll(to: .zero)
+        scroll.reflectScrolledClipView(scroll.contentView)
+        window.displayIfNeeded()
+        try? await Task.sleep(for: .milliseconds(300))
+        let end = max(0, document.frame.height - scroll.contentSize.height)
+        var y: CGFloat = 0, steps: [Double] = []
+        while y < end, steps.count < 4000 {
+            y = min(end, y + 24)
+            let t = CFAbsoluteTimeGetCurrent()
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: y))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            window.contentView?.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+            CATransaction.flush()
+            steps.append((CFAbsoluteTimeGetCurrent() - t) * 1000)
+            if steps.count % 8 == 0 { await Task.yield() }
+        }
+        let groups = document.subviews.compactMap { $0 as? FormGroup }
+        let sorted = steps.sorted()
+        func percentile(_ p: Double) -> Double { sorted.isEmpty ? 0 : round(sorted[min(sorted.count - 1, Int(Double(sorted.count) * p))] * 100) / 100 }
+        let result: [String: Any] = [
+            "rows": groups.reduce(0) { $0 + $1.rows.count },
+            "rowsInWindow": groups.reduce(0) { $0 + $1.rows.filter { $0.superview != nil }.count },
+            "steps": steps.count, "p50Ms": percentile(0.5), "p95Ms": percentile(0.95),
+            "maxMs": round((sorted.last ?? 0) * 100) / 100, "over8ms": steps.filter { $0 > 1000.0 / 120 }.count,
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted, .sortedKeys]) {
+            try? data.write(to: URL(fileURLWithPath: path))
+        }
+        debugLog("sitedata pagebench \(result)")
+    }
 }
 #endif
