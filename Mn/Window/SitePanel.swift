@@ -1519,6 +1519,12 @@ final class HoverPin: InteractiveView {
         icon.contentTintColor = hot ? Tokens.Color.textPrimary : Tokens.Color.textSecondary
         icon.alphaValue = isEnabled ? 1 : Tokens.Opacity.disabled
         chip.color = hot ? Tokens.Color.controlHover : Tokens.Color.controlFill
+        ground.color = Brand.Theme.for(self).panel
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        stateDidChange(animated: false)
     }
 }
 
