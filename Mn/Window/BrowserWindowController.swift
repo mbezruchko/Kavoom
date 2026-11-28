@@ -765,6 +765,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         // The site panel describes one page; another tab coming forward takes it away.
         if SitePanel.isOpen(in: window), SitePanel.shown?.describes(tab) == false { SitePanel.closeCurrent() }
         updateHandoff()
+        let cameForward = tab !== shownTab
         if tab !== shownTab {
             // Another page coming forward (a tab chosen from the keyboard, ⌘T, a link from another app, another
             // space) comes out from under Settings, rather than changing out of sight behind them.
@@ -795,6 +796,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         // in one long piece, and a swipe begun right after is followed from its first step.
         let switching = addressSwitch != nil
         showPages()
+        if cameForward { keepPreviousPageWarm() }
         sidebar.update(tab: tab)
         showBarAddress(of: tab)
         paintTopBar()
@@ -2975,11 +2977,24 @@ extension BrowserWindowController: SidebarDelegate {
     /// shown anywhere, at the size the card shows pages at now. Not a split's page, nor while the window shows a
     /// split: the card would show it at another size.
     func warmPage(of tab: Tab?) {
-        guard let tab, !tab.isClosed, tab.webView != nil, let selected = tabManager.selectedTab, tab !== selected,
-              tabManager.split(for: tab) == nil, tabManager.split(for: selected) == nil, tabManager.mayShow(tab),
-              !tabManager.isShownElsewhere(tab), tab.developerInEffect.size == nil, !tab.isInMiniPlayer,
-              !tab.isInPageFullScreen, window?.isVisible == true else { return }
+        guard let tab, canWarm(tab) else { return }
         warmer.warm(tab)
+    }
+
+    private func canWarm(_ tab: Tab) -> Bool {
+        guard !tab.isClosed, tab.webView != nil, let selected = tabManager.selectedTab, tab !== selected else { return false }
+        return tabManager.split(for: tab) == nil && tabManager.split(for: selected) == nil && tabManager.mayShow(tab)
+            && !tabManager.isShownElsewhere(tab) && tab.developerInEffect.size == nil && !tab.isInMiniPlayer
+            && !tab.isInPageFullScreen && window?.isVisible == true
+    }
+
+    /// The tab you were on before stays drawn ahead (`PageWarmer.keep`): ⌃Tab's first card, and the tab a keyboard
+    /// switch most often goes back to, with no pointer resting anywhere to draw it ahead. Asleep, it stays asleep.
+    private func keepPreviousPageWarm() {
+        let selected = tabManager.selectedTab
+        let shown = selected.map { tabManager.partners(of: $0) + [$0] } ?? []
+        let previous = tabManager.recentTabs.first { tab in !shown.contains { $0 === tab } }
+        warmer.keep(previous.flatMap { canWarm($0) ? $0 : nil }, after: PageWarmer.settle)
     }
     func listDragHoverSpace(at windowPoint: NSPoint) -> UUID? { sidebar.spaceDot(at: windowPoint) }
     func listDragEnded() {

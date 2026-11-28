@@ -23,27 +23,62 @@ final class PageWarmer {
         self.card = card
     }
 
-    func warm(_ tab: Tab) {
-        guard let card, let holder = tab.pageHolder, tab.webView != nil else { return }
+    /// Draws `tab`'s page ahead. False where it can't be (its page is still shown, or the card can't take it now).
+    @discardableResult
+    func warm(_ tab: Tab) -> Bool {
+        guard let card, let holder = tab.pageHolder, tab.webView != nil else { return false }
         prune()
         if let i = entries.firstIndex(where: { $0.holder === holder }) {
             entries[i].release?.cancel()
             entries[i].release = nil
             card.warm(holder)
-            return
+            return true
         }
-        guard card.warm(holder) else { return }
+        guard card.warm(holder) else { return false }
         entries.append(Entry(tab: tab, holder: holder))
-        while entries.count > Self.limit {
-            // One you've moved on from goes before one you're still on.
-            let i = entries.firstIndex { $0.release != nil } ?? 0
+        while entries.count > Self.limit + (kept == nil ? 0 : 1) {
+            // One you've moved on from goes before one you're still on; the one kept never.
+            let i = entries.firstIndex { $0.release != nil && $0.tab !== kept } ?? entries.firstIndex { $0.tab !== kept } ?? 0
             cool(entries.remove(at: i))
         }
+        return true
     }
 
-    /// `tab` is no longer about to be shown: its page goes out of the window after `linger`, unless it's wanted again.
+    /// The tab whose page stays drawn ahead whatever the pointer does (`keep`).
+    private(set) weak var kept: Tab?
+    private var keepWork: DispatchWorkItem?
+
+    /// Keeps `tab`'s page drawn ahead until another is kept: the tab you were on before, where ⌃Tab goes first and
+    /// a keyboard switch gives no moment to draw ahead. The page you've just left is under the one you came to until
+    /// that has drawn (`PageCardView.cover`), so it's taken a moment later, after `settle`; nil lets the last one go.
+    func keep(_ tab: Tab?, after settle: TimeInterval = 0) {
+        keepWork?.cancel()
+        let old = kept
+        kept = tab
+        if let old, old !== tab { letGo(old) }
+        guard let tab else { return }
+        keepSoon(tab, after: settle, tries: 3)
+    }
+
+    /// How long after a switch the page left is taken: past the longest it stays under the one that came (`cover`).
+    static let settle: TimeInterval = 1.2
+
+    /// A page back from sleep holds the one left under its picture longer (at most 2.5 s): tried again until then.
+    private func keepSoon(_ tab: Tab, after delay: TimeInterval, tries: Int) {
+        let work = DispatchWorkItem { [weak self, weak tab] in
+            MainActor.assumeIsolated {
+                guard let self, let tab, self.kept === tab, !self.warm(tab) else { return }
+                if tries > 1, tab.pageHolder?.superview != nil { self.keepSoon(tab, after: 1, tries: tries - 1) } else { self.kept = nil }
+            }
+        }
+        keepWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    /// `tab` is no longer about to be shown: its page goes out of the window after `linger`, unless it's wanted again
+    /// or is the one kept.
     func letGo(_ tab: Tab?) {
-        guard let tab, let i = entries.firstIndex(where: { $0.tab === tab }) else { return }
+        guard let tab, tab !== kept, let i = entries.firstIndex(where: { $0.tab === tab }) else { return }
         entries[i].release?.cancel()
         let work = DispatchWorkItem { [weak self, weak tab] in
             MainActor.assumeIsolated {
@@ -56,6 +91,8 @@ final class PageWarmer {
     }
 
     func letGoAll() {
+        keepWork?.cancel()
+        kept = nil
         entries.forEach(cool)
         entries = []
     }

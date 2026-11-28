@@ -60,12 +60,34 @@ struct PageWarmupTests {
         [shown, next, elsewhere].forEach { $0.close() }
     }
 
+    @Test func theTabKeptStaysDrawnAheadUntilAnotherIsKept() async throws {
+        let card = PageCardView(frame: NSRect(x: 0, y: 0, width: 1000, height: 700))
+        let warmer = PageWarmer(card: card)
+        let tabs = (0..<5).map { _ in Tab(url: nil, spaceID: UUID()) }
+        tabs.forEach { _ = $0.ensureWebView() }
+        warmer.keep(tabs[0])
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(tabs[0].pageHolder?.superview is PageCardView.WarmRoom)
+        // Letting go of it as a row's pointer leaves does nothing, and three more drawn ahead never push it out.
+        warmer.letGo(tabs[0])
+        tabs.dropFirst().forEach { warmer.warm($0) }
+        #expect(tabs[0].pageHolder?.superview is PageCardView.WarmRoom)
+        #expect(tabs[1].pageHolder?.superview == nil)
+        #expect(warmer.debugWarm.count == 4)
+        // Another kept: the first is let go, after the usual moment.
+        warmer.keep(tabs[4])
+        #expect(warmer.kept === tabs[4])
+        warmer.letGoAll()
+        #expect(warmer.kept == nil)
+        tabs.forEach { $0.close() }
+    }
+
     @Test func atMostThreeAreDrawnAheadTheOldestLetGoFirst() {
         let card = PageCardView(frame: NSRect(x: 0, y: 0, width: 1000, height: 700))
         let warmer = PageWarmer(card: card)
         let tabs = (0..<4).map { _ in Tab(url: nil, spaceID: UUID()) }
         tabs.forEach { _ = $0.ensureWebView() }
-        tabs.forEach(warmer.warm)
+        tabs.forEach { warmer.warm($0) }
         #expect(warmer.debugWarm.map(\.id) == tabs.dropFirst().map(\.id))
         #expect(tabs[0].pageHolder?.superview == nil)
         warmer.letGoAll()

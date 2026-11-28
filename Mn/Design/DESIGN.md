@@ -495,6 +495,10 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   `visibilitychange`, no animation frames). Never stacked under the page instead, or at alpha 0: WebKit counts that
   as seen. The pointer resting 0.08 s on its row, on the close button of the tab you're in (for the tab that comes
   forward), its card chosen in the ⌃Tab switcher; at most three at once, each let go 2 s after you've moved on.
+  The tab you were on before stays drawn ahead whatever the pointer does (`PageWarmer.keep`), taken a moment after
+  the switch once the page that came has drawn over it: ⌃Tab's first card, and where a keyboard switch most often
+  goes, with no resting pointer to draw it ahead. It costs the drawn page's memory (about 60 MB at 1100×760) and
+  next to no processor time, its scripts throttled as any hidden page's.
   Measured on a heavy page changing as it waited: 45–120 ms from the switch to its first frame became 6–18 ms.
 - **A space's list in the sidebar** (`SidebarView.trade`, `keptLists`): built once, then kept. A switch never builds
   one: the list that brought the space in (the pane's, built ahead) becomes the list, scroll view and all, and the

@@ -632,6 +632,7 @@ final class PageCardView: NSView {
                 // A page with a size of its own keeps it as the card changes; any other fills the card with it.
                 place(holder, in: content)
             }
+            refitWarm(to: content)
             placeOutline()
             placeHandles(in: content)
             placeDeviceToolbar()
@@ -947,9 +948,8 @@ final class PageCardView: NSView {
         return room
     }()
 
-    /// Draws `holder`'s page ahead, at the size it would show at in this card now. Its size stays as the card
-    /// changes (a sidebar sliding beside it would have it laid out again every frame); `show` gives it the card's.
-    /// False where it can't be: the holder is shown somewhere, or this card is mid-switch or shows a page at a size
+    /// Draws `holder`'s page ahead, at the size it would show at in this card now, and again once the card has
+    /// settled at another (`refitWarm`). False where it can't be: the holder is shown somewhere, or this card is mid-switch or shows a page at a size
     /// of its own.
     @discardableResult
     func warm(_ holder: PageHolder) -> Bool {
@@ -963,6 +963,21 @@ final class PageCardView: NSView {
         holder.placeSizedPage()
         if holder.superview !== warmRoom { warmRoom.addSubview(holder) }
         return true
+    }
+
+    /// Pages drawn ahead take the card's new size once it has settled: not every frame of a sidebar sliding beside it
+    /// or of the window being resized, which would have each laid out again as often.
+    private func refitWarm(to content: NSRect) {
+        guard let room = clip.subviews.first(where: { $0 is WarmRoom }), heldWidth == nil, !inLiveResize else { return }
+        for case let holder as PageHolder in room.subviews where holder.frame.size != content.size {
+            holder.frame = content
+            holder.placeSizedPage()
+        }
+    }
+
+    override func viewDidEndLiveResize() {
+        super.viewDidEndLiveResize()
+        needsLayout = true
     }
 
     /// A page drawn ahead let go, unless it has been shown or taken somewhere else meanwhile.

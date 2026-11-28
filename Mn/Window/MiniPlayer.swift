@@ -128,7 +128,9 @@ final class MiniPlayer {
         // Skip tabs another sharing window shows (#162).
         for tab in controller.tabManager.allTabs where tab.isPlayingAudio && !tab.isPeek && !tab.isClosed && tab.id != model.tab && !isOnScreen(tab)
             && controller.holds(tab) && !controller.tabManager.isShownElsewhere(tab) {
-            guard let webView = tab.webView, webView.window == nil, tab.pageHolder?.superview == nil,
+            // One drawn ahead is hidden to itself there, and would stop at the end of its song as out of the window.
+            let drawnAhead = tab.pageHolder?.superview is PageCardView.WarmRoom
+            guard let webView = tab.webView, !webView.isInSight, tab.pageHolder?.superview == nil || drawnAhead,
                   !parked.contains(where: { $0.webView === webView }) else { continue }
             keepInWindow(webView, of: tab)
         }
@@ -159,6 +161,7 @@ final class MiniPlayer {
     private static func pageCard(of holder: PageHolder) -> PageCardView? {
         var view = holder.superview
         while let current = view {
+            if current is PageCardView.WarmRoom { return nil }
             if let card = current as? PageCardView { return card }
             if current is MiniPlayerView { return nil }
             view = current.superview
@@ -184,6 +187,7 @@ final class MiniPlayer {
     private static func isInPageCard(_ holder: PageHolder?) -> Bool {
         var view = holder?.superview
         while let current = view {
+            if current is PageCardView.WarmRoom { return false }
             if current is PageCardView { return true }
             if current is MiniPlayerView { return false }
             view = current.superview
