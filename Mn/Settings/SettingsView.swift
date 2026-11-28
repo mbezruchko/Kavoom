@@ -2684,7 +2684,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         blockingGroup.add(javaScriptRow)
         pagesAheadToggle.isOn = LinkPrefetch.isOn
         let pagesAheadRow = FormRow(title: String(localized: "Load pages ahead", comment: "A setting in Settings › Privacy: Mn fetches the page a link goes to while the pointer rests on it."),
-                                    detail: String(localized: "While the pointer rests on a link to the same site, Mn fetches its page so it opens at once. Other sites never hear of it.",
+                                    detail: String(localized: "While the pointer rests on a link to the same site, Mn fetches its page so it opens at once. Links to other sites, and links that do something, are left alone.",
                                                    comment: "Explanation under “Load pages ahead” in Settings › Privacy."),
                                     control: pagesAheadToggle)
         pagesAheadRow.keywords = String(localized: "preload prefetch speed fast instant links hover pages", comment: "Words that find the Load pages ahead setting with Find a setting in Settings. Not shown.")

@@ -4,7 +4,8 @@ import WebKit
 /// Pages fetched ahead of the click, as Chrome's Preload pages: once the pointer has rested on a link to the same site
 /// for a moment, WebKit fetches the page it goes to (Speculation Rules prefetch: the document alone, none of its
 /// scripts run, asked for with `Sec-Purpose: prefetch`), and the click lands on it with nothing to wait for from the
-/// server. Links to other sites are left alone: fetching them would tell those sites what you're about to read.
+/// server (it comes with the site's cookies, and what it sets sticks, so nothing that acts on a GET is fetched). Links
+/// to other sites are left alone: fetching them would tell those sites what you're about to read.
 @MainActor
 enum LinkPrefetch {
     /// Settings › Privacy › Load pages ahead: on unless turned off. New pages take a change; open ones, on reload.
@@ -23,13 +24,14 @@ enum LinkPrefetch {
     static let perPage = 12
 
     /// Whether the page `url` goes to is fetched ahead from `page`: a web address on the same site, not this page
-    /// again, and nothing that sounds like it does something (signing out, unsubscribing, deleting).
+    /// again, with no query (where sites put what a link does: Hacker News votes with `vote?id=…&how=up`), and nothing
+    /// in its path that sounds like it does something (signing out, unsubscribing, deleting).
     nonisolated static func fetches(_ url: URL, from page: URL?) -> Bool {
         guard let page, let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), scheme == page.scheme?.lowercased(),
-              let site = Tab.site(of: url), site == Tab.site(of: page) else { return false }
-        if url.host()?.lowercased() == page.host()?.lowercased(), url.path() == page.path(), url.query() == page.query() { return false }
-        let words = (url.path() + "?" + (url.query() ?? "")).lowercased()
-        return !doesSomething.contains { words.contains($0) }
+              url.query() == nil, let site = Tab.site(of: url), site == Tab.site(of: page) else { return false }
+        if url.host()?.lowercased() == page.host()?.lowercased(), url.path() == page.path() { return false }
+        let path = url.path().lowercased()
+        return !doesSomething.contains { path.contains($0) }
     }
     private nonisolated static let doesSomething = ["logout", "log-out", "log_out", "signout", "sign-out", "sign_out", "logoff",
                                                     "unsubscribe", "delete", "remove", "destroy", "cancel"]
