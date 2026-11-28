@@ -1,0 +1,28 @@
+import AppKit
+import Testing
+@testable import Mn
+
+/// A page Mn opens for the one you're on (the extension store from its Site Controls, its source) goes back to it
+/// as a page's link does: Back, or a swipe back, closes it and returns there.
+@MainActor
+struct ReturnToOpenerTests {
+    private var space: UUID { Library.shared.spaces[0].id }
+
+    @Test func aPageMnOpensForAnotherGoesBackToIt() {
+        let manager = TabManager(spaceID: space)
+        defer { manager.invalidate() }
+        let page = Tab(url: URL(string: "https://example.com"), title: "Example", spaceID: space)
+        manager.adopt([page], in: space)
+        manager.select(page)
+        let store = manager.newTab(url: nil, title: "Store", returningTo: page)
+        #expect(manager.selectedTab === store)
+        #expect(store.opener === page)
+        #expect(store.returnsToOpener && store.canGoBackOrReturn)
+        // Opened from no page: nowhere to go back to.
+        let alone = manager.newTab(url: nil, title: "Store", returningTo: nil)
+        #expect(!alone.returnsToOpener && !alone.canGoBackOrReturn)
+        // The page it came from closed: nowhere either.
+        manager.close(page)
+        #expect(!store.returnsToOpener)
+    }
+}

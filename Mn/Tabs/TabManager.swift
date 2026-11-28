@@ -458,6 +458,15 @@ final class TabManager {
     private var placedBeside: PlacedBeside?
     private struct PlacedBeside { weak var anchor: Tab?; weak var last: Tab? }
 
+    /// A page Mn opens for the one you're on (the extension store from its Site Controls, its source): placed as any
+    /// new tab, and Back or a swipe back there closes it and returns to `tab`, as from a page's link.
+    @discardableResult
+    func newTab(url: URL?, title: String? = nil, returningTo tab: Tab?) -> Tab {
+        let made = newTab(url: url, title: title)
+        made.opener = tab
+        return made
+    }
+
     /// `httpFallback`: `url` is https for a scheme-less address; retried over http if unreachable
     /// (`CommandRanker.Destination`).
     @discardableResult

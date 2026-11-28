@@ -1707,7 +1707,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             if let self { SettingsPage.open(.extensions, in: self) }
         })
         menu.addItem(SidebarMenus.Item(String(localized: "Get Extensions…", comment: "Item at the bottom of the extensions menu: opens the Chrome Web Store."), symbol: "bag") { [weak self] in
-            self?.tabManager.newTab(url: ExtensionStore.webStoreURL)
+            self?.tabManager.newTab(url: ExtensionStore.webStoreURL, returningTo: self?.tabManager.selectedTab)
         })
         return menu
     }
@@ -1745,7 +1745,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         menu.addItem(title)
         if let options = context.optionsPageURL {
             menu.addItem(SidebarMenus.Item(String(localized: "Settings", comment: "Item in an extension's menu: opens the extension's own settings page."), symbol: "gearshape") { [weak self] in
-                self?.tabManager.newTab(url: options, title: context.webExtension.displayName)
+                self?.tabManager.newTab(url: options, title: context.webExtension.displayName, returningTo: self?.tabManager.selectedTab)
             })
         }
         menu.addItem(siteAccessItem(for: id))

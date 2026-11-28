@@ -782,7 +782,7 @@ final class SitePanel: FloatingPanelView {
         #endif
         let profile = Library.shared.hasManyProfiles && !tab.isPrivate ? Library.shared.directory.profile(tab.profile.id)?.displayName : nil
         let section = SiteExtensionsSection(items: items, isWhole: isBlank, profile: profile, get: { [weak self] in
-            self?.controller?.tabManager.newTab(url: ExtensionStore.webStoreURL)
+            self?.controller?.tabManager.newTab(url: ExtensionStore.webStoreURL, returningTo: self?.tab)
             self?.close()
         }, manage: { [weak self] in
             // Every extension, its sites and its pins: Settings › Extensions.

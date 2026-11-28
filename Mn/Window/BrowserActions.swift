@@ -427,14 +427,16 @@ extension BrowserWindowController: NSMenuItemValidation {
 
     @objc func viewSource(_ sender: Any?) {
         guard let url = selectedTab?.url, url.scheme?.hasPrefix("http") == true else { return }
-        selectedWebView?.runOwnScript("document.documentElement.outerHTML") { [weak self] answer in
+        let source = selectedTab
+        selectedWebView?.runOwnScript("document.documentElement.outerHTML") { [weak self, weak source] answer in
             let result = try? answer.get()
             MainActor.assumeIsolated {
                 guard let html = result as? String, let self else { return }
                 let escaped = html.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
                 let page = "<!doctype html><meta charset=utf-8><title>\(String(localized: "Source of \(url.host() ?? "")", comment: "Title of the tab that shows a page's HTML source. The host is the site's, like example.com."))</title><style>:root{color-scheme:light dark}body{margin:16px;font:12px ui-monospace,monospace;white-space:pre-wrap;word-break:break-all}</style>\(escaped)"
                 let tab = self.tabManager.newTab(url: nil, title: url.host().map { String(localized: "Source of \($0)", comment: "Title of the tab that shows a page's HTML source. The host is the site's, like example.com.") }
-                                                         ?? String(localized: "Source of page", comment: "Title of the tab that shows a page's HTML source, for a page with no host."))
+                                                         ?? String(localized: "Source of page", comment: "Title of the tab that shows a page's HTML source, for a page with no host."),
+                                                         returningTo: source)
                 tab.ensureWebView().loadHTMLString(page, baseURL: nil)
             }
         }
