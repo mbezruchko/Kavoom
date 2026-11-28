@@ -1,25 +1,40 @@
 import AppKit
 
-/// A folder or space icon: an SF Symbol from a short list, or an emoji. Pages may also use an image file
-/// (`PageImageIcon`).
+/// A folder or space icon: one of Phosphor's (`PhosphorIcons`), or an emoji; chosen before, an SF Symbol. Pages may
+/// also use an image file (`PageImageIcon`).
 enum IconChoice {
-    /// Enough to tell work, study, money, making things and the rest apart at a glance.
-    static let symbols: [String] = [
-        "star.fill", "heart.fill", "bolt.fill", "flame.fill", "leaf.fill", "moon.fill", "sun.max.fill", "sparkles",
-        "house.fill", "briefcase.fill", "building.2.fill", "graduationcap.fill", "book.fill", "bookmark.fill", "newspaper.fill", "lightbulb.fill",
-        "chevron.left.forwardslash.chevron.right", "terminal.fill", "hammer.fill", "wrench.and.screwdriver.fill", "paintbrush.fill", "paintpalette.fill", "camera.fill", "film.fill",
-        "music.note", "gamecontroller.fill", "figure.run", "airplane", "car.fill", "map.fill", "globe.americas.fill", "cloud.fill",
-        "cart.fill", "bag.fill", "creditcard.fill", "chart.bar.fill", "envelope.fill", "bubble.left.fill", "person.2.fill", "calendar",
-        "checkmark.circle.fill", "brain.head.profile", "cup.and.saucer.fill", "fork.knife", "pawprint.fill", "flag.fill", "lock.fill",
-    ]
+    /// Enough to tell work, study, money, making things and the rest apart at a glance, and more of each below them:
+    /// Phosphor's duotone icons (`PhosphorIcons`), the rest found by name in the field under them.
+    static let icons: [String] = [
+        "star", "heart", "lightning", "fire", "leaf", "moon", "sun", "sparkle",
+        "house", "briefcase", "buildings", "graduation-cap", "book-open", "bookmark-simple", "newspaper", "lightbulb",
+        "code", "terminal-window", "hammer", "wrench", "paint-brush", "palette", "camera", "film-strip",
+        "music-note", "game-controller", "person-simple-run", "airplane", "car", "map-trifold", "globe-hemisphere-west", "cloud",
+        "shopping-cart", "bag", "credit-card", "chart-bar", "envelope", "chat-circle", "users", "calendar",
+        "check-circle", "brain", "coffee", "fork-knife", "paw-print", "flag", "lock", "rocket",
+        "planet", "atom", "flask", "microscope", "dna", "heartbeat", "first-aid", "barbell",
+        "bicycle", "mountains", "tree", "plant", "flower", "cactus", "snowflake", "umbrella",
+        "compass", "anchor", "tent", "train", "bus", "boat", "gift", "cake",
+        "wine", "pizza", "hamburger", "cookie", "dog", "cat", "bird", "fish",
+        "bug", "butterfly", "ghost", "alien", "robot", "cpu", "database", "git-branch",
+        "shield", "key", "wallet", "bank", "coins", "piggy-bank", "receipt", "chart-line-up",
+        "archive", "files", "note", "notebook", "pencil", "pen-nib", "scissors", "ruler",
+        "puzzle-piece", "dice-five", "trophy", "medal", "crown", "target", "megaphone", "bell",
+        "clock", "hourglass", "timer", "translate", "headphones", "microphone", "video-camera", "television",
+        "monitor", "device-mobile", "laptop", "keyboard", "printer", "books", "student", "baby",
+        "couch", "bed", "sun-horizon", "cloud-rain", "waves", "drop", "campfire", "flower-lotus",
+        "smiley", "hand-heart", "handshake", "infinity", "yin-yang", "peace", "music-notes"
+    ].map(PhosphorIcons.id)
 
-    static func isSymbol(_ icon: String) -> Bool { NSImage(systemSymbolName: icon, accessibilityDescription: nil) != nil }
+    /// A drawing that takes the ink around it: one of Phosphor's, or an SF Symbol.
+    static func isSymbol(_ icon: String) -> Bool { PhosphorIcons.isIcon(icon) || NSImage(systemSymbolName: icon, accessibilityDescription: nil) != nil }
 
     /// An emoji: neither a symbol nor an image file.
     static func isEmoji(_ icon: String) -> Bool { !PageImageIcon.isImage(icon) && !isSymbol(icon) }
 
     /// Symbols as templates, taking the surrounding text color; emoji and images in their own colors.
     static func image(_ icon: String, size: CGFloat) -> NSImage {
+        if let drawn = PhosphorIcons.image(icon, side: round(size * PhosphorIcons.symbolScale)) { return drawn }
         if isSymbol(icon) { return Tokens.Symbol.image(icon, size: size) }
         if PageImageIcon.isImage(icon) { return PageImageIcon.image(icon, points: size) ?? Tokens.Symbol.image("globe", size: size) }
         return emoji(icon, size: size)
@@ -39,6 +54,8 @@ enum IconChoice {
         if PageImageIcon.isImage(icon) {
             guard let kept = PageImageIcon.image(icon, points: side) else { return pageIcon("globe") }
             image = kept
+        } else if let drawn = PhosphorIcons.image(icon, side: side) {
+            image = drawn
         } else if isSymbol(icon) {
             let symbol = Tokens.Symbol.image(icon, size: Tokens.Symbol.row)
             // A wide symbol shrinks to fit the square rather than spilling out of it.
@@ -77,8 +94,9 @@ enum IconChoice {
         let folder = Tokens.Symbol.image(open ? "folder" : "folder.fill", size: size)
         guard let icon else { return folder }
         guard isSymbol(icon) else { return emoji(icon, size: size) }
-        let glyph = NSImage(systemSymbolName: icon, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: size * 0.46, weight: .bold)) ?? NSImage()
+        let glyph = PhosphorIcons.image(icon, side: round(size * 0.46 * PhosphorIcons.symbolScale))
+            ?? NSImage(systemSymbolName: icon, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: size * 0.46, weight: .bold))
+            ?? NSImage()
         let image = NSImage(size: folder.size, flipped: false) { rect in
             folder.draw(in: rect)
             // Into the body of the folder, below its tab.
@@ -96,8 +114,9 @@ enum IconChoice {
     }
 }
 
-/// The choices in a grid, with the plain look first and a field under them that takes an emoji, or finds one by
-/// name (#163): while there's a search, the grid shows the emoji that match in the symbols' place.
+/// The choices in a grid, with the plain look first, six rows in sight and the rest a scroll away, fading out at the
+/// bottom while there's more; and a field under them that takes an emoji, or finds an icon or an emoji by name (#163):
+/// while there's a search, the grid shows what matches in the choices' place.
 final class IconGrid: NSView, NSTextFieldDelegate {
     /// What "none" looks like here: a folder, or a space's dot.
     private let noneSymbol: String
@@ -105,7 +124,12 @@ final class IconGrid: NSView, NSTextFieldDelegate {
     var onPick: ((String?) -> Void)?
 
     private var cells: [IconButton] = []
-    private let emojiField = FilledField(placeholder: String(localized: "Search or type an emoji", comment: "Placeholder of the field under the icon choices (a space's, a folder's or a page's icon): type an emoji's name to find it, or the emoji itself."))
+    private let gridScroll = NSScrollView()
+    private let gridList = FlippedView()
+    private let gridFade = CAGradientLayer()
+    /// The chosen one is brought into sight once, as the grid first shows.
+    private var showedSelected = false
+    private let emojiField = FilledField(placeholder: String(localized: "Search icons or type an emoji", comment: "Placeholder of the field under the icon choices (a space's, a folder's or a page's icon): type an icon's or an emoji's name to find it, or the emoji itself."))
     /// The emoji the field shows as the icon, if it's one: letters typed beside it start a search.
     private var shownEmoji: String?
     /// What's being searched for, as typed; nil when the field is empty or shows the icon.
@@ -115,7 +139,7 @@ final class IconGrid: NSView, NSTextFieldDelegate {
     private let resultsScroll = NSScrollView()
     private let resultsList = FlippedView()
     private var resultCells: [IconButton] = []
-    private let noResults = Label(String(localized: "No emoji found", comment: "In the icon choices, when no emoji's name matches what's typed in the field under them."),
+    private let noResults = Label(String(localized: "Nothing found", comment: "In the icon choices, when no icon's or emoji's name matches what's typed in the field under them."),
                                   font: Tokens.Font.body(), color: Tokens.Color.textTertiary)
 
     static let columns = 8
@@ -126,10 +150,11 @@ final class IconGrid: NSView, NSTextFieldDelegate {
     static let resultSide: CGFloat = 20
 
     static var width: CGFloat { CGFloat(columns) * cell + CGFloat(columns - 1) * gap }
-    static var gridHeight: CGFloat {
-        let rows = (IconChoice.symbols.count + 1 + columns - 1) / columns
-        return CGFloat(rows) * cell + CGFloat(rows - 1) * gap
-    }
+    /// The rows in sight; the rest scroll.
+    static let visibleRows = 6
+    static var gridHeight: CGFloat { CGFloat(visibleRows) * cell + CGFloat(visibleRows - 1) * gap }
+    /// An icon's drawing in its cell: as big as a filled symbol of the row's size.
+    static var iconSide: CGFloat { round(Tokens.Symbol.row * PhosphorIcons.symbolScale) }
     static var height: CGFloat { gridHeight + Tokens.Space.x3 + fieldHeight }
 
     /// `noneToolTip`: what the plain choice says it is, where that's more than no icon (a page's: its site's).
@@ -143,14 +168,24 @@ final class IconGrid: NSView, NSTextFieldDelegate {
                               toolTip: noneToolTip ?? String(localized: "No Icon", comment: "Tooltip of the choice that takes a space's or a folder's icon away."))
         if let noneImage { none.image = noneImage }
         none.onClick = { [weak self] _ in self?.pick(nil) }
-        cells = [none] + IconChoice.symbols.map { name in
-            let button = IconButton(symbol: name, size: Self.cell, symbolSize: Tokens.Symbol.row, toolTip: nil)
+        cells = [none] + IconChoice.icons.map { name in
+            let button = IconButton(symbol: "", size: Self.cell, symbolSize: Tokens.Symbol.row,
+                                    toolTip: name.dropFirst(PhosphorIcons.prefix.count).replacingOccurrences(of: "-", with: " ").capitalized)
+            button.glyph = PhosphorIcons.image(name, side: Self.iconSide)
             // Clicking the chosen one again takes it away, back to no icon (a page's own site icon).
             button.onClick = { [weak self] _ in self.map { $0.pick(Self.toggled(name, from: $0.selected)) } }
             return button
         }
         // The chosen icon is the soft card, as the chosen row is anywhere.
-        cells.forEach { $0.selectsAsCard = true; addSubview($0) }
+        cells.forEach { $0.selectsAsCard = true; gridList.addSubview($0) }
+        gridScroll.drawsBackground = false
+        gridScroll.documentView = gridList
+        gridScroll.useSlimScroller()
+        gridScroll.wantsLayer = true
+        gridScroll.layer?.mask = gridFade
+        gridScroll.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(gridScrolled), name: NSView.boundsDidChangeNotification, object: gridScroll.contentView)
+        addSubview(gridScroll)
         resultsScroll.drawsBackground = false
         resultsScroll.documentView = resultsList
         resultsScroll.useSlimScroller()
@@ -183,9 +218,11 @@ final class IconGrid: NSView, NSTextFieldDelegate {
         onPick?(icon)
     }
 
+    @objc private func gridScrolled() { SidebarView.fade(gridFade, for: gridScroll, list: gridList) }
+
     private func refresh() {
         for (i, cell) in cells.enumerated() {
-            let name: String? = i == 0 ? nil : IconChoice.symbols[i - 1]
+            let name: String? = i == 0 ? nil : IconChoice.icons[i - 1]
             cell.isSelected = name == selected || (i == 0 && selected == nil)
         }
         for (i, cell) in resultCells.enumerated() where i < results.count { cell.isSelected = results[i].emoji == selected }
@@ -194,6 +231,16 @@ final class IconGrid: NSView, NSTextFieldDelegate {
     override func layout() {
         super.layout()
         for (i, cell) in cells.enumerated() { cell.frame = Self.cellFrame(i) }
+        gridScroll.frame = NSRect(x: 0, y: 0, width: bounds.width, height: Self.gridHeight)
+        let rows = (cells.count + Self.columns - 1) / Self.columns
+        gridList.frame = NSRect(x: 0, y: 0, width: Self.width, height: CGFloat(rows) * (Self.cell + Self.gap) - Self.gap)
+        if !showedSelected, bounds.width > 0 {
+            showedSelected = true
+            if let chosen = cells.firstIndex(where: \.isSelected), chosen > 0 {
+                gridList.scrollToVisible(Self.cellFrame(chosen).insetBy(dx: 0, dy: -Self.cell))
+            }
+        }
+        SidebarView.fade(gridFade, for: gridScroll, list: gridList)
         resultsScroll.frame = NSRect(x: 0, y: 0, width: bounds.width, height: Self.gridHeight)
         layoutResults()
         let h = noResults.lineHeight
@@ -218,7 +265,7 @@ final class IconGrid: NSView, NSTextFieldDelegate {
     private func search(_ text: String?) {
         query = text
         let searching = text.map { !EmojiSearch.normalized($0).isEmpty } == true
-        cells.forEach { $0.isHidden = searching }
+        gridScroll.isHidden = searching
         resultsScroll.isHidden = !searching
         guard searching, let text else {
             results = []
@@ -236,7 +283,8 @@ final class IconGrid: NSView, NSTextFieldDelegate {
             }
             return
         }
-        results = EmojiSearch.search(text, in: index)
+        // The icons that match first, in their own ink; then the emoji.
+        results = EmojiSearch.search(text, in: PhosphorIcons.searchEntries) + EmojiSearch.search(text, in: index)
         showResults()
         noResults.isHidden = !results.isEmpty
     }
@@ -259,7 +307,13 @@ final class IconGrid: NSView, NSTextFieldDelegate {
             guard i < results.count else { continue }
             let entry = results[i]
             if cell.toolTip != entry.name {
-                cell.image = IconChoice.image(entry.emoji, size: Self.resultSide)
+                if PhosphorIcons.isIcon(entry.emoji) {
+                    cell.image = nil
+                    cell.glyph = PhosphorIcons.image(entry.emoji, side: Self.iconSide)
+                } else {
+                    cell.glyph = nil
+                    cell.image = IconChoice.image(entry.emoji, size: Self.resultSide)
+                }
                 cell.toolTip = entry.name
             }
         }

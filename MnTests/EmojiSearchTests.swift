@@ -111,7 +111,9 @@ struct EmojiSearchTests {
         _ = await withCheckedContinuation { done in EmojiSearch.index { done.resume(returning: $0) } }
         grid.type("🍕rocket")
         #expect(grid.query == "rocket")
-        #expect(grid.results.first?.emoji == "🚀")
+        // The icon that matches first, then the emoji.
+        #expect(grid.results.first?.emoji == "ph.rocket")
+        #expect(grid.results.contains { $0.emoji == "🚀" })
         // Searching changes nothing yet.
         #expect(grid.selected == "🍕")
         #expect(picked.isEmpty)
@@ -122,14 +124,16 @@ struct EmojiSearchTests {
         // Return picks the best match.
         grid.type("🍕rocket")
         #expect(grid.pickFirstResult())
-        #expect(grid.selected == "🚀" && picked == ["🚀"])
+        #expect(grid.selected == "ph.rocket" && picked == ["ph.rocket"])
         #expect(grid.query == nil)
-        // A search emptied isn't the emoji deleted; the emoji deleted is.
+        // An emoji typed is the icon. A search emptied isn't the emoji deleted; the emoji deleted is.
+        grid.type("🚀")
+        #expect(grid.selected == "🚀")
         grid.type("🚀x")
         grid.type("")
         #expect(grid.selected == "🚀")
         grid.type("🚀")
         grid.type("")
-        #expect(grid.selected == nil && picked == ["🚀", "🚀", nil])
+        #expect(grid.selected == nil && picked.first == "ph.rocket" && picked.last == .some(nil))
     }
 }
