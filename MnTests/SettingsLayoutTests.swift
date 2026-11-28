@@ -185,4 +185,19 @@ struct SettingsLayoutTests {
         #expect(field.frame.minX >= -0.5)
         #expect(button.frame.maxX <= rowWidth + 0.5, "the button sits inside the row, not past its end")
     }
+
+    /// A row carried over a list: the group lays its rows out in the order it's shown, the carried one in its room,
+    /// and back in their own order when it's let go or called off.
+    @Test func aGroupLaysItsRowsOutInTheOrderItIsShown() {
+        let group = FormGroup(frame: NSRect(x: 0, y: 0, width: 300, height: 200))
+        let rows = (0..<3).map { _ in NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 40)) }
+        rows.forEach(group.add)
+        group.layoutSubtreeIfNeeded()
+        let tops = rows.map(\.frame.minY)
+        #expect(tops == [0, 40, 80])
+        group.show(order: [rows[1], rows[2], rows[0]], animated: false)
+        #expect(rows.map(\.frame.minY) == [80, 0, 40])
+        group.show(order: nil, animated: false)
+        #expect(rows.map(\.frame.minY) == tops)
+    }
 }
