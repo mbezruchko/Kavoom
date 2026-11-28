@@ -79,6 +79,7 @@ enum DebugBridge {
                 row["webView"] = "\(ObjectIdentifier(webView).hashValue)"
                 row["pid"] = EnergyWatch.processID(of: webView) ?? -1
                 row["inWindow"] = webView.window != nil
+                row["inSight"] = webView.isInSight
                 group.enter()
                 webView.evaluateJavaScript(script) { result, _ in
                     row["page"] = result as? String ?? "no answer"

@@ -45,6 +45,9 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     lazy var findBar = FindBarController(window: self)
     lazy var desk = DeskController(window: self)
     lazy var previews = TabPreviewController(controller: self)
+    lazy var warmer = PageWarmer(card: root.card)
+    /// The tab that comes forward if the one you're in closes, drawn ahead while the pointer is on its close button.
+    private weak var closingNext: Tab?
     lazy var switcher = TabSwitcher(controller: self)
     lazy var spaceSwitcher = SpaceSwitcher(controller: self)
     /// Holding ⌘ a moment: the number on each favorite and row that ⌘ goes to.
@@ -2956,6 +2959,27 @@ extension BrowserWindowController: SidebarDelegate {
     }
     func listHover(_ tab: Tab?, row: NSView?, bookmark: Bookmark?) {
         previews.hover(tab, row: row, bookmark: bookmark)
+    }
+    func listHoverClose(_ tab: Tab, hovering: Bool) {
+        // Only closing the tab you're in brings another forward.
+        if hovering, tabManager.selectedTab === tab {
+            closingNext = tabManager.tabComingForward(ifClosing: tab)
+            warmPage(of: closingNext)
+        } else {
+            warmer.letGo(closingNext)
+            closingNext = nil
+        }
+    }
+
+    /// Draws `tab`'s page ahead of it being shown (`PageWarmer`), if it can be: a live page of its own, here and not
+    /// shown anywhere, at the size the card shows pages at now. Not a split's page, nor while the window shows a
+    /// split: the card would show it at another size.
+    func warmPage(of tab: Tab?) {
+        guard let tab, !tab.isClosed, tab.webView != nil, let selected = tabManager.selectedTab, tab !== selected,
+              tabManager.split(for: tab) == nil, tabManager.split(for: selected) == nil, tabManager.mayShow(tab),
+              !tabManager.isShownElsewhere(tab), tab.developerInEffect.size == nil, !tab.isInMiniPlayer,
+              !tab.isInPageFullScreen, window?.isVisible == true else { return }
+        warmer.warm(tab)
     }
     func listDragHoverSpace(at windowPoint: NSPoint) -> UUID? { sidebar.spaceDot(at: windowPoint) }
     func listDragEnded() {

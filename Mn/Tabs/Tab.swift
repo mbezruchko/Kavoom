@@ -1260,7 +1260,7 @@ final class Tab: NSObject {
     /// and leaves the disk alone until `keepSnapshot()`.
     func captureSnapshot(keep: Bool = true, _ completion: (() -> Void)? = nil) {
         // In the mini player its page shows only its video, on black: its picture stays as it was when you left it.
-        guard let webView, webView.window != nil, webView.bounds.width > 0, hasLoadedOnce, !isInMiniPlayer else { completion?(); return }
+        guard let webView, webView.isInSight, webView.bounds.width > 0, hasLoadedOnce, !isInMiniPlayer else { completion?(); return }
         // A PDF's picture is of Mn's viewer, as you see it (dark pages and all), not WebKit's underneath.
         if let image = pdfViewer.flatMap({ $0.window != nil ? $0.snapshot() : nil }) {
             snapshot = image
@@ -2014,7 +2014,7 @@ extension Tab: WKNavigationDelegate {
         // Back after its page stopped: why, if it's something you'd otherwise wonder about.
         if let stop = stoppedFor {
             stoppedFor = nil
-            if let text = stop.reloadedText, webView.window != nil, let controller = host as? BrowserWindowController {
+            if let text = stop.reloadedText, webView.isInSight, let controller = host as? BrowserWindowController {
                 Toast.show(text, symbol: "memorychip", duration: 5, closes: true, in: controller)
             }
         }
@@ -2031,7 +2031,7 @@ extension Tab: WKNavigationDelegate {
         // shows. The card falls back to the site's icon rather than show the wrong page.
         // One waking back onto the page in its picture keeps it, for the card to hold until the page is back.
         let wokeOntoPicture = isWaking && wakingFrom.map(TabManager.normalize) == webView.url.map(TabManager.normalize)
-        if webView.window == nil, snapshot != nil, !wokeOntoPicture {
+        if !webView.isInSight, snapshot != nil, !wokeOntoPicture {
             snapshot = nil
             SnapshotStore.remove(id)
             changed.send(.snapshot)
@@ -2087,7 +2087,7 @@ extension Tab: WKNavigationDelegate {
             let article = await Reader.isArticle(webView)
             // Read ahead only for the page you're looking at: ten links opened in the background shouldn't each be
             // parsed and have their pictures fetched. Reader still opens on any page; it just reads it then.
-            if article, webView.window != nil { Reader.prepare(webView); ReaderView.prewarm(for: webView.configuration.websiteDataStore) }
+            if article, webView.isInSight { Reader.prepare(webView); ReaderView.prewarm(for: webView.configuration.websiteDataStore) }
             guard let self, self.webView === webView, article != self.isArticle else { return }
             self.isArticle = article
             self.changed.send(.reader)
@@ -2203,7 +2203,7 @@ extension Tab: WKNavigationDelegate {
         stoppedFor = stop
         restoresPageState = pageState?.belongs(to: webView.url ?? url) == true
         // Out of sight, it waits until it's next shown: memory pressure doesn't reload every background tab at once.
-        guard webView.window != nil else {
+        guard webView.isInSight else {
             reloadWhenShown = true
             Diagnostics.note("Page stopped", site: site, "\(stop.detail), reloads when shown", isPrivate: isPrivate)
             return

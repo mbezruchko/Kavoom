@@ -488,6 +488,14 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   row in the sidebar, or its card chosen in the ⌃Tab switcher. One woken so that you never came to sleeps again on
   the next pass a minute on, its picture unchanged. Measured on a tab left asleep: a white page and the page building
   for 0.4 s (Wikipedia), 1.1 s (GitHub) and 1.6 s (YouTube) became the picture and one fade.
+- **A live tab you're about to go to** (`PageWarmer`, `PageCardView.warm`): drawn ahead, as Firefox warms a tab you
+  point at. Out of the window WebKit doesn't draw a page, so one that changed while away (a feed, a chat) paints whole
+  after the click, and the page you were on stands still meanwhile. Its holder goes into the window early, in a hidden
+  room under the card's page: WebKit draws it there as it is now, and the page stays hidden to itself (no
+  `visibilitychange`, no animation frames). Never stacked under the page instead, or at alpha 0: WebKit counts that
+  as seen. The pointer resting 0.08 s on its row, on the close button of the tab you're in (for the tab that comes
+  forward), its card chosen in the ⌃Tab switcher; at most three at once, each let go 2 s after you've moved on.
+  Measured on a heavy page changing as it waited: 45–120 ms from the switch to its first frame became 6–18 ms.
 - **A space's list in the sidebar** (`SidebarView.trade`, `keptLists`): built once, then kept. A switch never builds
   one: the list that brought the space in (the pane's, built ahead) becomes the list, scroll view and all, and the
   one left goes in the pane on the other side; a space's list out of sight stays as it was, and coming back it's

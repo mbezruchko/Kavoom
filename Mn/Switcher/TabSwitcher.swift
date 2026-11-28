@@ -410,6 +410,8 @@ final class TabSwitcher {
     private var tabs: [Tab] = []
     private var index = 0
     private var wakeWork: DispatchWorkItem?
+    /// The chosen card's tab, its page drawn ahead (`wakeChosen`).
+    private weak var warmed: Tab?
     /// Cards in a row, for ↑ and ↓.
     private var columns = 1
     private(set) var isActive = false
@@ -584,17 +586,25 @@ final class TabSwitcher {
         wakeChosen()
     }
 
-    /// The card you stop on starts its page loading if it sleeps, while you still hold Control (`Tab.wakeAhead`).
+    /// The card you stop on starts its page loading if it sleeps, while you still hold Control (`Tab.wakeAhead`). A
+    /// live one has its page drawn ahead at once (`PageWarmer`): a flick of ⌃Tab lets go a moment later.
     private func wakeChosen() {
         wakeWork?.cancel()
-        guard tabs.indices.contains(index), let manager = controller?.tabManager else { return }
+        let tab = tabs.indices.contains(index) ? tabs[index] : nil
+        if warmed !== tab {
+            controller?.warmer.letGo(warmed)
+            warmed = tab
+            controller?.warmPage(of: tab)
+        }
+        guard let tab, let manager = controller?.tabManager else { return }
         let chosen = index
-        let pages = manager.panes(of: tabs[chosen]).filter(\.isSuspended)
+        let pages = manager.panes(of: tab).filter(\.isSuspended)
         guard !pages.isEmpty else { return }
-        let work = DispatchWorkItem { [weak self] in
+        let work = DispatchWorkItem { [weak self, weak tab] in
             MainActor.assumeIsolated {
                 guard let self, self.isActive, self.index == chosen else { return }
                 pages.forEach { $0.wakeAhead() }
+                self.controller?.warmPage(of: tab)
             }
         }
         wakeWork = work
@@ -618,6 +628,8 @@ final class TabSwitcher {
         isActive = false
         showWork?.cancel()
         wakeWork?.cancel()
+        controller?.warmer.letGo(warmed)
+        warmed = nil
         // Letting go of Control is a key event of its own (flags changed), so the switcher simply goes.
         if shown { panel.dismiss(instantly: true) }
         shown = false

@@ -27,6 +27,8 @@ protocol SidebarListDelegate: AnyObject {
     func listMoveBookmark(_ id: UUID, to index: Int, in spaceID: UUID, folder: UUID?)
     func listMoveFolder(_ id: UUID, to index: Int, in spaceID: UUID, parent: UUID?)
     func listHover(_ tab: Tab?, row: NSView?, bookmark: Bookmark?)
+    /// The pointer onto or off a tab row's close button.
+    func listHoverClose(_ tab: Tab, hovering: Bool)
     func listMenu(for item: SidebarItem) -> NSMenu?
     /// The menu for several picked rows at once.
     func listMenu(forMarked items: [SidebarItem]) -> NSMenu?
@@ -87,6 +89,7 @@ extension SidebarListDelegate {
     func listMove(_ tab: Tab, to index: Int, in spaceID: UUID) { listMove(tab, to: index, in: spaceID, nesting: .fit, grouping: .fit) }
     func listDuplicate(_ tab: Tab) -> Tab? { nil }
     func listEditSpace(_ id: UUID, from anchor: NSView) {}
+    func listHoverClose(_ tab: Tab, hovering: Bool) {}
     func listUnbookmark(_ bookmarkID: UUID, to index: Int) { listUnbookmark(bookmarkID, to: index, under: nil, group: nil) }
 }
 
@@ -1030,6 +1033,10 @@ final class SidebarListView: NSView {
                 if pages.count > 1 { self?.delegate?.listClose(pages) } else { self?.delegate?.listClose(tab) }
             }
             row.onMiddleClick = row.onClose
+            row.closeButton.hoverChanged = { [weak self, weak row] hovering in
+                guard let self, let tab = row?.tab, row?.pages.count == 1 else { return }
+                self.delegate?.listHoverClose(tab, hovering: hovering && self.drag == nil)
+            }
             row.onToggleNested = { [weak self, weak row] in
                 guard let tab = row?.tab else { return }
                 self?.delegate?.listSetNestedTabsCollapsed(tab, !tab.isCollapsed)

@@ -931,6 +931,47 @@ final class PageCardView: NSView {
         DispatchQueue.main.async { [weak self] in self?.leftPicture = nil }
     }
 
+    // MARK: Pages drawn ahead
+
+    /// Where pages you're about to go to are drawn ahead (`warm`): in the window, so WebKit draws them, and hidden,
+    /// so each stays hidden to itself (no `visibilitychange`, no animation frames, nothing that waits to be seen).
+    /// A page shown from here moves into the card drawn already, and comes in a frame or two after the click
+    /// (`cover`) rather than after its whole first paint.
+    final class WarmRoom: NSView {}
+
+    private lazy var warmRoom: WarmRoom = {
+        let room = WarmRoom(frame: clip.bounds)
+        room.isHidden = true
+        room.autoresizingMask = [.width, .height]
+        clip.addSubview(room, positioned: .below, relativeTo: nil)
+        return room
+    }()
+
+    /// Draws `holder`'s page ahead, at the size it would show at in this card now. Its size stays as the card
+    /// changes (a sidebar sliding beside it would have it laid out again every frame); `show` gives it the card's.
+    /// False where it can't be: the holder is shown somewhere, or this card is mid-switch or shows a page at a size
+    /// of its own.
+    @discardableResult
+    func warm(_ holder: PageHolder) -> Bool {
+        guard holder !== self.holder, holder.superview == nil || holder.superview === warmRoom, spaceSwitch == nil,
+              pageSize == nil, bounds.width > 0, bounds.height > contentTop else { return false }
+        warmRoom.frame = clip.bounds
+        holder.autoresizingMask = []
+        holder.frame = NSRect(x: 0, y: 0, width: bounds.width, height: bounds.height - contentTop)
+        holder.pageSize = nil
+        holder.topInset = 0
+        holder.placeSizedPage()
+        if holder.superview !== warmRoom { warmRoom.addSubview(holder) }
+        return true
+    }
+
+    /// A page drawn ahead let go, unless it has been shown or taken somewhere else meanwhile.
+    func cool(_ holder: PageHolder) {
+        guard holder.superview === warmRoom else { return }
+        holder.removeFromSuperview()
+        holder.autoresizingMask = [.width, .height]
+    }
+
     // MARK: A page coming in, until it has drawn
 
     /// The picture under the page a switch brought, until the switch lands (`show`).
@@ -942,6 +983,9 @@ final class PageCardView: NSView {
     /// at once if you reach for it first.
     private var wakeToken: SignalToken?
     private var reachMonitor: Any?
+    #if DEBUG
+    private var coverStarted: CFTimeInterval = 0
+    #endif
 
     /// A page coming into the card shows at once whatever WebKit last drew of it: nothing, if it was put away a while
     /// (a blink of its plain color), or only its video on black, back from the mini player. It draws itself a moment
@@ -955,6 +999,9 @@ final class PageCardView: NSView {
     /// a scroll or typing into it shows it at once.
     private func cover(_ holder: PageHolder, of webView: WKWebView, under: [NSView], picture: NSView?, waking: Tab? = nil) {
         endCover()
+        #if DEBUG
+        coverStarted = CACurrentMediaTime()
+        #endif
         debugLog("cover \(ObjectIdentifier(holder).hashValue % 10000) under=\(under.count) picture=\(picture != nil) waking=\(waking != nil)")
         Tokens.Motion.withoutAnimation { holder.alphaValue = 0 }
         let end = DispatchWorkItem { [weak self, weak holder] in self?.endCover(holder, animated: true) }
@@ -1025,7 +1072,12 @@ final class PageCardView: NSView {
             NSEvent.removeMonitor(reachMonitor)
             self.reachMonitor = nil
         }
-        debugLog("cover end \(ObjectIdentifier(covering.holder).hashValue % 10000) animated=\(animated) in=\(covering.holder.superview === clip) shown=\(covering.holder === self.holder)")
+        #if DEBUG
+        let took = Int((CACurrentMediaTime() - coverStarted) * 1000)
+        #else
+        let took = 0
+        #endif
+        debugLog("cover end \(ObjectIdentifier(covering.holder).hashValue % 10000) animated=\(animated) in=\(covering.holder.superview === clip) shown=\(covering.holder === self.holder) after=\(took)ms")
         self.covering = nil
         covering.end.cancel()
         let shown = self.holder
@@ -1421,6 +1473,7 @@ final class PageCardView: NSView {
             // The Web Inspector docking beside a page with a size of its own makes room for itself.
             newHolder.onDockedRoomChange = { [weak self] in self?.needsLayout = true }
             if newHolder.superview !== clip {
+                debugLog("show drawn ahead=\(newHolder.superview is WarmRoom)")
                 // Coming with a switch between spaces, the page goes in only once the switch is on screen: WebKit holds
                 // the main thread until a page coming into a window has painted (tens of milliseconds, the landing's
                 // longest part), and the page is unseen for the switch's first part anyway.

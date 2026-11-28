@@ -1508,22 +1508,38 @@ final class TabManager {
     /// After closing the current tab: its opener, else the previous tab in this space, else its list neighbor. With
     /// shared tabs (#162), prefer one no other window shows; if none, show a placeholder for it.
     private func selectAfterClosing(_ closed: Tab, index: Int) {
-        let list = tabs(in: closed.spaceID)
-        let recent = recentTabs
-        let before = { (tab: Tab) in tab !== closed && tab.spaceID == closed.spaceID && !tab.isClosed }
-        if let opener = closed.opener, list.contains(where: { $0 === opener }), !isShownElsewhere(opener) {
-            select(opener, claiming: false)
-        } else if !leavesSpaceEmpty, let previous = recent.first(where: { before($0) && !isShownElsewhere($0) }) ?? recent.first(where: before) {
-            select(previous, claiming: false)
-        } else if !list.isEmpty {
-            let near = list[min(index, list.count - 1)]
-            select(isShownElsewhere(near) ? list.first { !isShownElsewhere($0) } ?? near : near, claiming: false)
-        } else if !leavesSpaceEmpty, let recent = recent.first(where: { $0.spaceID == closed.spaceID }) {
-            select(recent, claiming: false)
+        if let next = tabAfterClosing(closed, index: index, in: tabs(in: closed.spaceID)) {
+            select(next, claiming: false)
         } else {
             selectedBySpace[closed.spaceID] = nil
             selectionChanged()
         }
+    }
+
+    /// The tab chosen once `closed` has gone from `list` (its space's tabs without it), from `index`, where it was.
+    private func tabAfterClosing(_ closed: Tab, index: Int, in list: [Tab]) -> Tab? {
+        let recent = recentTabs
+        let before = { (tab: Tab) in tab !== closed && tab.spaceID == closed.spaceID && !tab.isClosed }
+        if let opener = closed.opener, list.contains(where: { $0 === opener }), !isShownElsewhere(opener) {
+            return opener
+        } else if !leavesSpaceEmpty, let previous = recent.first(where: { before($0) && !isShownElsewhere($0) }) ?? recent.first(where: before) {
+            return previous
+        } else if !list.isEmpty {
+            let near = list[min(index, list.count - 1)]
+            return isShownElsewhere(near) ? list.first { !isShownElsewhere($0) } ?? near : near
+        } else if !leavesSpaceEmpty, let recent = recent.first(where: { $0.spaceID == closed.spaceID && $0 !== closed }) {
+            return recent
+        }
+        return nil
+    }
+
+    /// The tab that comes forward if `tab`, the one you're in, closes now: none for a page of a split, whose
+    /// partner takes the window.
+    func tabComingForward(ifClosing tab: Tab) -> Tab? {
+        guard selectedTab === tab, !tab.isClosed, split(for: tab) == nil else { return nil }
+        let list = tabs(in: tab.spaceID)
+        let index = tab.bookmarkID != nil ? 0 : list.firstIndex { $0 === tab } ?? 0
+        return tabAfterClosing(tab, index: index, in: list.filter { $0 !== tab })
     }
 
     var canReopenClosedTab: Bool { !closedTabs.isEmpty }

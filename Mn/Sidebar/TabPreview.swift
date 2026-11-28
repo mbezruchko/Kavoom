@@ -148,6 +148,9 @@ final class TabPreviewController {
     private var showWork: DispatchWorkItem?
     private var hideWork: DispatchWorkItem?
     private var wakeWork: DispatchWorkItem?
+    private var warmWork: DispatchWorkItem?
+    /// The tab whose page was drawn ahead for the row under the pointer (`wakeAhead`).
+    private weak var warmedTab: Tab?
     private var refreshTimer: Timer?
     private weak var tab: Tab?
     private weak var row: NSView?
@@ -188,6 +191,7 @@ final class TabPreviewController {
             showWork?.cancel()
             showWork = nil
             wakeWork?.cancel()
+            letGoWarmed()
             scheduleHide()
             return
         }
@@ -217,17 +221,35 @@ final class TabPreviewController {
     }
 
     /// Resting on a sleeping tab's row starts its page loading, well before the click (`Tab.wakeAhead`), and makes its
-    /// picture ready for the card to hold over it meanwhile.
+    /// picture ready for the card to hold over it meanwhile. Resting on a live one has its page drawn ahead
+    /// (`PageWarmer`), and the one you left let go.
     private func wakeAhead(_ tab: Tab?, row: NSView) {
         wakeWork?.cancel()
+        warmWork?.cancel()
+        if warmedTab !== tab {
+            controller?.warmer.letGo(warmedTab)
+            warmedTab = nil
+        }
         guard let tab, let manager = controller?.tabManager else { return }
+        let warm = DispatchWorkItem { [weak self, weak row, weak tab] in
+            MainActor.assumeIsolated {
+                guard let self, let row, let tab, self.isPointer(over: row) else { return }
+                self.warmedTab = tab
+                self.controller?.warmPage(of: tab)
+            }
+        }
+        warmWork = warm
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.warmDelay, execute: warm)
         let pages = manager.panes(of: tab).filter(\.isSuspended)
         guard !pages.isEmpty else { return }
-        let work = DispatchWorkItem { [weak self, weak row] in
+        let work = DispatchWorkItem { [weak self, weak row, weak tab] in
             MainActor.assumeIsolated {
                 guard let self, let row, self.isPointer(over: row), NSEvent.pressedMouseButtons == 0 else { return }
                 PageCardView.PeekPicture.prepareAhead(pages.compactMap(\.snapshot), colorSpace: row.window?.colorSpace?.cgColorSpace)
                 pages.forEach { $0.wakeAhead() }
+                // Its new page drawn as it loads.
+                self.warmedTab = tab
+                self.controller?.warmPage(of: tab)
             }
         }
         wakeWork = work
@@ -236,6 +258,9 @@ final class TabPreviewController {
 
     /// How long the pointer rests on a row before its page wakes: past a pass over the list on the way elsewhere.
     private static let wakeDelay: TimeInterval = 0.2
+    /// How long it rests before a live page is drawn ahead: sooner, as that's only drawing what's there, and a page
+    /// takes a tenth of a second or so to draw.
+    private static let warmDelay: TimeInterval = 0.08
 
     private func present(_ tab: Tab?, bookmark: Bookmark?, row: NSView) {
         guard let controller else { return }
@@ -340,9 +365,16 @@ final class TabPreviewController {
         if !isPointer(over: row) { scheduleHide() }
     }
 
+    private func letGoWarmed() {
+        warmWork?.cancel()
+        controller?.warmer.letGo(warmedTab)
+        warmedTab = nil
+    }
+
     func hide() {
         showWork?.cancel()
         wakeWork?.cancel()
+        letGoWarmed()
         watchTimer?.invalidate()
         watchTimer = nil
         refreshTimer?.invalidate()
