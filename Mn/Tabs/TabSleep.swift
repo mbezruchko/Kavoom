@@ -9,6 +9,9 @@ import Foundation
 /// five minutes only while macOS says it's short of memory (sooner Mn's choice of tab than macOS's choice of
 /// process). Never while something you typed is still in it.
 ///
+/// Long before that, five minutes out of sight with nothing going on, an ordinary tab is held still (`freezers`):
+/// its page stops but stays, and goes on at once with no reload when you come back.
+///
 /// A favorite or pinned page sleeps as any tab does once unseen for an hour, but where tabs sleep to make room (many
 /// awake, memory short) it goes last: only once no other tab is left to sleep, and on macOS's first memory warning,
 /// which a Mac in everyday use gives often, one at a time. It's the page you keep coming back to.
@@ -31,6 +34,24 @@ nonisolated enum TabSleep {
         var keptAwake = false
         /// Loading: let it finish first (#305).
         var isLoading = false
+        /// Held still already (`Tab.freeze`).
+        var isFrozen = false
+        /// In a window though not shown: drawn ahead, or kept playing out of sight.
+        var inWindow = false
+    }
+
+    /// Out of sight this long, an ordinary tab with nothing going on is held still (`Tab.freeze`): no processor time
+    /// and about half the memory, back at once with no reload, long before it would sleep.
+    static let freezeIdle: TimeInterval = 5 * 60
+
+    /// The tabs to hold still now. Not a favorite, a pinned page or a site kept awake: pages you expect to stay
+    /// current (a mail's count, a chat), which only sleep, and late. Nor one that must stay, is loading or is in a
+    /// window.
+    static func freezers(_ tabs: [Candidate]) -> [UUID] {
+        tabs.filter {
+            !$0.mustStay && !$0.isLoading && !$0.isFrozen && !$0.inWindow && !$0.isFavorite && !$0.isPinned && !$0.keptAwake
+                && $0.unseen > freezeIdle
+        }.map(\.id)
     }
 
     /// What macOS last said of memory, within `MemoryPressure.lasts`.

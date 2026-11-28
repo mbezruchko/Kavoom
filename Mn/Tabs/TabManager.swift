@@ -2414,7 +2414,8 @@ final class TabManager {
         for window in windows {
             if let tab = window.selectedTab { selectedIDs.formUnion(window.panes(of: tab).map(\.id) + [tab.id]) }
         }
-        let live = allTabs.filter { !$0.isSuspended }
+        // Held still counts as awake: it keeps its memory, and sleeps as any awake tab does.
+        let live = allTabs.filter(\.isLoaded)
         let now = Date()
         let memory = MemoryPressure.shared.level
         let candidates = live.map {
@@ -2422,10 +2423,14 @@ final class TabManager {
                                mustStay: selectedIDs.contains($0.id) || $0.isPlayingAudio || $0.isInUse || $0.notifiesUser
                                    || $0.wokeAheadRecently,
                                hasTypedText: $0.pageState?.hasTypedText == true, isFavorite: $0.isFavorite, isPinned: $0.bookmarkID != nil,
-                               keptAwake: KeepAwake.isOn(for: $0.url), isLoading: $0.isLoading)
+                               keptAwake: KeepAwake.isOn(for: $0.url), isLoading: $0.isLoading, isFrozen: $0.isFrozen,
+                               inWindow: $0.webView?.window != nil)
         }
         let byID = Dictionary(live.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        for id in TabSleep.sleepers(candidates, awake: live.count, memory: memory) {
+        let sleepers = TabSleep.sleepers(candidates, awake: live.count, memory: memory)
+        // The rest of those long out of sight are held still meanwhile, long before they'd sleep.
+        for id in TabSleep.freezers(candidates) where !sleepers.contains(id) { byID[id]?.freeze() }
+        for id in sleepers {
             guard let tab = byID[id] else { continue }
             let unseen = now.timeIntervalSince(tab.lastActivated)
             // A site kept awake sleeps only for memory, however long unseen.
@@ -2445,7 +2450,7 @@ final class TabManager {
     /// Whether a tab on its way to sleep (TabSleep.queue) still may: it's open and awake, and no window has come to
     /// show it, alone or beside another in a split, since it was chosen.
     static func mayStillSleep(_ tab: Tab) -> Bool {
-        guard !tab.isClosed, !tab.isSuspended else { return false }
+        guard !tab.isClosed, tab.isLoaded else { return false }
         return !WindowManager.shared.controllers.contains { controller in
             guard let selected = controller.tabManager.selectedTab else { return false }
             return selected === tab || controller.tabManager.partners(of: selected).contains { $0 === tab }

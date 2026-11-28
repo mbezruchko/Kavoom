@@ -1450,6 +1450,7 @@ final class BrowserRootView: SpaceFrameView {
     static func afterNextDraw(of page: WKWebView, _ done: @escaping () -> Void) {
         let selector = NSSelectorFromString("_doAfterNextPresentationUpdate:")
         guard page.responds(to: selector) else { DispatchQueue.main.async(execute: done); return }
+        (page as? BrowserWebView)?.goesOn()
         let block: @convention(block) () -> Void = { DispatchQueue.main.async(execute: done) }
         page.perform(selector, with: block)
     }

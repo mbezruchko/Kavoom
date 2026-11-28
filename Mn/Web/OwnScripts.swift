@@ -41,6 +41,7 @@ extension WKWebView {
     /// variables (`callAsyncJavaScript`); otherwise an expression (`evaluateJavaScript`).
     func runOwnScript(_ source: String, asFunction: Bool = false, arguments: [String: Any] = [:], in frame: WKFrameInfo? = nil,
                       world: WKContentWorld = .defaultClient, completion: ((Result<Any?, Error>) -> Void)? = nil) {
+        (self as? BrowserWebView)?.goesOn()
         if Self.runsScriptsWithoutGesture, let method = method(for: Self.evaluateQuietly) {
             let done: @convention(block) (AnyObject?, NSError?) -> Void = { value, error in
                 MainActor.assumeIsolated {

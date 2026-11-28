@@ -14,6 +14,7 @@
 		0212995F30CBB97D1F16DA60 /* SaveFailure.swift in Sources */ = {isa = PBXBuildFile; fileRef = 243B7FDDC1987269DA7417FD /* SaveFailure.swift */; };
 		0434F98FBFF7EBD41E172263 /* ghostery-adblocker-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = D6BFD103A7060B8B70027740 /* ghostery-adblocker-LICENSE.txt */; };
 		0461D2793CD7B1F389C35BF7 /* DownloadRuleSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC78197B83FBCBBB688360D5 /* DownloadRuleSheet.swift */; };
+		04C4A71F9AF00CC84A2E570B /* TabFreezeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EFE6DD85A4313FDFEABFEA4 /* TabFreezeTests.swift */; };
 		04FA087E90AE8BA24AB38057 /* PasswordMenuTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC26E230821363D7DD6A968C /* PasswordMenuTests.swift */; };
 		05198A9EE3F4C7273B1B8ADF /* FormSheetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC97571A048290EC575E2D92 /* FormSheetTests.swift */; };
 		065E42ADB2740B727D9D0F6E /* WhatsNew.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CED647593E8C01E177F3D0E /* WhatsNew.swift */; };
@@ -937,6 +938,7 @@
 		9D83AD36C8D0568DB51E0C4F /* PageTranslator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageTranslator.swift; sourceTree = "<group>"; };
 		9DA9DCED8547ECA02084C82F /* MiniPlayerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiniPlayerTests.swift; sourceTree = "<group>"; };
 		9ED1A8541FD1BC727764DEAB /* SiteExtensionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiteExtensionsTests.swift; sourceTree = "<group>"; };
+		9EFE6DD85A4313FDFEABFEA4 /* TabFreezeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabFreezeTests.swift; sourceTree = "<group>"; };
 		9F46F2FE7034DDE3279FB1D3 /* LocalServerTrustTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalServerTrustTests.swift; sourceTree = "<group>"; };
 		9F49A8BCE3BE2CF533EA0246 /* MiniWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiniWindowController.swift; sourceTree = "<group>"; };
 		9F7ACA23C8F27E7622D8F8D0 /* SidebarEdgeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarEdgeTests.swift; sourceTree = "<group>"; };
@@ -1405,6 +1407,7 @@
 				167D8F9ED4CA17A1FA3806BE /* StrongPasswordTests.swift */,
 				08DA9F21B247F9DEF7C087A7 /* SystemPasswordsTests.swift */,
 				52E4D86C14AB9C76F59689AA /* TabDropIndexTests.swift */,
+				9EFE6DD85A4313FDFEABFEA4 /* TabFreezeTests.swift */,
 				FF7572E0B523A4EAB26EDDC2 /* TabGroupsTests.swift */,
 				325636C1C64B0D3BA53DED38 /* TabMuteTests.swift */,
 				EEA776FEB377FB2736B057C0 /* TabSleepTests.swift */,
@@ -2760,6 +2763,7 @@
 				2C19601913887B83353E8BA2 /* StrongPasswordTests.swift in Sources */,
 				CD706D28E59ACAA1FC8262F9 /* SystemPasswordsTests.swift in Sources */,
 				4D4BA6E8FA3F9B4AE7AFDE0C /* TabDropIndexTests.swift in Sources */,
+				04C4A71F9AF00CC84A2E570B /* TabFreezeTests.swift in Sources */,
 				0A18A4AC76DFE6D5C30A3BD1 /* TabGroupsTests.swift in Sources */,
 				0C5E5E844A495D763ABC9233 /* TabMuteTests.swift in Sources */,
 				817DC46ADE8DFDE5658D1045 /* TabSleepTests.swift in Sources */,

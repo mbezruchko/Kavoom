@@ -74,7 +74,8 @@ enum DebugBridge {
         for controller in WindowManager.shared.controllers {
             for tab in controller.tabManager.allTabs {
                 var row: [String: Any] = ["title": tab.displayTitle, "favorite": tab.isFavorite, "selected": tab === controller.tabManager.selectedTab,
-                                          "space": Library.shared.space(tab.spaceID)?.name ?? "", "alive": tab.webView != nil]
+                                          "space": Library.shared.space(tab.spaceID)?.name ?? "", "alive": tab.webView != nil,
+                                          "frozen": tab.isFrozen, "frozenPid": tab.debugFrozenWebView.flatMap { EnergyWatch.processID(of: $0) } ?? -1]
                 guard let webView = tab.webView else { rows.append(row); continue }
                 row["webView"] = "\(ObjectIdentifier(webView).hashValue)"
                 row["pid"] = EnergyWatch.processID(of: webView) ?? -1
@@ -908,6 +909,15 @@ enum DebugBridge {
             if let root = controller.settingsView { rows(root).first?.openEditor() }
         case "saveprompt": if arg == "close" { SavePasswordPrompt.debugClose() } else { SavePasswordPrompt.debugPreview(in: controller) }
         case "select": controller.tabManager.select(at: Int(arg) ?? 0)
+        // freeze <i>: holds the current space's tab <i> still now; frozenjs <i>: a script straight to its held web view.
+        case "freeze":
+            let tabs = controller.tabManager.currentTabs
+            if let i = Int(arg), tabs.indices.contains(i) { tabs[i].freeze() }
+        case "frozenjs":
+            let tabs = controller.tabManager.currentTabs
+            if let i = Int(arg), tabs.indices.contains(i) {
+                tabs[i].debugFrozenWebView?.evaluateJavaScript("document.visibilityState") { result, _ in debugLog("frozenjs => \(String(describing: result))") }
+            }
         // lightswatch <seconds> <path>: logs traffic light positions per frame and every AppKit move
         // (`TrafficLightWatch`).
         case "lightswatch":

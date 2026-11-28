@@ -12,6 +12,33 @@ struct TabSleepTests {
         TabSleep.Candidate(id: UUID(), unseen: unseen, mustStay: mustStay, hasTypedText: typed)
     }
 
+    @Test func aTabOutOfSightFiveMinutesWithNothingGoingOnIsHeldStill() {
+        let idle = tab(6 * minute)
+        #expect(TabSleep.freezers([idle, tab(4 * minute)]) == [idle.id])
+        // Typed text stays as it was in a page held still.
+        let typed = tab(6 * minute, typed: true)
+        #expect(TabSleep.freezers([typed]) == [typed.id])
+    }
+
+    @Test func onlyAnOrdinaryTabWithNothingGoingOnIsHeldStill() {
+        let unseen = 30 * minute
+        let kept: [TabSleep.Candidate] = [
+            tab(unseen, mustStay: true),
+            TabSleep.Candidate(id: UUID(), unseen: unseen, mustStay: false, hasTypedText: false, isFavorite: true),
+            TabSleep.Candidate(id: UUID(), unseen: unseen, mustStay: false, hasTypedText: false, isPinned: true),
+            TabSleep.Candidate(id: UUID(), unseen: unseen, mustStay: false, hasTypedText: false, keptAwake: true),
+            TabSleep.Candidate(id: UUID(), unseen: unseen, mustStay: false, hasTypedText: false, isLoading: true),
+            TabSleep.Candidate(id: UUID(), unseen: unseen, mustStay: false, hasTypedText: false, isFrozen: true),
+            TabSleep.Candidate(id: UUID(), unseen: unseen, mustStay: false, hasTypedText: false, inWindow: true),
+        ]
+        #expect(TabSleep.freezers(kept).isEmpty)
+    }
+
+    @Test func aTabHeldStillStillSleepsAfterAnHour() {
+        let held = TabSleep.Candidate(id: UUID(), unseen: 61 * minute, mustStay: false, hasTypedText: false, isFrozen: true)
+        #expect(TabSleep.sleepers([held], awake: 2, memory: .normal) == [held.id])
+    }
+
     @Test func aTabUnseenForLessThanAnHourStaysAwake() {
         // Fifteen minutes put it to sleep before: a forum you went back to was loading again every time.
         #expect(TabSleep.sleepers([tab(16 * minute), tab(59 * minute)], awake: 3, memory: .normal).isEmpty)

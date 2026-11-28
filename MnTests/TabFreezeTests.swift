@@ -1,0 +1,95 @@
+import AppKit
+import Testing
+import WebKit
+@testable import Mn
+
+/// A tab held still out of sight (`Tab.freeze`): out of Mn's reach meanwhile, back as the same page, and never brought
+/// down by something that still calls on it (WebKit raises an exception on a page it holds still).
+@MainActor
+struct TabFreezeTests {
+    private func loadedTab() async throws -> (Tab, BrowserWebView) {
+        let tab = Tab(url: nil, spaceID: UUID())
+        let webView = tab.ensureWebView()
+        webView.loadHTMLString("<p>held</p><script>window.n = 0; setInterval(() => n++, 50)</script>", baseURL: nil)
+        for _ in 0..<100 where !tab.hasLoadedOnce || webView.isLoading { try await Task.sleep(for: .milliseconds(50)) }
+        try #require(tab.hasLoadedOnce && !webView.isLoading)
+        try #require(webView.canFreeze)
+        return (tab, webView)
+    }
+
+    @Test func aTabHeldStillHasNoWebViewYetCountsAsLoaded() async throws {
+        let (tab, webView) = try await loadedTab()
+        tab.freeze()
+        try #require(tab.isFrozen)
+        #expect(tab.webView == nil)
+        #expect(tab.isLoaded)
+        #expect(tab.isSuspended)
+        // Wanted again, it's the same page, not a new one.
+        #expect(tab.ensureWebView() === webView)
+        #expect(!tab.isFrozen)
+        tab.close()
+    }
+
+    @Test func aPageHeldStillKeepsItsHistoryForTheSessionAndUndo() async throws {
+        let (tab, webView) = try await loadedTab()
+        let before = try #require(tab.interactionStateForSaving)
+        tab.freeze()
+        try #require(tab.isFrozen)
+        // Read without letting it go on: the session and a closed tab's record keep its back and forward pages.
+        #expect(tab.interactionStateForSaving == before)
+        #expect(tab.isFrozen)
+        #expect(tab.ensureWebView() === webView)
+        tab.close()
+    }
+
+    @Test func aScriptStraightToAPageHeldStillLetsItGoOn() async throws {
+        let (tab, webView) = try await loadedTab()
+        tab.freeze()
+        try #require(tab.isFrozen)
+        try await Task.sleep(for: .milliseconds(300))
+        let answer = try await webView.evaluateJavaScript("1 + 1")
+        #expect(answer as? Int == 2)
+        #expect(!tab.isFrozen)
+        #expect(tab.webView === webView)
+        tab.close()
+    }
+
+    @Test func closingOrSleepingAPageHeldStillLetsItGoFirst() async throws {
+        let (tab, _) = try await loadedTab()
+        tab.freeze()
+        try #require(tab.isFrozen)
+        try await Task.sleep(for: .milliseconds(200))
+        tab.close()
+        #expect(!tab.isFrozen)
+        #expect(tab.webView == nil)
+    }
+
+    @Test func aPageWhoseProcessEndsWhileHeldStillIsLetGoAndComesBackAfresh() async throws {
+        let (tab, webView) = try await loadedTab()
+        let pid = try #require(EnergyWatch.processID(of: webView))
+        tab.freeze()
+        try #require(tab.isFrozen)
+        try await Task.sleep(for: .milliseconds(200))
+        kill(pid, SIGKILL)
+        for _ in 0..<60 where tab.isFrozen { try await Task.sleep(for: .milliseconds(50)) }
+        // WebKit holds that web view still for good: the tab lets it go, untouched, and comes back as from sleep.
+        #expect(!tab.isFrozen)
+        #expect(tab.webView == nil)
+        #expect(webView.superview == nil)
+        #expect(tab.interactionStateForSaving != nil)
+        let again = tab.ensureWebView()
+        #expect(again !== webView)
+        tab.close()
+    }
+
+    @Test func aPageInAWindowIsntHeldStill() async throws {
+        let (tab, webView) = try await loadedTab()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView?.addSubview(try #require(tab.pageHolder))
+        tab.freeze()
+        #expect(!tab.isFrozen)
+        #expect(tab.webView === webView)
+        tab.pageHolder?.removeFromSuperview()
+        tab.close()
+    }
+}

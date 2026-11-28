@@ -56,6 +56,7 @@ final class PageFind: NSObject {
 
     /// The web view's own finder: kept with it, as WebKit holds its find delegate weakly.
     private static func finder(for webView: WKWebView) -> PageFind {
+        (webView as? BrowserWebView)?.goesOn()
         if let finder = objc_getAssociatedObject(webView, &finderKey) as? PageFind { return finder }
         let finder = PageFind(webView: webView)
         objc_setAssociatedObject(webView, &finderKey, finder, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)

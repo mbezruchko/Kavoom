@@ -402,6 +402,154 @@ final class BrowserWebView: WKWebView {
         BrowserWebView.pending = (disposition, Source(value: self), Date().addingTimeInterval(3))
         NSApp.sendAction(action, to: original.target, from: original)
     }
+
+    // MARK: Held still
+
+    /// Held still by its tab (`Tab.freeze`).
+    private(set) var isFrozen = false
+
+    private static let suspendPage = NSSelectorFromString("_suspendPage:")
+    private static let resumePage = NSSelectorFromString("_resumePage:")
+    private typealias WithResult = @convention(c) (AnyObject, Selector, @escaping @convention(block) (Bool) -> Void) -> Void
+
+    /// WebKit can hold a page still (not public API): false where it can't.
+    var canFreeze: Bool { responds(to: Self.suspendPage) && responds(to: Self.resumePage) }
+
+    /// Holds the page still: its scripts, timers and animations stop where they are. `done` says whether WebKit did.
+    func freeze(_ done: @escaping @MainActor (Bool) -> Void) {
+        guard canFreeze, !isFrozen else { done(false); return }
+        isFrozen = true
+        unsafeBitCast(method(for: Self.suspendPage), to: WithResult.self)(self, Self.suspendPage) { ok in
+            MainActor.assumeIsolated { done(ok) }
+        }
+    }
+
+    /// Lets a page held still go on, as it was. WebKit takes calls on it again at once, before it says it has; `done`
+    /// says whether it did (not for one whose process has ended, held still for good).
+    func unfreeze(_ done: (@MainActor (Bool) -> Void)? = nil) {
+        guard isFrozen else { return }
+        isFrozen = false
+        unsafeBitCast(method(for: Self.resumePage), to: WithResult.self)(self, Self.resumePage) { ok in
+            MainActor.assumeIsolated { done?(ok) }
+        }
+    }
+
+    // WebKit raises an exception on nearly every call to a page it holds still, which ends the app. Mn keeps a frozen
+    // page out of reach (its tab has no web view meanwhile), and each call here lets the page go on first, for
+    // whatever still holds it (a page script's list of pages, an extension).
+    func goesOn() {
+        guard isFrozen else { return }
+        #if DEBUG
+        debugLog("goesOn \(owner?.url?.host() ?? "?") from \(Thread.callStackSymbols.dropFirst(2).prefix(4).map { $0.split(separator: " ", omittingEmptySubsequences: true).dropFirst(3).joined(separator: " ") })")
+        #endif
+        if owner?.thaw(self) != true { unfreeze() }
+    }
+
+    override func evaluateJavaScript(_ javaScriptString: String, completionHandler: (@MainActor (Any?, (any Error)?) -> Void)? = nil) {
+        goesOn()
+        super.evaluateJavaScript(javaScriptString, completionHandler: completionHandler)
+    }
+    override func __evaluateJavaScript(_ javaScriptString: String, inFrame frame: WKFrameInfo?, in contentWorld: WKContentWorld, completionHandler: (@MainActor (Any?, (any Error)?) -> Void)? = nil) {
+        goesOn()
+        super.__evaluateJavaScript(javaScriptString, inFrame: frame, in: contentWorld, completionHandler: completionHandler)
+    }
+    override func __callAsyncJavaScript(_ functionBody: String, arguments: [String: Any]? = nil, inFrame frame: WKFrameInfo?, in contentWorld: WKContentWorld, completionHandler: (@MainActor (Any?, (any Error)?) -> Void)? = nil) {
+        goesOn()
+        super.__callAsyncJavaScript(functionBody, arguments: arguments, inFrame: frame, in: contentWorld, completionHandler: completionHandler)
+    }
+    override func load(_ request: URLRequest) -> WKNavigation? { goesOn(); return super.load(request) }
+    override func loadHTMLString(_ string: String, baseURL: URL?) -> WKNavigation? { goesOn(); return super.loadHTMLString(string, baseURL: baseURL) }
+    override func loadFileURL(_ URL: URL, allowingReadAccessTo readAccessURL: URL) -> WKNavigation? {
+        goesOn()
+        return super.loadFileURL(URL, allowingReadAccessTo: readAccessURL)
+    }
+    override func loadFileRequest(_ request: URLRequest, allowingReadAccessTo readAccessURL: URL) -> WKNavigation {
+        goesOn()
+        return super.loadFileRequest(request, allowingReadAccessTo: readAccessURL)
+    }
+    override func loadSimulatedRequest(_ request: URLRequest, response: URLResponse, responseData data: Data) -> WKNavigation {
+        goesOn()
+        return super.loadSimulatedRequest(request, response: response, responseData: data)
+    }
+    override func loadSimulatedRequest(_ request: URLRequest, responseHTML string: String) -> WKNavigation {
+        goesOn()
+        return super.loadSimulatedRequest(request, responseHTML: string)
+    }
+    override func go(to item: WKBackForwardListItem) -> WKNavigation? { goesOn(); return super.go(to: item) }
+    override func goBack() -> WKNavigation? { goesOn(); return super.goBack() }
+    override func goForward() -> WKNavigation? { goesOn(); return super.goForward() }
+    override func reload() -> WKNavigation? { goesOn(); return super.reload() }
+    override func reloadFromOrigin() -> WKNavigation? { goesOn(); return super.reloadFromOrigin() }
+    override func stopLoading() { goesOn(); super.stopLoading() }
+    override func pauseAllMediaPlayback(completionHandler: (@MainActor () -> Void)? = nil) {
+        goesOn()
+        super.pauseAllMediaPlayback(completionHandler: completionHandler)
+    }
+    override func setAllMediaPlaybackSuspended(_ suspended: Bool, completionHandler: (@MainActor () -> Void)? = nil) {
+        goesOn()
+        super.setAllMediaPlaybackSuspended(suspended, completionHandler: completionHandler)
+    }
+    override func closeAllMediaPresentations(completionHandler: (@MainActor () -> Void)? = nil) {
+        goesOn()
+        super.closeAllMediaPresentations(completionHandler: completionHandler)
+    }
+    override func requestMediaPlaybackState(completionHandler: @escaping @MainActor (WKMediaPlaybackState) -> Void) {
+        goesOn()
+        super.requestMediaPlaybackState(completionHandler: completionHandler)
+    }
+    override func setCameraCaptureState(_ state: WKMediaCaptureState, completionHandler: (@MainActor () -> Void)? = nil) {
+        goesOn()
+        super.setCameraCaptureState(state, completionHandler: completionHandler)
+    }
+    override func setMicrophoneCaptureState(_ state: WKMediaCaptureState, completionHandler: (@MainActor () -> Void)? = nil) {
+        goesOn()
+        super.setMicrophoneCaptureState(state, completionHandler: completionHandler)
+    }
+    override func takeSnapshot(with snapshotConfiguration: WKSnapshotConfiguration?, completionHandler: @escaping @MainActor (NSImage?, (any Error)?) -> Void) {
+        goesOn()
+        super.takeSnapshot(with: snapshotConfiguration, completionHandler: completionHandler)
+    }
+    override func startDownload(using request: URLRequest, completionHandler: @escaping @MainActor (WKDownload) -> Void) {
+        goesOn()
+        super.startDownload(using: request, completionHandler: completionHandler)
+    }
+    override func resumeDownload(fromResumeData resumeData: Data, completionHandler: @escaping @MainActor (WKDownload) -> Void) {
+        goesOn()
+        super.resumeDownload(fromResumeData: resumeData, completionHandler: completionHandler)
+    }
+    override func setMagnification(_ magnification: CGFloat, centeredAt point: CGPoint) {
+        goesOn()
+        super.setMagnification(magnification, centeredAt: point)
+    }
+    override var magnification: CGFloat {
+        get { super.magnification }
+        set { goesOn(); super.magnification = newValue }
+    }
+    override var pageZoom: CGFloat {
+        get { super.pageZoom }
+        set { goesOn(); super.pageZoom = newValue }
+    }
+    override var customUserAgent: String? {
+        get { super.customUserAgent }
+        set { goesOn(); super.customUserAgent = newValue }
+    }
+    override var mediaType: String? {
+        get { super.mediaType }
+        set { goesOn(); super.mediaType = newValue }
+    }
+    override var isInspectable: Bool {
+        get { super.isInspectable }
+        set { goesOn(); super.isInspectable = newValue }
+    }
+    override var interactionState: Any? {
+        get { super.interactionState }
+        set { goesOn(); super.interactionState = newValue }
+    }
+    /// What Mn sets by key: the view scale (`PageCardView.apply`) among them.
+    nonisolated override func setValue(_ value: Any?, forKey key: String) {
+        if Thread.isMainThread { MainActor.assumeIsolated { goesOn() } }
+        super.setValue(value, forKey: key)
+    }
 }
 
 // MARK: - Pictures of the window
@@ -425,6 +573,7 @@ extension WKWebView {
     @discardableResult
     func afterNextPresentation(_ done: @escaping @MainActor () -> Void) -> Bool {
         guard responds(to: Self.afterPresentation) else { return false }
+        (self as? BrowserWebView)?.goesOn()
         typealias After = @convention(c) (AnyObject, Selector, @escaping @convention(block) () -> Void) -> Void
         unsafeBitCast(method(for: Self.afterPresentation), to: After.self)(self, Self.afterPresentation) {
             MainActor.assumeIsolated { done() }
@@ -455,6 +604,7 @@ extension WKWebView {
 
     func togglePictureInPicture() {
         guard canTogglePictureInPicture || isPictureInPictureActive else { return }
+        (self as? BrowserWebView)?.goesOn()
         perform(Self.toggle)
         PictureInPicture.floatSoon()
     }

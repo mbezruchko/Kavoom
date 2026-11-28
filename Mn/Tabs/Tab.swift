@@ -191,6 +191,7 @@ final class Tab: NSObject {
     /// Rebuilds the page in another profile: that profile's sign-ins and extensions, the same back and forward
     /// list. What the page held that wasn't saved (a form half filled in) is lost, as on a reload.
     private func rehome(to new: Profile) {
+        thaw()
         let wasLive = webView != nil
         // The profile it leaves hears it close, whether or not its extensions were ever told it opened: they may
         // know it from having listed it.
@@ -344,8 +345,82 @@ final class Tab: NSObject {
 
     /// Its page is running: a web view is there. Not while it sleeps, nor for a tab restored after a relaunch until
     /// it's shown or something loads it. What every place that draws a tab tells "not running" from (#205).
-    var isLoaded: Bool { webView != nil }
-    var isSuspended: Bool { !isLoaded }
+    var isLoaded: Bool { webView != nil || frozenWebView != nil }
+    /// Not running: asleep, not loaded yet, or held still (`isFrozen`). `ensureWebView` brings it back.
+    var isSuspended: Bool { webView == nil }
+
+    // MARK: Held still
+
+    /// Its page held still out of sight (`freeze`), out of reach meanwhile.
+    private var frozenWebView: BrowserWebView?
+    var isFrozen: Bool { frozenWebView != nil }
+    #if DEBUG
+    var debugFrozenWebView: BrowserWebView? { frozenWebView }
+    #endif
+
+    /// Holds its page still while it's out of sight: its scripts, timers and animations stop where they are, and
+    /// WebKit gives back what it can (a busy page's processor time, about half its memory), while the page stays as
+    /// it was. Back at once when it's wanted (`thaw`), with no reload. Meanwhile the tab has no web view, as one
+    /// asleep hasn't, so nothing in Mn calls on the page (WebKit would raise an exception); anything that still
+    /// holds the web view itself lets the page go on first (`BrowserWebView.goesOn`).
+    func freeze() {
+        guard let webView, mayFreeze(webView) else { return }
+        self.webView = nil
+        frozenWebView = webView
+        webView.freeze { [weak self, weak webView] ok in
+            guard !ok, let self, let webView, self.frozenWebView === webView else { return }
+            self.thaw()
+        }
+        changed.send(.webView)
+    }
+
+    /// Only a page with nothing going on that you'd miss: loaded and done loading, in no window (not shown, drawn
+    /// ahead or kept playing out of sight), no sound, call or floating video, and not one Mn reads itself (a PDF in
+    /// its viewer, an extension's page, a development page that reloads as you edit, one being inspected).
+    private func mayFreeze(_ webView: BrowserWebView) -> Bool {
+        guard webView.canFreeze, !isClosed, hasLoadedOnce, !webView.isLoading, webView.window == nil, pageHolder?.window == nil else { return false }
+        guard !isPlayingAudio, !isInUse, !isInMiniPlayer, !isInPageFullScreen, pdfViewer == nil, !isDevelopment else { return false }
+        return !Self.isExtensionPage(url) && webView.fullscreenState == .notInFullscreen && !WebInspector.isVisible(webView)
+    }
+
+    /// Its page held still goes on, as it was. False if it wasn't held still.
+    @discardableResult
+    func thaw(_ page: BrowserWebView? = nil) -> Bool {
+        guard let frozen = frozenWebView, page == nil || page === frozen else { return false }
+        frozenWebView = nil
+        frozen.unfreeze { [weak self, weak frozen] ok in
+            guard !ok, let self, let frozen, self.webView === frozen else { return }
+            self.letGoUntouched(frozen)
+        }
+        webView = frozen
+        changed.send(.webView)
+        return true
+    }
+
+    /// A page held still whose process ended stays held still for good: WebKit refuses every call on it (a reload
+    /// too), so it's let go without one, and the tab comes back as from sleep, where it was, when it's next shown.
+    private func letGoUntouched(_ page: BrowserWebView) {
+        pendingInteractionState = page.interactionState as? Data
+        if frozenWebView === page { frozenWebView = nil }
+        if webView === page { webView = nil }
+        observations.forEach { $0.invalidate() }
+        observations = []
+        if observingAudio {
+            page.removeObserver(self, forKeyPath: "_isPlayingAudio")
+            observingAudio = false
+        }
+        page.navigationDelegate = nil
+        page.uiDelegate = nil
+        page.owner = nil
+        page.removeFromSuperview()
+        PageRetirement.retire(page)
+        isAsleep = true
+        isLoading = false
+        isLeavingPage = false
+        isPlayingAudio = false
+        forgetPageErrors()
+        changed.send(.webView)
+    }
     /// Came back with the session after a relaunch and hasn't loaded since: its hover card says so, rather than
     /// that it was put to sleep.
     var isRestored = false
@@ -516,6 +591,7 @@ final class Tab: NSObject {
     @discardableResult
     func ensureWebView() -> BrowserWebView {
         if let webView { return webView }
+        if thaw(), let webView { return webView }
         isAsleep = false
         isRestored = false
         sleptForEnergy = false
@@ -629,6 +705,8 @@ final class Tab: NSObject {
     /// Releases the web view but keeps everything needed to bring it back. Not while something you typed is in it.
     /// `because`: why, for Help › Report a Problem.
     func suspend(because reason: String? = nil) {
+        // Held still, it goes on for the moment it takes to read where you were on it and let it go.
+        thaw()
         guard let webView, !isPlayingAudio, !isInMiniPlayer else { return }
         sleepTicket += 1
         let ticket = sleepTicket
@@ -749,6 +827,7 @@ final class Tab: NSObject {
     /// `keepingSnapshot`: its window closed but the tab may come back (reopening the last window), so its
     /// thumbnail stays until the next save prunes what isn't kept.
     func close(keepingSnapshot: Bool = false) {
+        thaw()
         isClosed = true
         pageState = nil
         for tab in openedHere.allObjects where !tab.canGoBack { tab.changed.send(.navigation) }
@@ -799,7 +878,8 @@ final class Tab: NSObject {
     var scrolledSinceSave = false
 
     var interactionStateForSaving: Data? {
-        if let webView { return webView.interactionState as? Data }
+        // A page held still says it as well, and without being let go on.
+        if let page = webView ?? frozenWebView { return page.interactionState as? Data }
         return pendingInteractionState
     }
 
@@ -2197,6 +2277,11 @@ extension Tab: WKNavigationDelegate {
     }
 
     private func pageStopped(_ webView: WKWebView, reason: Int?) {
+        if let frozen = frozenWebView, webView === frozen {
+            letGoUntouched(frozen)
+            Diagnostics.note("Page stopped", site: url?.host(), "held still, comes back when shown", isPrivate: isPrivate)
+            return
+        }
         finishWaking()
         let stop = PageStop(webKitReason: reason, lowOnMemoryAgo: MemoryPressure.shared.warningAgo)
         let site = (url ?? webView.url)?.host()
@@ -2583,6 +2668,7 @@ extension WKWebView {
     func setPageAudioMuted(_ muted: Bool) -> Bool? {
         let set = NSSelectorFromString("_setPageMuted:")
         guard responds(to: set) else { return nil }
+        (self as? BrowserWebView)?.goesOn()
         let flags = Self.mutedFlags(pageMutedState ?? 0, audioMuted: muted)
         typealias SetMuted = @convention(c) (AnyObject, Selector, Int) -> Void
         unsafeBitCast(method(for: set), to: SetMuted.self)(self, set, flags)

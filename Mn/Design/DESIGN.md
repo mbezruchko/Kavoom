@@ -488,6 +488,16 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   row in the sidebar, or its card chosen in the ⌃Tab switcher. One woken so that you never came to sleeps again on
   the next pass a minute on, its picture unchanged. Measured on a tab left asleep: a white page and the page building
   for 0.4 s (Wikipedia), 1.1 s (GitHub) and 1.6 s (YouTube) became the picture and one fade.
+- **A tab held still** (`Tab.freeze`, `TabSleep.freezers`): between running and asleep. Out of sight five minutes with
+  nothing going on (no sound, call or floating video, no notifications from its site, no load under way; not a
+  favorite, a pinned page or a site kept awake, which you expect to stay current), its page is held still: its scripts, timers
+  and animations stop where they are. Measured on a busy page: 47% of a core and 197 MB became under 2% and 81 MB.
+  Nothing marks it in the sidebar, as nothing about it is lost: chosen, it goes on at once as it was, with no reload
+  and no picture standing in, and it still sleeps after the hour as any tab does. WebKit (`_suspendPage:`, not public
+  API) raises an exception on nearly every call to a page it holds still, so the tab has no web view meanwhile, as
+  one asleep hasn't, and whatever still holds the web view itself lets the page go on before calling it
+  (`BrowserWebView.goesOn`). A page let go on gets a `pageshow` and a brief `visibilitychange`, so it's done only as
+  it's wanted.
 - **A live tab you're about to go to** (`PageWarmer`, `PageCardView.warm`): drawn ahead, as Firefox warms a tab you
   point at. Out of the window WebKit doesn't draw a page, so one that changed while away (a feed, a chat) paints whole
   after the click, and the page you were on stands still meanwhile. Its holder goes into the window early, in a hidden
