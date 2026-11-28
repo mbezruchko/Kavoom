@@ -1141,6 +1141,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private let defaultStatus = StatusLabel(String(localized: "Mn is your default browser", comment: "In Settings › General, in place of Set as Default once it's done."))
     private let blockingToggle = Toggle()
     private let webRTCToggle = Toggle()
+    private let pagesAheadToggle = Toggle()
     private let javaScript = DropdownButton()
     private let downloadsAskToggle = Toggle()
     private let cookieBanners = DropdownButton()
@@ -1757,6 +1758,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         }
         // Open pages keep their setting until reload (`WebRTCProtection`).
         webRTCToggle.onChange = { on in WebRTCProtection.isOn = on }
+        pagesAheadToggle.onChange = { on in LinkPrefetch.isOn = on }
         // Same for JavaScript (#282): applies on reload.
         javaScript.options = [SitePanel.javaScriptAllowed, SitePanel.javaScriptNotAllowed].map { DropdownButton.Option(title: $0) }
         javaScript.onSelect = { index in SiteJavaScript.isAllowed = index == 0 }
@@ -2680,6 +2682,13 @@ final class SettingsView: NSView, NSTextFieldDelegate {
                                     control: javaScript)
         javaScriptRow.keywords = String(localized: "javascript js scripts disable block noscript privacy", comment: "Words that find the JavaScript setting with Find a setting in Settings. Not shown.")
         blockingGroup.add(javaScriptRow)
+        pagesAheadToggle.isOn = LinkPrefetch.isOn
+        let pagesAheadRow = FormRow(title: String(localized: "Load pages ahead", comment: "A setting in Settings › Privacy: Mn fetches the page a link goes to while the pointer rests on it."),
+                                    detail: String(localized: "While the pointer rests on a link to the same site, Mn fetches its page so it opens at once. Other sites never hear of it.",
+                                                   comment: "Explanation under “Load pages ahead” in Settings › Privacy."),
+                                    control: pagesAheadToggle)
+        pagesAheadRow.keywords = String(localized: "preload prefetch speed fast instant links hover pages", comment: "Words that find the Load pages ahead setting with Find a setting in Settings. Not shown.")
+        blockingGroup.add(pagesAheadRow)
     }
 
     private func reloadPasswords() {
@@ -3764,6 +3773,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         defaultButton.isHidden = isDefault
         blockingToggle.isOn = ContentBlocker.isEnabled
         webRTCToggle.isOn = WebRTCProtection.isOn
+        pagesAheadToggle.isOn = LinkPrefetch.isOn
         javaScript.selectedIndex = SiteJavaScript.isAllowed ? 0 : 1
         cookieBanners.selectedIndex = CookieBanners.Mode.allCases.firstIndex(of: CookieBanners.mode) ?? 0
         pipToggle.isOn = PictureInPicture.followsTabs

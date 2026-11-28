@@ -64,10 +64,10 @@ enum FeatureFlags {
     private static let key = "WebKitFeatureFlags"
 
     /// Flags Mn sets differently from WebKit on every page, Developer Mode or not; Settings shows them as the
-    /// default. None now: PreferPageRenderingUpdatesNear60FPS stays on, as in Safari. Pages draw near 60 fps while
-    /// scrolling stays at the screen's rate; drawing a heavy page at 120 left the GPU too little for the scrolling on a
-    /// 5K display.
-    static let ownDefaults: [String: Bool] = [:]
+    /// default. Speculation Rules prefetch, while Load pages ahead is on (`LinkPrefetch`).
+    /// PreferPageRenderingUpdatesNear60FPS stays on, as in Safari: pages draw near 60 fps while scrolling stays at the
+    /// screen's rate; drawing a heavy page at 120 left the GPU too little for the scrolling on a 5K display.
+    static var ownDefaults: [String: Bool] { LinkPrefetch.isOn ? [LinkPrefetch.flag: true] : [:] }
 
     /// The flags you can change, the ones WebKit keeps to itself left out; nil when there's no list to show.
     static var flags: [Flag]? {

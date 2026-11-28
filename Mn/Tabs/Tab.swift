@@ -2487,6 +2487,7 @@ extension Tab: WKUIDelegate {
     /// Reported by our hover script: the link under the pointer, or nil.
     func hoveredLinkChanged(_ url: URL?) {
         host?.tab(self, hoveringLink: url)
+        LinkPrefetch.hovered(url, on: webView?.url, in: webView)
     }
 
     /// The floating video's Return button. WebKit puts the video back only once its page is on screen, and asks the
