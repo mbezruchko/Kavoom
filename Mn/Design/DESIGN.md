@@ -223,7 +223,8 @@ One look for each state, everywhere:
   room it holds still, and only past the middle of the next row does the room move on (`SidebarListView.makeRoom`).
   Resting on a row's middle to open the two side by side, or on a folder or group to go in it, the rows hold still
   under the pointer. Off the list they close up; let go, the row takes the room's place as the copy lands on it.
-  Something carried in from elsewhere (another window's tab) still shows the line.
+  Something carried in from elsewhere makes room the same way (`externalHover`): a favorite pulled out of its grid
+  (its row faint in the room, as the row it will be), another window's tab or pinned page, a pane's strip.
 - A favorite moved within its grid does the same (`FavoritesView.aimMoving`): its faint tile goes into the place of
   the favorite the pointer has gone past, out its far side (the middle is for opening the two side by side; where
   they can't be, past its middle), the rest gliding round it; in its own place or on a middle nothing moves, and off
@@ -444,8 +445,8 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   reads over any page: near the zone's top, or its bottom while the pointer is in its upper half, clear of what hangs
   under the pointer.
 - **Windows** (#167): each window has its own tabs, as in Chrome and Safari; pinned tabs and favorites are every
-  window's. A tab dragged out of the sidebar follows the drag-and-drop model: its row stays faint, and over another
-  window's sidebar that list's line shows where it lands. Let go there, or over that window's page, and it moves in,
+  window's. A tab dragged out of the sidebar follows the drag-and-drop model: over another window's sidebar that
+  list makes room where it lands, its row faint in the room. Let go there, or over that window's page, and it moves in,
   on screen; let go outside Mn and it becomes a window of its own (with ⌥, Mn Mini). The page moves as it is,
   never reloaded, a split or tile group whole. A window a move leaves with no tabs closes, unless it's the only one,
   and one ⌘Z in the window they went to sends them back. A private window keeps its tabs to itself.

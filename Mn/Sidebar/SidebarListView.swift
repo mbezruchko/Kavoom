@@ -429,7 +429,13 @@ final class SidebarListView: NSView {
         defer { followMarks(); pinHeader() }
         guard drag == nil else { return }
         items = buildItems()
-        apply(items: items, animated: animated)
+        // Something carried in over it: the rows stay parted for it.
+        if let external {
+            shownRoom = nil
+            layRoom(at: (external.section, external.index), carried: [], pointX: external.pointX, picture: externalPicture, animated: animated)
+        } else {
+            apply(items: items, animated: animated)
+        }
     }
 
     private func apply(items displayed: [SidebarItem], animated: Bool) {
@@ -1845,23 +1851,36 @@ final class SidebarListView: NSView {
 
     /// Something from elsewhere hovering this list: the line shows where it would land (nil to hide it).
     /// `allowsPinned`: what's carried can land among the pinned tabs too (a favorite), not only among the tabs.
-    func externalHover(at screenPoint: NSPoint?, allowsPinned: Bool = false) {
+    /// Something carried in from elsewhere (a favorite, another window's tab, a pane) is over the list at this point on
+    /// screen, or (nil) no longer: the rows part for it where it would land, as they do for one of their own
+    /// (`makeRoom`), with `picture` faint in the room.
+    func externalHover(at screenPoint: NSPoint?, allowsPinned: Bool = false, picture: NSImage? = nil) {
         var landing: (section: Section, index: Int, pointX: CGFloat)?
         if let screenPoint, let window {
             let point = convert(window.convertPoint(fromScreen: screenPoint), from: nil)
-            let (section, index) = target(at: point.y, allowsPinned: allowsPinned, carried: [])
+            let (section, index) = externalTarget(at: point, allowsPinned: allowsPinned)
             landing = (section, index, point.x)
         }
         guard landing?.section != external?.section || landing?.index != external?.index || landing?.pointX != external?.pointX else { return }
         external = landing
-        placeLine()
+        externalPicture = picture
+        guard drag == nil else { placeLine(); return }
+        layRoom(at: landing.map { ($0.section, $0.index) }, carried: [], pointX: landing?.pointX ?? 0, picture: picture)
+        if landing == nil { clearRoom() }
     }
 
-    /// Where something from outside the list lands, at a point on screen, and the folder it goes into, if any.
+    /// Where something from outside the list lands, at a point on screen, and the folder it goes into, if any. Asked
+    /// as it's let go: the room made for it goes, for it to take its place.
     func dropTarget(at screenPoint: NSPoint, allowsPinned: Bool) -> (section: Section, index: Int, folder: UUID?) {
         guard let window else { return (.tabs, 0, nil) }
         let point = convert(window.convertPoint(fromScreen: screenPoint), from: nil)
-        let (section, index) = target(at: point.y, allowsPinned: allowsPinned, carried: [])
+        let (section, index) = externalTarget(at: point, allowsPinned: allowsPinned)
+        if drag == nil, shownRoom != nil {
+            external = nil
+            clearRoom()
+            // Nothing landed after all: the list closes up.
+            DispatchQueue.main.async { [weak self] in self?.reload(animated: true) }
+        }
         let folder = section == .bookmarks ? folderForGap(in: withPlaceholder(items, section: section, index: index, carried: []), pointX: point.x) : nil
         // Among the tabs, a position in the tab list rather than a count of rows.
         return (section, section == .tabs ? tabListIndex(forRow: index, carried: [], moving: []) : index, folder)
@@ -2005,17 +2024,23 @@ final class SidebarListView: NSView {
     /// close up.
     private func makeRoom(at place: (section: Section, index: Int)?, animated: Bool = true) {
         guard let drag else { return }
-        let base = items.filter { !drag.carried.contains($0) }
+        layRoom(at: place, carried: drag.carried, pointX: drag.pointX, picture: drag.picture, animated: animated)
+    }
+
+    /// The list laid out without `carried`, with the room at `place` and `picture` faint in it.
+    private func layRoom(at place: (section: Section, index: Int)?, carried: Set<SidebarItem>, pointX: CGFloat, picture: NSImage?,
+                         animated: Bool = true) {
+        let base = items.filter { !carried.contains($0) }
         var placed = base
         var depth = 0
         if let place {
-            placed = withPlaceholder(base, section: place.section, index: place.index, carried: drag.carried)
+            placed = withPlaceholder(base, section: place.section, index: place.index, carried: carried)
             if place.section == .tabs {
-                let parent = tabGapParent(row: place.index, pointX: drag.pointX, carried: drag.carried)
-                let group = tabGapGroup(row: place.index, pointX: drag.pointX, carried: drag.carried, parent: parent)
+                let parent = tabGapParent(row: place.index, pointX: pointX, carried: carried)
+                let group = tabGapGroup(row: place.index, pointX: pointX, carried: carried, parent: parent)
                 depth = (group == nil ? 0 : 1) + (parent.map { TabTree.shownLevel((tabLevels[$0] ?? 0) + 1) } ?? 0)
             } else {
-                depth = folderForGap(in: placed, pointX: drag.pointX).map { Library.shared.depth(ofFolder: $0) + 1 } ?? 0
+                depth = folderForGap(in: placed, pointX: pointX).map { Library.shared.depth(ofFolder: $0) + 1 } ?? 0
             }
         }
         let room = Room(section: place?.section, index: place?.index ?? 0, depth: depth)
@@ -2024,8 +2049,31 @@ final class SidebarListView: NSView {
         gapPlace = place
         rowDepth[.placeholder] = depth
         apply(items: placed, animated: animated)
-        (rows[.placeholder] as? DropSlotView)?.picture = drag.picture
+        (rows[.placeholder] as? DropSlotView)?.picture = picture
     }
+
+    /// The room goes at once, with nothing moving: what's dropped takes its place, or the next layout closes it up.
+    private func clearRoom() {
+        rows[.placeholder]?.removeFromSuperview()
+        rows[.placeholder] = nil
+        rowDepth[.placeholder] = nil
+        gapPlace = nil
+        shownRoom = nil
+    }
+
+    /// Where something carried in from elsewhere would land, from a point in this list: against the list without the
+    /// room made for it, and in the room, where it already is.
+    private func externalTarget(at point: NSPoint, allowsPinned: Bool) -> (Section, Int) {
+        var y = point.y
+        if drag == nil, let room = shownFrames[.placeholder], let place = gapPlace {
+            guard let without = Self.height(y, withoutRoom: room, gap: rowGap) else { return place }
+            y = without
+        }
+        return target(at: y, allowsPinned: allowsPinned, carried: [])
+    }
+
+    /// What's carried in from elsewhere, as it would look here (a favorite as the row it would be): faint in its room.
+    private var externalPicture: NSImage?
 
     /// Whether the row being carried is in the list on show: in its own space it stays there, faint; carried to
     /// another space, it isn't there at all.
@@ -2172,7 +2220,7 @@ final class SidebarListView: NSView {
            manager?.isPrivate == false, !controller.tabManager.isPrivate {
             if externalTarget !== list { externalTarget?.externalHover(at: nil) }
             externalTarget = list
-            list.externalHover(at: mouse, allowsPinned: { if case .bookmark = drag.item { true } else { false } }())
+            list.externalHover(at: mouse, allowsPinned: { if case .bookmark = drag.item { true } else { false } }(), picture: drag.picture)
         } else if externalTarget != nil {
             externalTarget?.externalHover(at: nil)
             externalTarget = nil

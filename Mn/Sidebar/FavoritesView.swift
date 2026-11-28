@@ -75,6 +75,8 @@ final class FavoritesView: NSView {
     /// A favorite of this grid being moved, and the place its faint stand-in stands in meanwhile.
     private weak var moving: FavoriteTile?
     private var slot: Int?
+    /// The favorite being moved as the row it would be in the tab list, while it's carried.
+    private(set) var carriedRowPicture: NSImage?
 
     /// Moving a favorite, the grid makes room for it as the tab list does: it goes into the place of the favorite the
     /// pointer has gone past (out its far side, as the middle is for opening the two side by side; past its middle where
@@ -309,6 +311,18 @@ final class FavoritesView: NSView {
         tile.alphaValue = CarriedCopy.faint
         moving = tile
         slot = from
+        // The row it would be in the tab list, drawn at the row's size (the copy's own row only takes it over the
+        // list), for the room the list makes for it there.
+        let stand = CarriedRow(favorite, icon: tile.iconImage, partners: tile.partners, partnerIcons: tile.partnerIconImages)
+        stand.appearance = effectiveAppearance
+        stand.frame = NSRect(origin: .zero, size: rowSize)
+        stand.layoutSubtreeIfNeeded()
+        if let rep = stand.bitmapImageRepForCachingDisplay(in: stand.bounds) {
+            stand.cacheDisplay(in: stand.bounds, to: rep)
+            let image = NSImage(size: stand.bounds.size)
+            image.addRepresentation(rep)
+            carriedRowPicture = image
+        }
         copy.lift()
         let carried = TabManager.SplitSide(kind: .favorite, inSplit: !tile.partners.isEmpty)
         var last = start
@@ -345,6 +359,7 @@ final class FavoritesView: NSView {
         // Called off, or gone somewhere else: the tiles close up in the grid's own order.
         moving = nil
         slot = nil
+        carriedRowPicture = nil
         relayout(gliding: true)
         onDragEnd?(released == nil)
         tile.alphaValue = 1

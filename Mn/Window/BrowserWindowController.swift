@@ -306,13 +306,15 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         sidebar.favorites.onDragMove = { [weak self] _, point in
             guard let self, let window = self.window else { return false }
             if self.favoriteDragOrigin == nil { self.favoriteDragOrigin = self.tabManager.currentSpaceID }
-            // Over another window's list, the line shows there instead.
+            // Over the tab list, its rows make room for it as for one of their own; over another window's list, that
+            // one's do.
+            let picture = self.sidebar.favorites.carriedRowPicture
             let other = self.otherWindowForFavorite(at: point)
             if self.favoriteDropWindow !== other { self.favoriteDropWindow?.sidebar.list.externalHover(at: nil) }
             self.favoriteDropWindow = other
-            other?.sidebar.list.externalHover(at: point, allowsPinned: true)
+            other?.sidebar.list.externalHover(at: point, allowsPinned: true, picture: picture)
             let over = other == nil && !self.tabManager.isPrivate && self.isOverList(point)
-            self.sidebar.list.externalHover(at: over ? point : nil, allowsPinned: true)
+            self.sidebar.list.externalHover(at: over ? point : nil, allowsPinned: true, picture: picture)
             self.favoriteSpring(at: other == nil ? window.convertPoint(fromScreen: point) : nil)
             self.sidebar.list.carryToEdge(at: other == nil ? point : nil)
             return over || other != nil
