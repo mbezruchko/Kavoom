@@ -773,6 +773,11 @@ The floating panels (Downloads, Site Controls, the address bar opened over the p
 - **Settings for the site are plain rows** with the slide switch at the end, separated by space, not by a card.
 - **One accent:** only what's on or chosen (a switch that's on, the main button) takes the space's accent.
 - **Empty states are one quiet line**, never a big icon and sentence ("Nothing downloaded yet").
+- **Beside the sidebar, never over it.** Downloads opens as a space's editor does: 300pt wide, right of the sidebar
+  (left of one on the right), over the page, its top level with the space's name, so it hides none of the tabs.
+- **A file that's gone swipes off the list** as a row in an iOS list does: two fingers to the left bring out Delete
+  (a red capsule, the trash and the word in white) from behind the row, following them; let go past half of it and
+  it stays out, past 60% of the row and the row goes. A click on the row or anywhere else puts it back.
 - **The address bar over the page** is the same sheet: the address in large light type, suggestions as plain rows
   below, the chosen row a soft wash, no dark slab.
 - **Toasts** are Liquid Glass whatever the space's See-through (the popover material before macOS 26, solid with

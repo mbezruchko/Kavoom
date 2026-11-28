@@ -52,6 +52,16 @@ final class DownloadItem {
         self.isPrivate = isPrivate
         self.profile = profile
     }
+
+    #if DEBUG
+    /// A download finished into `destination`, there or not, for tests.
+    static func debugFinished(_ filename: String, at destination: URL) -> DownloadItem {
+        let item = DownloadItem(filename: filename, sourceURL: nil, isPrivate: false)
+        item.destination = destination
+        item.state = .finished
+        return item
+    }
+    #endif
 }
 
 /// Files downloaded from pages. Saved straight to ~/Downloads, no questions asked.

@@ -39,7 +39,12 @@ final class DownloadRowView: InteractiveView, NSDraggingSource {
         fill.wantsLayer = true
         fill.layer?.cornerRadius = Self.barHeight / 2
         bar.addSubview(fill)
-        [icon, name, status, bar, actionButton, pauseButton].forEach { addSubview($0) }
+        content.wantsLayer = true
+        [icon, name, status, bar, actionButton, pauseButton].forEach { content.addSubview($0) }
+        deleteButton.isHidden = true
+        deleteButton.onClick = { [weak self] _ in self?.remove() }
+        addSubview(deleteButton)
+        addSubview(content)
         // Tabbing onto the row brings its button out, so the keyboard reaches it as the pointer does.
         keyboardFocusChanged = { [weak self] _ in self?.refreshAction() }
         actionButton.onClick = { [weak self] _ in self?.onAction?() }
@@ -113,6 +118,8 @@ final class DownloadRowView: InteractiveView, NSDraggingSource {
     }
 
     func configure(_ item: DownloadItem) {
+        // The row shows another download now (one above it went): it comes back closed.
+        if self.item !== item { setSwipe(0, animated: false) }
         self.item = item
         name.stringValue = item.filename
         let formatter = ByteCountFormatter()
@@ -175,13 +182,129 @@ final class DownloadRowView: InteractiveView, NSDraggingSource {
         alphaValue = (item.state == .cancelled || missing) ? 0.6 : 1
         setAccessibilityRole(.button)
         setAccessibilityLabel(String(localized: "\(item.filename), \(status.stringValue)", comment: "VoiceOver name of a download in the downloads panel: the file's name, then what's under it."))
-        // VoiceOver offers the row's button as an action, hidden or not.
+        // VoiceOver offers the row's button as an action, hidden or not, and Delete where a swipe would.
         let title = actionButton.toolTip ?? ""
-        setAccessibilityCustomActions(title.isEmpty ? nil : [NSAccessibilityCustomAction(name: title) { [weak self] in
+        var actions = title.isEmpty ? [] : [NSAccessibilityCustomAction(name: title) { [weak self] in
             MainActor.assumeIsolated { self?.onAction?() }
             return true
-        }])
+        }]
+        if canSwipe {
+            actions.append(NSAccessibilityCustomAction(name: SwipeDeleteButton.title) { [weak self] in
+                MainActor.assumeIsolated { self?.onRemove?() }
+                return true
+            })
+        }
+        setAccessibilityCustomActions(actions.isEmpty ? nil : actions)
         needsLayout = true
+    }
+
+    // MARK: Swipe to delete
+
+    /// A download whose file is gone (moved or deleted) comes off the list as a row in an iOS list does: two fingers to
+    /// the left bring Delete out from behind it, following them; let go past half of it and it stays out, far
+    /// enough and the row goes at once. A click elsewhere or a swipe back puts it away.
+    var onRemove: (() -> Void)?
+    /// It was swiped aside: the panel closes the others, and a click on the row puts it back.
+    var onSwipeBegan: (() -> Void)?
+    private let content = NSView()
+    private let deleteButton = SwipeDeleteButton()
+    /// How far the row is pushed aside, ≤ 0.
+    private var swipeX: CGFloat = 0
+    private enum Swipe { case deciding(CGVector), tracking }
+    private var swipe: Swipe?
+    /// The momentum after a swipe belongs to it, so nothing else scrolls with it.
+    private var ownsMomentum = false
+
+    var canSwipe: Bool { item?.state == .finished && item?.fileIsMissing == true }
+    var isSwipedOpen: Bool { swipeX < 0 }
+
+    /// Out of the way it opens to: Delete and a gap either side of it.
+    private var openX: CGFloat { -(deleteButton.fittingWidth + Tokens.Space.x2 * 2) }
+
+    /// Delete fills what the row leaves, a gap from its moved edge and from the row's end, never narrower than a
+    /// capsule.
+    private func deleteFrame(for x: CGFloat) -> NSRect {
+        let gap = Tokens.Space.x2, height = SwipeDeleteButton.height
+        let width = max(height, -x - gap * 2)
+        return NSRect(x: bounds.width - gap - width, y: (bounds.height - height) / 2, width: width, height: height)
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        guard event.hasPreciseScrollingDeltas, canSwipe || isSwipedOpen else { super.scrollWheel(with: event); return }
+        if event.momentumPhase != [] {
+            if !ownsMomentum { super.scrollWheel(with: event) }
+            return
+        }
+        switch event.phase {
+        case .began, .mayBegin:
+            swipe = .deciding(.zero)
+            ownsMomentum = false
+        case .changed:
+            switch swipe {
+            case .deciding(var sum):
+                sum.dx += event.scrollingDeltaX
+                sum.dy += event.scrollingDeltaY
+                // Up or down first: a scroll, not a swipe.
+                if abs(sum.dy) >= Self.axisLock, abs(sum.dy) > abs(sum.dx) {
+                    swipe = nil
+                    super.scrollWheel(with: event)
+                    return
+                }
+                guard abs(sum.dx) >= Self.axisLock, abs(sum.dx) > abs(sum.dy) else { swipe = .deciding(sum); return }
+                swipe = .tracking
+                isHovered = false
+                deleteButton.isHidden = false
+                onSwipeBegan?()
+                setSwipe(swipeX + sum.dx, animated: false)
+            case .tracking:
+                setSwipe(swipeX + event.scrollingDeltaX, animated: false)
+            case nil:
+                super.scrollWheel(with: event)
+            }
+        case .ended, .cancelled:
+            guard case .tracking = swipe else { swipe = nil; super.scrollWheel(with: event); return }
+            swipe = nil
+            ownsMomentum = true
+            if -swipeX > bounds.width * Self.deleteShare { remove() } else { setSwipe(-swipeX > -openX / 2 ? openX : 0, animated: true) }
+        default:
+            super.scrollWheel(with: event)
+        }
+    }
+
+    /// Sideways this far before it's a swipe rather than a scroll, as between spaces.
+    private static let axisLock: CGFloat = 6
+    /// Past this much of its width, letting go deletes it.
+    private static let deleteShare: CGFloat = 0.6
+
+    func closeSwipe() { setSwipe(0, animated: true) }
+
+    /// Moves the row aside to `x`, at once under the fingers or settling on its own.
+    private func setSwipe(_ x: CGFloat, animated: Bool) {
+        // Never past its own width; going the other way, it stops where it started.
+        let x = min(0, max(-bounds.width, x))
+        swipeX = x
+        let contentFrame = NSRect(x: x, y: 0, width: bounds.width, height: bounds.height), delete = deleteFrame(for: x)
+        guard animated else {
+            Tokens.Motion.withoutAnimation {
+                content.frame = contentFrame
+                deleteButton.frame = delete
+            }
+            if x == 0 { deleteButton.isHidden = true }
+            return
+        }
+        Tokens.Motion.animate(Tokens.Motion.snap, moves: true, {
+            self.content.animator().frame = contentFrame
+            self.deleteButton.animator().frame = delete
+        }, completion: { [weak self] in if self?.swipeX == 0 { self?.deleteButton.isHidden = true } })
+    }
+
+    /// Off the list: the row slides the rest of the way out, then the download goes.
+    private func remove() {
+        guard onRemove != nil else { return }
+        Tokens.Motion.animate(Tokens.Motion.snap, moves: true, {
+            self.content.animator().frame.origin.x = -self.bounds.width
+            self.deleteButton.animator().frame = self.deleteFrame(for: -self.bounds.width)
+        }, completion: { [weak self] in self?.onRemove?() })
     }
 
     /// The progress line under a download that's under way.
@@ -192,6 +315,8 @@ final class DownloadRowView: InteractiveView, NSDraggingSource {
 
     override func layout() {
         super.layout()
+        content.frame = NSRect(x: swipeX, y: 0, width: bounds.width, height: bounds.height)
+        deleteButton.frame = deleteFrame(for: swipeX)
         // The icon sits as far from the row's edge as a sidebar row's does; the buttons as far from the other end.
         let pad = Self.iconColumn.x
         let iconSize = Self.iconColumn.width
@@ -227,6 +352,53 @@ final class DownloadRowView: InteractiveView, NSDraggingSource {
         applyRowStyle(animated: animated)
         refreshAction()
         needsLayout = true
+    }
+}
+
+/// Delete behind a download swiped aside, as in an iOS list: a red capsule, the trash and the word in white; too
+/// narrow for both while it's coming out, the trash alone.
+final class SwipeDeleteButton: InteractiveView {
+    static let title = String(localized: "Delete", comment: "Button behind a download swiped aside in the downloads panel, and its VoiceOver action: takes the download off the list.")
+    static let height: CGFloat = Tokens.Space.x8 + Tokens.Space.x1
+    private let glyph = NSImageView()
+    private let label = Label(SwipeDeleteButton.title, font: Tokens.Font.body(.semibold), color: .white)
+    private let pad = Tokens.Space.x4, gap: CGFloat = 6
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        pressScales = true
+        layer?.cornerCurve = .continuous
+        layer?.masksToBounds = true
+        glyph.image = Tokens.Symbol.image("trash", size: Tokens.Sidebar.glyph)
+        glyph.imageScaling = .scaleNone
+        glyph.contentTintColor = .white
+        [glyph, label].forEach { addSubview($0) }
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(Self.title)
+        stateDidChange(animated: false)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    private var textWidth: CGFloat { ceil((label.stringValue as NSString).size(withAttributes: [.font: label.font ?? Tokens.Font.body()]).width) }
+    private var glyphWidth: CGFloat { glyph.image?.size.width ?? 0 }
+    /// The trash and the word side by side, with room either side.
+    var fittingWidth: CGFloat { pad * 2 + glyphWidth + gap + textWidth }
+
+    override func layout() {
+        super.layout()
+        layer?.cornerRadius = bounds.height / 2
+        let showsWord = bounds.width >= fittingWidth - 0.5
+        label.isHidden = !showsWord
+        let group = glyphWidth + (showsWord ? gap + textWidth : 0)
+        let x = round((bounds.width - group) / 2)
+        glyph.frame = NSRect(x: x, y: 0, width: glyphWidth, height: bounds.height)
+        label.frame = NSRect(x: x + glyphWidth + gap - Label.inset, y: label.centeredY(in: bounds.height), width: textWidth + Label.inset * 2, height: label.lineHeight)
+    }
+
+    override func stateDidChange(animated: Bool) {
+        let red = Tokens.Color.destructive
+        layer?.backgroundColor = cgColor(isPressed ? red.blended(withFraction: 0.18, of: .black) ?? red : red)
     }
 }
 
@@ -302,15 +474,6 @@ final class DownloadsPanelView: FloatingPanelView {
     private let inset = Tokens.Space.x1
     private var footer: CGFloat { Tokens.Space.x1 + Tokens.Metric.rowHeight + inset }
     private let emptyHeight = Tokens.Space.x10
-    /// Lined up with the sidebar's rows: the same left and right edges, so it never spills onto the page.
-    private var sidebarLane: (x: CGFloat, width: CGFloat)? {
-        guard let controller else { return nil }
-        // The address bar's edges in the sidebar, the same as the site panel's, wherever the address is.
-        let sidebar = controller.sidebar.convert(controller.sidebar.bounds, to: controller.root.overlay)
-        let edge = Tokens.Sidebar.edge
-        return (sidebar.minX + edge, sidebar.width - edge * 2)
-    }
-
     init(controller: BrowserWindowController) {
         self.controller = controller
         super.init(frame: .zero)
@@ -365,17 +528,13 @@ final class DownloadsPanelView: FloatingPanelView {
     func show(from anchor: NSView, arrival: Arrival = .pop) {
         guard let controller else { return }
         self.anchor = anchor
-        // A glass panel over the sidebar's lane, with the tabs under it faded back so nothing shows around it.
-        if controller.root.sidebarVisible, !controller.root.isSidebarFloatingVisible {
-            recedes = [controller.sidebar.list]
-        }
         controller.root.overlay.addSubview(self)
         reload()
-        // Out of its button: at the panel's bottom right from the stand-in in a right sidebar's corner.
         let standIn = !(controller.root.sidebarVisible || controller.root.isSidebarFloatingVisible)
-        // Out of its button: at the panel's top when it opens downward from the sidebar's top, else its bottom.
-        let x: CGFloat = standIn && controller.root.sidebarOnRight ? 0.9 : 0.1
-        growsFrom = CGPoint(x: opensDown ? 0.9 : x, y: opensDown ? 0 : 1)
+        let right = controller.root.sidebarOnRight
+        // Above the stand-in, out of its corner; beside the sidebar, out of the sidebar's side of it, as a space's
+        // editor grows.
+        growsFrom = standIn ? CGPoint(x: right ? 0.9 : 0.1, y: 1) : CGPoint(x: right ? 1 : 0, y: opensDown ? 0.1 : 0.9)
         present(arrival: arrival)
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in
             // Only its own window: keys and clicks in Settings or another window are theirs. A menu open over it
@@ -387,6 +546,8 @@ final class DownloadsPanelView: FloatingPanelView {
             }
             let point = self.convert(event.locationInWindow, from: nil)
             if self.bounds.contains(point) { self.touched = true }
+            // A click anywhere but on a row swiped aside puts it back.
+            for row in self.rows where row.isSwipedOpen && !row.frame.contains(point) { row.closeSwipe() }
             let onAnchor = self.anchor.map { $0.bounds.contains($0.convert(event.locationInWindow, from: nil)) } ?? false
             if !self.bounds.contains(point) && !onAnchor { self.close() }
             return event
@@ -447,7 +608,15 @@ final class DownloadsPanelView: FloatingPanelView {
         folderButton.setAccessibilityLabel(folderButton.title.stringValue)
         while rows.count < items.count {
             let row = DownloadRowView()
-            row.onClick = { [weak row] _ in if let item = row?.item { DownloadManager.shared.open(item) } }
+            row.onClick = { [weak row] _ in
+                guard let row, let item = row.item else { return }
+                // Swiped aside: a click puts it back, as a tap on an iOS row does.
+                if row.isSwipedOpen { row.closeSwipe() } else { DownloadManager.shared.open(item) }
+            }
+            row.onRemove = { [weak row] in if let item = row?.item { DownloadManager.shared.remove(item) } }
+            row.onSwipeBegan = { [weak self, weak row] in
+                self?.rows.filter { $0 !== row && $0.isSwipedOpen }.forEach { $0.closeSwipe() }
+            }
             row.onAction = { [weak row] in
                 guard let item = row?.item else { return }
                 switch item.state {
@@ -494,12 +663,24 @@ final class DownloadsPanelView: FloatingPanelView {
             frame = NSRect(x: x, y: button.minY - Tokens.Space.x2 - height, width: width, height: height)
             return
         }
-        let anchorFrame = anchor.convert(anchor.bounds, to: controller.root.overlay)
-        let lane = sidebarLane ?? (max(Tokens.Metric.cardInset, anchorFrame.minX), 300)
-        // Out of the button toward the room: down from one at the sidebar's top, up from one at its foot.
-        let y = opensDown ? anchorFrame.maxY + Tokens.Space.x2 : anchorFrame.minY - Tokens.Space.x2 - height
-        frame = NSRect(x: lane.x, y: y, width: lane.width, height: height)
+        // Beside the sidebar, over the page, as a space's editor opens: right of it, or left of a sidebar on the right,
+        // so it covers none of the tabs. Level with the space's name its button ends, or with a button at the foot.
+        let overlay = controller.root.overlay
+        let anchorFrame = anchor.convert(anchor.bounds, to: overlay)
+        var top = anchorFrame.maxY - height
+        if opensDown {
+            top = controller.root.cardFrame.minY + Tokens.Space.x2
+            if let header = controller.sidebar.list.headerView, header.window != nil {
+                top = header.convert(header.bounds, to: overlay).minY - Tokens.Space.x2
+            }
+        }
+        top = max(Tokens.Space.x2, min(top, overlay.bounds.height - height - Tokens.Space.x4))
+        let x = min(max(Tokens.Space.x2, controller.root.besideSidebar(width: Self.width)), overlay.bounds.width - Self.width - Tokens.Space.x2)
+        frame = NSRect(x: x, y: top, width: Self.width, height: height)
     }
+
+    /// As wide as a space's editor and the site panel beside the sidebar.
+    static let width: CGFloat = 300
 
     /// Whether its button is in the window's top half (the sidebar's Downloads, at the end of the space's name), so it
     /// opens downward from it.
