@@ -447,8 +447,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func showAbout(_ sender: Any?) { AboutWindowController.show() }
 
-    /// Settings opens as a tab in the front window, as History does.
-    @objc func showSettings(_ sender: Any?) { frontBrowserWindow().map { SettingsPage.open(in: $0) } }
+    /// Settings open in the front window; with them open there already, ⌘, closes them again, as the back arrow does.
+    /// Chosen from the menu, Settings… only ever opens them.
+    @objc func showSettings(_ sender: Any?) {
+        guard let controller = frontBrowserWindow() else { return }
+        if controller.showsSettings, controller.window?.isKeyWindow == true, Tokens.Motion.isFromKey {
+            controller.closeSettings()
+        } else {
+            SettingsPage.open(in: controller)
+        }
+    }
     /// Help › Keyboard Shortcuts: every shortcut, where you can change them.
     @objc func showKeyboardShortcuts(_ sender: Any?) { frontBrowserWindow().map { SettingsPage.open(.shortcuts, in: $0) } }
 
