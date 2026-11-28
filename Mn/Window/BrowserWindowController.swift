@@ -3246,7 +3246,8 @@ extension BrowserWindowController: SidebarDelegate {
     func listDropOnFavorites(_ items: [SidebarItem], dragged: SidebarItem) -> Bool {
         guard sidebar.favorites.isDropTarget, !tabManager.isPrivate else { return false }
         let index = sidebar.favorites.dropIndex, split = sidebar.favorites.splitTarget
-        sidebar.favorites.isDropTarget = false
+        // The room the tiles made goes at once: the new favorite takes its place.
+        sidebar.favorites.takeDrop()
         if let split {
             // A pinned page not loaded yet opens as part of the change, so ⌘Z puts it back unloaded.
             pageChange(String(localized: "Split View", comment: "Undo action name, shown in the Edit menu as Undo Split View.")) { [weak self] in

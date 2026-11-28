@@ -17,26 +17,47 @@ final class FavoritesView: NSView {
     }
     #endif
 
-    /// The first favorite: an empty tile in the empty grid shows where it will be.
+    /// An empty tile where a favorite carried in will be: the first in the empty grid, or among the others in the room
+    /// they make for it.
     private let dropTile = FavoriteTile(bookmark: nil)
-    /// Where a tab carried over the grid would go between tiles, as the tab list shows it with a line.
-    private let dropBar = ColorView(color: Tokens.Color.accent)
-    /// While a tab or pinned page is carried in over the grid. As in the tab list for something from elsewhere,
-    /// nothing moves: a bar shows where it would go, and the middle of a tile offers to open the two side by side as
-    /// one favorite. (A favorite moved within the grid makes room instead, `aimMoving`.)
+    /// While a tab or pinned page is carried in over the grid. The tiles make room for it as they do for a favorite of
+    /// their own (`aimRoom`), an empty tile standing where it would go, and the middle of a tile offers to open the two
+    /// side by side as one favorite. Off the grid they close up.
     var isDropTarget = false {
         didSet {
             guard oldValue != isDropTarget else { return }
             if !isDropTarget {
                 dropIndex = nil
                 showSplit(nil)
-                dropBar.isHidden = true
+                if incoming != nil {
+                    let before = preferredHeight
+                    incoming = nil
+                    dropTile.isHidden = true
+                    relayout(gliding: true, from: before)
+                    return
+                }
             }
             dropTile.isHidden = !(isDropTarget && tiles.isEmpty)
             if tiles.isEmpty {
                 onHeightChange?()
                 relayout(gliding: false)
             }
+        }
+    }
+    /// Where the room for something carried in stands among the tiles; nil while there's none.
+    private var incoming: Int?
+
+    /// Let go over the grid: the room made for it goes at once, for the favorite it becomes to take its place there.
+    /// Nothing taken there after all (it opened beside a favorite), the grid closes up just after.
+    func takeDrop() {
+        guard incoming != nil else { isDropTarget = false; return }
+        incoming = nil
+        dropTile.isHidden = true
+        isDropTarget = false
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            let before = self.bounds.height
+            self.relayout(gliding: true, from: before)
         }
     }
     /// Where among the tiles it would land; nil: at the end.
@@ -51,9 +72,15 @@ final class FavoritesView: NSView {
     }
 
     /// Where something carried in over the grid would go (a tab, a pinned page), from a point in this view: beside a
-    /// favorite as a split, or between two, where the bar shows.
+    /// favorite as a split, or among them, in the room they make for it. Coming in, the room opens between the tiles
+    /// the pointer is between; from there it moves as for a favorite of the grid's own (`aimRoom`).
     private func aim(at point: NSPoint, carried: TabManager.SplitSide?) {
         guard !tiles.isEmpty else { dropIndex = 0; return }
+        if incoming != nil {
+            aimRoom(at: point, carried: carried, mover: dropTile)
+            dropIndex = incoming
+            return
+        }
         // Most of a tile, away from its edges, is for a split.
         let middle = tiles.first { tile in
             guard let carried, tile.frame.insetBy(dx: tile.frame.width * 0.2, dy: tile.frame.height * 0.2).contains(point) else { return false }
@@ -61,15 +88,15 @@ final class FavoritesView: NSView {
         }
         if let middle, let id = middle.bookmark?.id {
             showSplit((id, point.x > middle.frame.midX))
-            dropBar.isHidden = true
             return
         }
         showSplit(nil)
         // The row of tiles at the pointer's height, and the slot in it by which tiles' middles it's past.
         let row = tiles.filter { point.y >= $0.frame.minY - Tokens.Space.x2 / 2 }.last.map { $0.frame.minY }
         let rowStart = tiles.firstIndex { $0.frame.minY == row } ?? 0
-        dropIndex = rowStart + tiles[rowStart...].prefix { $0.frame.minY == row && $0.frame.midX < point.x }.count
-        placeBar(at: dropIndex ?? tiles.count)
+        let index = rowStart + tiles[rowStart...].prefix { $0.frame.minY == row && $0.frame.midX < point.x }.count
+        place(dropTile, at: index)
+        dropIndex = index
     }
 
     /// A favorite of this grid being moved, and the place its faint stand-in stands in meanwhile.
@@ -78,11 +105,12 @@ final class FavoritesView: NSView {
     /// The favorite being moved as the row it would be in the tab list, while it's carried.
     private(set) var carriedRowPicture: NSImage?
 
-    /// Moving a favorite, the grid makes room for it as the tab list does: it goes into the place of the favorite the
-    /// pointer has gone past (out its far side, as the middle is for opening the two side by side; past its middle where
-    /// they can't be), that one and the rest flowing round it. In its own place, or resting on a middle, nothing moves.
-    private func aimMoving(at point: NSPoint, carried: TabManager.SplitSide?) {
-        guard let moving else { return }
+    /// The grid makes room for what's carried (`mover`: a favorite of its own, faint, or the empty tile standing for
+    /// something carried in), as the tab list does: it goes into the place of the favorite the pointer has gone past
+    /// (out its far side, as the middle is for opening the two side by side; past its middle where they can't be), that
+    /// one and the rest flowing round it. In its own place, or resting on a middle, nothing moves.
+    private func aimRoom(at point: NSPoint, carried: TabManager.SplitSide?, mover: FavoriteTile) {
+        let moving = mover
         let order = shownOrder
         let cells = cellFrames(count: order.count)
         // The place under the pointer, or the nearest one in the gaps between them.
@@ -103,20 +131,29 @@ final class FavoritesView: NSView {
         let past = now < c
             ? point.x > cell.minX + cell.width * share || point.y > cell.minY + cell.height * share
             : point.x < cell.maxX - cell.width * share || point.y < cell.maxY - cell.height * share
-        if past { place(at: c) }
+        if past { place(mover, at: c) }
     }
 
-    /// The moving favorite's stand-in goes to place `index`, the tiles gliding round it.
-    private func place(at index: Int) {
-        guard index != slot else { return }
-        slot = index
-        relayout(gliding: true)
+    /// What's carried stands in place `index`, the tiles gliding round it: a favorite of the grid's own, faint, or the
+    /// empty tile for something carried in. A room that takes another row grows the grid, the list below moving down
+    /// with it.
+    private func place(_ mover: FavoriteTile, at index: Int) {
+        if mover === dropTile {
+            guard index != incoming else { return }
+            let before = preferredHeight
+            incoming = index
+            dropTile.isHidden = false
+            relayout(gliding: true, from: before)
+        } else {
+            guard index != slot else { return }
+            slot = index
+            relayout(gliding: true)
+        }
     }
 
     private func clearAim() {
         dropIndex = nil
         showSplit(nil)
-        dropBar.isHidden = true
     }
 
     private func showSplit(_ target: (id: UUID, onRight: Bool)?) {
@@ -124,25 +161,6 @@ final class FavoritesView: NSView {
         for tile in tiles { tile.splitSide = tile.bookmark?.id == target?.id ? (target?.onRight == true ? 1 : 0) : nil }
     }
 
-    /// The bar in the gap before tile `index` (after the last one for the end), the height of its row.
-    private func placeBar(at index: Int) {
-        let gap = Tokens.Space.x2
-        let x: CGFloat, row: NSRect
-        if index < tiles.count {
-            row = tiles[index].frame
-            let previous = index > 0 ? tiles[index - 1].frame : nil
-            x = previous.map { $0.minY == row.minY ? ($0.maxX + row.minX) / 2 : row.minX - gap / 2 } ?? row.minX - gap / 2
-        } else {
-            row = tiles.last?.frame ?? .zero
-            x = row.maxX + gap / 2
-        }
-        let width: CGFloat = 2
-        Tokens.Motion.withoutAnimation {
-            dropBar.frame = NSRect(x: min(max(x - width / 2, 0), bounds.width - width), y: row.minY + 6, width: width, height: row.height - 12)
-        }
-        dropBar.isHidden = false
-        addSubview(dropBar, positioned: .above, relativeTo: nil)
-    }
 
     var onHeightChange: (() -> Void)?
     /// A tile is being carried: where the pointer is, in screen points. Returns true while it's over the tab list,
@@ -193,10 +211,6 @@ final class FavoritesView: NSView {
         dropTile.isHidden = true
         dropTile.isPlaceholder = true
         addSubview(dropTile)
-        dropBar.wantsLayer = true
-        dropBar.layer?.cornerRadius = 1
-        dropBar.isHidden = true
-        addSubview(dropBar)
         perRowObserver = NotificationCenter.default.addObserver(forName: Self.perRowChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
@@ -220,7 +234,7 @@ final class FavoritesView: NSView {
 
     override var isFlipped: Bool { true }
 
-    private var tileCount: Int { tiles.count + (isDropTarget && tiles.isEmpty ? 1 : 0) }
+    private var tileCount: Int { shownOrder.count }
 
     /// How tall the grid is at its own width.
     var preferredHeight: CGFloat { preferredHeight(for: bounds.width) }
@@ -295,7 +309,7 @@ final class FavoritesView: NSView {
     func tile(for bookmarkID: UUID) -> NSView? { tiles.first { $0.bookmark?.id == bookmarkID || $0.partners.contains { $0.id == bookmarkID } } }
 
     /// Picks the tile up, as a row in the tab list is: it goes faint, and a see-through copy follows the pointer. Over
-    /// the grid the tiles make room for it where it would go, its faint stand-in moving there (`aimMoving`), and the
+    /// the grid the tiles make room for it where it would go, its faint stand-in moving there (`aimRoom`), and the
     /// middle of another favorite offers to open the two side by side as one. Off the grid (the tab list, a space's
     /// dot) it stands back in its own place and is handed on; over the tab list the copy turns into the row it would
     /// be there.
@@ -333,10 +347,10 @@ final class FavoritesView: NSView {
             let local = self.convert(window.convertPoint(fromScreen: last), from: nil)
             inside = self.bounds.insetBy(dx: 0, dy: -Tokens.Space.x2).contains(local)
             if inside {
-                self.aimMoving(at: local, carried: carried)
+                self.aimRoom(at: local, carried: carried, mover: tile)
             } else {
                 self.clearAim()
-                self.place(at: from)
+                self.place(tile, at: from)
             }
             copy.showsAlternate = self.onDragMove?(favorite, last) ?? false
         }
@@ -376,6 +390,17 @@ final class FavoritesView: NSView {
         glides = false
     }
 
+    /// The same, for a grid that was `before` tall: grown or shrunk by a row, the sidebar makes room for it at the
+    /// same pace, the list below moving with it rather than jumping.
+    private func relayout(gliding: Bool, from before: CGFloat) {
+        relayout(gliding: gliding)
+        guard abs(preferredHeight - before) > 0.5 else { return }
+        Tokens.Motion.animate(Tokens.Motion.snappy, evenFromKeyboard: true, moves: true) {
+            self.onHeightChange?()
+            self.superview?.layoutSubtreeIfNeeded()
+        }
+    }
+
     /// Where `count` tiles go, in order: as many columns as fit or were chosen, every tile one size, a shorter last row
     /// from the left. A lone favorite is never wider than two would be: half the row, not a long bar round a small icon.
     private func cellFrames(count: Int) -> [NSRect] {
@@ -396,7 +421,11 @@ final class FavoritesView: NSView {
             all.remove(at: from)
             all.insert(moving, at: min(max(slot, 0), all.count))
         }
-        if isDropTarget, tiles.isEmpty { all.append(dropTile) }
+        if let incoming {
+            all.insert(dropTile, at: min(max(incoming, 0), all.count))
+        } else if isDropTarget, tiles.isEmpty {
+            all.append(dropTile)
+        }
         return all
     }
 

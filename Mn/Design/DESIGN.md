@@ -225,10 +225,13 @@ One look for each state, everywhere:
   under the pointer. Off the list they close up; let go, the row takes the room's place as the copy lands on it.
   Something carried in from elsewhere makes room the same way (`externalHover`): a favorite pulled out of its grid
   (its row faint in the room, as the row it will be), another window's tab or pinned page, a pane's strip.
-- A favorite moved within its grid does the same (`FavoritesView.aimMoving`): its faint tile goes into the place of
+- A favorite moved within its grid does the same (`FavoritesView.aimRoom`): its faint tile goes into the place of
   the favorite the pointer has gone past, out its far side (the middle is for opening the two side by side; where
   they can't be, past its middle), the rest gliding round it; in its own place or on a middle nothing moves, and off
-  the grid it stands back where it was. A tab carried in over the grid still shows the bar.
+  the grid it stands back where it was. A tab or pinned page carried in over the grid gets room the same way, an
+  empty tile standing where it would go, opening between the tiles it comes in between. A room that takes another
+  row grows the grid, and the sidebar makes room for it at the same pace, the list below moving with it; let go,
+  the new favorite takes the room's place.
 
 ## Motion
 
