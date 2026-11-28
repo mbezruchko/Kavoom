@@ -498,8 +498,7 @@ final class FindBarController: NSObject, NSTextFieldDelegate {
     #endif
 }
 
-/// Glass that is only a backdrop. AppKit files it inside the surface, above the panel's rows, and it would take
-/// their clicks.
+/// Glass that is only a backdrop: a press on the panel goes to its rows or its surface, never to the glass.
 @available(macOS 26.0, *)
 private final class BackdropGlass: NSGlassEffectView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -568,7 +567,9 @@ class FloatingPanelView: NSView {
             made.style = .regular
             made.wantsLayer = true
             made.layer?.zPosition = -1
-            super.addSubview(made, positioned: .below, relativeTo: surface)
+            // Straight into the surface, under everything: added through the panel, it would land wherever a
+            // subclass files new views (Site Controls' first page), and hide with it.
+            surface.addSubview(made, positioned: .below, relativeTo: nil)
             glass = made
             return made
         }()
