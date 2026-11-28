@@ -631,6 +631,13 @@ final class TabManager {
         return Array(zip(pages, places))
     }
 
+    /// A page loaded ahead (`TopHitPreload`) in the place of the empty tab it was typed in, which goes, and shown.
+    func replaceBlank(_ blank: Tab, with tab: Tab) {
+        guard blank.isBlank, let at = tabs(in: currentSpaceID).firstIndex(where: { $0 === blank }) else { return insertAsNewTab(tab) }
+        insert(tab, at: at, under: .some(blank.parentID))
+        close(blank)
+    }
+
     /// A page that comes in from outside the list (Mn Mini's), placed where a new tab would go, and shown.
     func insertAsNewTab(_ tab: Tab) {
         if let place = sameSitePlacement(in: currentSpaceID, opener: nil, site: tab.url) { return insert(tab, at: place.index, under: place.parent) }

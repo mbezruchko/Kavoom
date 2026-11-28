@@ -248,6 +248,28 @@ final class Tab: NSObject {
         guard !isPrivate, let origin = SiteOrigin.of(url) else { return false }
         return SitePermissions.notifications(origin: origin) == true
     }
+    /// Loaded ahead for the command bar's first row, not yet a tab (`TopHitPreload`): nothing it does reaches you (no
+    /// history, no file saved, no other app opened, its sound held) until it's opened (`preloadOpened`).
+    var isPreloading = false
+    /// Loaded ahead, it turned out to be a file or another app's link, so it was stopped: Return opens it the usual way.
+    private(set) var preloadMissed = false
+
+    /// Visits made while loaded ahead, counted once it's opened (`preloadOpened`), never if it isn't.
+    private var heldVisits: [(url: URL, title: String?, count: Int)] = []
+
+    /// The page loaded ahead is opened: from now on a tab like any other, its visits counted.
+    func preloadOpened() {
+        guard isPreloading else { return }
+        isPreloading = false
+        setPlaybackPaused(false)
+        // The page's title came while it waited, after its visit: the visit takes it now.
+        for visit in heldVisits {
+            let named = visit.url == url && !title.isEmpty ? title : visit.title
+            profile.history.recordVisit(url: visit.url, title: named, count: visit.count)
+        }
+        heldVisits = []
+    }
+
     /// The tab that opened this one, so closing it can return there.
     weak var opener: Tab? { didSet { opener?.openedHere.add(self) } }
     /// Tabs opened from this one: when it closes, their Back stops offering to return here.
@@ -1478,6 +1500,7 @@ final class Tab: NSObject {
         lastRecorded = url
         // PDFs have no title; use the response name (`pdfName`).
         let named = (title ?? "").isEmpty && pdfResponseURL == url ? pdfName(of: url) : title
+        if isPreloading { heldVisits.append((url, named, Self.visitCount(countsVisit: countsVisit))); return }
         profile.history.recordVisit(url: url, title: named, count: Self.visitCount(countsVisit: countsVisit))
     }
 
@@ -1649,6 +1672,10 @@ final class Tab: NSObject {
 
 extension Tab: WKNavigationDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, preferences: WKWebpagePreferences) async -> (WKNavigationActionPolicy, WKWebpagePreferences) {
+        if isPreloading, navigationAction.shouldPerformDownload || navigationAction.request.url.map(ExternalLinks.isExternal) == true {
+            if navigationAction.targetFrame?.isMainFrame != false { preloadMissed = true }
+            return (.cancel, preferences)
+        }
         let userInitiated = PopupNotice.isUserInitiated(navigationAction)
         // The own load ends at the next main-frame decision so it never lingers. Only a decision for its URL counts as
         // own.
@@ -1893,6 +1920,10 @@ extension Tab: WKNavigationDelegate {
         let disposition = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition") ?? ""
         let policy = downloads.decide(mimeType: mime, contentDisposition: disposition.lowercased(), canShowMIMEType: navigationResponse.canShowMIMEType,
                                       isMainFrame: navigationResponse.isForMainFrame)
+        if isPreloading, policy != .allow {
+            if navigationResponse.isForMainFrame { preloadMissed = true }
+            return .cancel
+        }
         // WebRTC follows the shown page after redirects; a response that isn't shown changes nothing.
         if navigationResponse.isForMainFrame {
             WebRTCProtection.apply(to: webView, for: policy == .allow ? response.url : webView.url, in: self)

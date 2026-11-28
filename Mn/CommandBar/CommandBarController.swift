@@ -156,6 +156,8 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
     private weak var host: CommandBarHost?
     /// The browser window it's in, for what only a browser window does (its commands, its other panels).
     private var controller: BrowserWindowController? { host as? BrowserWindowController }
+    /// The first row's page, loaded ahead while it stays first (`TopHitPreload`).
+    private let preload = TopHitPreload()
     /// Catches clicks outside the bar; it doesn't dim the page.
     private let scrim = ScrimView(dims: false)
     private let panel = FloatingPanelView()
@@ -300,6 +302,7 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
             typed = ""
             field.stringValue = ""
             setScope(nil)
+            preload.discard()
         }
         if !isVisible || mode != self.mode { isForEmptyWindow = mode == .newTab && host.commandBarTab == nil }
         self.mode = mode
@@ -369,6 +372,7 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
     func dismiss(restoringFocus: Bool = true) {
         guard isVisible, let host else { return }
         isVisible = false
+        preload.discard()
         // Kept only for the new tab bar; opening something clears it (`activate`).
         unsent = mode == .newTab && !typed.isEmpty ? (typed, Date()) : nil
         if let typingMonitor { NSEvent.removeMonitor(typingMonitor) }
@@ -745,6 +749,19 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         return Array(results.prefix(rowsThatFit))
     }
 
+    /// Loads the first row ahead (`TopHitPreload`) where Return on it would open a web page in a new or empty tab.
+    private func considerPreload() {
+        guard LinkPrefetch.isOn, isVisible, scope == nil, mode != .history, let controller,
+              case .open(let url, let httpFallback)? = results.first?.kind,
+              ["http", "https"].contains(url.scheme?.lowercased() ?? ""), !SettingsPage.isSettings(url),
+              mode == .newTab || controller.tabManager.selectedTab?.isBlank == true,
+              controller.routedSpace(for: url, arrival: .typed) == nil else {
+            preload.consider(nil, httpFallback: false, in: nil)
+            return
+        }
+        preload.consider(url, httpFallback: httpFallback, in: controller)
+    }
+
     private func display(_ fresh: [CommandResult], animated: Bool) {
         results = fresh
         while rows.count < results.count {
@@ -767,6 +784,7 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         selectedIndex = min(selectedIndex, max(0, results.count - 1))
         if !results.isEmpty { selectedIndex = 0 }
         updateSelection()
+        considerPreload()
         let frame = panelFrame()
         // While you type, the list never bounces: it grows at once to fit more, and gives back room only once the
         // results have stayed fewer for a moment (web suggestions arrive a beat after what's local).
@@ -1099,6 +1117,9 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         guard let host, result.isActionable else { return }
         // From the new tab page, what's chosen opens in that new, empty tab.
         let editing = (mode == .editCurrent && host.commandBarTab != nil) || showsNewTabPage
+        // The first row's page loaded ahead, taken before the bar goes (which lets go of it); closed if not opened.
+        var ready = preload.handOver()
+        defer { ready?.tab.close() }
         dismiss(restoringFocus: false)
         unsent = nil
         if host.commandBarOpen(result.kind, modifiers: modifiers, editing: editing) { return }
@@ -1113,6 +1134,17 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
             // Routed sites open in their space (#286), never over the current page. Searches stay here.
             if !search, controller.openRouted(url, arrival: .typed, inBackground: inBackground && !inCurrent, by: .you,
                                               httpFallback: httpFallback) { return }
+            // Loaded ahead: shown as it is, in the empty tab's place or as a new tab.
+            if !search, !inBackground, let page = ready, Tab.sameAddress(url, page.requested) {
+                let blank = manager.selectedTab.flatMap { $0.isBlank ? $0 : nil }
+                if !inCurrent || blank != nil {
+                    ready = nil
+                    page.tab.preloadOpened()
+                    if inCurrent, let blank { manager.replaceBlank(blank, with: page.tab) } else { manager.insertAsNewTab(page.tab) }
+                    debugLog("preload opened \(url.absoluteString)")
+                    return
+                }
+            }
             // Typed or chosen here: yours, so an app's link you typed opens without asking (the site's Block still holds).
             if inCurrent {
                 manager.selectedTab?.load(url, by: .you, httpFallback: httpFallback)
