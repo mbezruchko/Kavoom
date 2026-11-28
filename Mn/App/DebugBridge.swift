@@ -632,6 +632,16 @@ enum DebugBridge {
         // pindrag and pindump work on the address as it is, without bringing the window forward.
         if name == "pindrag" { controller.sidebar.address.debugPinDrag(arg); return }
         if name == "pindump" { controller.sidebar.address.debugDump(to: arg); return }
+        // fakepins <n>: n stand-in pinned buttons on the address, to see the layout without extensions installed.
+        if name == "fakepins" {
+            let symbols = ["lock.shield.fill", "c.square.fill", "bookmark.fill", "eye.slash.fill"]
+            let pins = (0..<(Int(arg) ?? 2)).map { index in
+                AddressView.Pin(id: "fake\(index)", image: NSImage(systemSymbolName: symbols[index % symbols.count], accessibilityDescription: nil),
+                                label: "Fake \(index)", action: { _ in }, menu: { nil })
+            }
+            controller.sidebar.address.setPins(pins, animated: true)
+            return
+        }
         // pintoggle <extension id>: pins or unpins it, as the pin on its tile in Site Controls does.
         if name == "pintoggle" { controller.tabManager.profile.installs.togglePin(arg); return }
         if name == "pinhover" { SitePanel.shown?.debugHover(arg); return }

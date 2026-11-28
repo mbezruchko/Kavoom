@@ -82,6 +82,8 @@ final class TopBarView: NSView {
 
     private var buttons: [NSView] = []
     private weak var address: NSView?
+    /// The address's pinned extensions, which come and go with it.
+    private var shelf: NSView? { (address as? AddressView)?.shelf }
     /// The address is here (Settings › Appearance › Address bar above the page), not in the sidebar.
     var holdsAddress: Bool { address?.superview === self }
 
@@ -253,7 +255,7 @@ final class TopBarView: NSView {
         self.buttons = buttons
         self.address = address
         (address as? AddressView)?.buttonsOnly = true
-        (buttons + [address]).forEach(addSubview)
+        (buttons + [address] + [shelf].compactMap { $0 }).forEach(addSubview)
         refreshOnPage()
         needsLayout = true
     }
@@ -267,7 +269,12 @@ final class TopBarView: NSView {
         var pill: NSRect?
         /// The page's tools, when they take any room: the bar's whole height, ending where the address would.
         var accessory: NSRect?
+        /// The address's pinned extensions, at the trailing end after it (`AddressView.shelf`).
+        var pins: NSRect?
     }
+
+    /// From the address's end to its first pinned extension: as far as in the sidebar, from Site Controls.
+    static let pinsGap = AddressView.shelfGap + AddressView.buttonInset
 
     /// The sidebar toggle when here, then the buttons a button apart, then the address to the trailing inset, all
     /// centered on the lights' line. After the traffic lights the first glyph sits `Sidebar.lightsGap` after them, as
@@ -275,11 +282,12 @@ final class TopBarView: NSView {
     /// end (`trailingToggle`), the address ending as far before it as it starts after the buttons. `accessory`: width
     /// of page tools at the trailing end. `addressWidth`: width of the address buttons; `pill`: the pill's width,
     /// centered on `pillCenter` in the room before them (`PaneHeaderView.pillFrame`); `onCard`: the pill widens to a
-    /// field's width.
+    /// field's width. `pins`: width of the pinned extensions, last of all, after the address and the page's tools; they
+    /// give way to the address's buttons and the room the site keeps.
     static func frames(width: CGFloat, buttons: Int, sidebarButton: Bool = false, onRight: Bool = false, trafficLightsWidth: CGFloat,
                        leadingInset: CGFloat = Tokens.Sidebar.edge, trailingInset: CGFloat, accessory: CGFloat = 0,
                        addressWidth: CGFloat? = nil, pill: CGFloat? = nil, pillCenter: CGFloat? = nil, onCard: Bool = false,
-                       pillSpans: Bool = false, capsulePad: CGFloat = 0) -> Frames {
+                       pillSpans: Bool = false, capsulePad: CGFloat = 0, pins: CGFloat = 0) -> Frames {
         let mid = height / 2, b = Tokens.Sidebar.button
         let leads = sidebarButton && !onRight
         // Glass capsules around the buttons (`capsules`) keep their own edges where the buttons' would be, and apart.
@@ -293,7 +301,11 @@ final class TopBarView: NSView {
         let rects = (0..<buttons).map { _ in next() }
         let last = sidebarButton && onRight ? trailingToggle(width: width) : nil
         let start = x + capsulePad + Tokens.Space.x2, h = Tokens.Sidebar.addressHeight
-        let end = min(width - trailingInset, last.map { $0.minX - Tokens.Space.x2 } ?? .infinity)
+        var end = min(width - trailingInset, last.map { $0.minX - Tokens.Space.x2 } ?? .infinity)
+        let keeps = (addressWidth ?? 0) + (pill != nil ? addressMinWidth : 0)
+        let pinsWide = pins > 0 ? min(pins, max(0, end - start - keeps - pinsGap)) : 0
+        let pinsFrame = pins > 0 ? NSRect(x: end - pinsWide, y: round(mid - h / 2), width: pinsWide, height: h) : nil
+        if pinsWide > 0 { end -= pinsWide + pinsGap }
         let tools = accessory > 0 ? NSRect(x: max(start, end - accessory), y: 0, width: min(accessory, max(0, end - start)), height: height) : nil
         let addressEnd = tools.map { $0.minX - Tokens.Space.x2 } ?? end
         let room = max(0, addressEnd - start)
@@ -310,7 +322,7 @@ final class TopBarView: NSView {
             }
             return PaneHeaderView.pillFrame(center: pillCenter ?? (start + hi) / 2, room: start...hi, fitting: fitting, overCard: onCard, midY: mid)
         }
-        return Frames(sidebarButton: first ?? last, buttons: rects, address: address, pill: pillFrame, accessory: tools)
+        return Frames(sidebarButton: first ?? last, buttons: rects, address: address, pill: pillFrame, accessory: tools, pins: pinsFrame)
     }
 
     /// How far the spanning address keeps from the buttons before it and from the card's edge: as far as the first
@@ -379,7 +391,7 @@ final class TopBarView: NSView {
     }
 
     /// The bar's own back, forward, reload and address, which step aside for the panes' strips.
-    var ownControls: [NSView] { buttons + [address].compactMap { $0 } + (holdsAddress ? [pill] : []) }
+    var ownControls: [NSView] { buttons + [address, shelf].compactMap { $0 } + (holdsAddress ? [pill] : []) }
 
     struct Strip: Equatable {
         var frame: NSRect
@@ -417,7 +429,8 @@ final class TopBarView: NSView {
                         trafficLightsWidth: trafficLightsWidth, leadingInset: leadingInset, trailingInset: trailingInset, accessory: accessory,
                         addressWidth: alone ? nil : (address as? AddressView)?.buttonsWidth,
                         pill: holdsAddress && !alone ? pill.fittingWidth : nil, pillCenter: addressCenter, onCard: pageColor != nil,
-                        pillSpans: pill.spansRoom, capsulePad: capsules == nil ? 0 : Self.capsulePad)
+                        pillSpans: pill.spansRoom, capsulePad: capsules == nil ? 0 : Self.capsulePad,
+                        pins: holdsAddress ? (address as? AddressView)?.shelfWidth ?? 0 : 0)
         }
         // The page's tools take what they ask for of the room the address has, less what the address keeps while
         // it's here; with the panes' strips in the row (a split), there are none.
@@ -432,6 +445,9 @@ final class TopBarView: NSView {
         if let toggle = frames.sidebarButton { places.append((sidebarButton, toggle)) }
         for (button, rect) in zip(buttons, frames.buttons) where button.superview === self { places.append((button, rect)) }
         if let address, address.superview === self { places.append((address, frames.address)) }
+        if let shelf, shelf.superview === self {
+            places.append((shelf, frames.pins ?? NSRect(x: frames.address.maxX, y: frames.address.minY, width: 0, height: frames.address.height)))
+        }
         if let rect = frames.pill {
             places.append((pill, rect))
             // Spanning, its text stops before the buttons lying over its end.
@@ -503,7 +519,7 @@ final class TopBarView: NSView {
 
     /// Where each control showing is now, in the superview's terms: taken before the sidebar comes or goes.
     var controlPositions: [ObjectIdentifier: NSRect] {
-        Dictionary(uniqueKeysWithValues: ([sidebarButton, pill] + buttons + [address, accessory].compactMap { $0 } + (strips as [NSView]))
+        Dictionary(uniqueKeysWithValues: ([sidebarButton, pill] + buttons + [address, shelf, accessory].compactMap { $0 } + (strips as [NSView]))
             .filter { $0.superview === self && !$0.isHidden }
             .map { (ObjectIdentifier($0), $0.frame.offsetBy(dx: frame.minX, dy: frame.minY)) })
     }

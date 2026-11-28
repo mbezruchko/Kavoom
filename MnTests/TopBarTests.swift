@@ -236,6 +236,56 @@ struct TopBarTests {
         }
     }
 
+    /// Pinned extensions come last, after the address: the spanning field and its buttons end a few points before them.
+    @Test func thePinsComeAfterTheAddressAtTheBarsEnd() throws {
+        let frames = TopBarView.frames(width: 1000, buttons: 3, trafficLightsWidth: 0, trailingInset: inset,
+                                       addressWidth: 54, pill: 120, pillSpans: true, pins: 54)
+        let pins = try #require(frames.pins), pill = try #require(frames.pill)
+        #expect(pins.maxX == 1000 - inset && pins.width == 54)
+        #expect(frames.address.maxX == pins.minX - TopBarView.pinsGap && frames.address.width == 54)
+        #expect(pill.maxX == frames.address.maxX)
+        #expect(pins.midY == frames.address.midY)
+        // Narrow, they give way to the address's buttons and the room the site keeps, never past the bar's start.
+        let narrow = TopBarView.frames(width: 420, buttons: 3, trafficLightsWidth: 0, trailingInset: inset,
+                                       addressWidth: 54, pill: 120, pillSpans: true, pins: 300)
+        let squeezed = try #require(narrow.pins)
+        #expect(squeezed.width < 300 && squeezed.width >= 0)
+        #expect(narrow.address.minX - narrow.buttons[2].maxX >= TopBarView.addressMinWidth)
+        #expect(TopBarView.frames(width: 1000, buttons: 3, trafficLightsWidth: 0, trailingInset: inset, addressWidth: 54).pins == nil)
+    }
+
+    @Test func theBarAndTheSidebarEachKeepThePinsAfterTheirAddress() {
+        withBorderless(true) {
+            let sidebar = SidebarView()
+            let root = BrowserRootView(sidebar: sidebar)
+            root.frame = window
+            let address = sidebar.address
+            address.setPins(["a", "b"].map { AddressView.Pin(id: $0, image: nil, label: $0, action: { _ in }, menu: { nil }) }, animated: false)
+            root.layoutSubtreeIfNeeded()
+            #expect(address.shelf.superview === sidebar)
+            #expect(address.visiblePinIDs == ["a", "b"])
+            #expect(address.shelf.frame.minX - address.frame.maxX == AddressView.shelfGap)
+
+            sidebar.holdsAddress = false
+            root.topBar.hold(buttons: sidebar.addressButtons, address: address)
+            root.showsTopBar = true
+            root.topBar.showPage(url: URL(string: "https://fontsinuse.com"), notSecure: false)
+            root.layoutSubtreeIfNeeded()
+            let bar = root.topBar
+            #expect(address.shelf.superview === bar)
+            #expect(address.visiblePinIDs == ["a", "b"])
+            #expect(address.shelf.frame.maxX == bar.bounds.width - bar.trailingInset)
+            #expect(address.frame.maxX == address.shelf.frame.minX - TopBarView.pinsGap)
+            #expect(bar.pill.frame.maxX <= address.shelf.frame.minX)
+
+            sidebar.holdsAddress = true
+            root.showsTopBar = false
+            root.layoutSubtreeIfNeeded()
+            #expect(address.shelf.superview === sidebar)
+            #expect(address.shelf.frame.minX - address.frame.maxX == AddressView.shelfGap)
+        }
+    }
+
     @Test func narrowBarNeverGivesTheAddressANegativeWidth() {
         let frames = TopBarView.frames(width: 40, buttons: 3, trafficLightsWidth: 52, trailingInset: 6)
         #expect(frames.address.width == 0)

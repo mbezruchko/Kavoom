@@ -93,6 +93,30 @@ final class AddressView: InteractiveView {
     /// The pins showing now, left to right. Those that don't fit wait in Site Controls.
     private(set) var visiblePinIDs: [String] = []
 
+    /// The pinned extensions' buttons, just after the field rather than in it, as Zen and Chrome keep them. Whoever
+    /// holds the field puts this beside it: the sidebar through `place(in:)`, the bar above the page at its own place.
+    let shelf = PinShelf()
+    /// From the field's end to the first pin.
+    static let shelfGap = Tokens.Space.x1
+    /// The row the field shares with its pins in the sidebar (`place(in:)`).
+    private var row: NSRect?
+
+    /// Lays the field and its pins out in `row`: the pins take what the site's name and the field's buttons leave,
+    /// as many as fit, and the field ends where they begin.
+    func place(in row: NSRect) {
+        self.row = row
+        reflow(animated: false)
+    }
+
+    /// The shelf took a new size from the bar.
+    fileprivate func shelfResized() { if buttonsOnly { reflow(animated: false) } }
+
+    /// Width of `count` pins side by side.
+    static func shelfWidth(pins count: Int) -> CGFloat { count > 0 ? CGFloat(count) * pinStep - 2 : 0 }
+
+    /// Width of every pin side by side, for a holder that sets the shelf's place itself (`buttonsOnly`).
+    var shelfWidth: CGFloat { Self.shelfWidth(pins: pinEntries.count) }
+
     /// Pinned buttons moved, or some started or stopped showing.
     var onPinsMoved: (() -> Void)?
 
@@ -126,7 +150,7 @@ final class AddressView: InteractiveView {
         button.dragsHorizontally = true
         // A site's icon's size, in the middle, so it reads as big as Reader's and Site Controls' glyphs beside it.
         button.imageSide = Tokens.Sidebar.addressIcon
-        addSubview(button)
+        shelf.addSubview(button)
         return entry
     }
 
@@ -192,7 +216,7 @@ final class AddressView: InteractiveView {
         return line
     }()
 
-    private var showingEntries: [PinEntry] { Array(pinEntries.suffix(visiblePinIDs.count)) }
+    private var showingEntries: [PinEntry] { Array(pinEntries.prefix(visiblePinIDs.count)) }
 
     /// Picks a pin up, as a space icon is: it stays in its place, faint, a see-through copy follows the pointer, and a
     /// line between two pins shows where it would go. Let go on the field, it moves there; off it, or with Esc, it
@@ -225,17 +249,19 @@ final class AddressView: InteractiveView {
         return true
     }
 
-    /// Whether a pointer at this window point is on the field: anywhere along it, a little above and below it too;
-    /// past either end of the pins is the first or last place.
+    /// Whether a pointer at this window point is on the field or its pins: anywhere along them, a little above and
+    /// below too; past either end of the pins is the first or last place.
     private func isOnField(_ point: NSPoint) -> Bool {
-        bounds.insetBy(dx: 0, dy: -Tokens.Space.x2).contains(convert(point, from: nil))
+        let field = buttonsOnly ? 0 : bounds.width + Self.shelfGap
+        return NSRect(x: -field, y: 0, width: field + shelf.bounds.width, height: shelf.bounds.height)
+            .insetBy(dx: 0, dy: -Tokens.Space.x2).contains(shelf.convert(point, from: nil))
     }
 
     /// The copy follows the pointer; nothing in the field moves, only the line shows where the pin would go.
     func movePinDrag(to point: NSPoint) {
         guard var drag = pinDrag else { return }
         if let window { drag.copy?.follow(window.convertPoint(toScreen: point)) }
-        drag.slot = isOnField(point) ? SpaceReorder.slot(at: convert(point, from: nil).x, middles: drag.order.map(\.button.frame.midX)) : nil
+        drag.slot = isOnField(point) ? SpaceReorder.slot(at: shelf.convert(point, from: nil).x, middles: drag.order.map(\.button.frame.midX)) : nil
         pinDrag = drag
         let from = drag.from
         placePinDropLine(drag.slot.flatMap { SpaceReorder.destination(slot: $0, from: from) == nil ? nil : $0 }, among: drag.order)
@@ -253,7 +279,7 @@ final class AddressView: InteractiveView {
         // The middle of the gap between two buttons.
         let x = slot < order.count ? order[slot].button.frame.minX - 1 : last.frame.maxX + 1
         let width: CGFloat = 2, height = max(Tokens.Space.x2, first.frame.height - 12)
-        if pinDropLine.superview == nil { addSubview(pinDropLine) }
+        if pinDropLine.superview == nil { shelf.addSubview(pinDropLine) }
         Tokens.Motion.withoutAnimation {
             pinDropLine.frame = NSRect(x: x - width / 2, y: first.frame.midY - height / 2, width: width, height: height)
         }
@@ -271,7 +297,7 @@ final class AddressView: InteractiveView {
         if let to {
             order.remove(at: drag.from)
             order.insert(drag.entry, at: to)
-            pinEntries = pinEntries.dropLast(order.count) + order
+            pinEntries = order + pinEntries.dropFirst(order.count)
         }
         let dropped = order.map(\.pin.id)
         // What waited for the drop lands now, in the dropped order, whatever the store goes on to say.
@@ -285,7 +311,7 @@ final class AddressView: InteractiveView {
         let button = drag.entry.button
         button.alphaValue = 1
         if let copy = drag.copy {
-            copy.land(on: button.superview === self && !button.isHidden ? button : nil)
+            copy.land(on: button.superview === shelf && !button.isHidden ? button : nil)
         }
     }
 
@@ -293,8 +319,8 @@ final class AddressView: InteractiveView {
     /// pindump <path>: every view in the field, one a line, to check that each pin has one button and nothing is left over.
     func debugDump(to path: String) {
         let pins = Dictionary(uniqueKeysWithValues: pinEntries.map { (ObjectIdentifier($0.button), $0.pin.id) })
-        var lines = ["visible \(visiblePinIDs.joined(separator: ",")) entries \(pinEntries.count) dragging \(pinDrag != nil)"]
-        for view in subviews {
+        var lines = ["visible \(visiblePinIDs.joined(separator: ",")) entries \(pinEntries.count) dragging \(pinDrag != nil) shelf=\(shelf.frame)"]
+        for view in subviews + shelf.subviews {
             let name = pins[ObjectIdentifier(view)].map { "pin \($0)" } ?? String(describing: type(of: view))
             lines.append("\(name) frame=\(view.frame) hidden=\(view.isHidden) alpha=\(view.alphaValue) opacity=\(view.layer?.opacity ?? -1) anims=\(view.layer?.animationKeys() ?? [])")
         }
@@ -384,6 +410,7 @@ final class AddressView: InteractiveView {
         translateButton.isHidden = true
         addSubview(translateButton)
         addSubview(siteControlsButton)
+        shelf.owner = self
         _ = drop
         setAccessibilityRole(.button)
         setAccessibilityHelp(String(localized: "Opens the command bar", comment: "Accessibility help of the address in the sidebar."))
@@ -459,7 +486,7 @@ final class AddressView: InteractiveView {
     }
 
     /// In the top bar (#275) the site shows in the bar's center pill (`TopBarView.pill`), and the field keeps only its
-    /// buttons at the bar's end, unframed: Reader, camera, pinned extensions and Site Controls.
+    /// buttons at the bar's end, unframed: Reader, camera and Site Controls, and its pinned extensions after them.
     var buttonsOnly = false {
         didSet {
             guard buttonsOnly != oldValue else { return }
@@ -471,9 +498,9 @@ final class AddressView: InteractiveView {
         }
     }
 
-    /// Width of the unframed buttons with every pin showing (`buttonsOnly`).
+    /// Width of the unframed buttons, the pins aside (`buttonsOnly`, `shelfWidth`).
     var buttonsWidth: CGFloat {
-        let count = (wantsTranslate ? 1 : 0) + (wantsReader ? 1 : 0) + (wantsCapture ? 1 : 0) + pinEntries.count + 1
+        let count = (wantsTranslate ? 1 : 0) + (wantsReader ? 1 : 0) + (wantsCapture ? 1 : 0) + 1
         return CGFloat(count) * Self.pinStep - 2
     }
 
@@ -509,12 +536,16 @@ final class AddressView: InteractiveView {
     /// Works out what fits and puts everything in its place. The one place the field is laid out, so a button and the
     /// text beside it never disagree; when nothing changed it does nothing, as it runs throughout a page load.
     private func reflow(animated requested: Bool) {
-        // Buttons alone: the bar sets their width, which changes as buttons come and go.
-        if buttonsOnly, abs(buttonsWidth - bounds.width) > 0.5 { superview?.needsLayout = true }
+        // Buttons alone: the bar sets their width and the shelf's, which change as buttons come and go.
+        if buttonsOnly, abs(buttonsWidth - bounds.width) > 0.5 || abs(shelfWidth - shelf.bounds.width) > 0.5 { superview?.needsLayout = true }
         // While a pin is carried the places are held still; the drop catches up.
-        guard bounds.width > 0, pinDrag == nil else { return }
+        guard pinDrag == nil else { return }
+        if !buttonsOnly, row == nil, frame.width > 0 { row = frame }
+        let width = buttonsOnly ? bounds.width : row?.width ?? 0
+        guard width > 0 else { return }
         let animated = requested && window != nil && !Tokens.Motion.isFromKey
-        let side = AddressView.buttonSide, inset = (bounds.height - side) / 2
+        let height = buttonsOnly ? bounds.height : row?.height ?? 0
+        let side = AddressView.buttonSide, inset = (height - side) / 2
         // Unframed, the buttons reach the ends, like the bar's other buttons.
         let end = buttonsOnly ? 0 : inset
         // The host sits clear of the field's rounded edge, as far in as the buttons are from its right end, so the
@@ -527,20 +558,37 @@ final class AddressView: InteractiveView {
         for (button, wanted) in [(translateButton, wantsTranslate), (readerButton, wantsReader), (captureButton, wantsCapture)] {
             if wanted { others.append(button) } else { takeAway(button, animated: animated, removing: false) }
         }
-        // Without the site, buttons get the whole width, including a gap after the last.
-        let room = buttonsOnly ? bounds.width + 2 : bounds.width - x - inset - Tokens.Space.x1
-        // Pins make room for the site.
+        // Pins make room for the site: in the sidebar they take what the name and the field's buttons leave of the row;
+        // in the bar, the shelf's width it was given, including a gap after the last.
         let text = (label.stringValue as NSString).size(withAttributes: [.font: label.font ?? Tokens.Font.sidebarAddress()]).width
-        let fit = Self.pinsThatFit(count: pinEntries.count, otherButtons: others.count + 1, room: room, text: buttonsOnly ? nil : text)
-        // The one furthest from Site Controls gives way first.
-        let showing = pinEntries.suffix(fit)
-        for entry in pinEntries.dropLast(fit) { takeAway(entry.button, animated: animated, removing: false) }
+        let fit = buttonsOnly
+            ? Self.pinsThatFit(count: pinEntries.count, otherButtons: 0, room: shelf.bounds.width + 2, text: nil)
+            : Self.pinsThatFit(count: pinEntries.count, otherButtons: others.count + 1, room: width - x - inset * 2 - Tokens.Space.x1 - Self.shelfGap + 2, text: text)
+        let shelfBefore = shelf.frame
+        if !buttonsOnly, let row {
+            // The last pin ends as far in from the row's end as Site Controls does from the field's.
+            let pins = Self.shelfWidth(pins: fit)
+            let field = NSRect(x: row.minX, y: row.minY, width: row.width - (fit > 0 ? pins + inset + Self.shelfGap : 0), height: row.height)
+            let shelfFrame = NSRect(x: row.maxX - inset - pins, y: row.minY, width: pins, height: row.height)
+            if frame != field { frame = field }
+            if shelf.frame != shelfFrame { shelf.frame = shelfFrame }
+        }
+        // The one furthest from the field gives way first.
+        let showing = pinEntries.prefix(fit)
+        for entry in pinEntries.dropFirst(fit) { takeAway(entry.button, animated: animated, removing: false) }
         let showingChanged = visiblePinIDs != showing.map(\.pin.id)
         visiblePinIDs = showing.map(\.pin.id)
         let pinFramesBefore = showing.map(\.button.frame)
         if showingChanged { updatePinControls(Array(showing)) }
+        for (index, entry) in showing.enumerated() {
+            let button = entry.button
+            button.radius = Tokens.Radius.control
+            // The row's height above and below it presses it too, and half the gap to a neighbor.
+            button.pressOutset = NSEdgeInsets(top: end, left: 1, bottom: end, right: 1)
+            place(button, at: NSRect(x: CGFloat(index) * Self.pinStep, y: inset, width: side, height: side), animated: animated)
+        }
 
-        let trailing = others + showing.map(\.button) + [siteControlsButton]
+        let trailing = others + [siteControlsButton]
         var right = bounds.width - end
         for (index, button) in trailing.enumerated().reversed() {
             let frame = NSRect(x: right - side, y: inset, width: side, height: side)
@@ -552,7 +600,7 @@ final class AddressView: InteractiveView {
             place(button, at: frame, animated: animated)
             right = frame.minX - 2
         }
-        if showingChanged || pinFramesBefore != showing.map(\.button.frame) { onPinsMoved?() }
+        if showingChanged || shelf.frame != shelfBefore || pinFramesBefore != showing.map(\.button.frame) { onPinsMoved?() }
 
         let h = label.lineHeight
         let labelFrame = NSRect(x: x - Label.inset, y: label.centeredY(in: bounds.height), width: max(0, right - Tokens.Space.x1 - x + Label.inset * 2), height: h)
@@ -610,7 +658,7 @@ final class AddressView: InteractiveView {
     /// rather than opening the command bar.
     override func hitTest(_ point: NSPoint) -> NSView? {
         let local = convert(point, from: superview)
-        for button in [translateButton, readerButton, captureButton, siteControlsButton] + pinEntries.map(\.button) where !button.isHidden {
+        for button in [translateButton, readerButton, captureButton, siteControlsButton] where !button.isHidden {
             if button.pressArea.contains(button.convert(local, from: self)) { return button }
         }
         // Buttons alone: the gaps belong to the bar and drag the window.
@@ -626,6 +674,27 @@ final class AddressView: InteractiveView {
         Tokens.Motion.withoutAnimation {
             layer?.borderWidth = 0
         }
+    }
+}
+
+/// The address field's pinned extensions, in a row of their own just after it (`AddressView.shelf`). Only the buttons
+/// take clicks: the gaps belong to what's under them.
+final class PinShelf: NSView {
+    fileprivate weak var owner: AddressView?
+
+    override var isFlipped: Bool { true }
+
+    override func layout() {
+        super.layout()
+        owner?.shelfResized()
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let local = convert(point, from: superview)
+        for case let button as IconButton in subviews where !button.isHidden {
+            if button.pressArea.contains(button.convert(local, from: self)) { return button }
+        }
+        return nil
     }
 }
 
@@ -906,7 +975,7 @@ final class SidebarView: NSView {
     var contentTop: CGFloat = TopBarView.height { didSet { if contentTop != oldValue { needsLayout = true } } }
     /// What moves to the bar above the page: the three buttons in order, then the address.
     var addressButtons: [IconButton] { [backButton, forwardButton, reloadButton] }
-    private var addressViews: [NSView] { addressButtons + [address] }
+    private var addressViews: [NSView] { addressButtons + [address, address.shelf] }
     private var sizeObserver: NSObjectProtocol?
 
     override init(frame: NSRect) {
@@ -926,6 +995,7 @@ final class SidebarView: NSView {
         trafficLightsPicture.isHidden = true
         addSubview(trafficLightsPicture)
         addSubview(address)
+        addSubview(address.shelf)
         addSubview(favorites)
         favorites.onHeightChange = { [weak self] in self?.needsLayout = true }
         // Settings › Appearance › Sidebar size: the address and favorites take their new heights, the list moves.
@@ -1080,7 +1150,8 @@ final class SidebarView: NSView {
     /// The toggle sits right after the traffic lights, where Arc and Safari put it, its glyph `Sidebar.lightsGap`
     /// after them (the button's own padding inside that); without them (full screen) it starts the row,
     /// `Sidebar.edge` in. Back, forward and reload are at the trailing end, their glyphs a button apart, reload centered
-    /// over the address field's Site Controls button. A sidebar on the right has the same row, the
+    /// over the last button of the address's row: Site Controls, or the last extension pinned after the field. A
+    /// sidebar on the right has the same row, the
     /// lights at its left end, as Arc's has (#166).
     /// `mirrored` (on the right, with the bar above the page holding the address and the lights): the mirror image,
     /// the toggle at the sidebar's outer (right) end, where the bar keeps it while the sidebar is hidden, and back
@@ -1088,8 +1159,8 @@ final class SidebarView: NSView {
     static func topRowFrames(width: CGFloat, trafficLightsWidth: CGFloat, onRight: Bool, mirrored: Bool = false) -> (toggle: NSRect, buttons: [NSRect]) {
         let b = toolbarButton, pad = Tokens.Sidebar.edge
         func at(_ x: CGFloat) -> NSRect { NSRect(x: x, y: 0, width: b, height: b) }
-        // Reload stands right over the Site Controls button at the address field's end, centered on it, as the lights
-        // stand over the lock at its start.
+        // Reload stands right over the last button at the address row's end, centered on it, as the lights stand over
+        // the lock at its start.
         let controlsMid = width - pad - AddressView.buttonInset - AddressView.buttonSide / 2
         let x = round(controlsMid - b / 2)
         if mirrored {
@@ -1125,7 +1196,7 @@ final class SidebarView: NSView {
         sidebarButton.frame = onLine(row.toggle)
         if list.headerInTopRow, let header = list.headerView { placeNameInTopRow(header) }
         if holdsAddress {
-            address.frame = NSRect(x: pad, y: Tokens.Sidebar.addressTop, width: width - pad * 2, height: Tokens.Sidebar.addressHeight)
+            address.place(in: NSRect(x: pad, y: Tokens.Sidebar.addressTop, width: width - pad * 2, height: Tokens.Sidebar.addressHeight))
         }
         // With the address above the page, the favorites (or the tabs, without any) start where the page does.
         let topEdge = holdsAddress ? address.frame.maxY + Tokens.Space.x2 : contentTop

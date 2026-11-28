@@ -162,22 +162,35 @@ struct AddressTests {
         #expect(address.visiblePinIDs == ["b"])
     }
 
-    @Test func thePinFurthestFromSiteControlsHidesFirst() {
+    @Test func thePinFurthestFromTheFieldHidesFirst() {
         let address = AddressView(frame: NSRect(x: 0, y: 0, width: 200, height: 30))
         address.setPins([pin("a"), pin("b"), pin("c")], animated: false)
-        #expect(address.visiblePinIDs == ["b", "c"])
-        #expect(address.pinButton(for: "a")?.isHidden == true)
+        #expect(address.visiblePinIDs == ["a", "b"])
+        #expect(address.pinButton(for: "c")?.isHidden == true)
     }
 
-    /// On a 224pt field the pins sit at 112, 140 and 168 (middles 125, 153, 181), Site Controls at 196.
+    /// In a 224pt row with three pins, the field ends at 136 and the pins sit after it at 140, 168 and 196 (middles
+    /// 153, 181, 209), the last 2pt from the row's end.
     private func at(_ x: CGFloat, _ y: CGFloat = 15) -> NSPoint { NSPoint(x: x, y: y) }
+
+    @Test func thePinsSitAfterTheFieldNotInIt() {
+        let address = field()
+        address.setPins([pin("a"), pin("b"), pin("c")], animated: false)
+        #expect(address.frame == NSRect(x: 0, y: 0, width: 136, height: 30))
+        #expect(address.shelf.frame == NSRect(x: 140, y: 0, width: 82, height: 30))
+        #expect(address.bounds.maxX - address.siteControlsButton.frame.maxX == AddressView.buttonInset)
+        #expect(["a", "b", "c"].compactMap { address.pinButton(for: $0)?.superview } == [address.shelf, address.shelf, address.shelf])
+        address.setPins([], animated: false)
+        #expect(address.frame.width == 224)
+        #expect(address.shelf.frame.width == 0)
+    }
 
     @Test func aCarriedPinStaysFaintInItsPlaceAndNothingElseMoves() {
         let address = field()
         address.setPins([pin("a"), pin("b"), pin("c")], animated: false)
         let frames = ["a", "b", "c"].map { address.pinButton(for: $0)?.frame }
-        #expect(address.beginPinDrag("a", at: at(125)))
-        address.movePinDrag(to: at(190))
+        #expect(address.beginPinDrag("a", at: at(153)))
+        address.movePinDrag(to: at(215))
         #expect(["a", "b", "c"].map { address.pinButton(for: $0)?.frame } == frames)
         #expect(address.pinButton(for: "a")?.alphaValue == CarriedCopy.faint)
         #expect(address.pinButton(for: "b")?.alphaValue == 1)
@@ -186,11 +199,11 @@ struct AddressTests {
         #expect(address.pinButton(for: "a")?.alphaValue == 1)
     }
 
-    @Test(arguments: [(100.0, nil), (130.0, nil), (150.0, nil), (160.0, 1), (190.0, 2), (215.0, 2), (230.0, nil)] as [(Double, Int?)])
+    @Test(arguments: [(100.0, nil), (150.0, nil), (160.0, nil), (190.0, 1), (200.0, 1), (215.0, 2), (230.0, nil)] as [(Double, Int?)])
     func aPinDropsIntoTheGapUnderThePointer(x: Double, destination: Int?) {
         let address = field()
         address.setPins([pin("a"), pin("b"), pin("c")], animated: false)
-        address.beginPinDrag("a", at: at(125))
+        address.beginPinDrag("a", at: at(153))
         address.movePinDrag(to: at(x))
         #expect(address.pinDropDestination == destination)
     }
@@ -225,8 +238,8 @@ struct AddressTests {
         address.setPins([pin("a"), pin("b")], animated: false)
         var order: [String]?
         address.onPinsReordered = { order = $0 }
-        address.beginPinDrag("a", at: at(153))
-        address.movePinDrag(to: at(190))
+        address.beginPinDrag("a", at: at(181))
+        address.movePinDrag(to: at(215))
         address.endPinDrag(drop: true)
         #expect(order == ["b", "a"])
     }
@@ -257,22 +270,25 @@ struct AddressTests {
         #expect(clicks == 1)
     }
 
-    /// A pinned extension is one more of the field's buttons: Reader's and Site Controls' size, corners and press
-    /// area, the same 2pt between every pair, its icon a site icon's 16pt in the middle.
-    @Test func aPinnedButtonIsTheFieldsOwnButton() {
-        let address = AddressView(frame: NSRect(x: 0, y: 0, width: 400, height: Tokens.Sidebar.addressHeight))
+    /// A pinned extension sits just after the field, at its buttons' size and line, 2pt apart as they are, a few points
+    /// past Site Controls, the last as far from the row's end as Site Controls is from the field's; unframed there, so
+    /// with a button's own corners. Its icon is a site icon's 16pt in the middle.
+    @Test func aPinnedButtonLinesUpWithTheFieldsButtons() {
+        let address = AddressView()
+        address.place(in: NSRect(x: 0, y: 0, width: 400, height: Tokens.Sidebar.addressHeight))
         address.setReader(available: true, active: false)
         address.setPins([pin("a", badge: "18"), pin("b")], animated: false)
         guard let a = address.pinButton(for: "a"), let b = address.pinButton(for: "b") else { Issue.record("no pins"); return }
-        let row = [address.readerButton, a, b, address.siteControlsButton]
-        for button in row {
+        let field = [address.readerButton, address.siteControlsButton], pins = [a, b]
+        for button in field + pins {
             #expect(button.frame.size == NSSize(width: AddressView.buttonSide, height: AddressView.buttonSide))
             #expect(button.frame.minY == AddressView.buttonInset)
-            #expect(button.radius == address.siteControlsButton.radius)
         }
-        let gaps = zip(row, row.dropFirst()).map { $1.frame.minX - $0.frame.maxX }
-        #expect(Set(gaps) == [2])
+        for row in [field, pins] { #expect(Set(zip(row, row.dropFirst()).map { $1.frame.minX - $0.frame.maxX }) == [2]) }
         #expect(address.bounds.maxX - address.siteControlsButton.frame.maxX == AddressView.buttonInset)
+        #expect(address.shelf.frame.minX + a.frame.minX - address.frame.maxX == AddressView.shelfGap)
+        #expect(400 - (address.shelf.frame.minX + b.frame.maxX) == AddressView.buttonInset)
+        #expect(a.radius == Tokens.Radius.control && b.radius == Tokens.Radius.control)
         #expect(a.imageSide == 16 && b.imageSide == Tokens.Sidebar.addressIcon)
     }
 
@@ -374,9 +390,10 @@ struct AddressTests {
     @Test func removingAHiddenPinRemovesItsButton() {
         let address = AddressView(frame: NSRect(x: 0, y: 0, width: 200, height: 30))
         address.setPins([pin("a"), pin("b"), pin("c")], animated: false)
-        let button = address.pinButton(for: "a")
-        #expect(button?.superview === address)
-        address.setPins([pin("b"), pin("c")], animated: false)
+        let button = address.pinButton(for: "c")
+        #expect(button?.isHidden == true)
+        #expect(button?.superview === address.shelf)
+        address.setPins([pin("a"), pin("b")], animated: false)
         #expect(button?.superview == nil)
     }
 
@@ -394,8 +411,8 @@ struct AddressTests {
     @Test func aDropWithPendingChangesKeepsTheDroppedOrder() {
         let address = field()
         address.setPins([pin("a"), pin("b"), pin("c")], animated: false)
-        address.beginPinDrag("a", at: at(125))
-        address.movePinDrag(to: at(170))
+        address.beginPinDrag("a", at: at(153))
+        address.movePinDrag(to: at(195))
         address.setPins([pin("a"), pin("b", badge: "2"), pin("c")], animated: false)
         address.endPinDrag(drop: true)
         #expect(address.visiblePinIDs == ["b", "a", "c"])

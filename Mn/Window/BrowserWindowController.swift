@@ -1525,7 +1525,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     func popupAnchor(forPin id: String?) -> (view: NSView, rect: NSRect) {
         guard let id, root.sidebarVisible || root.isSidebarFloatingVisible, sidebar.address.visiblePinIDs.contains(id),
               let button = sidebar.address.pinButton(for: id) else { return addressAnchor }
-        return (sidebar.address, button.frame)
+        return (sidebar.address, button.convert(button.bounds, to: sidebar.address))
     }
 
     private var popupHoldsSidebar: Bool {
