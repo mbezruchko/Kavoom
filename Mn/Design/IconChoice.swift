@@ -425,6 +425,8 @@ final class IconPickerPanel: FloatingPanelView {
     private var monitor: Any?
     private let pad = Tokens.Space.x3
     static weak var current: IconPickerPanel?
+    /// Open in `window`: beside the sidebar's row it came from, it keeps a slid-out sidebar out (`keepsRevealed`).
+    static func isOpen(in window: NSWindow?) -> Bool { current.map { $0.superview != nil && $0.window === window } ?? false }
     /// How wide it is: the grid and its padding.
     var preferredWidth: CGFloat { IconGrid.width + pad * 2 }
 
