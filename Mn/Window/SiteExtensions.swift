@@ -414,11 +414,14 @@ final class SiteExtensionsSection: NSView {
          "dimmed": zip(items, buttons).filter { ($1 as? PanelTile)?.isDimmed ?? ($1 as? SiteExtensionRow)?.isDimmed ?? false }.map(\.0.name)]
     }
 
-    /// sitext open|fold: the header, as a click would.
+    /// sitext open|fold|get: the header, or Get Extensions, as a click would.
     func debugCommand(_ arg: String) {
         switch arg {
         case "open": setOpen(true)
         case "fold": setOpen(false)
+        case "get":
+            if let click = NSEvent.mouseEvent(with: .leftMouseUp, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                                              eventNumber: 0, clickCount: 1, pressure: 0) { getRow.onClick?(click) }
         default: break
         }
     }

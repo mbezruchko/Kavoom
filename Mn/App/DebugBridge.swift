@@ -1620,7 +1620,7 @@ enum DebugBridge {
             cg.location = CGPoint(x: screen.x, y: (NSScreen.screens.first?.frame.height ?? 0) - screen.y)
             if let event = NSEvent(cgEvent: cg) { window.sendEvent(event) }
         case "mouse":
-            // mouse <down|drag|up|move|click|rclick> x y [shift|cmd|opt]  (window points, top-left origin)
+            // mouse <down|drag|up|move|click|rclick> x y [shift|cmd|opt|keep]  (window points, top-left origin)
             let f = arg.split(separator: " ").map(String.init)
             guard f.count >= 3, let x = Double(f[1]), let y = Double(f[2]), let window = controller.window else { break }
             var flags: NSEvent.ModifierFlags = []
@@ -1643,10 +1643,12 @@ enum DebugBridge {
             case "rclick": post(.rightMouseDown); post(.rightMouseUp)
             case "move", "hover":
                 // Tracking areas follow the real cursor, so hover is simulated by telling the view directly.
+                // `keep`: what's hovered stays so (the field under a button the pointer is on).
                 var view = window.contentView?.hitTest(point)
                 while let v = view, !(v is InteractiveView) { view = v.superview }
-                for case let other as InteractiveView in DebugBridge.hovered where other !== view { other.isHovered = false }
-                if let v = view as? InteractiveView { v.isHovered = true; DebugBridge.hovered = [v] } else { DebugBridge.hovered = [] }
+                let keep = f.contains("keep")
+                if !keep { for case let other as InteractiveView in DebugBridge.hovered where other !== view { other.isHovered = false } }
+                if let v = view as? InteractiveView { v.isHovered = true; DebugBridge.hovered = keep ? DebugBridge.hovered + [v] : [v] } else if !keep { DebugBridge.hovered = [] }
             default: break
             }
         case "sidebutton":
