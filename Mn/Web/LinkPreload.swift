@@ -1,10 +1,12 @@
 import Foundation
 import QuartzCore
 
-/// A link's page loaded ahead while the pointer rests on it, drawn out of sight, and shown at once on the click, as
-/// the command bar's first row is (`TopHitPreload`): as the new tab a link that opens one asks for, or in this tab's
-/// place for one that goes there (`Tab.adoptPreloaded`). One at a time, kept a moment after the pointer leaves the
-/// link for a click that may still come.
+/// A link's page loaded ahead once you mean to open it, drawn out of sight, and shown at once on the click, as the
+/// command bar's first row is (`TopHitPreload`): as the new tab a link that opens one asks for, or in this tab's place
+/// for one that goes there (`Tab.adoptPreloaded`). Meaning to is the pointer coming to rest on the link, or a press on
+/// it beginning (`WebKitSetup.linkHover`): passing over links, or a page scrolling under the pointer, loads nothing.
+/// One at a time, kept while the pointer passes over others, and a moment after it has left the link, for a click
+/// that may still come.
 ///
 /// Its scripts run as it loads, with the site's cookies, so only a link to the same site, to a page that can't act: no
 /// query beyond a page's language and campaign tags (`vote?id=…&how=up&auth=…` votes), nothing in its path that sounds
@@ -12,9 +14,6 @@ import QuartzCore
 /// ahead turns it off with the rest.
 @MainActor
 enum LinkPreload {
-    /// How long the pointer rests on a link before its page loads: longer than a fetch ahead (`LinkPrefetch.rest`),
-    /// as this runs the page.
-    static let rest: TimeInterval = 0.25
     /// How long a page loaded ahead waits once the pointer has left its link.
     static let linger: TimeInterval = 10
 
@@ -23,7 +22,6 @@ enum LinkPreload {
         weak var from: Tab?
         let newTab: Bool
         var tab: Tab?
-        var pending: DispatchWorkItem?
         var expiry: DispatchWorkItem?
         init(requested: URL, from: Tab, newTab: Bool) {
             self.requested = requested
@@ -37,16 +35,21 @@ enum LinkPreload {
     static var debugTakenAt: CFTimeInterval = 0
     #endif
 
-    /// The pointer is on a link to `url` in `source`'s page (nil: on none), the link's `target` saying where it opens
-    /// and its `rel` what the page says of it.
-    static func hovered(_ url: URL?, target: String, rel: String = "", from source: Tab) {
-        guard let url else {
-            // Off the link: one not started yet won't be; one loading or loaded waits a moment for the click.
-            guard let slot, slot.from === source else { return }
-            if slot.tab == nil { return discard() }
-            if slot.expiry == nil { expire(after: linger) }
-            return
+    /// The pointer is on a link to `url` in `source`'s page (nil: on none). Back on the link of the page loaded
+    /// ahead, it stays; anywhere else, it waits a moment for the click.
+    static func hovered(_ url: URL?, from source: Tab) {
+        guard let slot, slot.from === source else { return }
+        if let url, Tab.sameAddress(slot.requested, url) {
+            slot.expiry?.cancel()
+            slot.expiry = nil
+        } else if slot.expiry == nil {
+            expire(after: linger)
         }
+    }
+
+    /// You mean to open the link to `url` in `source`'s page (the pointer came to rest on it, or pressed it): its page
+    /// loads ahead, in place of any other. The link's `target` says where it opens, its `rel` what the page says of it.
+    static func intended(_ url: URL, target: String, rel: String = "", from source: Tab) {
         if let slot, slot.from === source, Tab.sameAddress(slot.requested, url) {
             slot.expiry?.cancel()
             slot.expiry = nil
@@ -59,14 +62,8 @@ enum LinkPreload {
               newTab || source.takesPagesLoadedAhead, loadsAhead(url, from: source.url) else { return }
         discard()
         let fresh = Slot(requested: url, from: source, newTab: newTab)
-        let work = DispatchWorkItem { [weak controller, weak source] in
-            guard let controller, let source, slot === fresh else { return }
-            fresh.pending = nil
-            fresh.tab = start(url, from: source, in: controller)
-        }
-        fresh.pending = work
         slot = fresh
-        DispatchQueue.main.asyncAfter(deadline: .now() + rest, execute: work)
+        fresh.tab = start(url, from: source, in: controller)
     }
 
     /// The page loaded ahead for a click on a link to `url` in `source`, as a new tab or in its place, handed over to
@@ -87,7 +84,6 @@ enum LinkPreload {
     static func discard(from source: Tab? = nil) {
         guard let current = slot, source == nil || current.from === source || current.from == nil else { return }
         slot = nil
-        current.pending?.cancel()
         current.expiry?.cancel()
         if let tab = current.tab {
             current.tab = nil

@@ -225,24 +225,67 @@ enum PageScripts {
     }()
 
     /// Tells the browser which link the pointer is over, for the link preview in the corner, and where it opens (its
-    /// `target`), for loading its page ahead (`LinkPreload`).
+    /// `target`); and when you mean to open it, for loading its page ahead (`LinkPreload`): the pointer has come to
+    /// rest on it (slowed to nearly still a moment after arriving, not passing over it, nor a page scrolling under it),
+    /// or a press on it has begun.
     static let linkHover = """
     (() => {
-      let current = null;
-      const send = (url, target, rel) => {
+      let current = null, target = '', rel = '', meant = null, arrived = 0, watch = 0, lastScroll = -1e9;
+      const moves = [];
+      const post = (body) => { try { window.webkit.messageHandlers.mnHover.postMessage(body); } catch (e) {} };
+      const intend = (kind) => {
+        if (!current || meant === current) return;
+        meant = current;
+        clearInterval(watch);
+        post({ url: current, target, rel, intent: kind });
+      };
+      // Pixels a millisecond over the last tenth of a second: nearly still is under \(restSpeed).
+      const speed = (now) => {
+        while (moves.length && now - moves[0][0] > 100) moves.shift();
+        if (moves.length < 2) return 0;
+        const [t0, x0, y0] = moves[0], [t1, x1, y1] = moves[moves.length - 1];
+        return Math.hypot(x1 - x0, y1 - y0) / Math.max(t1 - t0, 16);
+      };
+      const send = (url, linkTarget, linkRel) => {
         if (url === current) return;
-        current = url;
-        try { window.webkit.messageHandlers.mnHover.postMessage(url ? { url, target: target || '', rel: rel || '' } : ''); } catch (e) {}
+        current = url; target = linkTarget || ''; rel = linkRel || ''; meant = null; arrived = performance.now();
+        clearInterval(watch);
+        post(url ? { url, target, rel } : '');
+        if (!url) return;
+        watch = setInterval(() => {
+          const now = performance.now();
+          if (!current) return clearInterval(watch);
+          if (now - arrived < \(restAfter) || now - lastScroll < \(scrollQuiet) || speed(now) > \(restSpeed)) return;
+          intend('rest');
+        }, 40);
       };
       document.addEventListener('mouseover', (e) => {
         const a = e.target && e.target.closest ? e.target.closest('a[href], area[href]') : null;
         send(a ? a.href : null, a ? a.target : '', a ? a.rel : '');
+      }, true);
+      document.addEventListener('mousemove', (e) => {
+        moves.push([performance.now(), e.clientX, e.clientY]);
+        if (moves.length > 40) moves.shift();
+      }, { capture: true, passive: true });
+      const scrolled = () => { lastScroll = performance.now(); arrived = lastScroll; };
+      document.addEventListener('wheel', scrolled, { capture: true, passive: true });
+      document.addEventListener('scroll', scrolled, { capture: true, passive: true });
+      document.addEventListener('mousedown', (e) => {
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        const a = e.target && e.target.closest ? e.target.closest('a[href], area[href]') : null;
+        if (!a) return;
+        send(a.href, a.target, a.rel);
+        intend('press');
       }, true);
       document.addEventListener('mouseout', (e) => { if (!e.relatedTarget) send(null); }, true);
       window.addEventListener('blur', () => send(null));
       window.addEventListener('pagehide', () => send(null));
     })();
     """
+    /// Coming to rest: on the link this long (ms), nearly still (px/ms), and this long after the page last scrolled.
+    private static let restAfter = 60
+    private static let restSpeed = 0.12
+    private static let scrollQuiet = 200
 
     /// Collects the page's declared icons, best first.
     static let iconLinks = """
@@ -263,7 +306,10 @@ final class PageMessages: NSObject, WKScriptMessageHandler {
         guard message.name == "mnHover", let webView = message.webView as? BrowserWebView, let tab = webView.owner else { return }
         let link = message.body as? [String: Any]
         let text = link?["url"] as? String ?? message.body as? String ?? ""
-        tab.hoveredLinkChanged(text.isEmpty ? nil : URL(string: text), target: link?["target"] as? String ?? "", rel: link?["rel"] as? String ?? "")
+        let target = link?["target"] as? String ?? "", rel = link?["rel"] as? String ?? ""
+        // Come to rest on it, or pressed: you mean to open it.
+        if link?["intent"] is String, let url = URL(string: text) { return tab.linkIntended(url, target: target, rel: rel) }
+        tab.hoveredLinkChanged(text.isEmpty ? nil : URL(string: text), target: target, rel: rel)
     }
 }
 

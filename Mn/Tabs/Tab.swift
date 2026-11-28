@@ -2790,7 +2790,12 @@ extension Tab: WKUIDelegate {
     func hoveredLinkChanged(_ url: URL?, target: String = "", rel: String = "") {
         host?.tab(self, hoveringLink: url)
         LinkPrefetch.hovered(url, on: webView?.url, in: webView)
-        LinkPreload.hovered(url, target: target, rel: rel, from: self)
+        LinkPreload.hovered(url, from: self)
+    }
+
+    /// The pointer came to rest on a link, or pressed it: its page loads ahead (`LinkPreload`).
+    func linkIntended(_ url: URL, target: String, rel: String) {
+        LinkPreload.intended(url, target: target, rel: rel, from: self)
     }
 
     /// The floating video's Return button. WebKit puts the video back only once its page is on screen, and asks the
