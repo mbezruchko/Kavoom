@@ -273,8 +273,8 @@ final class TopBarView: NSView {
         var pins: NSRect?
     }
 
-    /// From the address's end to its first pinned extension: as far as in the sidebar, from Site Controls.
-    static let pinsGap = AddressView.shelfGap + AddressView.buttonInset
+    /// From the address field's end to its first pinned extension, as in the sidebar.
+    static let pinsGap = AddressView.shelfGap
 
     /// The sidebar toggle when here, then the buttons a button apart, then the address to the trailing inset, all
     /// centered on the lights' line. After the traffic lights the first glyph sits `Sidebar.lightsGap` after them, as
@@ -306,6 +306,10 @@ final class TopBarView: NSView {
         let pinsWide = pins > 0 ? min(pins, max(0, end - start - keeps - pinsGap)) : 0
         let pinsFrame = pins > 0 ? NSRect(x: end - pinsWide, y: round(mid - h / 2), width: pinsWide, height: h) : nil
         if pinsWide > 0 { end -= pinsWide + pinsGap }
+        // Spanning, the field ends here, and the buttons lying over its end keep inside it as the sidebar field's do
+        // (`AddressView.buttonInset`), so their ink is as far from its end as its text is from its start.
+        let fieldEnd = end
+        if pillSpans, pill != nil, addressWidth != nil { end -= (fieldHeight - AddressView.buttonSide) / 2 }
         let tools = accessory > 0 ? NSRect(x: max(start, end - accessory), y: 0, width: min(accessory, max(0, end - start)), height: height) : nil
         let addressEnd = tools.map { $0.minX - Tokens.Space.x2 } ?? end
         let room = max(0, addressEnd - start)
@@ -317,7 +321,7 @@ final class TopBarView: NSView {
             // above and below, its text at the leading end; the address's buttons and the page's tools lie over its end.
             if pillSpans {
                 // As far from the last button and from the card's edge as the first button is from its other edge.
-                let left = start - Tokens.Space.x2 + fieldInset, right = end + Tokens.Sidebar.edge - fieldInset
+                let left = start - Tokens.Space.x2 + fieldInset, right = fieldEnd + Tokens.Sidebar.edge - fieldInset
                 return NSRect(x: left, y: round((height - fieldHeight) / 2), width: max(0, right - left), height: fieldHeight)
             }
             return PaneHeaderView.pillFrame(center: pillCenter ?? (start + hi) / 2, room: start...hi, fitting: fitting, overCard: onCard, midY: mid)

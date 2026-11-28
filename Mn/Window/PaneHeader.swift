@@ -530,8 +530,10 @@ final class PaneAddressView: InteractiveView {
         let side = Self.buttonSide
         siteControls.frame = NSRect(x: bounds.width - Self.buttonInset - side, y: (bounds.height - side) / 2, width: side, height: side)
         let markRoom = notSecure ? Self.markRoom : 0
-        label.frame = NSRect(x: Self.padding + markRoom - Label.inset, y: label.centeredY(in: bounds.height),
-                             width: max(0, bounds.width - Self.padding * 2 - markRoom - (button ? Self.buttonRoom : 0) - trailingReserve + Label.inset * 2), height: h)
+        // Across the bar, as far in as the address buttons' ink lying over its other end, as in the sidebar's field.
+        let lead = spansRoom ? floor(AddressView.contentInset(height: bounds.height)) : Self.padding
+        label.frame = NSRect(x: lead + markRoom - Label.inset, y: label.centeredY(in: bounds.height),
+                             width: max(0, bounds.width - lead - Self.padding - markRoom - (button ? Self.buttonRoom : 0) - trailingReserve + Label.inset * 2), height: h)
         // An address too long for the strip shows its host alone, cut so its domain stays whole (#189): cut in the
         // middle, "gemini.goo…/app" would hide whose site it is.
         let fits = label.frame.width - Label.inset * 2 >= fullTextWidth - 0.5

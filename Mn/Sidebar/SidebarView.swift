@@ -111,6 +111,14 @@ final class AddressView: InteractiveView {
     /// The shelf took a new size from the bar.
     fileprivate func shelfResized() { if buttonsOnly { reflow(animated: false) } }
 
+    /// How far in from a field's ends its content's ink sits: Site Controls' glyph at the trailing end, its button
+    /// concentric with the field, and the host (or the not-secure mark) as far in at the leading end. Every address
+    /// field, in the sidebar or across the bar above the page, keeps it.
+    static func contentInset(height: CGFloat) -> CGFloat {
+        let ink = Tokens.Symbol.inkSize("slider.horizontal.3", size: Tokens.Sidebar.addressGlyph).width
+        return (height - buttonSide) / 2 + (buttonSide - ink) / 2
+    }
+
     /// Width of `count` pins side by side.
     static func shelfWidth(pins count: Int) -> CGFloat { count > 0 ? CGFloat(count) * pinStep - 2 : 0 }
 
@@ -548,9 +556,9 @@ final class AddressView: InteractiveView {
         let side = AddressView.buttonSide, inset = (height - side) / 2
         // Unframed, the buttons reach the ends, like the bar's other buttons.
         let end = buttonsOnly ? 0 : inset
-        // The host sits clear of the field's rounded edge, as far in as the buttons are from its right end, so the
-        // text has room to breathe. After the not-secure mark when there is one.
-        var x = Tokens.Space.x3
+        // The host starts as far in from the field's left end as Site Controls' ink ends from its right, so both ends
+        // match. After the not-secure mark when there is one.
+        var x = buttonsOnly ? Tokens.Space.x3 : floor(Self.contentInset(height: height))
         let lockFrame = NSRect(x: x, y: 0, width: Tokens.Space.x3, height: bounds.height)
         if !lock.isHidden { x = lockFrame.maxX + Tokens.Space.x1 }
 

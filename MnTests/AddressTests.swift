@@ -185,6 +185,20 @@ struct AddressTests {
         #expect(address.shelf.frame.width == 0)
     }
 
+    /// Both ends of the field alike: the host starts as far in as Site Controls' ink ends from the other end, its
+    /// button concentric with the field.
+    @Test func theHostStartsAsFarInAsSiteControlsInkEnds() throws {
+        let address = field()
+        address.show(url: URL(string: "https://en.wikipedia.org/wiki/Moon"), notSecure: false)
+        address.layout()
+        let label = try #require(address.subviews.compactMap { $0 as? Label }.first)
+        let ink = Tokens.Symbol.inkSize("slider.horizontal.3", size: Tokens.Sidebar.addressGlyph).width
+        let end = address.bounds.maxX - address.siteControlsButton.frame.midX - ink / 2
+        #expect(end == AddressView.contentInset(height: 30))
+        #expect(label.frame.minX + Label.inset == floor(end))
+        #expect(end > Tokens.Space.x2 - 1 && end < Tokens.Space.x2 + 1)
+    }
+
     @Test func aCarriedPinStaysFaintInItsPlaceAndNothingElseMoves() {
         let address = field()
         address.setPins([pin("a"), pin("b"), pin("c")], animated: false)

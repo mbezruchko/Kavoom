@@ -224,9 +224,10 @@ struct TopBarTests {
             #expect(!bar.pill.isHidden && bar.pill.spansRoom)
             #expect(bar.pill.frame.minX < address.frame.minX && bar.pill.frame.maxX >= address.frame.maxX)
             #expect(bar.pill.frame.height == TopBarView.fieldHeight)
-            // Site Controls is the address's own button, last, at the page's right edge.
+            // Site Controls is the address's own button, last, just inside the field's end at the page's right edge.
             #expect(address.siteControlsButton.superview === address && !address.siteControlsButton.isHidden)
-            #expect(address.frame.maxX == bar.bounds.width - bar.trailingInset)
+            #expect(bar.pill.frame.maxX == bar.bounds.width - bar.trailingInset)
+            #expect(bar.pill.frame.maxX - address.frame.maxX == AddressView.buttonInset)
             #expect(address.siteControlsButton.frame.maxX == address.bounds.width)
             // Back in the sidebar: the field again.
             sidebar.holdsAddress = true
@@ -242,8 +243,8 @@ struct TopBarTests {
                                        addressWidth: 54, pill: 120, pillSpans: true, pins: 54)
         let pins = try #require(frames.pins), pill = try #require(frames.pill)
         #expect(pins.maxX == 1000 - inset && pins.width == 54)
-        #expect(frames.address.maxX == pins.minX - TopBarView.pinsGap && frames.address.width == 54)
-        #expect(pill.maxX == frames.address.maxX)
+        #expect(pill.maxX == pins.minX - TopBarView.pinsGap)
+        #expect(frames.address.maxX == pill.maxX - AddressView.buttonInset && frames.address.width == 54)
         #expect(pins.midY == frames.address.midY)
         // Narrow, they give way to the address's buttons and the room the site keeps, never past the bar's start.
         let narrow = TopBarView.frames(width: 420, buttons: 3, trafficLightsWidth: 0, trailingInset: inset,
@@ -275,8 +276,8 @@ struct TopBarTests {
             #expect(address.shelf.superview === bar)
             #expect(address.visiblePinIDs == ["a", "b"])
             #expect(address.shelf.frame.maxX == bar.bounds.width - bar.trailingInset)
-            #expect(address.frame.maxX == address.shelf.frame.minX - TopBarView.pinsGap)
-            #expect(bar.pill.frame.maxX <= address.shelf.frame.minX)
+            #expect(bar.pill.frame.maxX == address.shelf.frame.minX - TopBarView.pinsGap)
+            #expect(address.frame.maxX == bar.pill.frame.maxX - AddressView.buttonInset)
 
             sidebar.holdsAddress = true
             root.showsTopBar = false
@@ -451,11 +452,14 @@ struct TopBarTests {
             #expect(root.card.frame.minY == root.topBar.frame.maxY)
             // The favorites start where the page does: as far under the top row as the page.
             #expect(sidebar.favorites.frame.minY == root.card.frame.minY)
-            // The back button starts and the address ends the same inset in from the page's edges.
+            // The back button starts and the address field ends the same inset in from the page's edges, its buttons
+            // just inside its end.
             let address = sidebar.address.convert(sidebar.address.bounds, to: root)
+            let field = root.topBar.pill.convert(root.topBar.pill.bounds, to: root)
             let back = sidebar.backButton.convert(sidebar.backButton.bounds, to: root)
-            #expect(back.minX - root.cardFrame.minX == root.cardFrame.maxX - address.maxX)
-            #expect(address.maxX == root.bounds.maxX - max(Tokens.Sidebar.edge, root.bounds.maxX - root.cardFrame.maxX))
+            #expect(back.minX - root.cardFrame.minX == root.cardFrame.maxX - field.maxX)
+            #expect(field.maxX == root.bounds.maxX - max(Tokens.Sidebar.edge, root.bounds.maxX - root.cardFrame.maxX))
+            #expect(field.maxX - address.maxX == AddressView.buttonInset)
             // All of the top row on one line, the bar's middle: the sidebar's toggle (and the lights) too.
             let line = root.topBar.frame.minY + Tokens.Sidebar.lightsCenter
             let toggle = sidebar.sidebarButton.convert(sidebar.sidebarButton.bounds, to: root)
