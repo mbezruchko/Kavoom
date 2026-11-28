@@ -11,6 +11,19 @@ protocol SidebarDelegate: SidebarListDelegate {
     func sidebarDoubleClickedBlank()
     func sidebarShowDownloads(from view: NSView)
     func sidebarSpaceMenu(for id: UUID) -> NSMenu?
+    /// What a space's favorites show: its profile's tiles, the chosen one and their tabs.
+    func sidebarFavorites(of space: UUID) -> SidebarFavorites?
+}
+
+extension SidebarDelegate {
+    func sidebarFavorites(of space: UUID) -> SidebarFavorites? { nil }
+}
+
+/// A space's favorites as the grid shows them (`FavoritesView.reload`).
+struct SidebarFavorites {
+    var favorites: [(Bookmark, partners: [Bookmark])]
+    var selectedID: UUID?
+    var tabs: [UUID: Tab]
 }
 
 /// The address at the top of the sidebar. Shows only the domain; clicking opens the command bar.
@@ -1024,6 +1037,8 @@ final class SidebarView: NSView {
         scrollView.layer?.mask = bottomFade
         addSubview(panes.left.scroll)
         addSubview(panes.right.scroll)
+        addSubview(panes.left.favoritesHolder)
+        addSubview(panes.right.favoritesHolder)
         topSeparator.alphaValue = 0
         addSubview(topSeparator)
         NotificationCenter.default.addObserver(self, selector: #selector(listScrolled), name: NSView.boundsDidChangeNotification, object: scrollView.contentView)
@@ -1215,9 +1230,10 @@ final class SidebarView: NSView {
         bottomBar.frame = NSRect(x: 0, y: bounds.height - bottomHeight + buttonInset - pad, width: width, height: bottomHeight)
         let favoritesHeight = favorites.preferredHeight(for: width - pad * 2)
         favorites.isHidden = favoritesHeight == 0 || settingsSettled
-        favorites.frame = NSRect(x: pad, y: topEdge, width: width - pad * 2, height: favoritesHeight)
-        let listTop = favoritesHeight > 0 ? favorites.frame.maxY + Tokens.Sidebar.sectionGap
-            : holdsAddress ? topEdge - Tokens.Space.x2 + Tokens.Sidebar.sectionGap : topEdge
+        favoritesTop = topEdge
+        // With the tabs, as a swipe has them.
+        favorites.frame = NSRect(x: pad + swipeOffset, y: topEdge, width: width - pad * 2, height: favoritesHeight)
+        let listTop = listTop(belowFavorites: favoritesHeight)
         let frames = bottomFrames()
         for (card, frame) in zip(nowPlayingCards, frames.nowPlaying) { card.frame = frame }
         updateCard.frame = frames.update
@@ -1232,6 +1248,33 @@ final class SidebarView: NSView {
         updateBottomFade()
         placePanes()
         layoutSettings()
+    }
+
+    /// Where the favorites start, under the address or the top row.
+    private var favoritesTop: CGFloat = 0
+
+    /// Where a space's list starts under favorites `height` tall: a gap below them, or where they'd be without any.
+    private func listTop(belowFavorites height: CGFloat) -> CGFloat {
+        height > 0 ? favoritesTop + height + Tokens.Sidebar.sectionGap
+            : holdsAddress ? favoritesTop - Tokens.Space.x2 + Tokens.Sidebar.sectionGap : favoritesTop
+    }
+
+    /// The favorites of the space in front, from the window. While a switch is under way they keep the space being left,
+    /// sliding out with its list, and take these once the new space is home (`endHandOff`).
+    func showFavorites(_ shown: SidebarFavorites, animated: Bool = true) {
+        if handOff != nil, favoritesHeld { heldFavorites = shown; return }
+        favorites.reload(favorites: shown.favorites, selectedID: shown.selectedID, tabs: shown.tabs, animated: animated)
+        needsLayout = true
+    }
+    /// The favorites keep the space being left while it slides out.
+    private var favoritesHeld = false
+    /// What came for them meanwhile.
+    private var heldFavorites: SidebarFavorites?
+
+    /// Fills a pane's favorites with its space's.
+    private func fillFavorites(_ pane: SpacePane, space: UUID) {
+        guard let shown = delegate?.sidebarFavorites(of: space) else { return }
+        pane.favorites.reload(favorites: shown.favorites, selectedID: shown.selectedID, tabs: shown.tabs, animated: false)
     }
 
     /// Where Downloads stands: at the end of the space name's line, as far in from the sidebar's edge as + is at the
@@ -1902,7 +1945,12 @@ final class SidebarView: NSView {
         swipeOffset = 0
         clearSwipeDots()
         scrollView.layer?.removeAnimation(forKey: "slide")
-        Tokens.Motion.withoutAnimation { scrollView.frame.origin.x = home }
+        favorites.layer?.removeAnimation(forKey: "slide")
+        favorites.layer?.removeAnimation(forKey: "fade")
+        Tokens.Motion.withoutAnimation {
+            scrollView.frame.origin.x = home
+            favorites.frame.origin.x = home
+        }
         let side: CGFloat = direction < 0 ? -1 : 1
         let incoming = pane(side)
         hidePane(pane(-side))
@@ -1929,16 +1977,30 @@ final class SidebarView: NSView {
         incoming.scroll.layer?.removeAnimation(forKey: "slide")
         incoming.scroll.layer?.removeAnimation(forKey: "fade")
         Tokens.Motion.withoutAnimation { incoming.scroll.frame = scrollView.frame }
-        // The list holds on to the space you left while it goes.
+        // The list holds on to the space you left while it goes, and so do the favorites; the new space's come in over
+        // its list.
         list.spaceOverride = old
         let work = DispatchWorkItem { [weak self] in self?.endHandOff(showing: nil) }
         handOff = (incoming, work)
+        favoritesHeld = true
+        heldFavorites = nil
+        Tokens.Motion.withoutAnimation {
+            if let leaving = delegate?.sidebarFavorites(of: old) {
+                favorites.reload(favorites: leaving.favorites, selectedID: leaving.selectedID, tabs: leaving.tabs, animated: false)
+            }
+            fillFavorites(incoming, space: target)
+            needsLayout = true
+            layoutSubtreeIfNeeded()
+            placePanes()
+        }
 
         if Tokens.Motion.reduceMotion {
             // Nothing slides: the two lists cross-fade where they stand, the old going as the new comes, so their
             // rows never show on top of each other.
             Self.fadeIn(incoming.scroll, duration: Tokens.Motion.crossfade)
+            Self.fadeIn(incoming.favoritesHolder, duration: Tokens.Motion.crossfade)
             Self.fadeOut(scrollView, duration: Tokens.Motion.exit)
+            Self.fadeOut(favorites, duration: Tokens.Motion.exit)
             DispatchQueue.main.asyncAfter(deadline: .now() + Tokens.Motion.crossfade + 0.02, execute: work)
             return
         }
@@ -1947,11 +2009,16 @@ final class SidebarView: NSView {
         lastSlide = curve
         // The new list arrives from beside the old, at the fingers' speed after a swipe.
         let duration = Tokens.Motion.slide(incoming.scroll, fromOffsetX: side * width + from, curve: curve, fromKeyboard: true, velocity: velocity)
-        // The old one leaves the other way, a width over, side by side with it.
+        Tokens.Motion.slide(incoming.favoritesHolder, fromOffsetX: side * width + from, curve: curve, fromKeyboard: true, velocity: velocity)
+        // The old one leaves the other way, a width over, side by side with it, its favorites with it.
         Self.slideOut(scrollView, from: from, to: -side * width, like: incoming.scroll)
+        Self.slideOut(favorites, from: from, to: -side * width, like: incoming.scroll)
         // A swipe keeps both lists solid, as the fingers had them; otherwise the one leaving fades, so the two never
         // compete.
-        if landing == nil { Self.fadeOut(scrollView, duration: Tokens.Motion.drawerOut) }
+        if landing == nil {
+            Self.fadeOut(scrollView, duration: Tokens.Motion.drawerOut)
+            Self.fadeOut(favorites, duration: Tokens.Motion.drawerOut)
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + max(duration, landing == nil ? Tokens.Motion.drawerOut : 0) + 0.02, execute: work)
     }
 
@@ -1968,8 +2035,21 @@ final class SidebarView: NSView {
         let shown = pending.pane.scroll.contentView.bounds.origin.y
         scrollView.layer?.removeAnimation(forKey: "slide")
         scrollView.layer?.removeAnimation(forKey: "fade")
+        favorites.layer?.removeAnimation(forKey: "slide")
+        favorites.layer?.removeAnimation(forKey: "fade")
+        // The favorites take the space now on screen: the one come in, or the one the list stands in for.
+        favoritesHeld = false
+        let held = heldFavorites
+        heldFavorites = nil
+        if let showing = space == nil ? held ?? currentSpaceID.flatMap({ delegate?.sidebarFavorites(of: $0) }) : delegate?.sidebarFavorites(of: space!) {
+            Tokens.Motion.withoutAnimation {
+                favorites.reload(favorites: showing.favorites, selectedID: showing.selectedID, tabs: showing.tabs, animated: false)
+            }
+        }
+        needsLayout = true
         Tokens.Motion.withoutAnimation {
             scrollView.frame.origin.x = Tokens.Sidebar.edge
+            favorites.frame.origin.x = Tokens.Sidebar.edge
             if pending.pane.space == (space ?? currentSpaceID), canTrade { trade(with: pending.pane) }
             list.spaceOverride = space == currentSpaceID ? nil : space
             list.reload(animated: false)
@@ -2110,6 +2190,7 @@ final class SidebarView: NSView {
         Tokens.Motion.withoutAnimation {
             fill(pane.list, in: pane.scroll, space: space)
             Self.fade(pane.fade, for: pane.scroll, list: pane.list)
+            fillFavorites(pane, space: space)
         }
     }
 
@@ -2166,9 +2247,12 @@ final class SidebarView: NSView {
     }
 
     private func hidePane(_ pane: SpacePane) {
-        pane.scroll.layer?.removeAnimation(forKey: "slide")
-        pane.scroll.layer?.removeAnimation(forKey: "fade")
+        for layer in [pane.scroll.layer, pane.favoritesHolder.layer] {
+            layer?.removeAnimation(forKey: "slide")
+            layer?.removeAnimation(forKey: "fade")
+        }
         pane.scroll.isHidden = true
+        pane.favoritesHolder.isHidden = true
     }
 
     private var neighborWork: DispatchWorkItem?
@@ -2699,7 +2783,11 @@ final class SidebarView: NSView {
             endHandOff(showing: nil)
         }
         scrollView.layer?.removeAnimation(forKey: "slide")
-        for pane in [panes.left, panes.right] { pane.scroll.layer?.removeAnimation(forKey: "slide") }
+        favorites.layer?.removeAnimation(forKey: "slide")
+        for pane in [panes.left, panes.right] {
+            pane.scroll.layer?.removeAnimation(forKey: "slide")
+            pane.favoritesHolder.layer?.removeAnimation(forKey: "slide")
+        }
         swipeGhost?.removeFromSuperview()
         swipeTravel = SpaceSwipe.travel(toOffset: swipeOffset + shown, width: bounds.width,
                                         hasLeft: swipeNeighbors.left != nil, hasRight: swipeNeighbors.right != nil)
@@ -2714,6 +2802,7 @@ final class SidebarView: NSView {
         swipeOffset = swipeTarget
         Tokens.Motion.withoutAnimation {
             scrollView.frame.origin.x = Tokens.Sidebar.edge + swipeOffset
+            favorites.frame.origin.x = Tokens.Sidebar.edge + swipeOffset
             showNeighbor()
         }
         // The dots follow too: the pill shrinks on this space and grows on the one coming in.
@@ -2730,6 +2819,25 @@ final class SidebarView: NSView {
 
     /// The dots go back to showing only the space you're in.
     private func clearSwipeDots() { dots.forEach { $0.swipeShare = nil } }
+
+    #if DEBUG
+    /// spacehold <share -1...1> | off | land: the list held part of the way toward the space on that side (positive:
+    /// the one on the left), as fingers resting there would; off lets it go home, land lets go where it is.
+    func debugHoldSwipe(_ arg: String) {
+        switch arg {
+        case "off": finishSwipe(velocity: 0, cancelled: true)
+        case "land": finishSwipe(velocity: 0)
+        default:
+            guard let share = Double(arg) else { return }
+            if swipeState != .tracking {
+                beginSwipe()
+                startTracking()
+            }
+            swipeTravel = CGFloat(share) * bounds.width
+            moveSwipe()
+        }
+    }
+    #endif
 
     /// Puts the space the fingers are pulling in one sidebar width beside the current list. Its pane was filled ahead
     /// of time; here it's only brought up to date, a row at a time where anything changed.
@@ -2756,7 +2864,15 @@ final class SidebarView: NSView {
         for (side, pane) in [(CGFloat(-1), panes.left), (1, panes.right)] where !pane.scroll.isHidden {
             var frame = scrollView.frame
             if handOff?.pane !== pane { frame.origin.x += side * bounds.width }
+            // Its own favorites above it, its list under them, however tall they are.
+            let height = pane.favorites.preferredHeight(for: frame.width)
+            let top = listTop(belowFavorites: height)
+            frame.size.height = max(0, frame.maxY - top)
+            frame.origin.y = top
             pane.scroll.frame = frame
+            pane.favoritesHolder.frame = NSRect(x: frame.minX, y: favoritesTop, width: frame.width, height: height)
+            pane.favorites.frame = pane.favoritesHolder.bounds
+            pane.favoritesHolder.isHidden = height == 0 || settingsSettled
         }
     }
 
@@ -2802,12 +2918,15 @@ final class SidebarView: NSView {
         guard offset != 0 else { out.forEach(hidePane); return }
         Tokens.Motion.withoutAnimation {
             scrollView.frame.origin.x = Tokens.Sidebar.edge
+            favorites.frame.origin.x = Tokens.Sidebar.edge
             placePanes()
         }
         let curve = Tokens.Motion.swipeSettle
         Tokens.Motion.slide(scrollView, fromOffsetX: offset, curve: curve, velocity: velocity)
+        Tokens.Motion.slide(favorites, fromOffsetX: offset, curve: curve, velocity: velocity)
         guard let pane = out.first else { return }
         let duration = Tokens.Motion.slide(pane.scroll, fromOffsetX: offset, curve: curve, velocity: velocity)
+        Tokens.Motion.slide(pane.favoritesHolder, fromOffsetX: offset, curve: curve, velocity: velocity)
         // Hidden once home, unless a new swipe has it out again; it stays filled, and is brought up to date when it
         // next shows.
         DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self, weak pane] in
@@ -3057,6 +3176,10 @@ private final class SpacePane {
     var list = SidebarListView()
     var scroll = NSScrollView()
     let fade = CAGradientLayer()
+    /// The favorites of the space it shows, over its list, so they move with its tabs. For show only: no clicks, and
+    /// VoiceOver passes them by (the sidebar's own favorites are the ones to use).
+    let favoritesHolder = InertView()
+    let favorites = FavoritesView()
 
     init() {
         SidebarView.setUpScroll(scroll)
@@ -3064,10 +3187,21 @@ private final class SpacePane {
         scroll.isHidden = true
         scroll.wantsLayer = true
         scroll.layer?.mask = fade
+        favoritesHolder.wantsLayer = true
+        favoritesHolder.isHidden = true
+        favoritesHolder.addSubview(favorites)
     }
 
     /// The space it shows, once loaded.
     var space: UUID? { list.spaceOverride }
+}
+
+/// A view that's only seen: it takes no clicks, and VoiceOver doesn't read what's in it.
+private final class InertView: NSView {
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func isAccessibilityElement() -> Bool { false }
+    override func accessibilityChildren() -> [Any]? { [] }
 }
 
 /// The space dots' row: it clips them, and scrolls sideways (a trackpad swipe or the wheel) when there are more than

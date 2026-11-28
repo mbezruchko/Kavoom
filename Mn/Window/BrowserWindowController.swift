@@ -564,10 +564,17 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     private func reloadFavorites() {
         // The tiles are the profile's of the space you're in.
-        let favorites = Library.shared.favorites(in: tabManager.profile.id)
-        let tabs = Dictionary(uniqueKeysWithValues: favorites.compactMap { favorite in tabManager.bookmarkTab(for: favorite.id).map { (favorite.id, $0) } })
-        sidebar.favorites.reload(favorites: Library.shared.favoriteTiles(in: tabManager.profile.id), selectedID: tabManager.selectedTab?.isFavorite == true ? tabManager.selectedTab?.bookmarkID : nil, tabs: tabs)
+        if let shown = favorites(of: tabManager.currentSpaceID) { sidebar.showFavorites(shown) }
         sidebar.needsLayout = true
+    }
+
+    /// A space's favorites: its profile's tiles, the one chosen there, and their tabs.
+    func favorites(of space: UUID) -> SidebarFavorites? {
+        let profile = Library.shared.profileID(ofSpace: space)
+        let favorites = Library.shared.favorites(in: profile)
+        let tabs = Dictionary(uniqueKeysWithValues: favorites.compactMap { favorite in tabManager.bookmarkTab(for: favorite.id).map { (favorite.id, $0) } })
+        let chosen = tabManager.selectedTab(in: space)
+        return SidebarFavorites(favorites: Library.shared.favoriteTiles(in: profile), selectedID: chosen?.isFavorite == true ? chosen?.bookmarkID : nil, tabs: tabs)
     }
 
     private func libraryChanged() {
@@ -2803,6 +2810,7 @@ extension BrowserWindowController: TabHost {
 // MARK: - SidebarDelegate
 
 extension BrowserWindowController: SidebarDelegate {
+    func sidebarFavorites(of space: UUID) -> SidebarFavorites? { favorites(of: space) }
     func listSelect(_ tab: Tab) { tabManager.select(tab) }
     func listOpenBookmark(_ bookmark: Bookmark) { tabManager.openBookmark(bookmark) }
     func listClose(_ tab: Tab) { closeWithUndo(tab) }

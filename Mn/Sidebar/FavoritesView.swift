@@ -250,11 +250,12 @@ final class FavoritesView: NSView {
     /// One tile per favorite; a split favorite's two pages, or a tile group's three or four (#203), share one, each
     /// part opening its own page (and the rest with it).
     /// `tabs`: the favorites' tabs, by favorite; a tile is open only while one of its pages is loaded (#205).
-    func reload(favorites: [(Bookmark, partners: [Bookmark])], selectedID: UUID?, tabs: [UUID: Tab] = [:]) {
+    /// `animated` false: the tiles change at once, for a grid that moves as a whole (a space's favorites coming in).
+    func reload(favorites: [(Bookmark, partners: [Bookmark])], selectedID: UUID?, tabs: [UUID: Tab] = [:], animated: Bool = true) {
         if tiles.map({ [$0.bookmark?.id] + $0.partners.map(\.id) }) != favorites.map({ [$0.0.id] + $0.partners.map(\.id) }) {
             // The tiles that stay are the same tiles, gliding to their new places; a new one fades in where it lands
             // and one that's gone fades out where it was.
-            let animated = window != nil && !tiles.isEmpty && !Tokens.Motion.isFromKey
+            let animated = animated && window != nil && !tiles.isEmpty && !Tokens.Motion.isFromKey
             var kept: [[UUID?]: FavoriteTile] = [:]
             for tile in tiles { kept[[tile.bookmark?.id] + tile.partners.map(\.id)] = tile }
             let wanted = Set(favorites.map { [$0.0.id] + $0.partners.map(\.id) as [UUID?] })
