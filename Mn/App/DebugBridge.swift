@@ -810,6 +810,19 @@ enum DebugBridge {
             if !arg.isEmpty { controller.commandBar.debugType(arg) }
         case "enter": controller.commandBar.debugEnter()
         case "preloadstate": debugLog(controller.commandBar.debugPreloadState)
+        case "cursorprobe":
+            // cursorprobe: the pointer a hand, then AppKit's word to a hidden page drawn ahead that the pointer is over
+            // it (a cursor update): whether the hand survives.
+            NSCursor.pointingHand.set()
+            func pages(in view: NSView) -> [BrowserWebView] { (view as? BrowserWebView).map { [$0] } ?? view.subviews.flatMap(pages) }
+            let hidden = controller.window?.contentView.map(pages)?.first { $0.isHiddenOrHasHiddenAncestor }
+            if let hidden, let window = controller.window,
+               let event = NSEvent.enterExitEvent(with: .cursorUpdate, location: NSPoint(x: window.frame.width / 2, y: window.frame.height / 2), modifierFlags: [],
+                                                  timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                                                  eventNumber: 0, trackingNumber: 0, userData: nil) {
+                hidden.cursorUpdate(with: event)
+            }
+            debugLog("cursorprobe hidden=\(hidden != nil) hand=\(NSCursor.current == NSCursor.pointingHand) arrow=\(NSCursor.current == NSCursor.arrow)")
         case "edit": controller.commandBar.show(mode: .editCurrent); if !arg.isEmpty { controller.commandBar.debugType(arg) }
         case "dismissbar": controller.commandBar.dismiss()
         // do <selector>: a menu action on the window, as its keys would send it (`do newTab:`).

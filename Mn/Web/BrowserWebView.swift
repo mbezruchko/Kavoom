@@ -434,6 +434,24 @@ final class BrowserWebView: WKWebView {
         }
     }
 
+    // A page drawn out of sight (the card's warm room) leaves the pointer to the page you see: AppKit still tells it
+    // when the pointer is over it (its tracking area pays no mind to a hidden ancestor), and a cursor update it
+    // passed on came back as the arrow, over the hand of the link you were resting on.
+    override func cursorUpdate(with event: NSEvent) {
+        if isHiddenOrHasHiddenAncestor { return }
+        super.cursorUpdate(with: event)
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        if isHiddenOrHasHiddenAncestor { return }
+        super.mouseMoved(with: event)
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        if isHiddenOrHasHiddenAncestor { return }
+        super.mouseEntered(with: event)
+    }
+
     // WebKit raises an exception on nearly every call to a page it holds still, which ends the app. Mn keeps a frozen
     // page out of reach (its tab has no web view meanwhile), and each call here lets the page go on first, for
     // whatever still holds it (a page script's list of pages, an extension).
