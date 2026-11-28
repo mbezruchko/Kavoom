@@ -294,13 +294,74 @@ final class Tab: NSObject {
     /// Whether a page loaded ahead can take this one's place: a web page in a browser window, with nothing a web view
     /// of its own carries (an extension's page, a development page, a PDF, a video playing outside it).
     var takesPagesLoadedAhead: Bool {
-        host is BrowserWindowController && webView != nil && !isPeek && !isPreloading && !showsExtensionPage
+        host is BrowserWindowController && webView != nil && !isPeek && !isPreloading && !isPrivate && !showsExtensionPage
             && developer.isUnchanged && !isDevelopment && pdfViewer == nil && !isInMiniPlayer && !isInPageFullScreen
     }
 
-    /// The page loaded ahead for a link clicked here, shown in this tab at once: its web view comes over, as if the
-    /// page had arrived here, and the page you were on waits behind it for Back.
+    /// Has drawn something worth seeing (WebKit's first visually non-empty layout); told only for a page loaded ahead.
+    private(set) var hasDrawnContent = false
+    private var onDrawnContent: (() -> Void)?
+
+    /// The page loaded ahead for a link clicked here, waiting to have drawn before it takes this one's place: the
+    /// page you're on stays meanwhile, as it would while any page loads.
+    private var pendingAdoption: Tab?
+    /// The longest a page loaded ahead is waited for: past it, it takes its place as it is.
+    private static let adoptionWait: TimeInterval = 1.5
+
+    /// Shows the page loaded ahead in this tab's place once it has drawn something (at once if it has).
+    func adoptWhenDrawn(_ preload: Tab) {
+        dropPendingAdoption()
+        guard !preload.hasDrawnContent else { return adoptPreloaded(preload) }
+        debugLog("link preload waits to have drawn")
+        pendingAdoption = preload
+        preload.onDrawnContent = { [weak self, weak preload] in
+            guard let self, let preload, self.pendingAdoption === preload else { return }
+            self.pendingAdoption = nil
+            self.adoptPreloaded(preload)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.adoptionWait) { [weak self, weak preload] in
+            guard let self, let preload, self.pendingAdoption === preload else { return }
+            self.pendingAdoption = nil
+            self.adoptPreloaded(preload)
+        }
+    }
+
+    private func dropPendingAdoption() {
+        guard let pending = pendingAdoption else { return }
+        pendingAdoption = nil
+        pending.close()
+    }
+
+    /// WebKit's word on what the page has drawn (not public API, asked for only on a page loaded ahead, through
+    /// `_observedRenderingProgressEvents`): something worth seeing (`_WKRenderingProgressEventFirstVisuallyNonEmptyLayout`,
+    /// or `…FirstMeaningfulPaint`) lets it take a tab's place.
+    @objc(_webView:renderingProgressDidChange:)
+    func webView(_ webView: WKWebView, renderingProgressDidChange events: UInt) {
+        guard webView === self.webView, events & (1 << 1 | 1 << 7) != 0, !hasDrawnContent else { return }
+        hasDrawnContent = true
+        debugLog("link preload drawn events=\(events)")
+        onDrawnContent?()
+        onDrawnContent = nil
+    }
+
+    /// Asks WebKit to say when the page has drawn something (`renderingProgressDidChange`).
+    func watchFirstDrawing() {
+        let set = NSSelectorFromString("_setObservedRenderingProgressEvents:")
+        guard let webView, webView.responds(to: set) else { return }
+        typealias SetEvents = @convention(c) (AnyObject, Selector, UInt) -> Void
+        unsafeBitCast(webView.method(for: set), to: SetEvents.self)(webView, set, 1 << 1 | 1 << 7)
+    }
+
+    /// The page loaded ahead for a link clicked here, shown in this tab: its web view comes over, as if the page had
+    /// arrived here, and the page you were on waits behind it for Back. A file, or a page that asked for something,
+    /// is gone to the usual way instead.
     func adoptPreloaded(_ preload: Tab) {
+        guard preload.preloadUsable, !isClosed else {
+            let address = preload.url
+            preload.close()
+            if !isClosed, let address { load(address, by: .page) }
+            return
+        }
         guard let incoming = preload.handOverWebView() else { return preload.close() }
         preload.close()
         if let old = webView { holdBehind(old) }
@@ -1028,6 +1089,7 @@ final class Tab: NSObject {
     func close(keepingSnapshot: Bool = false) {
         thaw()
         LinkPreload.discard(from: self)
+        dropPendingAdoption()
         letGoOfCameFrom()
         isClosed = true
         pageState = nil
@@ -1854,20 +1916,6 @@ extension Tab: WKNavigationDelegate {
         let ownSender = decidesMainFrame ? Self.ownSender(of: ownLoadPending, for: navigationAction.request.url) : nil
         let ownLoad = ownSender != nil
         let ownHistory = decidesMainFrame && ownHistoryTarget != nil && navigationAction.request.url == ownHistoryTarget
-        // A link clicked to a page loaded ahead for it (`LinkPreload`): that page takes this one's place at once.
-        if decidesMainFrame {
-            if navigationAction.navigationType == .linkActivated, navigationAction.modifierFlags.isDisjoint(with: [.command, .shift, .option]),
-               (navigationAction.request.httpMethod ?? "GET") == "GET", let target = navigationAction.request.url, takesPagesLoadedAhead,
-               let ready = LinkPreload.take(target, from: self, newTab: false) {
-                DispatchQueue.main.async { [weak self] in
-                    guard let self, !self.isClosed else { return ready.close() }
-                    self.adoptPreloaded(ready)
-                }
-                return (.cancel, preferences)
-            }
-            // Going anywhere else: the page loaded ahead from this one isn't wanted.
-            if !isPreloading { LinkPreload.discard(from: self) }
-        }
         if decidesMainFrame {
             // Reset per navigation; redirects keep it. A rule's own load can't be taken by a rule, as a page or a
             // download.
@@ -2025,6 +2073,18 @@ extension Tab: WKNavigationDelegate {
                 host?.tab(self, openURL: url, disposition: .foregroundTab)
                 return (.cancel, preferences)
             }
+        }
+        if decidesMainFrame, !isPreloading {
+            // A plain click on a link to a page loaded ahead for it (`LinkPreload`), everything else a click may do
+            // having had its say: that page takes this one's place.
+            if isLinkClick, (navigationAction.request.httpMethod ?? "GET").uppercased() == "GET", takesPagesLoadedAhead,
+               let ready = LinkPreload.take(url, from: self, newTab: false) {
+                adoptWhenDrawn(ready)
+                return (.cancel, preferences)
+            }
+            // Going anywhere else: the page loaded ahead from here, or one about to take its place, isn't wanted.
+            LinkPreload.discard(from: self)
+            dropPendingAdoption()
         }
         if isMainFrame {
             pdfFreshLoad = navigationAction.navigationType != .backForward
@@ -2712,10 +2772,10 @@ extension Tab: WKUIDelegate {
     }
 
     /// Reported by our hover script: the link under the pointer, or nil.
-    func hoveredLinkChanged(_ url: URL?, target: String = "") {
+    func hoveredLinkChanged(_ url: URL?, target: String = "", rel: String = "") {
         host?.tab(self, hoveringLink: url)
         LinkPrefetch.hovered(url, on: webView?.url, in: webView)
-        LinkPreload.hovered(url, target: target, from: self)
+        LinkPreload.hovered(url, target: target, rel: rel, from: self)
     }
 
     /// The floating video's Return button. WebKit puts the video back only once its page is on screen, and asks the

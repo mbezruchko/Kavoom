@@ -22,6 +22,11 @@ struct LinkPreloadTests {
         // This page again, and what sounds like an action.
         #expect(try !loads("https://news.google.com/home?hl=uk"))
         #expect(try !loads("https://news.google.com/account/logout"))
+        // A shop's link that fills a cart, by a word of its path; a word that only starts the same is fine.
+        #expect(try !loads("https://news.google.com/cart/123:1"))
+        #expect(try !loads("https://news.google.com/products/add-to-cart"))
+        #expect(try !loads("https://news.google.com/story/like"))
+        #expect(try loads("https://news.google.com/address-book"))
         #expect(!LinkPreload.loadsAhead(try #require(URL(string: "https://news.google.com/a")), from: nil))
     }
 

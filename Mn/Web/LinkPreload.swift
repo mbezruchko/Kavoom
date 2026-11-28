@@ -37,8 +37,9 @@ enum LinkPreload {
     static var debugTakenAt: CFTimeInterval = 0
     #endif
 
-    /// The pointer is on a link to `url` in `source`'s page (nil: on none), the link's `target` saying where it opens.
-    static func hovered(_ url: URL?, target: String, from source: Tab) {
+    /// The pointer is on a link to `url` in `source`'s page (nil: on none), the link's `target` saying where it opens
+    /// and its `rel` what the page says of it.
+    static func hovered(_ url: URL?, target: String, rel: String = "", from source: Tab) {
         guard let url else {
             // Off the link: one not started yet won't be; one loading or loaded waits a moment for the click.
             guard let slot, slot.from === source else { return }
@@ -51,7 +52,10 @@ enum LinkPreload {
             slot.expiry = nil
             return
         }
-        guard LinkPrefetch.isOn, let newTab = opensNewTab(target), let controller = source.host as? BrowserWindowController,
+        let rels = Set(rel.lowercased().split(separator: " ").map(String.init))
+        // A link the page says not to follow (Hacker News marks its votes so), or one that keeps its opener.
+        guard LinkPrefetch.isOn, !source.isPrivate, !rels.contains("nofollow"), let newTab = opensNewTab(target),
+              !(newTab && rels.contains("opener")), let controller = source.host as? BrowserWindowController,
               newTab || source.takesPagesLoadedAhead, loadsAhead(url, from: source.url) else { return }
         discard()
         let fresh = Slot(requested: url, from: source, newTab: newTab)
@@ -105,6 +109,7 @@ enum LinkPreload {
         tab.firstLoad = Tab.FirstLoad(sender: .page)
         tab.isPreloading = true
         _ = tab.ensureWebView()
+        tab.watchFirstDrawing()
         tab.setMuted(true)
         if let holder = tab.pageHolder { _ = controller.root.card.warm(holder) }
         debugLog("link preload start \(url.absoluteString)")
@@ -130,9 +135,16 @@ enum LinkPreload {
         if url.host()?.lowercased() == page.host()?.lowercased(), url.path() == page.path(), url.query() == page.query() { return false }
         let path = url.path().lowercased()
         guard !LinkPrefetch.doesSomething.contains(where: { path.contains($0) }) else { return false }
+        // Words of the path, as a shop puts them (`/cart/123:1`, `/products/add-to-cart`, `/like`).
+        let words = path.split(whereSeparator: { !$0.isLetter }).map(String.init)
+        guard !words.contains(where: actions.contains) else { return false }
         let names = (URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { $0.name.lowercased() }
         return names.allSatisfy { harmless.contains($0) || $0.hasPrefix("utm_") }
     }
+
+    /// Path words of links that act on a visit.
+    private nonisolated static let actions: Set<String> = ["cart", "checkout", "basket", "buy", "add", "order", "pay", "purchase",
+                                                           "like", "follow", "vote", "subscribe", "join", "claim", "redeem"]
 
     /// Query names that only say how to show a page or where its link came from.
     private nonisolated static let harmless: Set<String> = ["hl", "gl", "ceid", "lang", "locale", "ref", "ref_src", "fbclid", "gclid",

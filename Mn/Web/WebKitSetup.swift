@@ -229,14 +229,14 @@ enum PageScripts {
     static let linkHover = """
     (() => {
       let current = null;
-      const send = (url, target) => {
+      const send = (url, target, rel) => {
         if (url === current) return;
         current = url;
-        try { window.webkit.messageHandlers.mnHover.postMessage(url ? { url, target: target || '' } : ''); } catch (e) {}
+        try { window.webkit.messageHandlers.mnHover.postMessage(url ? { url, target: target || '', rel: rel || '' } : ''); } catch (e) {}
       };
       document.addEventListener('mouseover', (e) => {
         const a = e.target && e.target.closest ? e.target.closest('a[href], area[href]') : null;
-        send(a ? a.href : null, a ? a.target : '');
+        send(a ? a.href : null, a ? a.target : '', a ? a.rel : '');
       }, true);
       document.addEventListener('mouseout', (e) => { if (!e.relatedTarget) send(null); }, true);
       window.addEventListener('blur', () => send(null));
@@ -263,7 +263,7 @@ final class PageMessages: NSObject, WKScriptMessageHandler {
         guard message.name == "mnHover", let webView = message.webView as? BrowserWebView, let tab = webView.owner else { return }
         let link = message.body as? [String: Any]
         let text = link?["url"] as? String ?? message.body as? String ?? ""
-        tab.hoveredLinkChanged(text.isEmpty ? nil : URL(string: text), target: link?["target"] as? String ?? "")
+        tab.hoveredLinkChanged(text.isEmpty ? nil : URL(string: text), target: link?["target"] as? String ?? "", rel: link?["rel"] as? String ?? "")
     }
 }
 
