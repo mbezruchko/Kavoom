@@ -229,6 +229,9 @@ struct TopBarTests {
             #expect(bar.pill.frame.maxX == bar.bounds.width - bar.trailingInset)
             #expect(bar.pill.frame.maxX - address.frame.maxX == AddressView.buttonInset)
             #expect(address.siteControlsButton.frame.maxX == address.bounds.width)
+            // Rounded as the sidebar's field, never a capsule: the buttons at its end keep inside its corners.
+            #expect(bar.pill.layer?.cornerRadius == Tokens.Sidebar.addressRadius)
+            #expect(address.siteControlsButton.radius + AddressView.buttonInset <= Tokens.Sidebar.addressRadius)
             // Back in the sidebar: the field again.
             sidebar.holdsAddress = true
             #expect(!address.buttonsOnly)

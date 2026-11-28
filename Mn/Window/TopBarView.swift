@@ -128,7 +128,8 @@ final class TopBarView: NSView {
     }
 
     /// Liquid Glass under the leading buttons, grouped as macOS 26 groups a toolbar's: one capsule for the sidebar's
-    /// toggle, one for back, forward and reload, and one for the address. Each shows only under the pointer. Nil
+    /// toggle, one for back, forward and reload, and one for the address, rounded as the address is. Each shows only
+    /// under the pointer. Nil
     /// before macOS 26, with Reduce Transparency, and without the window's own glass.
     private lazy var capsules: (toggle: NSView, nav: NSView, address: NSView)? = {
         guard #available(macOS 26.0, *), SpaceInfo.glassPanels, !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency else { return nil }
@@ -206,7 +207,7 @@ final class TopBarView: NSView {
         if !pill.isHidden, holdsAddress {
             placedCapsules.insert(ObjectIdentifier(address))
             address.frame = pill.frame
-            if #available(macOS 26.0, *) { (address as? NSGlassEffectView)?.cornerRadius = pill.frame.height / 2 }
+            if #available(macOS 26.0, *) { (address as? NSGlassEffectView)?.cornerRadius = Tokens.Sidebar.addressRadius }
             if let index = subviews.firstIndex(of: pill), subviews.firstIndex(of: address).map({ $0 > index }) ?? false {
                 addSubview(address, positioned: .below, relativeTo: pill)
             }

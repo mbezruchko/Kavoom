@@ -522,8 +522,9 @@ final class PaneAddressView: InteractiveView {
 
     override func layout() {
         super.layout()
-        // The bar's address is a capsule, as the bar's buttons' glass is; a pane's, a control.
-        layer?.cornerRadius = spansRoom ? bounds.height / 2 : Tokens.Radius.control
+        // The bar's address rounds as the sidebar's does, so the buttons at its end keep inside its corners; a pane's,
+        // a control.
+        layer?.cornerRadius = spansRoom ? Tokens.Sidebar.addressRadius : Tokens.Radius.control
         let h = label.lineHeight
         let button = hasSiteControls && Self.showsButton(width: bounds.width, fitting: fittingWidth, hasText: !text.isEmpty)
         siteControls.isHidden = !button
