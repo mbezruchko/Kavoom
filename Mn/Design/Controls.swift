@@ -795,9 +795,9 @@ final class Label: NSTextField {
     }
     private var measuredInk: MeasuredInk? { didSet { if measuredInk == nil { lastFade = nil } } }
 
-    override var stringValue: String { didSet { measuredInk = nil } }
-    override var attributedStringValue: NSAttributedString { didSet { measuredInk = nil } }
-    override var font: NSFont? { didSet { measuredInk = nil } }
+    override var stringValue: String { didSet { measuredInk = nil; knownLineHeight = nil } }
+    override var attributedStringValue: NSAttributedString { didSet { measuredInk = nil; knownLineHeight = nil } }
+    override var font: NSFont? { didSet { measuredInk = nil; knownLineHeight = nil } }
 
     #if DEBUG
     /// For tests.
@@ -809,8 +809,20 @@ final class Label: NSTextField {
     /// The label's built-in inset on each side, so text can sit exactly where it's placed.
     static let inset: CGFloat = 2
 
-    /// Height of one line in this label's font.
-    var lineHeight: CGFloat { ceil(intrinsicContentSize.height) }
+    /// Height of one line in this label's font: measured once, again only once AppKit says its size may have changed
+    /// (its text, font or look), since a row asks at every layout.
+    var lineHeight: CGFloat {
+        if let knownLineHeight { return knownLineHeight }
+        let height = ceil(intrinsicContentSize.height)
+        knownLineHeight = height
+        return height
+    }
+    private var knownLineHeight: CGFloat?
+
+    override func invalidateIntrinsicContentSize() {
+        knownLineHeight = nil
+        super.invalidateIntrinsicContentSize()
+    }
 
     private struct CapsKey: Hashable {
         var fontName: String

@@ -427,6 +427,22 @@ final class SidebarListView: NSView {
         (frames(for: items).last?.1.maxY ?? 0) + Tokens.Space.x2
     }
 
+    /// The space a sidebar list around `view` shows, when it isn't the window's (`spaceOverride`); a few levels up at
+    /// most, as a row's parts sit.
+    static func spaceShown(by view: NSView) -> UUID? {
+        var current: NSView? = view
+        for _ in 0..<6 {
+            guard let at = current else { return nil }
+            if let list = at as? SidebarListView { return list.spaceOverride }
+            current = at.superview
+        }
+        return nil
+    }
+
+    /// Whether its rows are for the pages its space has now, in the same order: what it was last filled with still
+    /// holds.
+    var showsCurrentItems: Bool { !items.isEmpty && items == buildItems() }
+
     func reload(animated: Bool) {
         // Re-place the space name after a reload, which may recreate its row at a new size.
         defer { followMarks(); pinHeader() }

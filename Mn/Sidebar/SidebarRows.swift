@@ -759,7 +759,13 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
     }
 
     func refresh() {
-        title.stringValue = fixedTitle ?? tab?.displayTitle ?? ""
+        // Each only when it changed: a list coming back into sight is brought up to date row by row, and a title set
+        // again measures and lays out again, a tooltip set again registers again.
+        let shownTitle = fixedTitle ?? tab?.displayTitle ?? ""
+        if title.stringValue != shownTitle {
+            title.stringValue = shownTitle
+            needsLayout = true
+        }
         // A pinned page's saved icon until the page has its own; never a globe while one is loading.
         icon.image = tab?.displayIcon ?? (fixedTitle != nil || isAway ? bookmarkIcon : nil)
         icon.isLoading = (tab?.isLoading ?? false) && !(tab?.isSuspended ?? true)
@@ -768,7 +774,8 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
         icon.isUnloaded = showsUnloaded(tab)
         let sound = tab?.isMuted == true ? "speaker.slash" : "speaker.wave.2"
         if audioButton.symbol != sound { audioButton.symbol = sound }
-        audioButton.toolTip = tab?.isMuted == true ? String(localized: "Unmute Tab", comment: "Tooltip of a button on a tab's row in the sidebar.") : String(localized: "Mute Tab", comment: "Tooltip of a button on a tab's row in the sidebar.")
+        let audioTip = tab?.isMuted == true ? String(localized: "Unmute Tab", comment: "Tooltip of a button on a tab's row in the sidebar.") : String(localized: "Mute Tab", comment: "Tooltip of a button on a tab's row in the sidebar.")
+        if audioButton.toolTip != audioTip { audioButton.toolTip = audioTip }
         refreshUnloaded()
         refreshAccessibilityLabel()
         refreshTitleColor()
@@ -795,10 +802,13 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
         // A pinned tab you're on stays clean, as Arc's does: its button (unload, or back to its page) comes with the
         // pointer. A plain tab you're on keeps its close button in view.
         let showClose = (isHovered || (isSelected && !isBookmark)) && !isLifted && renameField == nil && number == nil
+        // What's shown, to lay the row out again only when that changed.
+        let shownBefore = shownAccessories
         closeButton.isHidden = !showClose
-        closeButton.toolTip = isAway ? String(localized: "Back to Pinned Page", comment: "Tooltip of a button on a tab's row in the sidebar. The pinned tab wandered off; this goes back to its page.")
+        let closeTip = isAway ? String(localized: "Back to Pinned Page", comment: "Tooltip of a button on a tab's row in the sidebar. The pinned tab wandered off; this goes back to its page.")
             : removesPin ? String(localized: "Remove from Pinned", comment: "Tooltip of a button on a pinned tab's row in the sidebar, while its page isn't open: takes it off the pinned tabs.")
             : isBookmark ? String(localized: "Unload Page", comment: "Tooltip of a button on a tab's row in the sidebar. Unloads a pinned tab's page; the pin stays.") : String(localized: "Close Tab", comment: "Tooltip of a button on a tab's row in the sidebar.")
+        if closeButton.toolTip != closeTip { closeButton.toolTip = closeTip }
         audioButton.isHidden = !showsAudio || renameField != nil
         refreshDeveloperMode()
         refreshAttention()
@@ -810,8 +820,15 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
         if nestedTabs != nil || renameField != nil { nestedButton.isHidden = !showsNested }
         // Quiet at rest as a folder's is, clear under the pointer or while the tabs are folded away.
         if nestedTabs != nil { nestedButton.alphaValue = isHovered || nestedTabs == .collapsed ? 1 : 0.6 }
-        needsLayout = true
+        if shownAccessories != shownBefore || !laidOutOnce { needsLayout = true }
     }
+
+    /// Which of its buttons the row shows, each a slot its title gives room to.
+    private var shownAccessories: [Bool] {
+        [closeButton, audioButton, partnerAudioButton, nestedButton].map(\.isHidden) + (extraViews ?? []).map(\.audio.isHidden)
+    }
+    /// Laid out since it was made: a row's first refresh always lays it out.
+    private var laidOutOnce = false
 
     /// Puts Developer Mode's chip on the icon of each page of the row in it, in the space's color, and takes it off
     /// those that left it.
@@ -902,6 +919,7 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
 
     override func layout() {
         super.layout()
+        laidOutOnce = true
         layoutButtonsAndHalves()
         if isAway {
             // The pin's own name, then the mark, then the page it's on now. The name takes what it needs up to
@@ -1269,7 +1287,7 @@ final class SpaceHeaderView: InteractiveView {
             needsLayout = true
         }
     }
-    var isCollapsed = false { didSet { stateDidChange(animated: false) } }
+    var isCollapsed = false { didSet { if isCollapsed != oldValue { stateDidChange(animated: false) } } }
     /// Only spaces with bookmarks can fold.
     var canCollapse = false { didSet { stateDidChange(animated: false) } }
     /// Folds or opens the pinned tabs, for VoiceOver (a click on the chevron does too).

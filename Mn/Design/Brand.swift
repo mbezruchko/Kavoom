@@ -244,14 +244,46 @@ enum Brand {
         /// Mn's own blue, for windows that belong to the app rather than a space (see `Tokens.Color.accent`).
         static let brand = Theme(hue: Brand.navyHue)
 
+        /// A space's theme as last worked out (many color sums, asked for by every row and panel as it draws, every
+        /// row of a space switched to among them), kept while nothing it's worked out from has changed: the space's
+        /// look, and how the window shows a space (its glass, Reduce Transparency, Low Power Mode).
+        @MainActor private static var known: [UUID: (key: Inputs, theme: Theme)] = [:]
+        private struct Inputs: Equatable {
+            var look: SpaceInfo
+            var glassOff, reduceTransparency, powerSaving: Bool
+            var windowGlass, windowGlassDulling, solidDulling, glassOffFrost: Double
+        }
+
+        @MainActor static func kept(_ space: SpaceInfo?) -> Theme {
+            guard let space else { return of(nil) }
+            // Its pages and name aren't its look.
+            var look = space
+            look.bookmarks = []
+            look.folders = nil
+            look.pinnedSplits = nil
+            look.name = ""
+            look.routedSites = nil
+            let inputs = Inputs(look: look, glassOff: SpaceInfo.glassOff,
+                                reduceTransparency: NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency, powerSaving: PowerSaving.isOn,
+                                windowGlass: SpaceInfo.windowGlass, windowGlassDulling: SpaceInfo.windowGlassDulling,
+                                solidDulling: SpaceInfo.solidDulling, glassOffFrost: SpaceInfo.glassOffFrost)
+            if let known = known[space.id], known.key == inputs { return known.theme }
+            let theme = of(space)
+            known[space.id] = (inputs, theme)
+            return theme
+        }
+
         /// The theme for a view: its browser window's space (or the space of a window that wears one, like Mn
         /// Mini), or the brand blue in any other window.
         /// A view not in a window yet gets the brand; views refresh when they join one.
         @MainActor static func `for`(_ view: NSView?) -> Theme {
-            guard let window = view?.window else { return brand }
+            guard let view, let window = view.window else { return brand }
             if let owner = window.windowController as? SpaceTinted { return of(owner.tintSpace) }
             guard let controller = WindowManager.shared.controller(for: window) else { return brand }
-            var theme = of(controller.tabManager.currentSpace)
+            // A sidebar list showing another space than the window's (sliding in or out, or made ahead for a switch):
+            // that space's, so its rows come in already in their space's colors.
+            let shown = SidebarListView.spaceShown(by: view).flatMap { Library.shared.space($0) }
+            var theme = kept(shown ?? controller.tabManager.currentSpace)
             // A private window's frame is graphite whatever space it borrows.
             if controller.tabManager.isPrivate { theme.frame = SpaceColor.graphite.background }
             return theme
@@ -260,7 +292,7 @@ enum Brand {
         /// The space in front: the key browser window's, or the first one's.
         @MainActor static var current: Theme {
             let controller = WindowManager.shared.keyController ?? WindowManager.shared.controllers.first
-            return of(controller?.tabManager.currentSpace)
+            return kept(controller?.tabManager.currentSpace)
         }
     }
 

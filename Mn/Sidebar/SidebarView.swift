@@ -1463,9 +1463,21 @@ final class SidebarView: NSView {
                                     for: #selector(BrowserWindowController.reloadPage(_:)))
     }
 
+    /// What each space's dot was last set up from (`reloadSpaces`): its space's look and name, its place, the window's
+    /// privacy.
+    private var dotsShown: [DotShown] = []
+    private struct DotShown: Equatable {
+        var space: SpaceInfo
+        var index: Int
+        var count: Int
+        var isPrivate: Bool
+    }
+
     func reloadSpaces(current: UUID) {
         let spaces = Library.shared.spaces
+        var shownBefore = dotsShown
         if dots.map(\.spaceID) != spaces.map(\.id) {
+            shownBefore = []
             // The same spaces in a new order (a drag, its undo) keep their dots, which glide to their new places.
             var kept = Dictionary(dots.map { ($0.spaceID, $0) }, uniquingKeysWith: { first, _ in first })
             glidesDots = Set(kept.keys) == Set(spaces.map(\.id)) && window != nil
@@ -1491,12 +1503,23 @@ final class SidebarView: NSView {
                 return dot
             }
         }
+        var shownNow: [DotShown] = []
+        defer { dotsShown = shownNow }
         for (i, dot) in dots.enumerated() {
             guard let space = Library.shared.space(dot.spaceID) else { continue }
+            dot.isSelected = space.id == current
+            // Set up again only when what it shows changed: a switch changes which one you're in, nothing more.
+            var look = space
+            look.bookmarks = []
+            look.folders = nil
+            look.pinnedSplits = nil
+            look.routedSites = nil
+            let shown = DotShown(space: look, index: i, count: dots.count, isPrivate: isPrivate)
+            shownNow.append(shown)
+            if shownBefore.indices.contains(i), shownBefore[i] == shown { continue }
             dot.number = i + 1
             dot.color = space.swatch
             dot.icon = space.icon
-            dot.isSelected = space.id == current
             // The first nine have ⌃1 to ⌃9 (fixed keys, not in Settings › Shortcuts), so the name says which.
             let shortcut = "⌃\(i + 1)"
             dot.toolTip = i < 9 ? String(localized: "\(space.name) (\(shortcut))", comment: "A button's tooltip: its name, then its keyboard shortcut in parentheses, like “Reload (⌘R)”.") : space.name
@@ -1933,6 +1956,15 @@ final class SidebarView: NSView {
     private(set) var lastSlide: Tokens.Motion.Curve?
 
     func transitionList(direction: CGFloat, from old: UUID?, snapshot: NSImage? = nil) {
+        #if DEBUG
+        var marks: [(String, CFTimeInterval)] = [("start", CACurrentMediaTime())]
+        func mark(_ name: String) { marks.append((name, CACurrentMediaTime())) }
+        defer {
+            debugLog("transitionlist " + zip(marks.dropFirst(), marks).map { "\($0.0.0)=\(String(format: "%.1f", ($0.0.1 - $0.1.1) * 1000))" }.joined(separator: " "))
+        }
+        #else
+        func mark(_ name: String) {}
+        #endif
         let width = bounds.width
         lastSlide = nil
         let home = Tokens.Sidebar.edge
@@ -1943,6 +1975,7 @@ final class SidebarView: NSView {
             from = pending.pane.scroll.frame.minX - home + Self.shownSlide(pending.pane.scroll)
             endHandOff(showing: old)
         }
+        mark("endprev")
         swipeGhost?.removeFromSuperview()
         let landing = landingVelocity
         landingVelocity = nil
@@ -1960,6 +1993,7 @@ final class SidebarView: NSView {
         let side: CGFloat = direction < 0 ? -1 : 1
         let incoming = pane(side)
         hidePane(pane(-side))
+        mark("hide")
 
         // In the middle of a drag the list itself takes the new space at once, so the drag carries on in it.
         if list.isDragging {
@@ -1978,7 +2012,12 @@ final class SidebarView: NSView {
         }
 
         // The new space beside the list, where the fingers had it, or a width away.
-        if incoming.scroll.isHidden || incoming.space != target { load(incoming, space: target) }
+        // A pane made for the space while things were still (`prepareLists`) comes in as it is, when its pages are
+        // the same ones: each row has kept up with its own page meanwhile, and the rest (which one you're on, its
+        // favorites) is brought up to date once it's home (`endHandOff`), not before the slide sets off.
+        let prepared = incoming.space == target && incoming.list.showsCurrentItems
+        if !prepared { load(incoming, space: target) }
+        mark(prepared ? "prepared" : "load")
         incoming.scroll.isHidden = false
         incoming.scroll.layer?.removeAnimation(forKey: "slide")
         incoming.scroll.layer?.removeAnimation(forKey: "fade")
@@ -1994,12 +2033,14 @@ final class SidebarView: NSView {
             if let leaving = delegate?.sidebarFavorites(of: old) {
                 favorites.reload(favorites: leaving.favorites, selectedID: leaving.selectedID, tabs: leaving.tabs, animated: false)
             }
-            fillFavorites(incoming, space: target)
+            mark("favorites")
             needsLayout = true
             layoutSubtreeIfNeeded()
+            mark("layout")
             placePanes()
         }
         placeDownloads()
+        mark("place")
 
         if Tokens.Motion.reduceMotion {
             // Nothing slides: the two lists cross-fade where they stand, the old going as the new comes, so their
@@ -2195,7 +2236,13 @@ final class SidebarView: NSView {
     private func load(_ pane: SpacePane, space: UUID) {
         if pane.space != space { keep(pane, bringing: space) }
         Tokens.Motion.withoutAnimation {
-            fill(pane.list, in: pane.scroll, space: space)
+            // A list kept for the space with the same pages comes as it is: its rows kept up with their pages and are
+            // in its colors; the rest is brought up to date once it's home (`endHandOff`).
+            if pane.list.spaceOverride == space, pane.list.showsCurrentItems {
+                pane.scroll.frame = scrollView.frame
+            } else {
+                fill(pane.list, in: pane.scroll, space: space)
+            }
             Self.fade(pane.fade, for: pane.scroll, list: pane.list)
             fillFavorites(pane, space: space)
         }
@@ -2291,7 +2338,8 @@ final class SidebarView: NSView {
         guard window != nil, bounds.width > 0 else { return prepareLater(step, after: Self.launchWait) }
         let spaces = Library.shared.spaces
         guard let at = spaces.firstIndex(where: { $0.id == current }) else { return }
-        guard Self.sinceInput >= Self.quietWait else { return prepareLater(step, after: Self.quietWait) }
+        // Typing or scrolling in another app holds up nothing here.
+        guard !NSApp.isActive || Self.sinceInput >= Self.quietWait else { return prepareLater(step, after: Self.quietWait) }
         if step < 2 {
             let side: CGFloat = step == 0 ? 1 : -1
             let neighbor = at + Int(side)

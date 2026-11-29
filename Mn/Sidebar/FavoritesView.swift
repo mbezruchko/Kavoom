@@ -7,6 +7,11 @@ final class FavoritesView: NSView {
     /// The × on an open favorite: unloads its page, the favorite stays.
     var onClose: ((Bookmark) -> Void)?
     private var tiles: [FavoriteTile] = []
+    /// Tiles of favorites that went (another profile's, as a pane goes from a space on one to a space on another), kept
+    /// out of sight to come back as they were: making a tile takes milliseconds, and a pane in the sidebar goes back
+    /// and forth between profiles as you switch spaces.
+    private var spare: [[UUID?]: FavoriteTile] = [:]
+    private static let spareKept = 48
     #if DEBUG
     func debugTiles() -> [(String, NSRect)] {
         guard let window else { return [] }
@@ -261,11 +266,17 @@ final class FavoritesView: NSView {
             let wanted = Set(favorites.map { [$0.0.id] + $0.partners.map(\.id) as [UUID?] })
             for (key, tile) in kept where !wanted.contains(key) {
                 kept[key] = nil
-                guard animated else { tile.removeFromSuperview(); continue }
+                guard animated else { setAside(tile, key: key); continue }
                 Tokens.Motion.animate(Tokens.Motion.feedback, { tile.animator().alphaValue = 0 }, completion: { tile.removeFromSuperview() })
             }
             tiles = favorites.map { favorite, partners in
-                if let tile = kept[[favorite.id] + partners.map(\.id)] { return tile }
+                let key = [favorite.id] + partners.map(\.id) as [UUID?]
+                if let tile = kept[key] { return tile }
+                if let tile = spare.removeValue(forKey: key) {
+                    tile.isHidden = false
+                    tile.alphaValue = 1
+                    return tile
+                }
                 let tile = FavoriteTile(bookmark: favorite, partners: partners)
                 // Each reads the tile's favorite when it happens, never the one it was made with.
                 tile.onClick = { [weak self, weak tile] event in
@@ -299,6 +310,13 @@ final class FavoritesView: NSView {
             tile.track(tabs[id], partners: tile.partners.map { tabs[$0.id] })
             tile.refreshIcon()
         }
+    }
+
+    /// A tile whose favorite went, out of sight to come back (`spare`), or gone when enough wait already.
+    private func setAside(_ tile: FavoriteTile, key: [UUID?]) {
+        guard spare.count < Self.spareKept else { return tile.removeFromSuperview() }
+        tile.isHidden = true
+        spare[key] = tile
     }
 
     /// While ⌘ is held: each tile's number, by its favorite (the left page's, for a split one). Empty: none.

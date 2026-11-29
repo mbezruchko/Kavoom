@@ -419,10 +419,22 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         let newIndex = spaces.firstIndex { $0.id == tabManager.currentSpaceID } ?? 0
         // Only a drag needs a picture of the list: otherwise the old list itself slides away.
         let snapshot = sidebar.list.isDragging ? sidebar.listSnapshot() : nil
+        #if DEBUG
+        var marks: [(String, CFTimeInterval)] = [("start", CACurrentMediaTime())]
+        func mark(_ name: String) { marks.append((name, CACurrentMediaTime())) }
+        defer {
+            mark("end")
+            debugLog("spacechanged " + zip(marks.dropFirst(), marks).map { "\($0.0.0)=\(String(format: "%.1f", ($0.0.1 - $0.1.1) * 1000))" }.joined(separator: " "))
+        }
+        #else
+        func mark(_ name: String) {}
+        #endif
         lastSpaceID = tabManager.currentSpaceID
         sidebar.currentSpaceID = tabManager.currentSpaceID
         sidebar.reloadSpaces(current: tabManager.currentSpaceID)
+        mark("spaces")
         sidebar.transitionList(direction: CGFloat((newIndex - oldIndex).signum()), from: old, snapshot: snapshot)
+        mark("list")
         // The page changes in step with the lists (`PageCardView.slideSpaces`), on one card: a split's or the Desk's
         // pages don't.
         if newIndex != oldIndex, old != nil, root.tiles == nil, !desk.isVisible, !sidebar.list.isDragging {
@@ -444,11 +456,14 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         // it light or dark, which restyles everything) follows a moment later, and the page after that (tens of
         // milliseconds of WebKit work). From here they run on their own, so a swipe never catches on that work.
         CATransaction.flush()
+        mark("flush1")
         // No window-wide cross-fade on a switch: the list is already sliding in, and a fade through a picture of the
         // window would freeze that slide and ghost the traffic lights.
         applySpaceColor(animated: true, crossFadesMode: false)
+        mark("color")
         desk.spaceChanged()
         CATransaction.flush()
+        mark("flush2")
         prepareSwipePictures()
     }
 

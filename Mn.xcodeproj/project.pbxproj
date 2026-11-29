@@ -404,6 +404,7 @@
 		B8ECDD4E322266937DF94CE3 /* WebAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8842FAE8507EAB42ABD45908 /* WebAppTests.swift */; };
 		B933C1EFDB0004F508421C4B /* FindCountTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 945B74482795C3899111F989 /* FindCountTests.swift */; };
 		B9959E0B0B3C3562BA8FDFE4 /* DialogPasswordFixesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7C32318A837D655B3492483 /* DialogPasswordFixesTests.swift */; };
+		B99B8D42A16E5B4D0196344A /* SpaceSwitchCostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9FA19C6445F97221F565FAC /* SpaceSwitchCostTests.swift */; };
 		BAD15F9030BDBC0E717839FB /* EmojiSearchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E56AC2E61F38BB415C8CA138 /* EmojiSearchTests.swift */; };
 		BB03B7CB636DC4A7783A0595 /* FeatureFlags.swift in Sources */ = {isa = PBXBuildFile; fileRef = 859F1064C80D2C677627F69B /* FeatureFlags.swift */; };
 		BC3CEEB20B0064B5A00CB9B4 /* MnApplication.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCC1883118C7745A6927AE40 /* MnApplication.swift */; };
@@ -1158,6 +1159,7 @@
 		F9142764FB95BF9FE6A069A2 /* DeveloperToolTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeveloperToolTests.swift; sourceTree = "<group>"; };
 		F9334B8426889777ECC69636 /* blocklist.info.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = blocklist.info.json; sourceTree = "<group>"; };
 		F9F5AF6282C2864A8BABF168 /* PageState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageState.swift; sourceTree = "<group>"; };
+		F9FA19C6445F97221F565FAC /* SpaceSwitchCostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceSwitchCostTests.swift; sourceTree = "<group>"; };
 		FA10E118DDCFA14B394C6F5B /* tab-capture-page.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "tab-capture-page.js"; sourceTree = "<group>"; };
 		FA7758BBFB70C290018FB6C2 /* CommandClickedLinksTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandClickedLinksTests.swift; sourceTree = "<group>"; };
 		FA7DE86698C17977D0536D8C /* ContactCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactCard.swift; sourceTree = "<group>"; };
@@ -1430,6 +1432,7 @@
 				40A158E7EB58AC21585D52BB /* SiteSignInTests.swift */,
 				BCE14AEBCA46C8535A3EC4C8 /* SpaceDefaultColorsTests.swift */,
 				8F1C379A3105897F32EB51C9 /* SpaceProfileTests.swift */,
+				F9FA19C6445F97221F565FAC /* SpaceSwitchCostTests.swift */,
 				AC7540FF6772ADF506586511 /* SpaceSwitcherTests.swift */,
 				695FFA06D0223CC3BBB0A9F4 /* SpaceSwitchLookTests.swift */,
 				92599541EA5810B0EAD98237 /* SplitDropTests.swift */,
@@ -2803,6 +2806,7 @@
 				FC7BA1BA887EA9A832EF4611 /* SiteSignInTests.swift in Sources */,
 				A60697F5F7435CAECBCB42C6 /* SpaceDefaultColorsTests.swift in Sources */,
 				5C5F358548845169FF7935EA /* SpaceProfileTests.swift in Sources */,
+				B99B8D42A16E5B4D0196344A /* SpaceSwitchCostTests.swift in Sources */,
 				3E77C93B3F5281F698E4617A /* SpaceSwitchLookTests.swift in Sources */,
 				6D5D376634A5AEF2BDF5C836 /* SpaceSwitcherTests.swift in Sources */,
 				B3861C1929C66138CC6023B0 /* SplitDropTests.swift in Sources */,

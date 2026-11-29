@@ -2361,6 +2361,39 @@ enum DebugBridge {
             DownloadManager.shared.debugAdd(DownloadItem.debugFinished(name, at: URL(fileURLWithPath: "/nonexistent/\(UUID().uuidString)/\(name)"),
                                                                        from: URL(string: "https://example.com/\(name)")))
         case "spacehold": controller.sidebar.debugHoldSwipe(arg)
+        case "spacebench":
+            // spacebench <a> <b> <rounds> <path> [rest s]: to space a, then b, and again: for each, the switch's own work
+            // on the main thread (ms), the window laid out after it, and the longest the main thread was held over the
+            // next 0.7s; then a rest (default none) before the next, as a person pauses.
+            let f = arg.split(separator: " ").map(String.init)
+            guard f.count >= 4, let a = Int(f[0]), let b = Int(f[1]), let rounds = Int(f[2]) else { break }
+            let rest = f.count > 4 ? Double(f[4]) ?? 0 : 0
+            let spaces = Library.shared.spaces
+            guard spaces.indices.contains(a), spaces.indices.contains(b) else { break }
+            let path = f[3]
+            Task { @MainActor in
+                var rows: [[String: Any]] = []
+                for _ in 0..<rounds {
+                    for index in [a, b] {
+                        let start = CACurrentMediaTime()
+                        controller.tabManager.switchToSpace(spaces[index].id)
+                        let switched = CACurrentMediaTime()
+                        controller.window?.contentView?.layoutSubtreeIfNeeded()
+                        let laidOut = CACurrentMediaTime()
+                        var last = laidOut, longest = 0.0
+                        while CACurrentMediaTime() - laidOut < 0.7 {
+                            try? await Task.sleep(for: .milliseconds(2))
+                            let now = CACurrentMediaTime()
+                            longest = max(longest, now - last)
+                            last = now
+                        }
+                        rows.append(["space": spaces[index].name, "switch": (switched - start) * 1000, "layout": (laidOut - switched) * 1000,
+                                     "held": longest * 1000])
+                        if rest > 0 { try? await Task.sleep(for: .seconds(rest)) }
+                    }
+                }
+                if let data = try? JSONSerialization.data(withJSONObject: rows, options: [.prettyPrinted]) { try? data.write(to: URL(fileURLWithPath: path)) }
+            }
         case "gospace":
             // gospace <index>: to that space as a click on its dot goes, no swipe.
             if let i = Int(arg), Library.shared.spaces.indices.contains(i) { controller.tabManager.switchToSpace(Library.shared.spaces[i].id) }
