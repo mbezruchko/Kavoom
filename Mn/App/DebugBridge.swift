@@ -810,19 +810,36 @@ enum DebugBridge {
             if !arg.isEmpty { controller.commandBar.debugType(arg) }
         case "enter": controller.commandBar.debugEnter()
         case "preloadstate": debugLog(controller.commandBar.debugPreloadState)
-        case "cursorprobe":
-            // cursorprobe: the pointer a hand, then AppKit's word to a hidden page drawn ahead that the pointer is over
-            // it (a cursor update): whether the hand survives.
-            NSCursor.pointingHand.set()
-            func pages(in view: NSView) -> [BrowserWebView] { (view as? BrowserWebView).map { [$0] } ?? view.subviews.flatMap(pages) }
-            let hidden = controller.window?.contentView.map(pages)?.first { $0.isHiddenOrHasHiddenAncestor }
-            if let hidden, let window = controller.window,
-               let event = NSEvent.enterExitEvent(with: .cursorUpdate, location: NSPoint(x: window.frame.width / 2, y: window.frame.height / 2), modifierFlags: [],
-                                                  timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-                                                  eventNumber: 0, trackingNumber: 0, userData: nil) {
-                hidden.cursorUpdate(with: event)
+        case "trackers":
+            // trackers x y: every tracking area that hears the pointer's moves or cursor updates at that window point
+            // (top-left origin), as AppKit picks them: its view, owner, and whether the view is hidden.
+            let f = arg.split(separator: " ").compactMap { Double($0) }
+            guard f.count == 2, let window = controller.window, let content = window.contentView else { break }
+            let point = NSPoint(x: f[0], y: window.frame.height - f[1])
+            var rows: [String] = []
+            func walk(_ view: NSView) {
+                for area in view.trackingAreas where area.options.contains(.mouseMoved) || area.options.contains(.cursorUpdate) {
+                    let rect = area.options.contains(.inVisibleRect) ? view.visibleRect : area.rect
+                    let local = view.convert(point, from: nil)
+                    guard rect.contains(local) else { continue }
+                    let page = (view as? BrowserWebView)?.owner
+                    rows.append("\(type(of: view)) owner=\(area.owner.map { String(describing: type(of: $0)) } ?? "nil") hidden=\(view.isHiddenOrHasHiddenAncestor) rect=\(NSStringFromRect(view.convert(rect, to: nil))) moved=\(area.options.contains(.mouseMoved)) cursor=\(area.options.contains(.cursorUpdate)) tab=\(page?.displayTitle ?? "-") preload=\(page?.isPreloading ?? false)")
+                }
+                view.subviews.forEach(walk)
             }
-            debugLog("cursorprobe hidden=\(hidden != nil) hand=\(NSCursor.current == NSCursor.pointingHand) arrow=\(NSCursor.current == NSCursor.arrow)")
+            walk(content.superview ?? content)
+            debugLog("trackers \(f[0]),\(f[1]) => \(rows.count)\n  " + rows.joined(separator: "\n  "))
+        case "cursorevent":
+            // cursorevent: the hand, then a cursor update as AppKit routes one when the window's views change under the
+            // pointer (to the view a hit test finds at the page's middle): whether the hand is left.
+            guard let window = controller.window, let web = controller.selectedWebView,
+                  let target = window.contentView?.hitTest(web.convert(NSPoint(x: web.bounds.midX, y: web.bounds.midY), to: nil)),
+                  let event = NSEvent.enterExitEvent(with: .cursorUpdate, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                     windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil) else { break }
+            NSCursor.pointingHand.set()
+            BrowserWebView.debugCursorUpdates = 0
+            target.cursorUpdate(with: event)
+            debugLog("cursorevent target=\(type(of: target)) pageHeard=\(BrowserWebView.debugCursorUpdates) hand=\(NSCursor.current == NSCursor.pointingHand) arrow=\(NSCursor.current == NSCursor.arrow)")
         case "edit": controller.commandBar.show(mode: .editCurrent); if !arg.isEmpty { controller.commandBar.debugType(arg) }
         case "dismissbar": controller.commandBar.dismiss()
         // do <selector>: a menu action on the window, as its keys would send it (`do newTab:`).

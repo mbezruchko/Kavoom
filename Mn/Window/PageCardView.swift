@@ -938,16 +938,10 @@ final class PageCardView: NSView {
     /// so each stays hidden to itself (no `visibilitychange`, no animation frames, nothing that waits to be seen).
     /// A page shown from here moves into the card drawn already, and comes in a frame or two after the click
     /// (`cover`) rather than after its whole first paint.
-    ///
-    /// Out past the window's edge rather than under the card: WebKit hands a page the pointer's moves through a
-    /// tracking area of its own and sets whatever cursor the page asks for while the pointer is within its frame,
-    /// hidden ancestor or not, so a page drawn ahead under the link you rest on flickered the hand into an arrow.
     final class WarmRoom: NSView {}
 
-    private var warmFrame: NSRect { clip.bounds.offsetBy(dx: -(clip.bounds.width + 200), dy: 0) }
-
     private lazy var warmRoom: WarmRoom = {
-        let room = WarmRoom(frame: warmFrame)
+        let room = WarmRoom(frame: clip.bounds)
         room.isHidden = true
         room.autoresizingMask = [.width, .height]
         clip.addSubview(room, positioned: .below, relativeTo: nil)
@@ -961,7 +955,7 @@ final class PageCardView: NSView {
     func warm(_ holder: PageHolder) -> Bool {
         guard holder !== self.holder, holder.superview == nil || holder.superview === warmRoom, spaceSwitch == nil,
               pageSize == nil, bounds.width > 0, bounds.height > contentTop else { return false }
-        warmRoom.frame = warmFrame
+        warmRoom.frame = clip.bounds
         holder.autoresizingMask = []
         holder.frame = NSRect(x: 0, y: 0, width: bounds.width, height: bounds.height - contentTop)
         holder.pageSize = nil
