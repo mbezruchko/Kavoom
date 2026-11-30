@@ -9,10 +9,10 @@ final class GuidedTour: NSView {
     private let dim = CAShapeLayer()
     private let ring = CAShapeLayer()
     private let card = TourCard()
-    private let step = Label("", font: Tokens.Font.small(), color: NSColor.white.withAlphaComponent(0.72))
+    private let step = Label("", font: Tokens.Font.small(), color: GuidedTour.quiet(day: 0.7, night: 0.76))
     private let check = NSImageView()
     private let title = Label("", font: .systemFont(ofSize: 22, weight: .semibold), color: Tokens.Color.textPrimary)
-    private let note = Label("", font: Tokens.Font.body(), color: NSColor.white.withAlphaComponent(0.8))
+    private let note = Label("", font: Tokens.Font.body(), color: GuidedTour.quiet(day: 0.76, night: 0.82))
     private var caps: [(ColorView, Label)] = []
     private let skip = TextButton(title: String(localized: "Skip", comment: "Button in the getting-started guide, a card in the window: skips the step."), font: Tokens.Font.small(.medium))
     /// Ends the guide for good; Help › Getting Started brings it back.
@@ -21,7 +21,7 @@ final class GuidedTour: NSView {
     // The last card: a note from the person who made Mn.
     private let wordmark = WordmarkView()
     private let letter = NSTextField(wrappingLabelWithString: "")
-    private let signature = Label(String(localized: "Michael, who makes Kavoom", comment: "Signature under the thank-you note at the end of the getting-started guide, a card in the window. Michael is the maker's name."), font: Tokens.Font.body(.medium), color: NSColor.white.withAlphaComponent(0.8))
+    private let signature = Label(String(localized: "Michael, who makes Kavoom", comment: "Signature under the thank-you note at the end of the getting-started guide, a card in the window. Michael is the maker's name."), font: Tokens.Font.body(.medium), color: GuidedTour.quiet(day: 0.76, night: 0.82))
     /// The step shown being done, in the window itself, on your own tabs and buttons.
     private lazy var demo = TourDemo(in: layer!)
     /// Where Peek's link is on the page, looked up now and then as you scroll.
@@ -80,14 +80,12 @@ final class GuidedTour: NSView {
         _ = demo
         applyColors()
         check.image = Tokens.Symbol.image("checkmark.circle.fill", size: Tokens.TypeSize.display)
-        skip.textColor = NSColor.white.withAlphaComponent(0.75)
-        // Dark, whatever the page: a white card on a white page disappears.
+        skip.textColor = Self.quiet(day: 0.7, night: 0.78)
         card.tintStrength = 0.94
-        card.appearance = NSAppearance(named: .darkAqua)
         card.radius = Tokens.Radius.large
         [step, check, title, note, skip, close, finish, wordmark, letter, signature].forEach { card.addSubview($0) }
         [title, note].forEach { $0.lineBreakMode = .byTruncatingTail }
-        wordmark.color = .white
+        wordmark.color = Tokens.Color.textPrimary
         letter.isSelectable = false
         letter.font = Tokens.Font.body()
         letter.textColor = Tokens.Color.textPrimary
@@ -110,8 +108,57 @@ final class GuidedTour: NSView {
         tokens.append(Tutorial.changed.observe { [weak self] in self?.stepDone() })
         tokens.append(Brand.themeChanged.observe { [weak self] in self?.applyColors() })
         tokens.append(controller.tabManager.changed.observe { [weak self] _ in
-            DispatchQueue.main.async { self?.refresh(animated: true) }
+            DispatchQueue.main.async {
+                self?.refresh(animated: true)
+                self?.followPage()
+            }
         })
+        followPage()
+    }
+
+    /// Quieter words on the card: dark on light glass, light on dark, at least 4.5:1 on either.
+    private static func quiet(day: CGFloat, night: CGFloat) -> NSColor {
+        Tokens.Color.dynamic(light: NSColor.black.withAlphaComponent(day), dark: NSColor.white.withAlphaComponent(night))
+    }
+
+    /// The tab whose page the card sits over, and its color reports.
+    private weak var followedTab: Tab?
+    private var pageToken: SignalToken?
+
+    private func followPage() {
+        let tab = controller?.tabManager.selectedTab
+        if tab !== followedTab {
+            followedTab = tab
+            pageToken = tab?.changed.observe { [weak self] change in
+                switch change {
+                case .themeColor, .darkPage, .pdf, .webView: self?.matchBackdrop()
+                default: break
+                }
+            }
+        }
+        matchBackdrop()
+    }
+
+    /// The card is what system glass is over what's under it: light glass with dark words over a light page, dark
+    /// with light words over a dark one. With Reduce Transparency or Increase Contrast, solid near-black as before.
+    private func matchBackdrop() {
+        let opaque = Tokens.Contrast.isOpaque
+        card.surfaceTint = opaque ? NSColor(white: 0.1, alpha: 1) : nil
+        let name: NSAppearance.Name = opaque || backdropIsDark ? .darkAqua : .aqua
+        if card.appearance?.name != name { card.appearance = NSAppearance(named: name) }
+    }
+
+    /// Whether the page under the card is dark: its own color, the empty page's, or else the window's light or dark.
+    private var backdropIsDark: Bool {
+        let appearance = window?.effectiveAppearance ?? effectiveAppearance
+        guard let manager = controller?.tabManager else { return appearance.isDark }
+        let ground = manager.selectedTab?.pageColor ?? EmptyPage.ground(for: manager.currentSpace, isPrivate: manager.isPrivate)
+        var dark = appearance.isDark
+        appearance.performAsCurrentDrawingAppearance {
+            guard let color = ground.usingColorSpace(.sRGB), color.alphaComponent > 0.5 else { return }
+            dark = Brand.contrast(color, .white) > Brand.contrast(color, .black)
+        }
+        return dark
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -120,8 +167,7 @@ final class GuidedTour: NSView {
     /// set again whenever either changes.
     private func applyColors() {
         let accent = Brand.Theme.for(self).accent
-        // Liquid Glass; with Reduce Transparency or Increase Contrast, solid near-black as before.
-        card.surfaceTint = Tokens.Contrast.isOpaque ? NSColor(white: 0.1, alpha: 1) : nil
+        matchBackdrop()
         dim.fillColor = cgColor(NSColor.black.withAlphaComponent(0.28))
         // What to click next is ringed in the space's own accent.
         ring.strokeColor = cgColor(accent)
@@ -783,14 +829,12 @@ final class GuidedTour: NSView {
     }
 }
 
-/// The guide's card in Liquid Glass, near-black whatever the space and dark enough that its words read over any page,
-/// white ones too.
+/// The guide's card: Liquid Glass alone, untinted, with nothing laid over it.
 private final class TourCard: FloatingPanelView {
     override var prefersGlass: Bool { true }
-    override var glassTintAmount: CGFloat { 0.9 }
-    override var glassWashAmount: CGFloat { 0.82 }
+    override var glassWashAmount: CGFloat { 0 }
     override var panelColor: NSColor? {
-        get { NSColor(white: 0.08, alpha: 1) }
+        get { if #available(macOS 26.0, *) { .clear } else { nil } }
         set {}
     }
 }
