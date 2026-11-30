@@ -8,6 +8,11 @@ final class OnboardingView: NSView {
     /// The space's color comes later, in the browser itself, where you can see it on the real thing.
     enum Step: Int, CaseIterable { case hello, bring, sites, ads, ready }
     private(set) var step = Step.hello
+    /// The import brought pinned pages or favorites of its own (Arc's sidebar, a browser's bookmarks): picking sites
+    /// to pin is left out, they're there already.
+    private var importBroughtSites = false
+    /// The steps after the hello, as they go now.
+    var steps: [Step] { Step.allCases.filter { $0 != .hello && !($0 == .sites && importBroughtSites) } }
 
     private let surface = BrandSurface()
     private var page: NSView?
@@ -52,6 +57,9 @@ final class OnboardingView: NSView {
     #if DEBUG
     /// For the debug bridge: Continue (or Import) on the current step, and the import step's choices.
     func debugNext() { _ = shell?.pressNext() }
+    func debugSkip() { shell?.debugSkip() }
+    func debugBack() { _ = shell?.pressBack() }
+    var debugState: String { "step=\(step) steps=\(steps) dots=\(shell?.debugDots ?? 0) index=\(shell?.debugIndex ?? -1)" }
     func debugChoose(_ name: String, on: Bool) { (shell?.debugContent as? BringPicker)?.debugChoose(name, on: on) }
     #endif
 
@@ -104,15 +112,20 @@ final class OnboardingView: NSView {
         }
         // The steps share one frame: moving between them changes only what's on it.
         let isNew = shell == nil
-        let stepPage = shell ?? StepPage(count: Step.allCases.count - 1)
+        let stepPage = shell ?? StepPage(count: steps.count)
         shell = stepPage
+        stepPage.setCount(steps.count)
+        let index = steps.firstIndex(of: next) ?? 0
         stepPage.onBack = { [weak self] in
-            guard let self, let back = Step(rawValue: next.rawValue - 1) else { return }
-            self.show(back, animated: true)
+            guard let self else { return }
+            let at = self.steps.firstIndex(of: next) ?? 0
+            self.show(at > 0 ? self.steps[at - 1] : .hello, animated: true)
         }
         stepPage.onNext = { [weak self] in
             guard let self else { return }
-            if let after = Step(rawValue: next.rawValue + 1) { self.show(after, animated: true) } else { self.onFinish?() }
+            if next == .bring { self.importBroughtSites = Self.libraryHasSitesOfItsOwn() }
+            let at = self.steps.firstIndex(of: next) ?? 0
+            if at + 1 < self.steps.count { self.show(self.steps[at + 1], animated: true) } else { self.onFinish?() }
         }
         if isNew {
             let old = page
@@ -120,13 +133,19 @@ final class OnboardingView: NSView {
             stepPage.frame = bounds
             stepPage.autoresizingMask = [.width, .height]
             addSubview(stepPage)
-            stepPage.present(title: title, body: body, content: content, index: next.rawValue - 1, showsSkip: next != .ready,
+            stepPage.present(title: title, body: body, content: content, index: index, showsSkip: next != .ready,
                              forward: forward, animated: false)
             if animated, let old { arrive(from: old, to: stepPage) } else { old?.removeFromSuperview() }
         } else {
-            stepPage.present(title: title, body: body, content: content, index: next.rawValue - 1, showsSkip: next != .ready,
+            stepPage.present(title: title, body: body, content: content, index: index, showsSkip: next != .ready,
                              forward: forward, animated: animated)
         }
+    }
+
+    /// Pinned pages or favorites in the library that weren't picked on the sites step: an import's.
+    private static func libraryHasSitesOfItsOwn() -> Bool {
+        let urls = Library.shared.favorites.map(\.url) + Library.shared.spaces.flatMap(\.bookmarks).map(\.url)
+        return urls.contains { !SitesPicker.added.contains(TabManager.normalize($0)) }
     }
 
     /// From the welcome into the steps: one crossfade.
@@ -224,12 +243,7 @@ private final class StepPage: NSView {
             shadow.shadowOffset = NSSize(width: 0, height: -14)
             return shadow
         }()
-        for _ in 0..<count {
-            let dot = ColorView(color: Brand.ribbon)
-            dot.wantsLayer = true
-            dot.layer?.cornerRadius = Tokens.Welcome.dot / 2
-            dots.append(dot)
-        }
+        dots = (0..<count).map { _ in Self.dot() }
         (dots + [card, back, skip, next] as [NSView]).forEach { addSubview($0) }
         back.onClick = { [weak self] _ in self?.onBack?() }
         skip.onClick = { [weak self] _ in self?.onNext?() }
@@ -243,9 +257,32 @@ private final class StepPage: NSView {
     required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }
 
+    private static func dot() -> ColorView {
+        let dot = ColorView(color: Brand.ribbon)
+        dot.wantsLayer = true
+        dot.layer?.cornerRadius = Tokens.Welcome.dot / 2
+        return dot
+    }
+
+    /// How many steps there are now: one fewer once a step is left out.
+    func setCount(_ count: Int) {
+        guard count > 0 else { return }
+        while dots.count > count { dots.removeLast().removeFromSuperview() }
+        while dots.count < count {
+            let dot = Self.dot()
+            dot.frame = dots.last?.frame ?? .zero
+            dots.append(dot)
+            addSubview(dot)
+        }
+        needsLayout = true
+    }
+
     #if DEBUG
-    /// For the debug bridge: the step's own content.
+    /// For the debug bridge: the step's own content, and how many steps the dots count.
     var debugContent: StepContent { content }
+    var debugDots: Int { dots.count }
+    func debugSkip() { onNext?() }
+    var debugIndex: Int { index }
     #endif
 
     // MARK: Changing step
@@ -279,7 +316,7 @@ private final class StepPage: NSView {
         }
         // Quiet: the card eases to its new size while the old step fades out and the new one fades in.
         Motion.easeFrame(card, from: oldCard, to: card.frame)
-        for (i, view) in dots.enumerated() { Motion.easeFrame(view, from: oldDots[i], to: view.frame) }
+        for (i, view) in dots.enumerated() where oldDots.indices.contains(i) { Motion.easeFrame(view, from: oldDots[i], to: view.frame) }
         for view in [old.title, old.body, old.content] { Motion.fade(view, from: 1, to: 0, duration: Tokens.Motion.selection, remove: true) }
         for view in [title, body, newContent] as [NSView] { Motion.fade(view, from: 0, to: 1, duration: Tokens.Motion.standard, delay: 0.1) }
     }
@@ -1798,9 +1835,15 @@ final class SitesPicker: StepContent {
 
     override func commit(_ done: @escaping () -> Void) {
         let have = Set(Library.shared.favorites.map { TabManager.normalize($0.url) })
-        for bookmark in order where !have.contains(TabManager.normalize(bookmark.url)) { _ = Library.shared.addFavorite(url: bookmark.url, title: bookmark.title, in: Profile.defaultID) }
+        for bookmark in order where !have.contains(TabManager.normalize(bookmark.url)) {
+            _ = Library.shared.addFavorite(url: bookmark.url, title: bookmark.title, in: Profile.defaultID)
+            Self.added.insert(TabManager.normalize(bookmark.url))
+        }
         done()
     }
+
+    /// What was pinned here, told apart from what an import brought (`OnboardingView.importBroughtSites`).
+    static var added: Set<String> = []
 
     private static let columns = 6
     override func preferredHeight(for width: CGFloat) -> CGFloat {

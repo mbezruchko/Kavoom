@@ -2139,6 +2139,10 @@ enum DebugBridge {
         // The Import window's Not Now, or Don't Add while it asks about extensions.
         case "importnotnow": (ImportWindowController.shared?.window?.contentView as? ImportView)?.debugNotNow()
         case "onboardgo": (WelcomeWindowController.shared?.window?.contentView as? OnboardingView)?.debugNext()
+        // onboardskip, onboardback: the step's Skip and Back; onboardstate: the step, the steps left and the dots.
+        case "onboardskip": (WelcomeWindowController.shared?.window?.contentView as? OnboardingView)?.debugSkip()
+        case "onboardback": (WelcomeWindowController.shared?.window?.contentView as? OnboardingView)?.debugBack()
+        case "onboardstate": debugLog("onboardstate \((WelcomeWindowController.shared?.window?.contentView as? OnboardingView)?.debugState ?? "none")")
         case "windowof":
             // windowof <title> <path>: as windowid, for Mn's window with that title (Import, Welcome to Mn).
             if let space = arg.lastIndex(of: " "), let window = NSApp.windows.first(where: { $0.title == String(arg[..<space]) && $0.isVisible }) {
