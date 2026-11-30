@@ -89,4 +89,45 @@ struct TabSwitcherGridTests {
         #expect(TabSwitcher.ending(keyCode: 48, controlHeld: true) == nil)
         #expect(TabSwitcher.ending(keyCode: 0, controlHeld: false) == .letGo)
     }
+
+    /// Control+Tab and the tab overview list pages from every space: a card's colors are its page's space's, the
+    /// window's own for a page in the window's space or in one that's gone.
+    @Test func aCardTakesItsColorsFromItsPagesSpace() {
+        let here = UUID(), there = SpaceInfo(name: "There", color: .rose)
+        let lookup: (UUID) -> SpaceInfo? = { $0 == there.id ? there : nil }
+        #expect(TabThumbnailView.otherSpace(there.id, window: here, lookup: lookup)?.id == there.id)
+        #expect(TabThumbnailView.otherSpace(there.id, window: there.id, lookup: lookup) == nil)
+        #expect(TabThumbnailView.otherSpace(UUID(), window: here, lookup: lookup) == nil)
+        #expect(TabThumbnailView.otherSpace(nil, window: here, lookup: lookup) == nil)
+    }
+
+    /// A card from another space is ringed in that space's own accent, by day and at night; a split's card in the
+    /// space of the page it stands for.
+    @Test func aCardFromAnotherSpaceIsRingedInItsAccent() throws {
+        let added = Library.shared.addSpace(name: "Ring test", color: .rose)
+        defer { Library.shared.removeSpace(added.id) }
+        let rose = try #require(Library.shared.space(added.id))
+        // The card holds its pages weakly, as their window does strongly.
+        let page = Tab(url: URL(string: "https://example.com"), spaceID: rose.id)
+        let card = TabThumbnailView()
+        card.configure(page)
+        #expect(card.otherSpace?.id == rose.id)
+        for name in [NSAppearance.Name.aqua, .darkAqua] {
+            let appearance = try #require(NSAppearance(named: name))
+            #expect(rgb(card.accent, appearance) == rgb(Brand.Theme.of(rose).accent, appearance), "\(name.rawValue)")
+            #expect(rgb(card.accent, appearance) != rgb(Brand.Theme.brand.accent, appearance), "\(name.rawValue)")
+        }
+        let first = try #require(Library.shared.spaces.first { $0.id != rose.id }).id
+        let half = Tab(url: URL(string: "https://example.org"), spaceID: first)
+        card.configure(half, partners: [], shape: nil, space: rose.id)
+        #expect(card.otherSpace?.id == rose.id)
+        card.configure(half)
+        #expect(card.otherSpace?.id == first)
+    }
+
+    private func rgb(_ color: NSColor, _ appearance: NSAppearance) -> [Int] {
+        var c = color
+        appearance.performAsCurrentDrawingAppearance { c = color.usingColorSpace(.sRGB) ?? color }
+        return [c.redComponent, c.greenComponent, c.blueComponent].map { Int(($0 * 255).rounded()) }
+    }
 }

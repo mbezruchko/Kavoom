@@ -128,6 +128,9 @@ final class TabThumbnailView: InteractiveView {
     /// How the pages share the page area; nil for one page.
     private(set) var shape: TileShape?
     private struct WeakTab { weak var tab: Tab? }
+    /// The space of the page the card stands for, when it isn't its first page's: Control+Tab's card for a split
+    /// stands for the half you were on last.
+    private var standsFor: UUID?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -173,9 +176,11 @@ final class TabThumbnailView: InteractiveView {
         configure(tab, partners: partner.map { [$0] } ?? [], shape: split.map { TileShape.pair(ratio: $0.ratio, vertical: $0.vertical) })
     }
 
-    /// A page, or the pages of its split or tile group (its own first), sharing the picture as `shape` says.
-    func configure(_ tab: Tab, partners: [Tab], shape: TileShape?) {
+    /// A page, or the pages of its split or tile group (its own first), sharing the picture as `shape` says. `space`
+    /// is the space of the page the card stands for, when that isn't `tab`'s.
+    func configure(_ tab: Tab, partners: [Tab], shape: TileShape?, space: UUID? = nil) {
         self.tab = tab
+        standsFor = space
         // A shape for as many pages as there are, or the page alone.
         let shape = shape ?? (partners.count == 1 ? TileShape(regions: [.left, .right]) : nil)
         if let shape, shape.regions.count == partners.count + 1 {
@@ -379,15 +384,34 @@ final class TabThumbnailView: InteractiveView {
         refreshColors()
     }
 
+    /// The space a card's colors come from when it isn't the window's: Control+Tab and the tab overview list pages from
+    /// every space. Nil, for the window's colors, for a page in the window's own space or in one that's gone.
+    static func otherSpace(_ page: UUID?, window: UUID?, lookup: (UUID) -> SpaceInfo?) -> SpaceInfo? {
+        guard let page, page != window else { return nil }
+        return lookup(page)
+    }
+
+    /// The space of the page the card stands for, when it isn't the window's: its ring and wash take that space's
+    /// accent and tint, as its rows do in the sidebar.
+    var otherSpace: SpaceInfo? {
+        Self.otherSpace(standsFor ?? tab?.spaceID, window: WindowManager.shared.controller(for: window)?.tabManager.currentSpaceID,
+                        lookup: { Library.shared.space($0) })
+    }
+
+    /// The ring's color.
+    var accent: NSColor { otherSpace.map { Brand.Theme.kept($0).accent } ?? Tokens.Color.accent }
+
     private func refreshColors() {
         Tokens.Motion.withoutAnimation {
             // With no picture yet, a soft wash of the space instead of a blank white page.
             let empty = !placeholder.isHidden
-            imageClip.layer?.backgroundColor = cgColor(empty ? Brand.Theme.for(self).wash : Tokens.Color.cardBackground)
+            let wash = empty ? (otherSpace.map { Brand.Theme.kept($0) } ?? Brand.Theme.for(self)).wash : Tokens.Color.cardBackground
+            imageClip.layer?.backgroundColor = cgColor(wash)
             imageClip.layer?.borderColor = cgColor(Tokens.Color.cardEdge)
             picture.dividerColor = cgColor(Tokens.Color.cardEdge)
             let selected = isSelected && showsRing
-            ring.borderColor = cgColor(selected ? Tokens.Color.accent : Tokens.Color.accent.withAlphaComponent(0.6))
+            let accent = self.accent
+            ring.borderColor = cgColor(selected ? accent : accent.withAlphaComponent(0.6))
             ring.borderWidth = selected ? 2.5 : 2
             ring.isHidden = !(selected || isFocused)
         }
@@ -605,7 +629,7 @@ final class TabSwitcher {
             let thumb = TabThumbnailView()
             let pages = controller.tabManager.panes(of: tab)
             if let pair = controller.tabManager.split(for: tab), pages.count == pair.count {
-                thumb.configure(pages[0], partners: Array(pages.dropFirst()), shape: pair.shape)
+                thumb.configure(pages[0], partners: Array(pages.dropFirst()), shape: pair.shape, space: tab.spaceID)
             } else {
                 thumb.configure(tab)
             }
