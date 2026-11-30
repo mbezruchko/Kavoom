@@ -227,10 +227,11 @@ enum ProfileSheets {
         message = Words.sentences(message, String(localized: "Saved passwords stay.", comment: "Added to the message of the sheet that deletes a profile: the passwords Mn saved, which every profile shares, aren't deleted with it."))
         message = Words.sentences(message, String(localized: "Write down any recovery phrases first. This can’t be undone.", comment: "Ends the message of the sheet that deletes a profile: a wallet extension's recovery phrase is the only way back to it."))
         let rows = [
-            FormSheet.Row.note(String(localized: "Type \(name) to confirm", comment: "Over the field in the sheet that deletes a profile. The placeholder is the profile's name.")),
+            FormSheet.Row.note(String(localized: "Type \(name) to confirm", comment: "Over the field in the sheet that deletes a profile. The placeholder is the profile's name."),
+                               selectable: true),
             FormSheet.Row(label: nil, view: typed),
         ]
-        FormSheet.show(in: host, title: String(localized: "Delete \(name)?", comment: "Title of the sheet that deletes a profile. The placeholder is the profile's name."),
+        let sheet = FormSheet.show(in: host, title: String(localized: "Delete \(name)?", comment: "Title of the sheet that deletes a profile. The placeholder is the profile's name."),
                        symbol: "exclamationmark.triangle", message: message, rows: rows,
                        confirmTitle: String(localized: "Delete Profile", comment: "Button of the sheet that deletes a profile, and tooltip of the trash button on a profile's row in Settings › Profiles."),
                        destructive: true,
@@ -241,5 +242,6 @@ enum ProfileSheets {
                 if await !Profiles.shared.remove(id), Profiles.shared.removalBlock(id) == .inUse { tellInUse() }
             }
         }
+        sheet.isTitleSelectable = true
     }
 }

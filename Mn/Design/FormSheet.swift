@@ -18,9 +18,10 @@ final class FormSheet: NSView, NSTextFieldDelegate {
         /// pointless, rather than graying it.
         var isHidden = false
 
-        /// A quiet line of words, wrapped to the form's width.
-        static func note(_ text: String) -> Row {
+        /// A quiet line of words, wrapped to the form's width. Selectable, it can be copied from.
+        static func note(_ text: String, selectable: Bool = false) -> Row {
             let field = NSTextField.dialogText(text, font: Tokens.Font.detail())
+            field.isSelectable = selectable
             return Row(label: nil, view: field, height: 0)
         }
     }
@@ -47,6 +48,10 @@ final class FormSheet: NSView, NSTextFieldDelegate {
     var heldUpNote: (() -> String?)? { didSet { refreshHeldUpNote() } }
     private var monitor: Any?
     private weak var previousResponder: NSResponder?
+    var isTitleSelectable: Bool {
+        get { header.title.isSelectable }
+        set { header.title.isSelectable = newValue }
+    }
 
     private init(title: String, symbol: String?, message: String?, rows: [Row], confirmTitle: String, destructive: Bool,
                  canConfirm: @escaping () -> Bool, completion: @escaping (Bool) -> Void) {
@@ -210,9 +215,14 @@ final class FormSheet: NSView, NSTextFieldDelegate {
     static func focusCandidates(rows: [Row]) -> [NSView] {
         rows.filter { !$0.isHidden }.flatMap { row -> [NSView] in
             if let filled = row.view as? FilledField { return [filled.field] }
-            let nested = row.view.selfAndDescendants(of: NSView.self).filter(\.acceptsFirstResponder)
-            return nested.isEmpty ? (row.view.acceptsFirstResponder ? [row.view] : []) : nested
+            let nested = row.view.selfAndDescendants(of: NSView.self).filter(takesFocus)
+            return nested.isEmpty ? (takesFocus(row.view) ? [row.view] : []) : nested
         }
+    }
+
+    /// Words that can be selected to copy are there to read: never a stop, whatever they say to first responder.
+    private static func takesFocus(_ view: NSView) -> Bool {
+        view.acceptsFirstResponder && (view as? NSTextField)?.isEditable != false
     }
 
     static func focusStops(rows: [Row], cancel: NSView, confirm: NSView) -> [NSView] {
