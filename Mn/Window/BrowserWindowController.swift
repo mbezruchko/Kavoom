@@ -733,8 +733,14 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             let spaces = Library.shared.spaces
             let way = (spaces.firstIndex { $0.id == id } ?? 0) - (spaces.firstIndex { $0.id == space.id } ?? 0)
             let tab = tabManager.selectedTab(in: id)
-            root.card.peekSpace(direction: CGFloat(way.signum()), share: share, picture: tab?.snapshot,
-                                ground: tab?.pageColor ?? EmptyPage.ground(for: next, isPrivate: false))
+            if tab == nil, root.isEmpty {
+                // One empty page to another: no picture over it, its color goes with the window's, as far as the
+                // fingers have come (`showEmptyPage(of:toward:share:)`).
+                root.card.endPeek(animated: false)
+            } else {
+                root.card.peekSpace(direction: CGFloat(way.signum()), share: share, picture: tab?.snapshot,
+                                    ground: tab?.pageColor ?? EmptyPage.ground(for: next, isPrivate: false))
+            }
             root.topBar.peekPage(url: tab?.url, share: share)
             miniPlayer.followSwipe(toward: tab, share: share)
             swipeLookShare = share
