@@ -8,11 +8,11 @@ final class GuidedTour: NSView {
     private weak var controller: BrowserWindowController?
     private let dim = CAShapeLayer()
     private let ring = CAShapeLayer()
-    private let card = FloatingPanelView()
-    private let step = Label("", font: Tokens.Font.small(), color: Tokens.Color.textSecondary)
+    private let card = TourCard()
+    private let step = Label("", font: Tokens.Font.small(), color: NSColor.white.withAlphaComponent(0.72))
     private let check = NSImageView()
     private let title = Label("", font: .systemFont(ofSize: 22, weight: .semibold), color: Tokens.Color.textPrimary)
-    private let note = Label("", font: Tokens.Font.body(), color: Tokens.Color.textSecondary)
+    private let note = Label("", font: Tokens.Font.body(), color: NSColor.white.withAlphaComponent(0.8))
     private var caps: [(ColorView, Label)] = []
     private let skip = TextButton(title: String(localized: "Skip", comment: "Button in the getting-started guide, a card in the window: skips the step."), font: Tokens.Font.small(.medium))
     /// Ends the guide for good; Help › Getting Started brings it back.
@@ -21,7 +21,7 @@ final class GuidedTour: NSView {
     // The last card: a note from the person who made Mn.
     private let wordmark = WordmarkView()
     private let letter = NSTextField(wrappingLabelWithString: "")
-    private let signature = Label(String(localized: "Michael, who makes Kavoom", comment: "Signature under the thank-you note at the end of the getting-started guide, a card in the window. Michael is the maker's name."), font: Tokens.Font.body(.medium), color: Tokens.Color.textSecondary)
+    private let signature = Label(String(localized: "Michael, who makes Kavoom", comment: "Signature under the thank-you note at the end of the getting-started guide, a card in the window. Michael is the maker's name."), font: Tokens.Font.body(.medium), color: NSColor.white.withAlphaComponent(0.8))
     /// The step shown being done, in the window itself, on your own tabs and buttons.
     private lazy var demo = TourDemo(in: layer!)
     /// Where Peek's link is on the page, looked up now and then as you scroll.
@@ -80,9 +80,8 @@ final class GuidedTour: NSView {
         _ = demo
         applyColors()
         check.image = Tokens.Symbol.image("checkmark.circle.fill", size: Tokens.TypeSize.display)
-        skip.textColor = NSColor.white.withAlphaComponent(0.6)
+        skip.textColor = NSColor.white.withAlphaComponent(0.75)
         // Dark, whatever the page: a white card on a white page disappears.
-        card.surfaceTint = NSColor(white: 0.1, alpha: 1)
         card.tintStrength = 0.94
         card.appearance = NSAppearance(named: .darkAqua)
         card.radius = Tokens.Radius.large
@@ -121,6 +120,8 @@ final class GuidedTour: NSView {
     /// set again whenever either changes.
     private func applyColors() {
         let accent = Brand.Theme.for(self).accent
+        // Liquid Glass; with Reduce Transparency or Increase Contrast, solid near-black as before.
+        card.surfaceTint = Tokens.Contrast.isOpaque ? NSColor(white: 0.1, alpha: 1) : nil
         dim.fillColor = cgColor(NSColor.black.withAlphaComponent(0.28))
         // What to click next is ringed in the space's own accent.
         ring.strokeColor = cgColor(accent)
@@ -779,5 +780,17 @@ final class GuidedTour: NSView {
             title.frame = NSRect(x: x, y: top + (height - block) / 2, width: min(title.textWidth + 4, room), height: title.lineHeight)
             note.frame = NSRect(x: x, y: title.frame.maxY + 2, width: min(note.textWidth + 4, room), height: note.lineHeight)
         }
+    }
+}
+
+/// The guide's card in Liquid Glass, near-black whatever the space and dark enough that its words read over any page,
+/// white ones too.
+private final class TourCard: FloatingPanelView {
+    override var prefersGlass: Bool { true }
+    override var glassTintAmount: CGFloat { 0.9 }
+    override var glassWashAmount: CGFloat { 0.82 }
+    override var panelColor: NSColor? {
+        get { NSColor(white: 0.08, alpha: 1) }
+        set {}
     }
 }
