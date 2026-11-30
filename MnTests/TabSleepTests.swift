@@ -12,12 +12,25 @@ struct TabSleepTests {
         TabSleep.Candidate(id: UUID(), unseen: unseen, mustStay: mustStay, hasTypedText: typed)
     }
 
-    @Test func aTabOutOfSightFiveMinutesWithNothingGoingOnIsHeldStill() {
-        let idle = tab(6 * minute)
-        #expect(TabSleep.freezers([idle, tab(4 * minute)]) == [idle.id])
+    @Test func aTabOutOfSightAFewSecondsWithNothingGoingOnIsHeldStill() {
+        let idle = tab(20)
+        #expect(TabSleep.freezers([idle, tab(5)]) == [idle.id])
         // Typed text stays as it was in a page held still.
-        let typed = tab(6 * minute, typed: true)
+        let typed = tab(20, typed: true)
         #expect(TabSleep.freezers([typed]) == [typed.id])
+        // A page still sending or saving something waits until it's done.
+        let fetching = TabSleep.Candidate(id: UUID(), unseen: 20, mustStay: false, hasTypedText: false, isBusy: true)
+        #expect(TabSleep.freezers([fetching]).isEmpty)
+    }
+
+    @Test func tabsSleepAfterTheChosenTime() {
+        let quarter = tab(16 * minute), hour = tab(61 * minute)
+        #expect(TabSleep.sleepers([quarter, hour], awake: 3, memory: .normal, idle: 15 * minute) == [hour.id, quarter.id])
+        #expect(TabSleep.sleepers([quarter, hour], awake: 3, memory: .normal, idle: 60 * minute) == [hour.id])
+        // Only when memory is short: never for being unseen long or many awake, but still for memory.
+        let many = (0..<25).map { _ in tab(5 * 60 * minute) }
+        #expect(TabSleep.sleepers(many, awake: 25, memory: .normal, idle: nil).isEmpty)
+        #expect(TabSleep.sleepers([hour], awake: 3, memory: .low, idle: nil) == [hour.id])
     }
 
     @Test func onlyAnOrdinaryTabWithNothingGoingOnIsHeldStill() {
@@ -368,7 +381,7 @@ struct TabReturnsTests {
     }
 
     @Test func whyATabSleptFromWhatItWasTold() {
-        #expect(SleepStats.why("unseen for an hour") == "idle")
+        #expect(SleepStats.why("unseen too long") == "idle")
         #expect(SleepStats.why("more than \(TabSleep.crowd) tabs awake") == "crowd")
         #expect(SleepStats.why("Mac low on memory") == "memory")
         #expect(SleepStats.why(EnergyWatch.sleepReason) == "energy")

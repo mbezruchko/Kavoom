@@ -1137,6 +1137,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
                                                               comment: "Explanation under “Search address” in Settings › Search. Keep %s as it is: it's what the address uses."),
                                                control: customSearch)
     private let archiveAfter = DropdownButton()
+    private let sleepAfter = DropdownButton()
     private let favoritesPerRow = DropdownButton()
     private let pageZoom = DropdownButton()
     private let sidebarSize = DropdownButton()
@@ -1654,6 +1655,14 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         tabsGroup.add(FormRow(title: String(localized: "Archive tabs you haven’t used", comment: "A setting in Settings › Tabs."),
                               detail: String(localized: "They leave the sidebar. Type a few letters in the address bar to bring one back.", comment: "Explanation under “Archive tabs you haven’t used” in Settings › Tabs."),
                               control: archiveAfter))
+        sleepAfter.options = TabSleep.After.allCases.map { DropdownButton.Option(title: $0.title) }
+        sleepAfter.onSelect = { index in TabSleep.after = TabSleep.After.allCases[index] }
+        let sleepRow = FormRow(title: String(localized: "Put tabs you’re not using to sleep", comment: "A setting in Settings › Tabs: how long a tab out of sight keeps its page loaded."),
+                               detail: String(localized: "A sleeping tab gives its memory back and loads again when you open it. Favorites and pinned tabs go last, and any tab sleeps sooner when the Mac is short of memory.",
+                                              comment: "Explanation under “Put tabs you’re not using to sleep” in Settings › Tabs."),
+                               control: sleepAfter)
+        sleepRow.keywords = String(localized: "sleep asleep memory unload suspend discard saver idle minutes", comment: "Words that find the Put tabs you’re not using to sleep setting with Find a setting in Settings. Not shown.")
+        tabsGroup.add(sleepRow)
         energyToggle.onChange = { on in EnergyWatch.sleepsBusyTabs = on }
         let energyRow = FormRow(title: String(localized: "Put busy background tabs to sleep", comment: "A setting in Settings › Tabs."),
                                 detail: String(localized: "A tab you’re not using that keeps working hard sleeps until you open it again. To keep a site’s tabs awake, turn on Keep tabs awake in its site controls.",
@@ -3833,6 +3842,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         motionToggle.isOn = Tokens.Motion.reducesMotionHere
         refreshDownloadPlace()
         archiveAfter.selectedIndex = TabArchive.After.allCases.firstIndex(of: TabArchive.after) ?? 0
+        sleepAfter.selectedIndex = TabSleep.After.allCases.firstIndex(of: TabSleep.after) ?? 0
         favoritesPerRow.selectedIndex = FavoritesView.perRowChoices.firstIndex(of: FavoritesView.perRow) ?? 0
         sidebarSize.selectedIndex = Tokens.Sidebar.Size.allCases.firstIndex(of: Tokens.Sidebar.size) ?? 1
         pageZoom.selectedIndex = ZoomLevels.steps.firstIndex { abs($0 - ZoomLevels.defaultZoom) < 0.001 } ?? ZoomLevels.steps.firstIndex(of: 1) ?? 0

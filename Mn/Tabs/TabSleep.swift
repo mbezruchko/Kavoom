@@ -5,14 +5,15 @@ import Foundation
 ///
 /// A reload is never quite free: a long page that builds itself (a forum thread far down, a feed) can come back
 /// somewhere else, and a live one misses what came in. Safari never sleeps a tab on its own, and Edge waits two hours.
-/// So a tab out of sight sleeps after an hour, after a quarter of an hour once more than 20 are awake, and after
-/// five minutes only while macOS says it's short of memory (sooner Mn's choice of tab than macOS's choice of
-/// process). Never while something you typed is still in it.
+/// So a tab out of sight sleeps after an hour (Settings › Tabs chooses: a quarter of an hour to never), after a
+/// quarter of an hour once more than 20 are awake, and after five minutes only while macOS says it's short of memory
+/// (sooner Mn's choice of tab than macOS's choice of process), whatever the setting. Never while something you typed
+/// is still in it.
 ///
-/// Long before that, five minutes out of sight with nothing going on, an ordinary tab is held still (`freezers`):
+/// Long before that, a few seconds out of sight with nothing going on, an ordinary tab is held still (`freezers`):
 /// its page stops but stays, and goes on at once with no reload when you come back.
 ///
-/// A favorite or pinned page sleeps as any tab does once unseen for an hour, but where tabs sleep to make room (many
+/// A favorite or pinned page sleeps as any tab does once unseen as long as the setting, but where tabs sleep to make room (many
 /// awake, memory short) it goes last: only once no other tab is left to sleep, and on macOS's first memory warning,
 /// which a Mac in everyday use gives often, one at a time. It's the page you keep coming back to.
 ///
@@ -38,18 +39,22 @@ nonisolated enum TabSleep {
         var isFrozen = false
         /// In a window though not shown: drawn ahead, or kept playing out of sight.
         var inWindow = false
+        /// Its page is still fetching something (a message on its way, a file going up, a draft being saved): held
+        /// still only once that's done.
+        var isBusy = false
     }
 
-    /// Out of sight this long, an ordinary tab with nothing going on is held still (`Tab.freeze`): no processor time
-    /// and about half the memory, back at once with no reload, long before it would sleep.
-    static let freezeIdle: TimeInterval = 5 * 60
+    /// Out of sight this long, an ordinary tab with nothing going on is held still (`Tab.freeze`): no processor time,
+    /// back at once with no reload, long before it would sleep. Long enough for what a page does as you leave it (a
+    /// draft saved a moment after the last key, a message sent), and a page still fetching waits on (`isBusy`).
+    static let freezeIdle: TimeInterval = 10
 
     /// The tabs to hold still now. Not a favorite, a pinned page or a site kept awake: pages you expect to stay
     /// current (a mail's count, a chat), which only sleep, and late. Nor one that must stay, is loading or is in a
     /// window.
     static func freezers(_ tabs: [Candidate]) -> [UUID] {
         tabs.filter {
-            !$0.mustStay && !$0.isLoading && !$0.isFrozen && !$0.inWindow && !$0.isFavorite && !$0.isPinned && !$0.keptAwake
+            !$0.mustStay && !$0.isLoading && !$0.isBusy && !$0.isFrozen && !$0.inWindow && !$0.isFavorite && !$0.isPinned && !$0.keptAwake
                 && $0.unseen > freezeIdle
         }.map(\.id)
     }
@@ -63,13 +68,46 @@ nonisolated enum TabSleep {
         case critical
     }
 
-    static let idle: TimeInterval = 60 * 60
+    /// Settings › Tabs: how long a tab out of sight stays awake. Never still lets tabs sleep while the Mac is short
+    /// of memory.
+    enum After: String, CaseIterable {
+        case quarterHour, halfHour, hour, never
+
+        var interval: TimeInterval? {
+            switch self {
+            case .quarterHour: 15 * 60
+            case .halfHour: 30 * 60
+            case .hour: 60 * 60
+            case .never: nil
+            }
+        }
+
+        var title: String {
+            switch self {
+            case .quarterHour: String(localized: "After 15 Minutes", comment: "A choice in Settings › Tabs for when tabs out of sight go to sleep.")
+            case .halfHour: String(localized: "After 30 Minutes", comment: "A choice in Settings › Tabs for when tabs out of sight go to sleep.")
+            case .hour: String(localized: "After an Hour", comment: "A choice in Settings › Tabs for when tabs out of sight go to sleep.")
+            case .never: String(localized: "Only When Memory Is Short", comment: "A choice in Settings › Tabs for when tabs out of sight go to sleep: only when the Mac runs short of memory.")
+            }
+        }
+    }
+
+    static var after: After {
+        get { After(rawValue: UserDefaults.standard.string(forKey: "SleepTabsAfter") ?? "") ?? .hour }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "SleepTabsAfter") }
+    }
+
+    /// How long out of sight before a tab sleeps, as chosen; nil only for memory.
+    static var idle: TimeInterval? { after.interval }
     static let crowd = 20
     static let crowdedIdle: TimeInterval = 15 * 60
     static let lowOnMemoryIdle: TimeInterval = 5 * 60
 
-    /// The tabs to sleep now, longest unseen first. `awake`: how many tabs have their page loaded, all told.
-    static func sleepers(_ tabs: [Candidate], awake: Int, memory: Memory) -> [UUID] {
+    /// The tabs to sleep now, longest unseen first. `awake`: how many tabs have their page loaded, all told. `idle`:
+    /// how long out of sight before one sleeps (`after`); with none, many tabs awake don't make one sleep either.
+    static func sleepers(_ tabs: [Candidate], awake: Int, memory: Memory, idle: TimeInterval? = TabSleep.idle) -> [UUID] {
+        let unseenTooLong = { (tab: Candidate) in idle.map { tab.unseen > $0 } ?? false }
+        let crowded = { (tab: Candidate, awake: Int) in idle != nil && awake > crowd && tab.unseen > min(crowdedIdle, idle ?? crowdedIdle) }
         var awake = awake
         var out: [UUID] = []
         var keptAwake: UUID?
@@ -84,7 +122,7 @@ nonisolated enum TabSleep {
                 kept.append(tab)
                 continue
             }
-            guard tab.unseen > idle || (lowOnMemory && tab.unseen > lowOnMemoryIdle) || (awake > crowd && tab.unseen > crowdedIdle) else { continue }
+            guard unseenTooLong(tab) || (lowOnMemory && tab.unseen > lowOnMemoryIdle) || crowded(tab, awake) else { continue }
             out.append(tab.id)
             awake -= 1
         }
@@ -93,8 +131,8 @@ nonisolated enum TabSleep {
         var warnedOne = false
         for tab in kept {
             let warned = memory == .low && tab.unseen > lowOnMemoryIdle && !othersSleeping && !warnedOne
-            guard tab.unseen > idle || (memory == .critical && tab.unseen > lowOnMemoryIdle) || warned
-                    || (awake > crowd && tab.unseen > crowdedIdle) else { continue }
+            guard unseenTooLong(tab) || (memory == .critical && tab.unseen > lowOnMemoryIdle) || warned
+                    || crowded(tab, awake) else { continue }
             if warned { warnedOne = true }
             out.append(tab.id)
             awake -= 1
@@ -422,7 +460,7 @@ enum SleepStats {
     /// Why it slept, from what `Tab.suspend` was told.
     nonisolated static func why(_ reason: String?) -> String {
         switch reason {
-        case "unseen for an hour": "idle"
+        case "unseen too long": "idle"
         case "more than \(TabSleep.crowd) tabs awake": "crowd"
         case "Mac low on memory": "memory"
         case EnergyWatch.sleepReason: "energy"

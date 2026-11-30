@@ -2064,6 +2064,17 @@
         }
       }
     },
+    "A sleeping tab gives its memory back and loads again when you open it. Favorites and pinned tabs go last, and any tab sleeps sooner when the Mac is short of memory." : {
+      "comment" : "Explanation under “Put tabs you’re not using to sleep” in Settings › Tabs.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "休眠的标签页会释放内存，打开时重新载入。收藏和已固定的标签页最后休眠；Mac 内存不足时，所有标签页都会更早休眠。"
+          }
+        }
+      }
+    },
     "A small window for a quick look at a page. Esc closes it, and ⌘O moves it into your browser window to keep it." : {
       "comment" : "Explanation under “New Mn Mini” in Settings › Mn Mini: what Mn Mini is.",
       "localizations" : {
@@ -2220,6 +2231,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "广告"
+          }
+        }
+      }
+    },
+    "After 15 Minutes" : {
+      "comment" : "A choice in Settings › Tabs for when tabs out of sight go to sleep.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "15 分钟后"
+          }
+        }
+      }
+    },
+    "After 30 Minutes" : {
+      "comment" : "A choice in Settings › Tabs for when tabs out of sight go to sleep.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "30 分钟后"
+          }
+        }
+      }
+    },
+    "After an Hour" : {
+      "comment" : "A choice in Settings › Tabs for when tabs out of sight go to sleep.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 小时后"
           }
         }
       }
@@ -3968,6 +4012,17 @@
         }
       }
     },
+    "Only When Memory Is Short" : {
+      "comment" : "A choice in Settings › Tabs for when tabs out of sight go to sleep: only when the Mac runs short of memory.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅在内存不足时"
+          }
+        }
+      }
+    },
     "Pages read: %lld" : {
       "comment" : "Under “Search history by meaning” in Settings › Search: how many pages it has read so far.",
       "localizations" : {
@@ -3986,6 +4041,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "预载 预取 速度 快速 即时 链接 悬停 网页"
+          }
+        }
+      }
+    },
+    "Put tabs you’re not using to sleep" : {
+      "comment" : "A setting in Settings › Tabs: how long a tab out of sight keeps its page loaded.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "让未使用的标签页休眠"
           }
         }
       }
@@ -4030,6 +4096,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "搜索图标或键入表情符号"
+          }
+        }
+      }
+    },
+    "sleep asleep memory unload suspend discard saver idle minutes" : {
+      "comment" : "Words that find the Put tabs you’re not using to sleep setting with Find a setting in Settings. Not shown.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "休眠 睡眠 内存 卸载 暂停 丢弃 节省 闲置 分钟"
           }
         }
       }

@@ -707,7 +707,10 @@ final class TabManager {
         if previous !== tab { previous?.readPageState() }
         // Idle counts from when you last saw a tab, not when you first opened it: a page you read for an hour
         // and just left isn't unloaded the moment you look away.
-        if previous !== tab { previous?.markActivated() }
+        if previous !== tab {
+            previous?.markActivated()
+            freezeQuietTabsSoon()
+        }
         selectedBySpace[tab.spaceID] = tab.id
         let losers = claiming ? claim(panes(of: tab)) : []
         tab.markActivated()
@@ -2434,32 +2437,22 @@ final class TabManager {
         // normally; snapshots cover swipes. With shared tabs (#162) the oldest window checks for all, keeping each one's visible pages.
         let windows = store.managers.isEmpty ? [self] : store.managers
         guard windows.first === self else { return }
-        var selectedIDs = Set<UUID>()
-        for window in windows {
-            if let tab = window.selectedTab { selectedIDs.formUnion(window.panes(of: tab).map(\.id) + [tab.id]) }
-        }
+        let selectedIDs = Self.onScreen(in: windows)
         // Held still counts as awake: it keeps its memory, and sleeps as any awake tab does.
         let live = allTabs.filter(\.isLoaded)
         let now = Date()
         let memory = MemoryPressure.shared.level
-        let candidates = live.map {
-            TabSleep.Candidate(id: $0.id, unseen: now.timeIntervalSince($0.lastActivated),
-                               mustStay: selectedIDs.contains($0.id) || $0.isPlayingAudio || $0.isInUse || $0.notifiesUser
-                                   || $0.wokeAheadRecently,
-                               hasTypedText: $0.pageState?.hasTypedText == true, isFavorite: $0.isFavorite, isPinned: $0.bookmarkID != nil,
-                               keptAwake: KeepAwake.isOn(for: $0.url), isLoading: $0.isLoading, isFrozen: $0.isFrozen,
-                               inWindow: $0.webView?.window != nil)
-        }
+        let candidates = live.map { Self.candidate($0, onScreen: selectedIDs, now: now) }
         let byID = Dictionary(live.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let sleepers = TabSleep.sleepers(candidates, awake: live.count, memory: memory)
-        // The rest of those long out of sight are held still meanwhile, long before they'd sleep.
+        // The rest of those out of sight are held still meanwhile, long before they'd sleep.
         for id in TabSleep.freezers(candidates) where !sleepers.contains(id) { byID[id]?.freeze() }
         for id in sleepers {
             guard let tab = byID[id] else { continue }
             let unseen = now.timeIntervalSince(tab.lastActivated)
             // A site kept awake sleeps only for memory, however long unseen.
             let shielded = KeepAwake.isOn(for: tab.url)
-            let reason = unseen > TabSleep.idle && !shielded ? "unseen for an hour"
+            let reason = TabSleep.idle.map { unseen > $0 } == true && !shielded ? "unseen too long"
                 : memory != .normal ? "Mac low on memory" : "more than \(TabSleep.crowd) tabs awake"
             // A few at a time; one you've gone back to meanwhile stays awake.
             TabSleep.queue.add(tab.id) { [weak tab] in
@@ -2469,6 +2462,43 @@ final class TabManager {
         }
         // Each space keeps the page it shows out of the archive, as before.
         archiveStaleTabs(keeping: selectedIDs.union(windows.flatMap(\.selectedBySpace.values)))
+    }
+
+    /// Each window's page on screen, both halves of a split.
+    private static func onScreen(in windows: [TabManager]) -> Set<UUID> {
+        var ids = Set<UUID>()
+        for window in windows {
+            if let tab = window.selectedTab { ids.formUnion(window.panes(of: tab).map(\.id) + [tab.id]) }
+        }
+        return ids
+    }
+
+    private static func candidate(_ tab: Tab, onScreen: Set<UUID>, now: Date) -> TabSleep.Candidate {
+        TabSleep.Candidate(id: tab.id, unseen: now.timeIntervalSince(tab.lastActivated),
+                           mustStay: onScreen.contains(tab.id) || tab.isPlayingAudio || tab.isInUse || tab.notifiesUser || tab.wokeAheadRecently,
+                           hasTypedText: tab.pageState?.hasTypedText == true, isFavorite: tab.isFavorite, isPinned: tab.bookmarkID != nil,
+                           keptAwake: KeepAwake.isOn(for: tab.url), isLoading: tab.isLoading, isFrozen: tab.isFrozen,
+                           inWindow: tab.webView?.window != nil, isBusy: tab.isFetching)
+    }
+
+    private var freezeWork: DispatchWorkItem?
+
+    /// A tab you've left is held still once it's been quiet a few seconds (`TabSleep.freezeIdle`), not at the next
+    /// minute's look: so is the one that was the tab before it, let go from being drawn ahead meanwhile.
+    private func freezeQuietTabsSoon() {
+        freezeWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.freezeQuietTabs() } }
+        freezeWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + TabSleep.freezeIdle + PageWarmer.settle + 1, execute: work)
+    }
+
+    private func freezeQuietTabs() {
+        let windows = store.managers.isEmpty ? [self] : store.managers
+        let onScreen = Self.onScreen(in: windows)
+        let now = Date()
+        let live = allTabs.filter { $0.isLoaded && !$0.isFrozen }
+        let byID = Dictionary(live.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for id in TabSleep.freezers(live.map { Self.candidate($0, onScreen: onScreen, now: now) }) { byID[id]?.freeze() }
     }
 
     /// Whether a tab on its way to sleep (TabSleep.queue) still may: it's open and awake, and no window has come to

@@ -628,6 +628,13 @@ final class Tab: NSObject {
     /// Its page held still out of sight (`freeze`), out of reach meanwhile.
     private var frozenWebView: BrowserWebView?
     var isFrozen: Bool { frozenWebView != nil }
+    /// Its page has requests on their way (WebKit's `_networkRequestsInProgress`): a message being sent, a file going
+    /// up, a draft being saved.
+    var isFetching: Bool {
+        guard let webView, webView.responds(to: Self.fetchingSelector) else { return false }
+        return webView.value(forKey: "_networkRequestsInProgress") as? Bool ?? false
+    }
+    private static let fetchingSelector = NSSelectorFromString("_networkRequestsInProgress")
     #if DEBUG
     var debugFrozenWebView: BrowserWebView? { frozenWebView }
     #endif

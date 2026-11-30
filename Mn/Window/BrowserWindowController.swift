@@ -3008,7 +3008,10 @@ extension BrowserWindowController: SidebarDelegate {
     /// shown anywhere, at the size the card shows pages at now. Not a split's page, nor while the window shows a
     /// split: the card would show it at another size.
     func warmPage(of tab: Tab?) {
-        guard let tab, canWarm(tab) else { return }
+        guard let tab else { return }
+        // Held still, it goes on first: the pointer resting on it, or ⌃Tab stopping on it, means you're about to go there.
+        if tab.isFrozen, tab !== tabManager.selectedTab, window?.isVisible == true { tab.thaw() }
+        guard canWarm(tab) else { return }
         warmer.warm(tab)
     }
 
