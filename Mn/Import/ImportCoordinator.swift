@@ -551,8 +551,12 @@ enum ImportCoordinator {
     /// import goes into. How many bookmarks came over, and how many spaces were made for them.
     private static func addBookmarks(_ bookmarks: [ImportBatch.Bookmark], from name: String, into profile: UUID) -> (bookmarks: Int, spaces: Int) {
         let library = Library.shared
+        let starter = pristineStarter()
         var count = 0, made = 0
-        for part in plan(bookmarks, source: name, in: library.spaces, on: profile, profileOf: library.profileID(ofSpace:)) {
+        defer { if made > 0 { starter.forEach { if library.spaces.count > 1 { library.removeSpace($0.id) } } } }
+        // The starter that gives way takes no name from the new ones ("Personal" made "From Chrome (Personal)").
+        let others = library.spaces.filter { space in !starter.contains { $0.id == space.id } }
+        for part in plan(bookmarks, source: name, in: others, on: profile, profileOf: library.profileID(ofSpace:)) {
             let space: SpaceInfo
             if let existing = part.space {
                 space = existing
@@ -572,6 +576,17 @@ enum ImportCoordinator {
             count += added.count
         }
         return (count, made)
+    }
+
+    /// A fresh install's one space, still empty: it gives way to the spaces an import makes, so the window opens on
+    /// what came over rather than on nothing. A space you made yourself stays, even empty.
+    static func pristineStarter() -> [SpaceInfo] {
+        let spaces = Library.shared.spaces
+        guard spaces.count == 1 else { return [] }
+        return spaces.filter { space in
+            space.bookmarks.isEmpty && (space.folders ?? []).isEmpty
+                && WindowManager.shared.controllers.allSatisfy { $0.tabManager.tabs(in: space.id).isEmpty }
+        }
     }
 
     /// Where an import's bookmarks go, one part for each browser profile they came from, in the order the browser

@@ -222,7 +222,8 @@ nonisolated enum ChromiumImporter {
                 let from = labels.first { $0.folder == folder }.map {
                     ImportBatch.BrowserProfile(key: "\(browser.root)/\(folder)", browser: browser.name, name: $0.label, display: $0.display)
                 }
-                batch.bookmarks += bookmarks(at: profile.appendingPathComponent("Bookmarks")).map { var b = $0; b.from = from; return b }
+                let read = bookmarks(at: profile.appendingPathComponent("Bookmarks")).map { var b = $0; b.from = from; return b }
+                batch.bookmarks += unwrapped(read, profile: from?.name)
             }
         }
         if choice.contains(.history) {
@@ -389,6 +390,18 @@ nonisolated enum ChromiumImporter {
         read(true)
         if result.isEmpty { read(false) }
         return (result, max(0, withPassword - result.count))
+    }
+
+    /// A folder named after the profile itself, as Dia keeps each profile's (each of its spaces') bookmarks: the
+    /// space they come over into is that already, so what's in it comes over at the space's top.
+    static func unwrapped(_ bookmarks: [ImportBatch.Bookmark], profile name: String?) -> [ImportBatch.Bookmark] {
+        guard let name, !name.isEmpty else { return bookmarks }
+        return bookmarks.map { bookmark in
+            guard bookmark.folders.first?.caseInsensitiveCompare(name) == .orderedSame else { return bookmark }
+            var inside = bookmark
+            inside.folders.removeFirst()
+            return inside
+        }
     }
 
     private static func bookmarks(at file: URL) -> [ImportBatch.Bookmark] {

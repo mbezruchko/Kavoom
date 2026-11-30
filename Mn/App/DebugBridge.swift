@@ -2121,6 +2121,16 @@ enum DebugBridge {
                 let summary = await ImportCoordinator.run(source, [.passwords, .bookmarks, .history], into: Profiles.shared.profile(info.id))
                 debugLog("importfile => passwords \(summary.passwords) bookmarks \(summary.bookmarks) history \(summary.history) problems \(summary.problems.count)")
             }
+        case "importbookmarks":
+            // importbookmarks <browser row>: that detected browser's bookmarks only (no passwords, sign-ins or history),
+            // into the first profile, as the import does. Only in a test copy.
+            guard isTestCopy, let source = ImportCoordinator.detectedSources().first(where: { $0.name == arg }) else {
+                debugLog("importbookmarks refused: \(ImportCoordinator.detectedSources().map(\.name))"); break
+            }
+            Task {
+                let summary = await ImportCoordinator.run(source, [.bookmarks])
+                debugLog("importbookmarks => bookmarks \(summary.bookmarks) spaces \(summary.spaces) now \(Library.shared.spaces.map(\.name)) shown \(controller.tabManager.currentSpace.name)")
+            }
         case "importchoice", "onboardchoice":
             // importchoice <name> <on|off>: a choice in the Import window ("Sign-ins"), as a click would set it;
             // onboardchoice the same on the welcome's import step.

@@ -237,11 +237,7 @@ enum ArcImporter {
         result.spaces = newSpaces.count
         result.bookmarks = newSpaces.map(\.bookmarks.count).reduce(0, +) + merged + addedFavorites
         if !newSpaces.isEmpty {
-            // A fresh install's one empty space gives way to the imported ones. Spaces you made yourself stay, even empty.
-            let before = Library.shared.spaces
-            let pristine = before.count == 1 ? before.filter { space in
-                space.bookmarks.isEmpty && WindowManager.shared.controllers.allSatisfy { $0.tabManager.tabs(in: space.id).isEmpty }
-            } : []
+            let pristine = ImportCoordinator.pristineStarter()
             Library.shared.appendSpaces(newSpaces)
             for space in newSpaces { Library.shared.setProfile(wants(space.id) ?? profile, forSpace: space.id) }
             for space in pristine where Library.shared.spaces.count > 1 { Library.shared.removeSpace(space.id) }
