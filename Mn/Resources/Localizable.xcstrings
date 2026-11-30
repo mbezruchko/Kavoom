@@ -3869,6 +3869,39 @@
         }
       }
     },
+    "Erase and Restart" : {
+      "comment" : "Button of the sheet that erases Mn's data and sets it up again from the beginning.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "抹掉并重新启动"
+          }
+        }
+      }
+    },
+    "Erase everything and start over?" : {
+      "comment" : "Title of the sheet that erases Mn's data and sets it up again from the beginning.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "抹掉所有内容并重新开始？"
+          }
+        }
+      }
+    },
+    "Erase tabs, spaces, history, settings and sign-ins to sites, and set Mn up again. Passwords stay." : {
+      "comment" : "Explanation under “Start over” in Settings › General.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "抹掉标签页、空间、历史记录、设置和网站登录状态，并重新设置 Mn。密码会保留。"
+          }
+        }
+      }
+    },
     "Finds a page you visited by what it was about, in any language. Pages are read on this Mac and never leave it." : {
       "comment" : "Explanation under “Search history by meaning” in Settings › Search.",
       "localizations" : {
@@ -3902,6 +3935,39 @@
         }
       }
     },
+    "Load pages ahead" : {
+      "comment" : "A setting in Settings › Privacy: Mn loads the page a link goes to while the pointer rests on it, and the page of the address being typed.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提前载入网页"
+          }
+        }
+      }
+    },
+    "Mn loads the page of a link to the same site while the pointer rests on it, and of an address you’ve been to as you type it, so they open at once. Links to other sites and links that do something are left alone; a page that sends you on to another site loads that one too." : {
+      "comment" : "Explanation under “Load pages ahead” in Settings › Privacy.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "指针停在同一网站的链接上时，以及你输入访问过的地址时，Mn 会提前载入其网页，让它们立即打开。指向其他网站的链接和会执行操作的链接不会提前载入；若网页会把你转到另一个网站，也会一并载入那个网站。"
+          }
+        }
+      }
+    },
+    "Nothing found" : {
+      "comment" : "In the icon choices, when no icon's or emoji's name matches what's typed in the field under them.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未找到结果"
+          }
+        }
+      }
+    },
     "Pages read: %lld" : {
       "comment" : "Under “Search history by meaning” in Settings › Search: how many pages it has read so far.",
       "localizations" : {
@@ -3913,6 +3979,39 @@
         }
       }
     },
+    "preload prefetch speed fast instant links hover pages" : {
+      "comment" : "Words that find the Load pages ahead setting with Find a setting in Settings. Not shown.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "预载 预取 速度 快速 即时 链接 悬停 网页"
+          }
+        }
+      }
+    },
+    "Remove from Pinned" : {
+      "comment" : "Tooltip of a button on a pinned tab's row in the sidebar, while its page isn't open: takes it off the pinned tabs.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从固定页面中移除"
+          }
+        }
+      }
+    },
+    "reset erase factory fresh onboarding welcome clear everything" : {
+      "comment" : "Words that find the Start over row with Find a setting in Settings. Not shown.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重置 抹掉 出厂 全新 欢迎 引导 清除 全部"
+          }
+        }
+      }
+    },
     "Search history by meaning" : {
       "comment" : "A setting in Settings › Search: the address bar finds pages you visited by what they were about, not only by words in their title or address.",
       "localizations" : {
@@ -3920,6 +4019,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "按含义搜索历史记录"
+          }
+        }
+      }
+    },
+    "Search icons or type an emoji" : {
+      "comment" : "Placeholder of the field under the icon choices (a space's, a folder's or a page's icon): type an icon's or an emoji's name to find it, or the emoji itself.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搜索图标或键入表情符号"
+          }
+        }
+      }
+    },
+    "Start over" : {
+      "comment" : "A setting in Settings › General: erases Mn's data and sets it up again from the beginning.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新开始"
+          }
+        }
+      }
+    },
+    "Start Over…" : {
+      "comment" : "Button in Settings › General that erases Mn's data and sets it up again from the beginning.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新开始…"
           }
         }
       }
@@ -4052,6 +4184,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "网页检查器的外观和操作与 Chrome 开发者工具一致：颜色、字体和键盘快捷键，随你的 Mac 显示浅色或深色。关闭后，它保持 WebKit 原本的样子。"
+          }
+        }
+      }
+    },
+    "Your tabs, spaces, favorites, history and settings, and what sites keep, like sign-ins and cookies, go to the Trash. Mn restarts as on its first day, ready to bring things over from another browser. Passwords stay." : {
+      "comment" : "Message of the sheet that erases Mn's data and sets it up again from the beginning.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的标签页、空间、收藏、历史记录和设置，以及网站保存的内容（如登录状态和 Cookie）会移到废纸篓。Mn 会像第一次打开时那样重新启动，可从其他浏览器导入内容。密码会保留。"
           }
         }
       }
@@ -12278,17 +12421,6 @@
         }
       }
     },
-    "No emoji found" : {
-      "comment" : "In the icon choices, when no emoji's name matches what's typed in the field under them.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未找到表情符号"
-          }
-        }
-      }
-    },
     "No extensions yet" : {
       "comment" : "A setting in Settings › Extensions.",
       "localizations" : {
@@ -16804,17 +16936,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "搜索或输入地址"
-          }
-        }
-      }
-    },
-    "Search or type an emoji" : {
-      "comment" : "Placeholder of the field under the icon choices (a space's, a folder's or a page's icon): type an emoji's name to find it, or the emoji itself.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "搜索或键入表情符号"
           }
         }
       }

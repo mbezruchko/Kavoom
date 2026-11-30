@@ -23,14 +23,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         UserDefaults.standard.register(defaults: Self.pageTextDefaults)
-        // Applies the saved spelling and substitution choices to every page (#296).
-        PageTextChecking.shared.start()
         // A second copy (one opened from the disk image while the installed one runs) would load the same data
         // and save over it: it hands over to the one already running and goes, before reading anything.
         if !Self.isHostingTests, !SingleCopy.claim() {
             SingleCopy.showRunningCopy()
             exit(0)
         }
+        // Starting over, asked for before the restart: the lock went to the Trash with the data folder, so it's
+        // taken again in the empty one.
+        if !Self.isHostingTests, StartOver.startOverIfAsked() { _ = SingleCopy.claim() }
+        // Applies the saved spelling and substitution choices to every page (#296).
+        PageTextChecking.shared.start()
         if !Self.isHostingTests {
             // A new version backs up the data the last one left, and a restore asked for before restarting puts
             // a backup back, both before anything reads it.
@@ -505,6 +508,7 @@ enum SingleCopy {
     private static var lock: Int32 = -1
 
     static func claim() -> Bool {
+        if lock >= 0 { close(lock) }
         try? FileManager.default.createDirectory(at: Paths.support, withIntermediateDirectories: true)
         let file = Paths.support.appendingPathComponent("Running.lock").path
         lock = open(file, O_RDWR | O_CREAT, 0o600)

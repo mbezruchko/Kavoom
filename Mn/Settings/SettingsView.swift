@@ -437,6 +437,27 @@ enum SettingsVersionRow {
         return row
     }
 
+    /// Mn as on the day it was installed, set up again from its welcome (`StartOver`).
+    static func startOver() -> FormRow {
+        let button = PillButton(title: String(localized: "Start Over…", comment: "Button in Settings › General that erases Mn's data and sets it up again from the beginning."))
+        button.onClick = { [weak button] _ in
+            guard let host = button?.window?.contentView else { return }
+            ConfirmSheet.show(in: host, title: String(localized: "Erase everything and start over?", comment: "Title of the sheet that erases Mn's data and sets it up again from the beginning."),
+                              message: String(localized: "Your tabs, spaces, favorites, history and settings, and what sites keep, like sign-ins and cookies, go to the Trash. Mn restarts as on its first day, ready to bring things over from another browser. Passwords stay.",
+                                              comment: "Message of the sheet that erases Mn's data and sets it up again from the beginning."),
+                              confirmTitle: String(localized: "Erase and Restart", comment: "Button of the sheet that erases Mn's data and sets it up again from the beginning."),
+                              destructive: true) { confirmed in
+                if confirmed { StartOver.eraseAndRelaunch() }
+            }
+        }
+        let row = FormRow(title: String(localized: "Start over", comment: "A setting in Settings › General: erases Mn's data and sets it up again from the beginning."),
+                          detail: String(localized: "Erase tabs, spaces, history, settings and sign-ins to sites, and set Mn up again. Passwords stay.",
+                                         comment: "Explanation under “Start over” in Settings › General."),
+                          control: button)
+        row.keywords = String(localized: "reset erase factory fresh onboarding welcome clear everything", comment: "Words that find the Start over row with Find a setting in Settings. Not shown.")
+        return row
+    }
+
     /// Your data as it was before the last update, put back. Only there when a backup is.
     static func restore() -> FormRow? {
         guard let date = UpdateBackup.latestDate else { return nil }
@@ -980,6 +1001,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     var onPaneChange: ((SettingsPane) -> Void)?
 
     private let versionGroup = FormGroup()
+    private let startOverGroup = FormGroup()
     private let generalGroup = FormGroup()
     /// Settings › Downloads: the folder and handoff rules.
     private let downloadPlaceGroup = FormGroup()
@@ -1335,6 +1357,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         versionGroup.add(SettingsVersionRow.make())
         versionGroup.add(SettingsVersionRow.betas())
         if let restore = SettingsVersionRow.restore() { versionGroup.add(restore) }
+        startOverGroup.add(SettingsVersionRow.startOver())
         let defaultRow = FormRow(title: String(localized: "Default browser", comment: "A setting in Settings › General."),
                                  detail: String(localized: "Links from other apps open here.", comment: "Explanation under “Default browser” in Settings › General."),
                                  control: defaultControl)
@@ -3080,7 +3103,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     /// Each section's groups and their headings, as a search goes through them.
     private func groups(of pane: SettingsPane) -> [(title: String?, group: FormGroup)] {
         switch pane {
-        case .general: [(nil, generalGroup)] + (webAppsGroup.rows.isEmpty ? [] : [(Self.webAppsHeading, webAppsGroup)]) + [(Self.updatesHeading, versionGroup)]
+        case .general: [(nil, generalGroup)] + (webAppsGroup.rows.isEmpty ? [] : [(Self.webAppsHeading, webAppsGroup)]) + [(Self.updatesHeading, versionGroup), (nil, startOverGroup)]
         case .downloads: [(nil, downloadPlaceGroup), (Self.downloadTypesHeading, downloadTypesGroup), (Self.downloadRulesHeading, downloadRulesGroup), (Self.downloadTestHeading, downloadTestGroup)]
         case .appearance: [(nil, appearanceGroup)]
         case .tabs: [(nil, tabsGroup)]
