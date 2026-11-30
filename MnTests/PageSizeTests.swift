@@ -161,6 +161,22 @@ struct PageSizeTests {
         tab.close()
     }
 
+    @Test func aSwipeLeavesTheEmptyPageInItsSpacesColor() {
+        let card = PageCardView(frame: NSRect(x: 0, y: 0, width: 1000, height: 700))
+        let backdrop = NSView()
+        backdrop.wantsLayer = true
+        backdrop.layer?.backgroundColor = NSColor.systemPink.cgColor
+        card.setBackdrop(backdrop)
+        card.peekSpace(direction: 1, share: 0.5, picture: nil, ground: .systemTeal)
+        card.endPeek(animated: false)
+        // Nothing opaque over the empty page once the swipe is over, as before it began.
+        let above = backdrop.superview?.subviews.drop { $0 !== backdrop }.dropFirst() ?? []
+        #expect(!above.isEmpty)
+        for view in above {
+            #expect(view.layer?.backgroundColor == nil || view.layer?.opacity == 0)
+        }
+    }
+
     @Test func aSizedPageStandsOnPlainGround() {
         let card = PageCardView(frame: NSRect(x: 0, y: 0, width: 1000, height: 700))
         let tab = Tab(url: nil, spaceID: UUID())

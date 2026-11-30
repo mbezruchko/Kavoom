@@ -759,8 +759,9 @@ final class PageCardView: NSView {
         Tokens.Motion.withoutAnimation {
             surface.layer?.backgroundColor = cgColor(peekGround ?? ground)
             // The page's own color behind it right up to the card's top, under the bar too: the bar is the page's own
-            // edge, and in a switch between spaces it goes and comes with the page, never a color of its own.
-            clip.layer?.backgroundColor = cgColor(ground)
+            // edge, and in a switch between spaces it goes and comes with the page, never a color of its own. No page:
+            // nothing, so the space's empty page (`setBackdrop`, under it) keeps its color after a swipe.
+            clip.layer?.backgroundColor = webView == nil ? nil : cgColor(ground)
         }
         let pageColor = pageColor
         Self.paintGround(of: webView, pageColor)
