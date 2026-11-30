@@ -726,6 +726,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             root.topBar.peekPage(url: nil, share: 0)
             miniPlayer.followSwipe(toward: nil, share: 0)
             swipeLookShare = nil
+            GuidedTour.followSwipe(in: self, from: space, toward: nil, share: 0)
             return
         }
         // The page changes with the lists too, as far as they've come: a picture of the other space's page in.
@@ -760,6 +761,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         root.card.newTabPage.field.panelColor = panel
         root.emptyField.field.panelColor = panel
         commandBar.showPanelColor(panel)
+        GuidedTour.followSwipe(in: self, from: space, toward: next, share: share)
     }
 
     /// How see-through the slid-out sidebar is: the space's own See-through, even while the window stays solid.
