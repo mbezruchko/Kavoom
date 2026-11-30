@@ -1271,6 +1271,14 @@ final class SpaceHeaderView: InteractiveView {
     /// It gives way to the name: where the two don't both fit, it isn't shown, nor in the top row (`showsProfile`).
     private let profileLabel = Label("", font: Tokens.Font.sidebarLabel(), color: Tokens.Color.textTertiary)
     var showsProfile = true { didSet { if showsProfile != oldValue { needsLayout = true } } }
+    /// Downloads, drawn at the end of the line while the lists slide, so it goes with its space's name rather than
+    /// standing still as the names pass under it (`SidebarView.updateDownloadsRide`).
+    private let downloadsMark = NSImageView()
+    func showDownloadsMark(_ picture: NSImage?, at frame: NSRect) {
+        downloadsMark.image = picture
+        downloadsMark.frame = frame
+        downloadsMark.isHidden = picture == nil
+    }
     var profileName: String? {
         didSet {
             guard profileName != oldValue else { return }
@@ -1308,6 +1316,10 @@ final class SpaceHeaderView: InteractiveView {
         profileLabel.lineBreakMode = .byTruncatingTail
         profileLabel.alignment = .right
         addSubview(profileLabel)
+        downloadsMark.imageScaling = .scaleNone
+        downloadsMark.isHidden = true
+        downloadsMark.setAccessibilityElement(false)
+        addSubview(downloadsMark)
         setAccessibilityRole(.button)
     }
 

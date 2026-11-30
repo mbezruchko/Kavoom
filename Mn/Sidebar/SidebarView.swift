@@ -1321,6 +1321,52 @@ final class SidebarView: NSView {
         // A name in the list runs under it otherwise; one on the top row is set short of it (`topRowNameFrame`).
         let room = list.headerInTopRow ? 0 : max(0, downloadsRoom - (bounds.width - scrollView.frame.maxX))
         for list in allLists { (list.headerView as? SpaceHeaderView)?.trailingRoom = room }
+        updateDownloadsRide()
+    }
+
+    /// The picture each space's name carries while the lists slide; made as they start.
+    private var downloadsRidePicture: NSImage?
+
+    /// Over the list's own name, Downloads goes with the lists while they slide (a swipe, its settling, a switch
+    /// coming in): each name carries a picture of it, and the button steps out until they're still again.
+    private func updateDownloadsRide() {
+        let rides = !list.headerInTopRow && !downloadsButton.isHidden
+            && (swipeOffset != 0 || handOff != nil || !panes.left.scroll.isHidden || !panes.right.scroll.isHidden)
+        if rides, downloadsRidePicture == nil { downloadsRidePicture = downloadsPicture() }
+        if !rides { downloadsRidePicture = nil }
+        let picture = downloadsRidePicture
+        Tokens.Motion.withoutAnimation { downloadsButton.alphaValue = picture == nil ? 1 : 0 }
+        let button = Tokens.Sidebar.button
+        for header in allLists.compactMap({ $0.headerView as? SpaceHeaderView }) {
+            guard let picture, let scroll = header.enclosingScrollView, let holder = header.superview else {
+                header.showDownloadsMark(nil, at: .zero)
+                continue
+            }
+            // Where the button stands over the list at rest, in the name's own place.
+            let x = downloadsX - Tokens.Sidebar.edge - holder.convert(header.frame, to: scroll).minX
+            header.showDownloadsMark(picture, at: NSRect(x: x, y: round((header.bounds.height - button) / 2), width: button, height: button))
+        }
+    }
+
+    /// The button as it looks now, ring and all.
+    private func downloadsPicture() -> NSImage? {
+        let bounds = downloadsButton.bounds
+        let scale = window?.backingScaleFactor ?? 2
+        guard bounds.width > 0, bounds.height > 0, let layer = downloadsButton.layer,
+              let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(bounds.width * scale), pixelsHigh: Int(bounds.height * scale),
+                                         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                         bytesPerRow: 0, bitsPerPixel: 0),
+              let context = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
+        context.cgContext.scaleBy(x: scale, y: scale)
+        if downloadsButton.isFlipped {
+            context.cgContext.translateBy(x: 0, y: bounds.height)
+            context.cgContext.scaleBy(x: 1, y: -1)
+        }
+        layer.render(in: context.cgContext)
+        rep.size = bounds.size
+        let picture = NSImage(size: bounds.size)
+        picture.addRepresentation(rep)
+        return picture
     }
 
     private func updateBottomFade() {
@@ -2317,6 +2363,7 @@ final class SidebarView: NSView {
         }
         pane.scroll.isHidden = true
         pane.favoritesHolder.isHidden = true
+        updateDownloadsRide()
     }
 
     private var neighborWork: DispatchWorkItem?
@@ -2869,6 +2916,7 @@ final class SidebarView: NSView {
             scrollView.frame.origin.x = Tokens.Sidebar.edge + swipeOffset
             favorites.frame.origin.x = Tokens.Sidebar.edge + swipeOffset
             showNeighbor()
+            updateDownloadsRide()
         }
         // The dots follow too: the pill shrinks on this space and grows on the one coming in.
         let width = bounds.width
