@@ -2656,6 +2656,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     private func intercept(_ event: NSEvent) -> Bool {
         if (event.type == .keyDown || event.type == .flagsChanged), switcher.handle(event) { return true }
+        if switcher.handleMouse(event) { return true }
         if spaceSwitcher.handle(event) { return true }
         // A mouse's side buttons go back and forward (`BrowserWindow.SideButton`). In a split, the page under the
         // pointer is the one that goes, made the one you're in first as a click would, not whichever pane you were
@@ -3606,6 +3607,7 @@ extension BrowserWindowController {
         previews.debugRow = row
         previews.hover(tabs[index], row: row, bookmark: nil)
     }
+    var debugTabSwitcher: TabSwitcher { switcher }
     func debugSwitcher() {
         let down = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.control], timestamp: 0, windowNumber: window?.windowNumber ?? 0,
                                     context: nil, characters: "\t", charactersIgnoringModifiers: "\t", isARepeat: false, keyCode: 48)!

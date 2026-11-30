@@ -1374,6 +1374,19 @@ enum DebugBridge {
         case "peek": if let url = URL(string: arg) { controller.open(url, disposition: .peek) }
         case "peekclose": controller.peek.close()
         case "switcher": controller.debugSwitcher()
+        case "switchermouse":
+            // switchermouse state | moved|down|up x y (window points, bottom-left origin) [still]: the pointer while
+            // ⌃Tab's cards are up, Control held; `still` keeps the pointer as unmoved since they came up.
+            let f = arg.split(separator: " ").map(String.init)
+            let switcher = controller.debugTabSwitcher
+            if f.first == "state" { debugLog("switchermouse \(switcher.debugState)"); break }
+            guard f.count >= 3, let x = Double(f[1]), let y = Double(f[2]), let window = controller.window else { break }
+            switcher.debugPointerMoved = !f.contains("still")
+            let type: NSEvent.EventType = f[0] == "down" ? .leftMouseDown : f[0] == "up" ? .leftMouseUp : .mouseMoved
+            guard let event = NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: y), modifierFlags: [.control], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: type == .mouseMoved ? 0 : 1, pressure: 1) else { break }
+            let taken = switcher.handleMouse(event)
+            debugLog("switchermouse \(f[0]) taken=\(taken) selectedTab=\(controller.selectedTab?.url?.host() ?? "-") \(switcher.debugState)")
         // spaceswitcher [down|up|tab|return|esc|again|back|1-9|state <path>]: opens the space switcher (or moves it on, as its
         // shortcut does), presses a key in it, or writes its rows, ">" on the choice and "*" on the space you're in.
         case "spaceswitcher": controller.debugSpaceSwitcher(arg)

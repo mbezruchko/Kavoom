@@ -452,6 +452,25 @@ final class TabSwitcher {
     }
     private var shown = false
     private var showWork: DispatchWorkItem?
+    /// Where the pointer was as the cards came up: a card that happens to be under a pointer that hasn't moved since
+    /// isn't chosen by it.
+    private var pointerAtShow: NSPoint?
+    /// A press the switcher took: its release is the switcher's too, not the page's under it.
+    private var swallowsRelease = false
+    private var pointerMoved: Bool {
+        #if DEBUG
+        if debugPointerMoved { return true }
+        #endif
+        return pointerAtShow.map { $0 != NSEvent.mouseLocation } ?? false
+    }
+    #if DEBUG
+    var debugPointerMoved = false
+    var debugState: String {
+        "active=\(isActive) shown=\(shown) index=\(index) selected=\(thumbs.firstIndex(where: \.isSelected).map(String.init) ?? "-") tabs=" +
+            tabs.map { $0.url?.host() ?? "-" }.joined(separator: ",") + " cards=" +
+            thumbs.map { NSStringFromRect($0.convert($0.bounds, to: nil)) }.joined(separator: ";")
+    }
+    #endif
 
     init(controller: BrowserWindowController) {
         self.controller = controller
@@ -505,6 +524,41 @@ final class TabSwitcher {
         default:
             return false
         }
+    }
+
+    /// The pointer while the cards are up, as with Command+Tab: moved onto a card, that card is the chosen one; a
+    /// press on a card switches to it, one off the cards puts them away. Taken here, before AppKit: Control is still
+    /// held, and a Control-click would otherwise be a right-click, opening a menu instead. True when it was the
+    /// switcher's.
+    func handleMouse(_ event: NSEvent) -> Bool {
+        switch event.type {
+        case .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
+            return swallowsRelease
+        case .leftMouseUp, .rightMouseUp, .otherMouseUp:
+            defer { swallowsRelease = false }
+            return swallowsRelease
+        case .mouseMoved:
+            guard isActive, shown, pointerMoved, let card = card(at: event) else { return false }
+            choose(card)
+            return false
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+            guard isActive, shown else { return false }
+            swallowsRelease = true
+            if let card = card(at: event) { index = card; commit() } else { cancel() }
+            return true
+        default:
+            return false
+        }
+    }
+
+    private func card(at event: NSEvent) -> Int? {
+        thumbs.firstIndex { $0.bounds.contains($0.convert(event.locationInWindow, from: nil)) }
+    }
+
+    private func choose(_ card: Int) {
+        guard card != index, thumbs.indices.contains(card) else { return }
+        index = card
+        updateSelection()
     }
 
     private func begin(backwards: Bool) {
@@ -564,11 +618,16 @@ final class TabSwitcher {
             let lead = (width - pad * 2 - CGFloat(inRow) * thumbWidth - CGFloat(inRow - 1) * gap) / 2
             thumb.frame = NSRect(x: pad + lead + CGFloat(column) * (thumbWidth + gap), y: pad + CGFloat(row) * (thumbHeight + gap), width: thumbWidth, height: thumbHeight)
             thumb.onClick = { [weak self] _ in self?.index = i; self?.commit() }
+            thumb.hoverChanged = { [weak self] hovered in
+                guard hovered, let self, self.isActive, self.pointerMoved else { return }
+                self.choose(i)
+            }
             panel.addSubview(thumb)
             return thumb
         }
         let height = pad * 2 + CGFloat(rows) * thumbHeight + CGFloat(rows - 1) * gap
         panel.frame = Self.panelFrame(size: NSSize(width: width, height: height), page: card, window: controller.root.overlay.bounds)
+        pointerAtShow = NSEvent.mouseLocation
         controller.root.overlay.addSubview(panel)
         // Flicked through with ⌃Tab many times an hour: simply there.
         panel.present(arrival: .instant)
@@ -633,5 +692,9 @@ final class TabSwitcher {
         // Letting go of Control is a key event of its own (flags changed), so the switcher simply goes.
         if shown { panel.dismiss(instantly: true) }
         shown = false
+        pointerAtShow = nil
+        #if DEBUG
+        debugPointerMoved = false
+        #endif
     }
 }
