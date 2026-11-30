@@ -356,7 +356,7 @@ struct SpaceLook {
     var hue2: Double? = nil
     var depth2: Double = 0
     var angle: Double = 90
-    var seeThrough: Double = 0
+    var seeThrough: Double = SpaceInfo.defaultSeeThrough
     var grain: Double = 0
 
     /// How it looks as a space.
@@ -367,11 +367,12 @@ struct SpaceLook {
     }
 
     /// A curated color, as a preset: light by day and deep at night with the Mac, with any see-through and grain.
-    static func curated(_ color: SpaceColor, name: String? = nil, seeThrough: Double = 0, grain: Double = 0) -> SpaceLook {
+    static func curated(_ color: SpaceColor, name: String? = nil, seeThrough: Double = SpaceInfo.defaultSeeThrough, grain: Double = 0) -> SpaceLook {
         SpaceLook(name: name ?? color.name, curated: color, depth: 0, seeThrough: seeThrough, grain: grain)
     }
 
-    /// A preset is the whole look: its see-through and grain come with it, and one without them is solid and smooth.
+    /// A preset is the whole look: its see-through and grain come with it, and one without them is as see-through as a
+    /// new space and smooth.
     func apply(to space: inout SpaceInfo) {
         space.glass = nil
         space.grain = grain > 0 ? grain : nil
@@ -385,7 +386,7 @@ struct SpaceLook {
             space.tint2 = nil
             space.intensity2 = nil
             space.brightness2 = nil
-            space.translucency = seeThrough > 0 ? seeThrough : nil
+            space.translucency = seeThrough
             space.appearance = nil
             return
         }
@@ -405,7 +406,7 @@ struct SpaceLook {
         space.intensity2 = nil
         space.brightness2 = hue2 == nil ? nil : depth2
         if hue2 != nil { space.angle = angle }
-        space.translucency = seeThrough > 0 ? seeThrough : nil
+        space.translucency = seeThrough
     }
 
     func matches(_ space: SpaceInfo) -> Bool {
@@ -415,7 +416,7 @@ struct SpaceLook {
                 && abs(space.seeThrough - seeThrough) < 0.01 && (curated.isNeutral || space.tintAmount > 0.99)
         }
         // A space saved as the old white or black (no Shade of its own) is the White or Black here.
-        if space.brightness == nil, space.hue == nil, space.hue2 == nil, hue2 == nil, tint < 0.005, seeThrough == 0, !space.isSeeThrough,
+        if space.brightness == nil, space.hue == nil, space.hue2 == nil, hue2 == nil, tint < 0.005, abs(space.seeThrough - seeThrough) < 0.01,
            space.color == .snow || space.color == .ink {
             return depth == (space.color == .snow ? 0 : 1)
         }
@@ -1314,7 +1315,8 @@ final class SpaceLookEditor: NSView {
         shadeSlider.onChange = { [weak self] value, final in self?.shade(to: value, final: final) }
         clearSlider.onChange = { [weak self] value, final in
             guard let self else { return }
-            self.draft.translucency = value > 0.005 ? value : nil
+            // Zero kept as zero: none would be see-through by default.
+            self.draft.translucency = value > 0.005 ? value : 0
             self.changed(final: final, animated: false)
         }
         glassSwitch.onChange = { [weak self] index in

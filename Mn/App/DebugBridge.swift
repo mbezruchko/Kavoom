@@ -3196,13 +3196,13 @@ enum DebugBridge {
             look.intensity = look.hue == nil ? nil : 0.6
             look.hue2 = Double(f[1]).map { $0 / 360 }
             look.intensity2 = look.hue2 == nil ? nil : 0.6
-            look.translucency = Double(f[2]).flatMap { $0 > 0 ? $0 : nil }
+            look.translucency = Double(f[2])
             Library.shared.setLook(look)
         case "spaceclear":
             // spaceclear <0-1> [frosted]: the current space's See-through and its Glass.
             guard var look = Library.shared.space(controller.tabManager.currentSpaceID) else { break }
             let f = arg.split(separator: " ").map(String.init)
-            look.translucency = f.first.flatMap(Double.init).flatMap { $0 > 0 ? $0 : nil }
+            look.translucency = f.first.flatMap(Double.init)
             look.clearGlass = f.count > 1 && f[1] == "frosted" ? false : nil
             Library.shared.setLook(look)
         case "addfav", "addpin":

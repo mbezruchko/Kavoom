@@ -47,7 +47,8 @@ struct SpaceSwitchLookTests {
     }
 
     @Test func aSolidWindowDullsTheSpacesColorToo() {
-        let space = SpaceInfo(name: "Solid", color: .sky)
+        var space = SpaceInfo(name: "Solid", color: .sky)
+        space.translucency = 0
         var dulled = space
         dulled.dulled = 0.45
         func spread(_ c: [CGFloat]) -> CGFloat { c.prefix(3).max()! - c.prefix(3).min()! }
@@ -80,7 +81,9 @@ struct SpaceSwitchLookTests {
     }
 
     @Test func theFrameBlendsTowardTheSpaceComingIn() {
-        let a = SpaceInfo(name: "A", color: .sky), b = SpaceInfo(name: "B", color: .sage, grain: 1)
+        var a = SpaceInfo(name: "A", color: .sky), b = SpaceInfo(name: "B", color: .sage, grain: 1)
+        a.translucency = 0
+        b.translucency = 0
         let frame = SpaceFrameView()
         frame.frame = NSRect(x: 0, y: 0, width: 400, height: 300)
         frame.paint(a, isPrivate: false, animated: false)

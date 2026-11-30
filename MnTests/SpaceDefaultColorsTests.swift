@@ -53,7 +53,7 @@ struct SpaceDefaultColorsTests {
         var s = fresh; s.hue = 0.2; changes.append(s)
         s = fresh; s.brightness = 0.3; changes.append(s)
         s = fresh; s.grain = 0.4; changes.append(s)
-        s = fresh; s.translucency = 0.5; changes.append(s)
+        s = fresh; s.translucency = 0; changes.append(s)
         s = fresh; s.hue2 = 0.1; changes.append(s)
         s = fresh; s.color = .mint; changes.append(s)
         s = fresh; s.appearance = "light"; changes.append(s)
@@ -62,10 +62,15 @@ struct SpaceDefaultColorsTests {
 
     @Test func whatCantShowDoesntCount() {
         var space = SpaceInfo(name: "A", color: .sky, defaultColor: .sky)
-        // A gradient's direction left from a second color that's gone, and the glass of a solid space.
+        // A gradient's direction left from a second color that's gone.
         space.angle = 135
-        space.clearGlass = false
         #expect(space.hasDefaultColors(.sky))
+        // The see-through every space has unless chosen otherwise is the default, set or not.
+        space.translucency = SpaceInfo.defaultSeeThrough
+        #expect(space.hasDefaultColors(.sky))
+        // Its glass shows, so frosted glass in place of clear is a change.
+        space.clearGlass = false
+        #expect(!space.hasDefaultColors(.sky))
     }
 
     @Test func whiteGrayOrBlackDefaultMatchesAsSaved() {

@@ -28,7 +28,7 @@ final class ColorDots: NSView {
     init(selected: SpaceColor) {
         self.selected = selected
         // The space editor's own swatch, so a color chosen looks chosen the same way everywhere.
-        dots = Self.colors.map { LookSwatch(look: .curated($0)) }
+        dots = Self.colors.map { LookSwatch(look: .curated($0, seeThrough: 0)) }
         super.init(frame: .zero)
         for dot in dots {
             addSubview(dot)

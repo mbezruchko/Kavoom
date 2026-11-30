@@ -205,8 +205,12 @@ struct SpaceInfo: Codable, Identifiable, Equatable {
     var tint: Double? = nil
     /// The second color's own tint. Nil: all of it.
     var tint2: Double? = nil
-    /// How much of the desktop shows through the frame, from 0 (solid) to 1 (the most). Nil: solid.
+    /// How see-through the space is, from 0 (solid) to 1 (the most). Nil: as a space that hasn't chosen is
+    /// (`defaultSeeThrough`).
     var translucency: Double? = nil
+    /// How see-through a space is until it's chosen otherwise: half, glass on what floats over the page (the panels,
+    /// the slid-out sidebar). Zero, chosen, keeps a space solid.
+    static let defaultSeeThrough = 0.5
     /// False: frosted glass, milkier and softer. Nil or true: clear glass where the Mac has it (`usesClearGlass`).
     var clearGlass: Bool? = nil
     /// Whether this Mac has clear glass (Liquid Glass, macOS 26 and later).
@@ -242,20 +246,21 @@ struct SpaceInfo: Codable, Identifiable, Equatable {
     /// The space as the window shows it: one that hasn't chosen how see-through it is wears the window's own glass,
     /// where the Mac has Liquid Glass and Reduce Transparency is off, or stays solid; dulled either way.
     var asShown: SpaceInfo {
-        if Self.glassOff, translucency != nil {
-            var space = self
-            space.translucency = nil
+        var space = self
+        // The window itself solid (zero, not nil, which would be see-through by default).
+        if Self.glassOff, isSeeThrough {
+            space.translucency = 0
             space.dulled = Self.solidDulling > 0.005 ? Self.solidDulling : nil
             space.frosted = Self.glassOffFrost * seeThrough
             return space
         }
-        guard translucency == nil else { return self }
-        var space = self
+        guard translucency == nil || !isSeeThrough else { return self }
         if Self.hasClearGlass, Self.windowGlass > 0.005, !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency {
             space.translucency = Self.windowGlass
             space.dulled = Self.windowGlassDulling
-        } else if Self.solidDulling > 0.005 {
-            space.dulled = Self.solidDulling
+        } else {
+            space.translucency = 0
+            if Self.solidDulling > 0.005 { space.dulled = Self.solidDulling }
         }
         return space
     }
@@ -279,7 +284,7 @@ struct SpaceInfo: Codable, Identifiable, Equatable {
     var tintAmount2: Double { min(max(tint2 ?? 1, 0), 1) }
 
     /// How much of the desktop shows through, 0 when solid.
-    var seeThrough: Double { min(max(translucency ?? 0, 0), 1) }
+    var seeThrough: Double { min(max(translucency ?? Self.defaultSeeThrough, 0), 1) }
     var isSeeThrough: Bool { seeThrough > 0.005 }
     /// How much the space's color covers the frosted desktop behind a see-through frame. It thins as more shows but
     /// never below a half, so the space keeps its color all the way up.
@@ -454,7 +459,7 @@ struct SpaceInfo: Codable, Identifiable, Equatable {
         func look(_ space: SpaceInfo) -> [String] {
             let s = space.upgraded
             let two = s.hue2 != nil
-            let values: [Any?] = [s.color.rawValue, s.hue, s.intensity, s.brightness, s.tint, s.translucency, s.grain, s.appearance,
+            let values: [Any?] = [s.color.rawValue, s.hue, s.intensity, s.brightness, s.tint, s.seeThrough, s.grain, s.appearance,
                                   s.hue2, two ? s.intensity2 : nil, two ? s.brightness2 : nil, two ? s.tint2 : nil, two ? s.angle : nil,
                                   s.isSeeThrough ? s.clearGlass : nil]
             return values.map { $0.map { "\($0)" } ?? "-" }

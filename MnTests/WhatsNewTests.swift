@@ -303,7 +303,7 @@ struct SpaceLookUpgradeTests {
 
     @Test func colorsStayAsTheyWere() throws {
         let space = try decode(#""color":"sky","hue":0.57,"brightness":0.22,"hue2":0.95,"brightness2":0.4"#)
-        #expect(space.tint == nil && space.translucency == nil && !space.isSeeThrough)
+        #expect(space.tint == nil && space.translucency == nil && space.seeThrough == SpaceInfo.defaultSeeThrough)
         #expect(close(rgba(space.background), rgba(SpaceColor.paint(hue: 0.57, depth: 0.22))))
         #expect(close(rgba(space.background2!), rgba(SpaceColor.paint(hue: 0.95, depth: 0.4))))
     }
@@ -317,7 +317,7 @@ struct SpaceLookUpgradeTests {
         let swatch = 0.86 - 0.56 * 0.3
         #expect(close(rgba(space.swatch), [swatch, swatch, swatch, 1]))
         // Following the Mac, a gray keeps its curated colors.
-        let automatic = try decode(#""color":"snow""#)
+        let automatic = try decode(#""color":"snow","translucency":0"#)
         #expect(close(rgba(automatic.background), rgba(SpaceColor.snow.background)))
         #expect(close(rgba(automatic.background, dark: true), rgba(SpaceColor.snow.background, dark: true)))
     }
