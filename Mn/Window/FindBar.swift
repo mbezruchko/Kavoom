@@ -546,6 +546,13 @@ class FloatingPanelView: NSView {
 
     /// Liquid Glass whatever the space's See-through (toasts).
     var prefersGlass: Bool { false }
+    /// The clear kind of glass, which shows what's behind it, in place of the regular kind.
+    var prefersClearGlass: Bool { false }
+    /// A tint of the panel's own for the glass, alpha included, in place of the space's panel color.
+    var ownGlassTint: NSColor? { nil }
+
+    /// Draws the panel again after something a subclass draws it from changed (its own glass tint, say).
+    func redrawLook() { refreshColors() }
     var glassTintAmount: CGFloat { Self.glassTint }
     var glassWashAmount: CGFloat { Self.glassWash }
 
@@ -576,7 +583,9 @@ class FloatingPanelView: NSView {
         view.isHidden = false
         view.frame = bounds
         view.cornerRadius = shapeRadius
-        view.tintColor = (panelColor ?? Brand.Theme.for(self).panel).withAlphaComponent(cover(solid: glassTintAmount))
+        let style: NSGlassEffectView.Style = prefersClearGlass ? .clear : .regular
+        if view.style != style { view.style = style }
+        view.tintColor = ownGlassTint ?? (panelColor ?? Brand.Theme.for(self).panel).withAlphaComponent(cover(solid: glassTintAmount))
     }
 
     var onLayout: (() -> Void)?

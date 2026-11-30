@@ -9,10 +9,10 @@ final class GuidedTour: NSView {
     private let dim = CAShapeLayer()
     private let ring = CAShapeLayer()
     private let card = TourCard()
-    private let step = Label("", font: Tokens.Font.small(), color: GuidedTour.quiet(day: 0.7, night: 0.76))
+    private let step = Label("", font: Tokens.Font.small(), color: NSColor.white.withAlphaComponent(0.76))
     private let check = NSImageView()
     private let title = Label("", font: .systemFont(ofSize: 22, weight: .semibold), color: Tokens.Color.textPrimary)
-    private let note = Label("", font: Tokens.Font.body(), color: GuidedTour.quiet(day: 0.76, night: 0.82))
+    private let note = Label("", font: Tokens.Font.body(), color: NSColor.white.withAlphaComponent(0.82))
     private var caps: [(ColorView, Label)] = []
     private let skip = TextButton(title: String(localized: "Skip", comment: "Button in the getting-started guide, a card in the window: skips the step."), font: Tokens.Font.small(.medium))
     /// Ends the guide for good; Help › Getting Started brings it back.
@@ -21,7 +21,7 @@ final class GuidedTour: NSView {
     // The last card: a note from the person who made Mn.
     private let wordmark = WordmarkView()
     private let letter = NSTextField(wrappingLabelWithString: "")
-    private let signature = Label(String(localized: "Michael, who makes Kavoom", comment: "Signature under the thank-you note at the end of the getting-started guide, a card in the window. Michael is the maker's name."), font: Tokens.Font.body(.medium), color: GuidedTour.quiet(day: 0.76, night: 0.82))
+    private let signature = Label(String(localized: "Michael, who makes Kavoom", comment: "Signature under the thank-you note at the end of the getting-started guide, a card in the window. Michael is the maker's name."), font: Tokens.Font.body(.medium), color: NSColor.white.withAlphaComponent(0.82))
     /// The step shown being done, in the window itself, on your own tabs and buttons.
     private lazy var demo = TourDemo(in: layer!)
     /// Where Peek's link is on the page, looked up now and then as you scroll.
@@ -80,7 +80,7 @@ final class GuidedTour: NSView {
         _ = demo
         applyColors()
         check.image = Tokens.Symbol.image("checkmark.circle.fill", size: Tokens.TypeSize.display)
-        skip.textColor = Self.quiet(day: 0.7, night: 0.78)
+        skip.textColor = NSColor.white.withAlphaComponent(0.78)
         card.tintStrength = 0.94
         card.radius = Tokens.Radius.large
         [step, check, title, note, skip, close, finish, wordmark, letter, signature].forEach { card.addSubview($0) }
@@ -116,10 +116,7 @@ final class GuidedTour: NSView {
         followPage()
     }
 
-    /// Quieter words on the card: dark on light glass, light on dark, at least 4.5:1 on either.
-    private static func quiet(day: CGFloat, night: CGFloat) -> NSColor {
-        Tokens.Color.dynamic(light: NSColor.black.withAlphaComponent(day), dark: NSColor.white.withAlphaComponent(night))
-    }
+    required init?(coder: NSCoder) { fatalError() }
 
     /// The tab whose page the card sits over, and its color reports.
     private weak var followedTab: Tab?
@@ -131,48 +128,59 @@ final class GuidedTour: NSView {
             followedTab = tab
             pageToken = tab?.changed.observe { [weak self] change in
                 switch change {
-                case .themeColor, .darkPage, .pdf, .webView: self?.matchBackdrop()
+                case .themeColor, .darkPage, .pdf, .webView: self?.smokeForPage()
                 default: break
                 }
             }
         }
-        matchBackdrop()
+        smokeForPage()
     }
 
-    /// The card is what system glass is over what's under it: light glass with dark words over a light page, dark
-    /// with light words over a dark one. With Reduce Transparency or Increase Contrast, solid near-black as before.
-    private func matchBackdrop() {
-        let opaque = Tokens.Contrast.isOpaque
-        card.surfaceTint = opaque ? NSColor(white: 0.1, alpha: 1) : nil
-        let name: NSAppearance.Name = opaque || backdropIsDark ? .darkAqua : .aqua
-        if card.appearance?.name != name { card.appearance = NSAppearance(named: name) }
-    }
-
-    /// Whether the page under the card is dark: its own color, the empty page's, or else the window's light or dark.
-    private var backdropIsDark: Bool {
+    /// As much smoke as the page under the card needs for light words to read: none up to a dark gray, all of it from
+    /// a light one on. The page's own color, the empty page's, or else the window's light or dark.
+    private func smokeForPage() {
         let appearance = window?.effectiveAppearance ?? effectiveAppearance
-        guard let manager = controller?.tabManager else { return appearance.isDark }
-        let ground = manager.selectedTab?.pageColor ?? EmptyPage.ground(for: manager.currentSpace, isPrivate: manager.isPrivate)
-        var dark = appearance.isDark
-        appearance.performAsCurrentDrawingAppearance {
-            guard let color = ground.usingColorSpace(.sRGB), color.alphaComponent > 0.5 else { return }
-            dark = Brand.contrast(color, .white) > Brand.contrast(color, .black)
+        var lightness = appearance.isDark ? 0.0 : 1.0
+        if let manager = controller?.tabManager {
+            let ground = manager.selectedTab?.pageColor ?? EmptyPage.ground(for: manager.currentSpace, isPrivate: manager.isPrivate)
+            appearance.performAsCurrentDrawingAppearance {
+                guard let color = ground.usingColorSpace(.sRGB), color.alphaComponent > 0.5 else { return }
+                lightness = Brand.relativeLuminance(color)
+            }
         }
-        return dark
+        card.smoke = CGFloat(min(max((lightness - 0.08) / 0.3, 0), 1))
     }
-
-    required init?(coder: NSCoder) { fatalError() }
 
     /// The guide lives in a browser window, so it's in that window's space accent, resolved for light or dark;
-    /// set again whenever either changes.
+    /// set again whenever either changes, the space in front among them.
     private func applyColors() {
-        let accent = Brand.Theme.for(self).accent
-        matchBackdrop()
+        // Smoked glass with light words over any page; solid near-black with Reduce Transparency or Increase Contrast.
+        card.surfaceTint = Tokens.Contrast.isOpaque ? NSColor(white: 0.1, alpha: 1) : nil
+        if card.appearance?.name != .darkAqua { card.appearance = NSAppearance(named: .darkAqua) }
+        smokeForPage()
         dim.fillColor = cgColor(NSColor.black.withAlphaComponent(0.28))
-        // What to click next is ringed in the space's own accent.
+        let theme = Brand.Theme.for(self)
+        paint(accent: theme.accent, onAccent: theme.onAccent)
+    }
+
+    /// What to click next is ringed in the space's own accent, and the keys to press are in it.
+    private func paint(accent: NSColor, onAccent: NSColor) {
         ring.strokeColor = cgColor(accent)
         ring.shadowColor = cgColor(accent)
         check.contentTintColor = accent
+        for (cap, label) in caps {
+            cap.color = accent
+            label.textColor = onAccent
+        }
+    }
+
+    /// Mid-swipe between spaces: the card's accent `share` of the way to `next`'s, as far as the fingers have pulled
+    /// it in; nil or none of the way, the window's own space's again.
+    static func followSwipe(in controller: BrowserWindowController, from space: SpaceInfo, toward next: SpaceInfo?, share: CGFloat) {
+        guard let current, current.controller === controller, !current.ending else { return }
+        guard let next, share > 0 else { current.applyColors(); return }
+        let (from, to) = (Brand.Theme.of(space), Brand.Theme.of(next))
+        current.paint(accent: SpaceInfo.mix(from.accent, to.accent, by: share), onAccent: SpaceInfo.mix(from.onAccent, to.onAccent, by: share))
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -829,12 +837,17 @@ final class GuidedTour: NSView {
     }
 }
 
-/// The guide's card: Liquid Glass alone, untinted, with nothing laid over it.
+/// The guide's card: clear Liquid Glass with light words, smoked as much as the page under it needs for them to read
+/// (none over a dark page, enough over a white one) so the page always shows through.
 private final class TourCard: FloatingPanelView {
+    /// 0 for clear glass alone, 1 for a white page.
+    var smoke: CGFloat = 1 { didSet { if smoke != oldValue { redrawLook() } } }
     override var prefersGlass: Bool { true }
-    override var glassWashAmount: CGFloat { 0 }
+    override var prefersClearGlass: Bool { true }
+    override var ownGlassTint: NSColor? { NSColor(white: 0, alpha: 0.3 * smoke) }
+    override var glassWashAmount: CGFloat { 0.42 * smoke }
     override var panelColor: NSColor? {
-        get { if #available(macOS 26.0, *) { .clear } else { nil } }
+        get { NSColor(white: 0.06, alpha: 1) }
         set {}
     }
 }
