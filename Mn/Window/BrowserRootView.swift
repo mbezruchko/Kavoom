@@ -192,9 +192,17 @@ final class SidebarContainer: NSView {
             return made
         }()
         glass.isHidden = false
+        let style: NSGlassEffectView.Style = isClearGlass ? .clear : .regular
+        if glass.style != style { glass.style = style }
         // Tinted as the window's glass is, so the docked sidebar and the slid-out one are the same color.
         glass.tintColor = windowGlass?.tint
         glass.frame = bounds
+    }
+
+    /// The space's own Clear glass (the window's glass not deciding): the clear kind, the page showing through, the
+    /// space's color only as thick as the page lets the rows read (`ClearGlass`).
+    private var isClearGlass: Bool {
+        windowGlass == nil && prefersClearGlass && Self.usesLiquidGlass(isGlass: isGlass, windowGlass: nil, prefersClear: true)
     }
 
     /// Floating as glass, Liquid Glass where the Mac has it, unless the window's see-through glass is the frosting:
@@ -210,7 +218,10 @@ final class SidebarContainer: NSView {
     private func overGlass(_ color: NSColor) -> CGColor {
         let solid = cgColor(color)
         guard isGlass else { return solid }
-        let cover = Self.floatingCover(seeThrough: seeThrough, isDark: effectiveAppearance.isDark)
+        let cover = isClearGlass
+            ? ClearGlass.cover(of: color, over: ClearGlass.page(under: self), ink: Tokens.Color.textPrimary,
+                               least: ClearGlass.leastCover(seeThrough: seeThrough), in: effectiveAppearance)
+            : Self.floatingCover(seeThrough: seeThrough, isDark: effectiveAppearance.isDark)
         return solid.copy(alpha: Self.floatingAlpha(of: solid.alpha, cover: cover)) ?? solid
     }
 

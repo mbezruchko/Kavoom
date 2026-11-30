@@ -504,6 +504,48 @@ private final class BackdropGlass: NSGlassEffectView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
+/// A space's Clear glass (panels, the slid-out sidebar): the clear kind, which shows the page behind it, with the
+/// space's color over it only as thick as See-through leaves it, and thicker only where the page under it would
+/// otherwise fight the words.
+enum ClearGlass {
+    /// The least of the space's color over clear glass: all of it when solid, a little over a tenth all the way
+    /// see-through, thinning fastest at the start so the middle of the slider already reads as glass.
+    static func leastCover(seeThrough: Double) -> CGFloat {
+        1 - (1 - least) * CGFloat(min(max(seeThrough, 0), 1)).squareRoot()
+    }
+    nonisolated(unsafe) static var least: CGFloat = 0.12
+    /// What the words want against what's under them: a little over AA, as the glass itself lightens or darkens it.
+    static let contrast = 5.0
+
+    /// How thick `color` lies over `page` for `ink` to read on the two, at least `least`. With no page known, the one
+    /// the ink reads worst on.
+    static func cover(of color: NSColor, over page: NSColor?, ink: NSColor, least: CGFloat, in appearance: NSAppearance) -> CGFloat {
+        var result = max(least, 0)
+        appearance.performAsCurrentDrawingAppearance {
+            guard let c = color.usingColorSpace(.sRGB), let i = ink.usingColorSpace(.sRGB) else { return }
+            let known = page?.usingColorSpace(.sRGB).flatMap { $0.alphaComponent > 0.5 ? $0 : nil }
+            let under = known ?? (Brand.relativeLuminance(i) > 0.5 ? NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1) : NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
+            var a = result
+            while a < 1 {
+                let mixed = NSColor(srgbRed: under.redComponent + (c.redComponent - under.redComponent) * a,
+                                    green: under.greenComponent + (c.greenComponent - under.greenComponent) * a,
+                                    blue: under.blueComponent + (c.blueComponent - under.blueComponent) * a, alpha: 1)
+                if Brand.contrast(i, mixed) >= contrast { break }
+                a += 0.02
+            }
+            result = min(a, 1)
+        }
+        return result
+    }
+
+    /// What lies under a view in a browser window: its page's color, or the space's empty page. Nil elsewhere.
+    @MainActor static func page(under view: NSView) -> NSColor? {
+        guard let controller = view.window?.windowController as? BrowserWindowController else { return nil }
+        let manager = controller.tabManager
+        return manager.selectedTab?.pageColor ?? EmptyPage.ground(for: manager.currentSpace, isPrivate: manager.isPrivate)
+    }
+}
+
 /// A floating surface (the design's top layer, see Design/DESIGN.md): an opaque surface leaning toward the window's
 /// space (`Brand.Theme.panel`), a crisp hairline edge, one soft small shadow, `Tokens.Radius.panel` corners, and an
 /// eased arrival out of what opened it. Panels that belong to the sidebar (`liftedFrom`) or are tinted (`surfaceTint`)
@@ -542,6 +584,12 @@ class FloatingPanelView: NSView {
     private var usesGlass: Bool {
         guard #available(macOS 26.0, *), arrowX == nil, liftedFrom == nil, surfaceTint == nil, !Tokens.Contrast.isOpaque else { return false }
         return prefersGlass || SpaceInfo.glassPanels || (seeThrough > 0.005 && Brand.Theme.for(self).clearGlass)
+    }
+
+    /// The space is see-through with Clear glass, and the panel has no glass of its own: the clear kind, the space's
+    /// color over it only as thick as the page under it needs (`ClearGlass`).
+    private var isClearChoice: Bool {
+        !prefersGlass && ownGlassTint == nil && seeThrough > 0.005 && Brand.Theme.for(self).clearGlass
     }
 
     /// Liquid Glass whatever the space's See-through (toasts).
@@ -583,9 +631,10 @@ class FloatingPanelView: NSView {
         view.isHidden = false
         view.frame = bounds
         view.cornerRadius = shapeRadius
-        let style: NSGlassEffectView.Style = prefersClearGlass ? .clear : .regular
+        let clear = isClearChoice
+        let style: NSGlassEffectView.Style = prefersClearGlass || clear ? .clear : .regular
         if view.style != style { view.style = style }
-        view.tintColor = ownGlassTint ?? (panelColor ?? Brand.Theme.for(self).panel).withAlphaComponent(cover(solid: glassTintAmount))
+        view.tintColor = ownGlassTint ?? (clear ? nil : (panelColor ?? Brand.Theme.for(self).panel).withAlphaComponent(cover(solid: glassTintAmount)))
     }
 
     var onLayout: (() -> Void)?
@@ -815,7 +864,12 @@ class FloatingPanelView: NSView {
             } else {
                 // The Mac's popover material with the space's panel color thinly over it: native, calm, and opaque
                 // enough that text never fights the page behind. Solid with Reduce Transparency or Increase Contrast.
-                surface.color = (panelColor ?? Brand.Theme.for(self).panel).withAlphaComponent(glassy ? glassWashAmount : Tokens.Contrast.isOpaque ? 1 : cover(solid: 0.88))
+                let color = panelColor ?? Brand.Theme.for(self).panel
+                let wash = glassy && isClearChoice
+                    ? ClearGlass.cover(of: color, over: ClearGlass.page(under: self), ink: Tokens.Color.textPrimary,
+                                       least: ClearGlass.leastCover(seeThrough: seeThrough), in: effectiveAppearance)
+                    : glassWashAmount
+                surface.color = color.withAlphaComponent(glassy ? wash : Tokens.Contrast.isOpaque ? 1 : cover(solid: 0.88))
             }
             surface.layer?.borderColor = cgColor(edgeColor ?? Tokens.Color.panelEdge)
             // Glass draws its own edge.
