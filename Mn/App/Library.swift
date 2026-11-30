@@ -1175,6 +1175,8 @@ final class Library {
             let at = known[Place(parent: parent, name: name)] ?? {
                 var made = BookmarkFolder(name: name)
                 made.parentID = parent
+                // Folders that come over start folded: a sidebar of someone's whole bookmarks opened out is a wall.
+                made.isOpen = false
                 folders.append(made)
                 known[Place(parent: parent, name: name)] = folders.count - 1
                 return folders.count - 1

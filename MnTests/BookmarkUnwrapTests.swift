@@ -15,6 +15,12 @@ struct BookmarkUnwrapTests {
         #expect(out == [["Tools"], [], ["Other"], []])
     }
 
+    @Test func foldersThatComeOverStartFolded() {
+        let folders = Library.filed([UUID(), UUID()], paths: [["Work"], ["Work", "Docs"]], into: [])
+        #expect(folders.count == 2)
+        #expect(folders.allSatisfy { !$0.isOpen })
+    }
+
     @Test func foldersOfOtherNamesStay() {
         let marks = [mark(["Work", "Docs"]), mark(["Personal stuff"])]
         #expect(ChromiumImporter.unwrapped(marks, profile: "Personal").map(\.folders) == [["Work", "Docs"], ["Personal stuff"]])

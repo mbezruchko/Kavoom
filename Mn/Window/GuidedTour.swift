@@ -328,7 +328,10 @@ final class GuidedTour: NSView {
         guard let controller else { return nil }
         let row = controller.tabManager.selectedTab.flatMap { controller.sidebar.list.row(for: $0) }
         switch target {
-        case "newTab": return controller.sidebar.address
+        case "newTab":
+            // With the address above the page, the sidebar's address there is only its buttons at the bar's end, and
+            // the field spans the bar, too wide to ring: the New Tab row, which does what the keys do.
+            return controller.root.topBar.holdsAddress ? controller.sidebar.list.newTabRow : controller.sidebar.address
         case "bar": return controller.commandBar.panelView
         case "pin", "done.newTab", "done.pin": return row ?? controller.sidebar.list
         case "peek": return controller.peek.panelView
@@ -527,7 +530,7 @@ final class GuidedTour: NSView {
         // Out first, so the ring goes where the sidebar is, not where it hides.
         pointsIntoSidebar = !d.isFinal && controller.map { target?.isDescendant(of: $0.sidebar) == true } ?? false
         if pointsIntoSidebar { controller?.root.reveal(true) }
-        if let target, ["pin", "split"].contains(d.target) { scrollIntoSight(target) }
+        if let target, ["pin", "split"].contains(d.target) || target === controller?.sidebar.list.newTabRow { scrollIntoSight(target) }
         let visible = target.flatMap { $0.window != nil ? shownRect(of: $0) : nil }
         let hole = Tutorial.ringRect(visible: visible, outset: Tokens.Tour.ringOutset, within: bounds, margin: ring.lineWidth + Tokens.Space.x1,
                                        roundBelow: Tokens.Tour.ringRoundBelow) ?? .zero
