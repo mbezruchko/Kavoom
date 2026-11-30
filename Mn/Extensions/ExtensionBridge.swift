@@ -187,7 +187,7 @@ final class ExtensionBridge {
 nonisolated struct BridgeError: Error {
     let message: String
     init(_ message: String) { self.message = message }
-    static func unsupported(_ ns: String, _ fn: String) -> BridgeError { BridgeError("\(ns).\(fn) isn't available in Mn") }
+    static func unsupported(_ ns: String, _ fn: String) -> BridgeError { BridgeError("\(ns).\(fn) isn't available in Kavoom") }
 }
 
 /// The script side of the bridge (Resources/Extensions/bridge.js), run before an extension's own code.

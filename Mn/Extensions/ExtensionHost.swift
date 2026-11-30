@@ -962,7 +962,7 @@ final class ExtensionHost: NSObject {
                     }
                 })
             }
-            Toast.show(String(localized: "\(attention.title): in its settings, choose Browser, then Add Browser", comment: "Toast when an extension needs a step in its own app. The placeholder is a title like “Connect 1Password to Mn”. Browser and Add Browser are names in 1Password's settings."), symbol: "exclamationmark.triangle",
+            Toast.show(String(localized: "\(attention.title): in its settings, choose Browser, then Add Browser", comment: "Toast when an extension needs a step in its own app. The placeholder is a title like “Connect 1Password to Kavoom”. Browser and Add Browser are names in 1Password's settings."), symbol: "exclamationmark.triangle",
                        action: open, duration: 6, in: controller)
         }
         // "When you click it": clicking gives it this site from now on.
@@ -1100,13 +1100,13 @@ final class ExtensionHost: NSObject {
     private func askToAddIfStillTurnedAway(for id: String) {
         guard Self.onePasswordTrust.needsAdding() else { return }
         setAttention(Attention(
-            title: String(localized: "Connect 1Password to Mn", comment: "Title of the note shown from the 1Password extension's button until the 1Password app trusts Mn."),
-            message: String(localized: "1. In 1Password, open Settings › Browser.\n2. Click Add Browser and choose Mn.\n3. Come back and click 1Password again.\n\n1Password only works with browsers it trusts, so this is a one-time step.", comment: "Steps in the note from the 1Password extension's button. Keep each step on its own line starting with its number and a period (1. 2. 3.); the line after the blank line is a note. Settings › Browser and Add Browser are names in 1Password."),
+            title: String(localized: "Connect 1Password to Kavoom", comment: "Title of the note shown from the 1Password extension's button until the 1Password app trusts Kavoom."),
+            message: String(localized: "1. In 1Password, open Settings › Browser.\n2. Click Add Browser and choose Kavoom.\n3. Come back and click 1Password again.\n\n1Password only works with browsers it trusts, so this is a one-time step.", comment: "Steps in the note from the 1Password extension's button. Keep each step on its own line starting with its number and a period (1. 2. 3.); the line after the blank line is a note. Settings › Browser and Add Browser are names in 1Password."),
             buttonTitle: String(localized: "Open 1Password", comment: "Button that opens the 1Password app. 1Password is a product name."), appBundleID: "com.1password.1password"), for: id)
         // Shown once a session, instead of a 1Password spinner that never ends.
         if let controller = WindowManager.shared.keyController ?? WindowManager.shared.controllers.first,
            Self.onePasswordTrust.tell() {
-            Toast.show(String(localized: "1Password doesn’t trust Mn yet. In 1Password, go to Settings › Browser › Add Browser and choose Mn.", comment: "Toast when the 1Password app turns Mn away. Settings › Browser › Add Browser are names in 1Password; match 1Password's own translation."),
+            Toast.show(String(localized: "1Password doesn’t trust Kavoom yet. In 1Password, go to Settings › Browser › Add Browser and choose Kavoom.", comment: "Toast when the 1Password app turns Kavoom away. Settings › Browser › Add Browser are names in 1Password; match 1Password's own translation."),
                        symbol: "exclamationmark.triangle", action: (String(localized: "Open 1Password", comment: "Button that opens the 1Password app. 1Password is a product name."), {
                            if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.1password.1password") {
                                NSWorkspace.shared.openApplication(at: app, configuration: .init())
@@ -2071,7 +2071,7 @@ final class NativeMessagingHost {
             guard id == ExtensionStore.onePasswordID, !Self.pointedAtApp,
                   let controller = WindowManager.shared.keyController ?? WindowManager.shared.controllers.first else { return }
             Self.pointedAtApp = true
-            Toast.show(String(localized: "1Password is waiting for you in its app. Unlock it, or allow Mn if it asks.", comment: "Toast when the 1Password extension waits on the 1Password app."),
+            Toast.show(String(localized: "1Password is waiting for you in its app. Unlock it, or allow Kavoom if it asks.", comment: "Toast when the 1Password extension waits on the 1Password app."),
                        symbol: "lock.open", action: (String(localized: "Open 1Password", comment: "Button that opens the 1Password app. 1Password is a product name."), {
                            if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.1password.1password") {
                                NSWorkspace.shared.openApplication(at: app, configuration: .init())

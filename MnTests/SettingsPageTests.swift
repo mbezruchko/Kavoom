@@ -178,7 +178,7 @@ struct SettingsSearchTests {
         let settings = SettingsView(pane: .general)
         for words in ["mcp", "ai", "agent", "automation", "api"] {
             settings.debugFind(words)
-            #expect(settings.debugFound.contains("Let AI apps use Mn"), "“\(words)” should find Let AI apps use Mn")
+            #expect(settings.debugFound.contains("Let AI apps use Kavoom"), "“\(words)” should find Let AI apps use Kavoom")
         }
         settings.debugFind("apple events")
         #expect(settings.debugFound.contains("Allow JavaScript from Apple Events"))

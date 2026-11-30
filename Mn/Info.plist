@@ -48,6 +48,8 @@
 	</array>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleIconName</key>
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
@@ -82,7 +84,7 @@
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>CFBundleURLName</key>
-			<string>Mn web app</string>
+			<string>Kavoom web app</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>mn-webapp</string>
@@ -111,9 +113,9 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Websites you visit can ask to use your camera.</string>
 	<key>NSContactsUsageDescription</key>
-	<string>Mn fills your name, email, phone and address into forms from your own card in Contacts.</string>
+	<string>Kavoom fills your name, email, phone and address into forms from your own card in Contacts.</string>
 	<key>NSDownloadsFolderUsageDescription</key>
-	<string>Mn saves the files you download here.</string>
+	<string>Kavoom saves the files you download here.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>

@@ -168,7 +168,7 @@ enum DownloadHandoff {
             actions: [
                 .deny,
                 .alternate("browser", forDownload
-                    ? String(localized: "Save in Mn", comment: "Button that saves a download in Mn instead of running a download rule.")
+                    ? String(localized: "Save in Kavoom", comment: "Button that saves a download in Kavoom instead of running a download rule.")
                     : String(localized: "Open in Browser", comment: "Button that lets a link stay in the browser instead of running a download rule.")),
                 PermissionAction(id: "handOff", title: String(localized: "Hand Off", comment: "Button that runs the named download rule for a link or download."), isDeny: false, isProminent: true)
             ],

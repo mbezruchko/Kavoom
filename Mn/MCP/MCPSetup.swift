@@ -19,7 +19,7 @@ nonisolated enum MCPSetup {
     /// What to tell an AI app so it connects by itself: where, with which header, and what it may do.
     static func prompt(address: String, token: String) -> String {
         let header = "Authorization: Bearer \(token)"
-        return String(localized: "Connect to Mn, my web browser, as an MCP server. Use the HTTP transport at \(address) and send this header with every request: \(header). It works on this Mac only. Once connected, you can list my tabs, open, read and screenshot pages, and click, type and scroll in them. Mn never lets you use private windows, passwords or its own pages, and I can stop you on any tab. If you can’t add an MCP server yourself, tell me where to add it in your settings.",
-                      comment: "Copied by Copy Prompt in Settings › Automation, to paste into an AI app's chat so it connects to Mn. The first placeholder is the server's address, the second the Authorization header with its key; keep both as they are.")
+        return String(localized: "Connect to Kavoom, my web browser, as an MCP server. Use the HTTP transport at \(address) and send this header with every request: \(header). It works on this Mac only. Once connected, you can list my tabs, open, read and screenshot pages, and click, type and scroll in them. Kavoom never lets you use private windows, passwords or its own pages, and I can stop you on any tab. If you can’t add an MCP server yourself, tell me where to add it in your settings.",
+                      comment: "Copied by Copy Prompt in Settings › Automation, to paste into an AI app's chat so it connects to Kavoom. The first placeholder is the server's address, the second the Authorization header with its key; keep both as they are.")
     }
 }

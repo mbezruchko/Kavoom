@@ -208,7 +208,7 @@ enum Shortcuts {
         if let name = special[Int(scalar.value)] { return name }
         if (NSF1FunctionKey...NSF20FunctionKey).contains(Int(scalar.value)) { return "F\(Int(scalar.value) - NSF1FunctionKey + 1)" }
         if key == " " { return String(localized: "key.space-bar", defaultValue: "Space",
-                                                    comment: "The space bar's name in a keyboard shortcut, like ⌥Space. Not a Mn space.") }
+                                                    comment: "The space bar's name in a keyboard shortcut, like ⌥Space. Not a Kavoom space.") }
         return key.uppercased()
     }
 

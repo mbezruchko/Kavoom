@@ -104,6 +104,6 @@ struct ExtensionContextClaimsTests {
         #expect(context.evaluateScript("__args").toInt32() == 0)
         #expect(context.evaluateScript("__lastError === undefined").toBool())
         context.evaluateScript("var __error = null; chrome.runtime.getContexts({}).catch((e) => { __error = e.message; });")
-        #expect(context.evaluateScript("__error").toString() == "chrome.runtime.getContexts isn't available in Mn")
+        #expect(context.evaluateScript("__error").toString() == "chrome.runtime.getContexts isn't available in Kavoom")
     }
 }

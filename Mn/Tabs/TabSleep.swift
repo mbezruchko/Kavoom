@@ -367,12 +367,12 @@ nonisolated enum SleepMemory {
         if let freed {
             let size = formatted(freed)
             return forEnergy
-                ? String(localized: "Asleep to save energy. Freed about \(size).", comment: "Under a sleeping tab's title in its hover card, or its tooltip: Mn put it to sleep because it used a lot of energy in the background. The size is how much memory that gave back, like 180 MB.")
-                : String(localized: "Asleep to save memory. Freed about \(size).", comment: "Under a sleeping tab's title in its hover card, or its tooltip: Mn put it to sleep because it wasn't used for a while or the Mac was low on memory. The size is how much memory that gave back, like 180 MB.")
+                ? String(localized: "Asleep to save energy. Freed about \(size).", comment: "Under a sleeping tab's title in its hover card, or its tooltip: Kavoom put it to sleep because it used a lot of energy in the background. The size is how much memory that gave back, like 180 MB.")
+                : String(localized: "Asleep to save memory. Freed about \(size).", comment: "Under a sleeping tab's title in its hover card, or its tooltip: Kavoom put it to sleep because it wasn't used for a while or the Mac was low on memory. The size is how much memory that gave back, like 180 MB.")
         }
         return forEnergy
-            ? String(localized: "Asleep to save energy.", comment: "Under a sleeping tab's title in its hover card, or its tooltip: Mn put it to sleep because it used a lot of energy in the background.")
-            : String(localized: "Asleep to save memory.", comment: "Under a sleeping tab's title in its hover card, or its tooltip: Mn put it to sleep because it wasn't used for a while or the Mac was low on memory.")
+            ? String(localized: "Asleep to save energy.", comment: "Under a sleeping tab's title in its hover card, or its tooltip: Kavoom put it to sleep because it used a lot of energy in the background.")
+            : String(localized: "Asleep to save memory.", comment: "Under a sleeping tab's title in its hover card, or its tooltip: Kavoom put it to sleep because it wasn't used for a while or the Mac was low on memory.")
     }
 }
 

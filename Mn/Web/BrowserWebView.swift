@@ -196,7 +196,7 @@ final class BrowserWebView: WKWebView {
             switch item.identifier?.rawValue {
             case "WKMenuItemIdentifierOpenLinkInNewWindow":
                 item.title = String(localized: "Open Link in New Tab", comment: "Item in a page's right-click menu.")
-                let peek = NSMenuItem(title: String(localized: "Open Link in Peek", comment: "Item in a page's right-click menu. Peek is Mn's preview of a link over the page."), action: #selector(openInPeek(_:)), keyEquivalent: "")
+                let peek = NSMenuItem(title: String(localized: "Open Link in Peek", comment: "Item in a page's right-click menu. Peek is Kavoom's preview of a link over the page."), action: #selector(openInPeek(_:)), keyEquivalent: "")
                 peek.target = self
                 peek.representedObject = item
                 if let index = menu.items.firstIndex(of: item) { menu.insertItem(peek, at: index + 1) }

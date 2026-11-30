@@ -411,8 +411,8 @@ final class ImportView: NSView {
                                               comment: "Import window when some things came over and others hit a problem, which the rows below explain.")
                                      : String(localized: "What stopped it is below, with a way to fix it.", comment: "Import window when nothing came over because of a problem."))
             : passwords > 0
-            ? String(localized: "Your passwords are saved in Mn, in your Mac’s Keychain, and sync with iCloud Keychain. Find them in Mn › Passwords.",
-                     comment: "Import window when the import is done. Mn › Passwords is the menu item's path; Keychain and iCloud Keychain are Apple's names.")
+            ? String(localized: "Your passwords are saved in Kavoom, in your Mac’s Keychain, and sync with iCloud Keychain. Find them in Kavoom › Passwords.",
+                     comment: "Import window when the import is done. Kavoom › Passwords is the menu item's path; Keychain and iCloud Keychain are Apple's names.")
             : signedIn > 0 ? String(localized: "You’re signed in to your sites here too, and everything else is in your sidebar. You can bring more over anytime from Settings.",
                                     comment: "Import window when the import is done and sign-ins came over.")
             // Extensions are by the address, not in the sidebar.
@@ -821,7 +821,7 @@ private final class SourceRow: InteractiveView, ImportListItem {
                                 button?.isEnabled = false
                             } else {
                                 // Not a dead end: say so, and take you to the file to delete it yourself.
-                                self?.detail.stringValue += "\n" + String(localized: "Mn couldn’t move it to the Trash. Show it in Finder and delete it there.",
+                                self?.detail.stringValue += "\n" + String(localized: "Kavoom couldn’t move it to the Trash. Show it in Finder and delete it there.",
                                                                                      comment: "Import window, when the exported passwords file couldn't be moved to the Trash.")
                                 button?.title = String(localized: "Show in Finder", comment: "Button in the Import window: show the exported passwords file in Finder.")
                                 button?.onClick = { _ in NSWorkspace.shared.activateFileViewerSelecting([exportFile]) }
@@ -1074,9 +1074,9 @@ private final class ImportHero: NSView {
             caption.stringValue = String(localized: "Nothing came over", comment: "Under “Not yet” when an import finishes with a problem.")
             detail.stringValue = ""
         } else {
-            setCount(String(localized: "All set", comment: "Shown large when an import finishes and everything was already in Mn."), size: 44)
-            caption.stringValue = String(localized: "Nothing new to bring over", comment: "Under “All set” when an import finishes and everything was already in Mn.")
-            detail.stringValue = String(localized: "Everything was already here.", comment: "Under “All set” when an import finishes and everything was already in Mn.")
+            setCount(String(localized: "All set", comment: "Shown large when an import finishes and everything was already in Kavoom."), size: 44)
+            caption.stringValue = String(localized: "Nothing new to bring over", comment: "Under “All set” when an import finishes and everything was already in Kavoom.")
+            detail.stringValue = String(localized: "Everything was already here.", comment: "Under “All set” when an import finishes and everything was already in Kavoom.")
         }
         needsLayout = true
         layoutSubtreeIfNeeded()

@@ -242,13 +242,13 @@ enum ProxyRules {
             }
             guard let first = servers.first else { throw BridgeError("fixed_servers needs a proxy server") }
             guard servers.allSatisfy({ $0 == first }) else {
-                throw BridgeError("Mn uses one proxy server for all addresses: give singleProxy, or the same server for each scheme")
+                throw BridgeError("Kavoom uses one proxy server for all addresses: give singleProxy, or the same server for each scheme")
             }
             return .fixed(first, excluded: excludedDomains(rules["bypassList"] as? [String] ?? []))
         case "pac_script":
-            throw BridgeError("Mn can't run proxy auto-config (PAC) scripts: WebKit takes fixed proxy servers only")
+            throw BridgeError("Kavoom can't run proxy auto-config (PAC) scripts: WebKit takes fixed proxy servers only")
         case "auto_detect":
-            throw BridgeError("Mn can't detect proxies on its own: use \"system\" for the Mac's network settings")
+            throw BridgeError("Kavoom can't detect proxies on its own: use \"system\" for the Mac's network settings")
         default:
             throw BridgeError("Invalid proxy mode")
         }
@@ -258,7 +258,7 @@ enum ProxyRules {
     static func server(_ object: [String: Any]) throws -> ProxyServer {
         let scheme = (object.string("scheme") ?? "http").lowercased()
         guard let kind = ProxyServer.Kind(rawValue: scheme) else {
-            throw BridgeError("Mn doesn't support \(scheme) proxies: use http, https or socks5")
+            throw BridgeError("Kavoom doesn't support \(scheme) proxies: use http, https or socks5")
         }
         let host = (object.string("host") ?? "").trimmingCharacters(in: .whitespaces)
         // An IPv6 address may come in brackets, as in an address.

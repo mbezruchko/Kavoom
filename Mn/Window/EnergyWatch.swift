@@ -234,7 +234,7 @@ final class EnergyWatch {
             }
         }
         let site = Self.site(of: url)
-        Toast.show(String(localized: "A tab on \(site) was using a lot of energy, so it’s asleep now", comment: "Toast after Mn put a background tab to sleep because it used a lot of energy. The site is a domain, like example.com. The tab wakes when you open it."),
+        Toast.show(String(localized: "A tab on \(site) was using a lot of energy, so it’s asleep now", comment: "Toast after Kavoom put a background tab to sleep because it used a lot of energy. The site is a domain, like example.com. The tab wakes when you open it."),
                    symbol: "bolt", action: Self.showTab(first, in: controller), duration: 12, closes: true, in: controller)
     }
 

@@ -8,7 +8,7 @@ enum SaveFailure {
         if error.domain == NSCocoaErrorDomain {
             switch error.code {
             case NSFileWriteOutOfSpaceError: return String(localized: "Not enough space on your Mac", comment: "Why a file couldn't be saved, said after what failed, like “Couldn’t save the page. Not enough space on your Mac.”")
-            case NSFileWriteNoPermissionError: return String(localized: "Mn isn’t allowed to save in that folder", comment: "Why a file couldn't be saved, said after what failed, like “Couldn’t save the page. Not enough space on your Mac.”")
+            case NSFileWriteNoPermissionError: return String(localized: "Kavoom isn’t allowed to save in that folder", comment: "Why a file couldn't be saved, said after what failed, like “Couldn’t save the page. Not enough space on your Mac.”")
             case NSFileWriteVolumeReadOnlyError: return String(localized: "That disk can’t be written to", comment: "Why a file couldn't be saved, said after what failed, like “Couldn’t save the page. Not enough space on your Mac.”")
             default: break
             }
@@ -17,7 +17,7 @@ enum SaveFailure {
         let posix = [error, error.userInfo[NSUnderlyingErrorKey] as? NSError].compactMap { $0 }.first { $0.domain == NSPOSIXErrorDomain }?.code
         switch posix.map(Int32.init) {
         case ENOSPC, EDQUOT: return String(localized: "Not enough space on your Mac", comment: "Why a file couldn't be saved, said after what failed, like “Couldn’t save the page. Not enough space on your Mac.”")
-        case EACCES, EPERM: return String(localized: "Mn isn’t allowed to save in that folder", comment: "Why a file couldn't be saved, said after what failed, like “Couldn’t save the page. Not enough space on your Mac.”")
+        case EACCES, EPERM: return String(localized: "Kavoom isn’t allowed to save in that folder", comment: "Why a file couldn't be saved, said after what failed, like “Couldn’t save the page. Not enough space on your Mac.”")
         case EROFS: return String(localized: "That disk can’t be written to", comment: "Why a file couldn't be saved, said after what failed, like “Couldn’t save the page. Not enough space on your Mac.”")
         case EBUSY, ETXTBSY: return String(localized: "Another app is using the file", comment: "Why a file couldn't be saved, said after what failed, like “Couldn’t save the page. Not enough space on your Mac.”")
         default: return nil

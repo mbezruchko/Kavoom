@@ -118,7 +118,7 @@
       for (const region of root.querySelectorAll('[aria-live]')) {
         const walker = document.createTreeWalker(region, NodeFilter.SHOW_TEXT);
         for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-          if (text.data.includes(removed.name) && text.data.includes('Chrome')) text.data = text.data.replace(/Chrome/g, 'Mn');
+          if (text.data.includes(removed.name) && text.data.includes('Chrome')) text.data = text.data.replace(/Chrome/g, 'Kavoom');
         }
       }
     }

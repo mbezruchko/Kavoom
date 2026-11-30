@@ -6,11 +6,11 @@ import AppKit
 /// or anything you typed. It's written to a file you can read first, and goes nowhere until you send it.
 @MainActor
 enum ProblemReport {
-    nonisolated static let file = CrashReports.folder.appendingPathComponent("Mn Problem Report.txt")
+    nonisolated static let file = CrashReports.folder.appendingPathComponent("\(Brand.name) Problem Report.txt")
 
     static func show(in controller: BrowserWindowController) {
         ConfirmSheet.choose(in: controller.root.overlay, title: String(localized: "Report a Problem", comment: "Title of the Report a Problem sheet."),
-                            message: String(localized: "Mn writes a short report for your email: its version, your Mac, what went wrong lately and on which sites, and crash and freeze reports. Never the pages’ addresses, your tabs or history. Show Report lets you read it first.",
+                            message: String(localized: "Kavoom writes a short report for your email: its version, your Mac, what went wrong lately and on which sites, and crash and freeze reports. Never the pages’ addresses, your tabs or history. Show Report lets you read it first.",
                                             comment: "Message of the Report a Problem sheet. “Show Report” is the sheet's other button."),
                             confirmTitle: String(localized: "Email Report", comment: "Button of the Report a Problem sheet."),
                             alternateTitle: String(localized: "Show Report", comment: "Button of the Report a Problem sheet: shows the report in Finder.")) { choice in
@@ -43,14 +43,14 @@ enum ProblemReport {
             + "\n\n\n" + Feedback.versions
         if let mail = NSSharingService(named: .composeEmail) {
             mail.recipients = Feedback.address.map { [$0] } ?? []
-            mail.subject = "Mn problem report"
+            mail.subject = "\(Brand.name) problem report"
             let items: [Any] = [body] + attachments
             if mail.canPerform(withItems: items) { mail.perform(withItems: items); return }
         }
         var parts = URLComponents()
         parts.scheme = "mailto"
         parts.path = Feedback.address ?? ""
-        parts.queryItems = [URLQueryItem(name: "subject", value: "Mn problem report"), URLQueryItem(name: "body", value: body)]
+        parts.queryItems = [URLQueryItem(name: "subject", value: "\(Brand.name) problem report"), URLQueryItem(name: "body", value: body)]
         if let url = parts.url { NSWorkspace.shared.open(url) }
         NSWorkspace.shared.activateFileViewerSelecting([report])
         Toast.show(String(localized: "Attach the report from Finder to your email", comment: "Toast after the problem report email opens; the report is shown in Finder."),
@@ -71,10 +71,10 @@ enum ProblemReport {
 
     /// Everything but the crash reports: versions, the Mac, what's open and the settings that matter.
     static var openNow: String {
-        var lines = ["Mn problem report", "Written \(Date().formatted(date: .abbreviated, time: .standard))", ""]
+        var lines = ["\(Brand.name) problem report", "Written \(Date().formatted(date: .abbreviated, time: .standard))", ""]
         lines.append(Feedback.versions.trimmingCharacters(in: .whitespacesAndNewlines))
         lines.append("Mac: \(systemValue("hw.model") ?? "unknown"), \(ProcessInfo.processInfo.physicalMemory / 1_073_741_824) GB memory, \(ProcessInfo.processInfo.activeProcessorCount) cores")
-        lines.append("Mn running for \(Duration.seconds(ProcessInfo.processInfo.systemUptime - launchUptime).formatted(.units(allowed: [.hours, .minutes], width: .wide)))")
+        lines.append("\(Brand.name) running for \(Duration.seconds(ProcessInfo.processInfo.systemUptime - launchUptime).formatted(.units(allowed: [.hours, .minutes], width: .wide)))")
 
         let controllers = WindowManager.shared.controllers
         let tabs = WindowManager.shared.openTabs
@@ -105,13 +105,13 @@ enum ProblemReport {
     /// What went wrong lately, newest last: the heart of the report.
     nonisolated static var recent: String {
         let lines = Diagnostics.lines()
-        return (["", "What happened recently"] + (lines.isEmpty ? ["Nothing went wrong that Mn noticed"] : lines))
+        return (["", "What happened recently"] + (lines.isEmpty ? ["Nothing went wrong that \(Brand.name) noticed"] : lines))
             .joined(separator: "\n") + "\n"
     }
 
     /// The latest errors in the extensions log, when there are any: an extension that stalls usually says why there.
     nonisolated static var extensionLog: String {
-        let name = Bundle.main.bundleIdentifier?.hasSuffix(".dev") == true ? "Mn Dev" : "Mn"
+        let name = Bundle.main.bundleIdentifier?.hasSuffix(".dev") == true ? "\(Brand.name) Dev" : Brand.name
         let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/\(name)/extensions.log")
         guard let text = try? String(contentsOf: url, encoding: .utf8), !text.isEmpty else { return "" }
         // Its errors only: the comings and goings of a password manager's connection are noise here.
@@ -125,7 +125,7 @@ enum ProblemReport {
     /// What the main thread was running in Mn's last few freezes, when there were any.
     nonisolated static var freezes: String {
         let text = Freezes.recentStacks.trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? "" : "\nWhat was running when Mn froze, latest last\n" + text + "\n"
+        return text.isEmpty ? "" : "\nWhat was running when \(Brand.name) froze, latest last\n" + text + "\n"
     }
 
     /// The crash and freeze reports kept on this Mac, read from disk.

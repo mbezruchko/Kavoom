@@ -34,7 +34,7 @@
       note(name);
       const callback = typeof args[args.length - 1] === 'function' ? args[args.length - 1] : null;
       if (callback) { setTimeout(() => { try { callback(); } catch (e) { console.error(e); } }, 0); return undefined; }
-      return Promise.reject(new Error(`${name} isn't available in Mn`));
+      return Promise.reject(new Error(`${name} isn't available in Kavoom`));
     };
     const event = () => ({
       addListener() {}, removeListener() {}, hasListener: () => false, hasListeners: () => false,

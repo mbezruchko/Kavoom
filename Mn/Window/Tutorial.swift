@@ -47,7 +47,7 @@ enum Tutorial {
                  keys: ["⇧", String(localized: "Click", comment: "A key in the getting-started guide, after ⇧: click with the mouse or trackpad.")],
                  note: String(localized: "Here’s an article to try it on", comment: "Under a step's title in the getting-started guide, a card in the window."),
                  done: String(localized: "That’s Peek", comment: "Said once a step is done in the getting-started guide, a card in the window."),
-                 doneNote: String(localized: "A quick look, without losing your place", comment: "Under what's said once a step is done, in the getting-started guide, a card in the window. Peek is a Mn feature's name.")),
+                 doneNote: String(localized: "A quick look, without losing your place", comment: "Under what's said once a step is done, in the getting-started guide, a card in the window. Peek is a Kavoom feature's name.")),
             Task(id: "overview",
                  title: String(localized: "See all your tabs", comment: "A step's title in the getting-started guide, a card in the window."),
                  keys: overviewKeys,

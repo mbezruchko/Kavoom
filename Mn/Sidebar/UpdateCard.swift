@@ -14,9 +14,9 @@ final class UpdateCard: InteractiveView {
     /// Version and amount under the title: section label size, regular, secondary ink.
     private static var detailFont: NSFont { .systemFont(ofSize: Tokens.Sidebar.labelText) }
     private static var amountFont: NSFont { .monospacedDigitSystemFont(ofSize: Tokens.Sidebar.labelText, weight: .regular) }
-    let restartButton = RestartPill(title: String(localized: "Restart", comment: "Button that restarts Mn into an update that's ready: on the sidebar's update card, in a toast and in Settings › General."))
+    let restartButton = RestartPill(title: String(localized: "Restart", comment: "Button that restarts Kavoom into an update that's ready: on the sidebar's update card, in a toast and in Settings › General."))
     /// Last, where a tab row's close is.
-    let hideButton = TabRowView.rowButton("xmark", toolTip: String(localized: "Not Now", comment: "Tooltip and VoiceOver action of the close button on the sidebar's update card: puts the card away; the update installs when Mn quits."))
+    let hideButton = TabRowView.rowButton("xmark", toolTip: String(localized: "Not Now", comment: "Tooltip and VoiceOver action of the close button on the sidebar's update card: puts the card away; the update installs when Kavoom quits."))
     var onRestart: (() -> Void)?
     var onHide: (() -> Void)?
     /// Over the page with the sidebar hidden: the panel is its background, so no field of its own.
@@ -72,15 +72,15 @@ final class UpdateCard: InteractiveView {
             title.stringValue = String(localized: "Downloading update", comment: "Title of the sidebar's update card while an update you asked for downloads.")
             amount.stringValue = total > 0 ? Self.amount(received, of: total) : ""
             bar.share = state.share
-            sentence = String(localized: "Downloading Mn \(text)…", comment: "VoiceOver label of the sidebar's update card while an update downloads. The placeholder is the version.")
+            sentence = String(localized: "Downloading Kavoom \(text)…", comment: "VoiceOver label of the sidebar's update card while an update downloads. The placeholder is the version.")
         case .preparing:
             title.stringValue = String(localized: "Preparing update", comment: "Title of the sidebar's update card once an update has downloaded, while it's unpacked and checked.")
             amount.stringValue = ""
             bar.share = nil
-            sentence = String(localized: "Preparing Mn \(text)…", comment: "VoiceOver label of the sidebar's update card while a downloaded update is unpacked and checked. The placeholder is the version.")
+            sentence = String(localized: "Preparing Kavoom \(text)…", comment: "VoiceOver label of the sidebar's update card while a downloaded update is unpacked and checked. The placeholder is the version.")
         case .ready:
             title.stringValue = String(localized: "Update ready", comment: "The sidebar's card for an update that's downloaded and ready: Restart installs it.")
-            sentence = String(localized: "Mn \(text) is ready. Restart to update.", comment: "Tooltip and VoiceOver label of the sidebar's update card. The placeholder is the version.")
+            sentence = String(localized: "Kavoom \(text) is ready. Restart to update.", comment: "Tooltip and VoiceOver label of the sidebar's update card. The placeholder is the version.")
         }
         let ready = state.isReady
         amount.isHidden = ready || amount.stringValue.isEmpty

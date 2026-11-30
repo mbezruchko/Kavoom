@@ -158,142 +158,142 @@ nonisolated enum CompatibilityText {
         switch key {
         case "extension.limit.tabGroups":
             return String(localized: "extension.limit.tabGroups", defaultValue: "Tab groups",
-                          comment: "A Chrome extension feature Mn cannot provide: grouping tabs.")
+                          comment: "A Chrome extension feature Kavoom cannot provide: grouping tabs.")
         case "extension.limit.tabActions":
             return String(localized: "extension.limit.tabActions", defaultValue: "Some tab actions",
-                          comment: "A Chrome extension feature Mn cannot provide: splitting tabs and other tab actions beyond opening and switching.")
+                          comment: "A Chrome extension feature Kavoom cannot provide: splitting tabs and other tab actions beyond opening and switching.")
         case "extension.limit.tabHousekeeping":
             return String(localized: "extension.limit.tabHousekeeping", defaultValue: "Discarding and highlighting tabs",
-                          comment: "A Chrome extension feature Mn cannot provide: discarding tabs to save memory and highlighting a set of tabs.")
+                          comment: "A Chrome extension feature Kavoom cannot provide: discarding tabs to save memory and highlighting a set of tabs.")
         case "extension.limit.windowsPopup":
             return String(localized: "extension.limit.windowsPopup", defaultValue: "Popup windows",
-                          comment: "A Chrome extension feature Mn limits: extension windows opened as popups.")
+                          comment: "A Chrome extension feature Kavoom limits: extension windows opened as popups.")
         case "extension.limit.runtime":
-            return String(localized: "extension.limit.runtime", defaultValue: "Restarting Mn",
-                          comment: "A Chrome extension feature Mn cannot provide: restarting the browser or reading its package folder.")
+            return String(localized: "extension.limit.runtime", defaultValue: "Restarting Kavoom",
+                          comment: "A Chrome extension feature Kavoom cannot provide: restarting the browser or reading its package folder.")
         case "extension.limit.runtimeContexts":
             return String(localized: "extension.limit.runtimeContexts", defaultValue: "Open pages (background, popup, side panel and offscreen only; no tabs, subframes, developer tools or document IDs)",
-                          comment: "A Chrome extension feature Mn limits: runtime.getContexts reports background, popup, side panel and offscreen contexts only; tabs, subframes, developer tools and real document IDs are not reported.")
+                          comment: "A Chrome extension feature Kavoom limits: runtime.getContexts reports background, popup, side panel and offscreen contexts only; tabs, subframes, developer tools and real document IDs are not reported.")
         case "extension.limit.backgroundPage":
             return String(localized: "extension.limit.backgroundPage", defaultValue: "The background page (Manifest V2 only; Manifest V3 pages get “You do not have a background page.”)",
-                          comment: "A Chrome extension feature Mn limits: runtime.getBackgroundPage answers Manifest V2 only; a Manifest V3 page gets “You do not have a background page.” A Manifest V3 worker keeps WebKit's member, visible rather than absent.")
+                          comment: "A Chrome extension feature Kavoom limits: runtime.getBackgroundPage answers Manifest V2 only; a Manifest V3 page gets “You do not have a background page.” A Manifest V3 worker keeps WebKit's member, visible rather than absent.")
         case "extension.limit.action":
             return String(localized: "extension.limit.action", defaultValue: "Toolbar button settings",
-                          comment: "A Chrome extension feature Mn limits: badge text color and toolbar button settings.")
+                          comment: "A Chrome extension feature Kavoom limits: badge text color and toolbar button settings.")
         case "extension.limit.notifications":
             return String(localized: "extension.limit.notifications", defaultValue: "Notifications",
-                          comment: "A Chrome extension feature Mn limits: notification buttons and settings.")
+                          comment: "A Chrome extension feature Kavoom limits: notification buttons and settings.")
         case "extension.limit.sidePanel":
             return String(localized: "extension.limit.sidePanel", defaultValue: "Side panel",
-                          comment: "A Chrome extension feature Mn limits: the side panel's layout and open/close events.")
+                          comment: "A Chrome extension feature Kavoom limits: the side panel's layout and open/close events.")
         case "extension.limit.systemDisplay":
             return String(localized: "extension.limit.systemDisplay", defaultValue: "Display information",
-                          comment: "A Chrome extension feature Mn limits: changing display settings.")
+                          comment: "A Chrome extension feature Kavoom limits: changing display settings.")
         case "extension.limit.power":
             return String(localized: "extension.limit.power", defaultValue: "Keeping your Mac awake",
-                          comment: "A Chrome extension feature Mn limits: reporting activity to keep the Mac awake.")
+                          comment: "A Chrome extension feature Kavoom limits: reporting activity to keep the Mac awake.")
         case "extension.limit.signIn":
             return String(localized: "extension.limit.signIn", defaultValue: "Signing in with your account",
-                          comment: "A Chrome extension feature Mn limits: Chrome's own Google account sign-in.")
+                          comment: "A Chrome extension feature Kavoom limits: Chrome's own Google account sign-in.")
         case "extension.limit.bookmarks":
             return String(localized: "extension.limit.bookmarks", defaultValue: "Your bookmarks",
-                          comment: "A Chrome extension feature Mn limits: bookmark import and reorder events.")
+                          comment: "A Chrome extension feature Kavoom limits: bookmark import and reorder events.")
         case "extension.limit.downloads":
             return String(localized: "extension.limit.downloads", defaultValue: "Downloads",
-                          comment: "A Chrome extension feature Mn limits: the download shelf, danger prompts and filename events.")
+                          comment: "A Chrome extension feature Kavoom limits: the download shelf, danger prompts and filename events.")
         case "extension.limit.tabCapture":
             return String(localized: "extension.limit.tabCapture", defaultValue: "Recording tabs",
-                          comment: "A Chrome extension feature Mn limits: tab video capture; audio is captured.")
+                          comment: "A Chrome extension feature Kavoom limits: tab video capture; audio is captured.")
         case "extension.limit.tabVideoCapture":
             return String(localized: "extension.limit.tabVideoCapture", defaultValue: "Tab video capture",
-                          comment: "A Chrome extension feature Mn cannot provide: recording a tab's video; audio capture works.")
+                          comment: "A Chrome extension feature Kavoom cannot provide: recording a tab's video; audio capture works.")
         case "extension.limit.cookies":
             return String(localized: "extension.limit.cookies", defaultValue: "Cookie details",
-                          comment: "A Chrome extension feature Mn limits: cookie partition keys.")
+                          comment: "A Chrome extension feature Kavoom limits: cookie partition keys.")
         case "extension.limit.cookiePartitions":
             return String(localized: "extension.limit.cookiePartitions", defaultValue: "Cookie partition details",
-                          comment: "A Chrome extension feature Mn cannot provide: reading a cookie's partition key.")
+                          comment: "A Chrome extension feature Kavoom cannot provide: reading a cookie's partition key.")
         case "extension.limit.hostAccessRequests":
             return String(localized: "extension.limit.hostAccessRequests", defaultValue: "Site access requests",
-                          comment: "A Chrome extension feature Mn cannot provide: asking for host access at runtime.")
+                          comment: "A Chrome extension feature Kavoom cannot provide: asking for host access at runtime.")
         case "extension.limit.storage":
             return String(localized: "extension.limit.storage", defaultValue: "Stored extension settings",
-                          comment: "A Chrome extension feature Mn emulates: managed extension storage.")
+                          comment: "A Chrome extension feature Kavoom emulates: managed extension storage.")
         case "extension.limit.storageSync":
             return String(localized: "extension.limit.storageSync", defaultValue: "Settings synced between Macs",
-                          comment: "A Chrome extension feature Mn limits: storage.sync keeps its settings on this Mac instead of syncing them.")
+                          comment: "A Chrome extension feature Kavoom limits: storage.sync keeps its settings on this Mac instead of syncing them.")
         case "extension.limit.localScripts":
             return String(localized: "extension.limit.localScripts", defaultValue: "Scripts on local files",
-                          comment: "A Chrome extension feature Mn limits: registered content scripts that name file: pages.")
+                          comment: "A Chrome extension feature Kavoom limits: registered content scripts that name file: pages.")
         case "extension.limit.blockingRules":
             return String(localized: "extension.limit.blockingRules", defaultValue: "Blocking rules",
-                          comment: "A Chrome extension feature Mn limits: switching individual network rules on and off.")
+                          comment: "A Chrome extension feature Kavoom limits: switching individual network rules on and off.")
         case "extension.limit.staticRuleChanges":
             return String(localized: "extension.limit.staticRuleChanges", defaultValue: "Changes to static blocking rules",
-                          comment: "A Chrome extension feature Mn cannot provide: switching individual static rules on and off with declarativeNetRequest.updateStaticRules.")
+                          comment: "A Chrome extension feature Kavoom cannot provide: switching individual static rules on and off with declarativeNetRequest.updateStaticRules.")
         case "extension.limit.matchedRuleDebugging":
             return String(localized: "extension.limit.matchedRuleDebugging", defaultValue: "Matched-rule debugging",
-                          comment: "A Chrome extension feature Mn cannot provide: seeing which blocking rules matched a request.")
+                          comment: "A Chrome extension feature Kavoom cannot provide: seeing which blocking rules matched a request.")
         case "extension.limit.webRequestBlocking":
             return String(localized: "extension.limit.webRequestBlocking", defaultValue: "Blocking requests the old way",
-                          comment: "A Chrome extension feature Mn cannot provide: blocking web requests with webRequest.")
+                          comment: "A Chrome extension feature Kavoom cannot provide: blocking web requests with webRequest.")
         case "extension.limit.languageDetection":
             return String(localized: "extension.limit.languageDetection", defaultValue: "Language detection",
-                          comment: "A Chrome extension feature Mn cannot provide: i18n.detectLanguage.")
+                          comment: "A Chrome extension feature Kavoom cannot provide: i18n.detectLanguage.")
         case "extension.limit.legacyExtension":
             return String(localized: "extension.limit.legacyExtension", defaultValue: "Legacy extension APIs",
                           comment: "A Chrome extension feature Chrome removed: the old chrome.extension namespace.")
         case "extension.limit.sessions":
             return String(localized: "extension.limit.sessions", defaultValue: "Closed tabs and sessions",
-                          comment: "A Chrome extension feature Mn cannot provide: the sessions API.")
+                          comment: "A Chrome extension feature Kavoom cannot provide: the sessions API.")
         case "extension.limit.search":
             return String(localized: "extension.limit.search", defaultValue: "Search settings",
-                          comment: "A Chrome extension feature Mn cannot provide: the search API.")
+                          comment: "A Chrome extension feature Kavoom cannot provide: the search API.")
         case "extension.limit.debugger":
             return String(localized: "extension.limit.debugger", defaultValue: "Debugging pages",
-                          comment: "A Chrome extension feature Mn cannot provide: the debugger API.")
+                          comment: "A Chrome extension feature Kavoom cannot provide: the debugger API.")
         case "extension.limit.fontSettings":
             return String(localized: "extension.limit.fontSettings", defaultValue: "Font settings",
-                          comment: "A Chrome extension feature Mn cannot provide: the fontSettings API.")
+                          comment: "A Chrome extension feature Kavoom cannot provide: the fontSettings API.")
         case "extension.limit.privacySettings":
             return String(localized: "extension.limit.privacySettings", defaultValue: "Privacy settings",
-                          comment: "A Chrome extension feature Mn cannot provide: changing the browser's privacy settings.")
+                          comment: "A Chrome extension feature Kavoom cannot provide: changing the browser's privacy settings.")
         case "extension.limit.management":
             return String(localized: "extension.limit.management", defaultValue: "Managing other extensions",
-                          comment: "A Chrome extension feature Mn limits: listing and changing other extensions.")
+                          comment: "A Chrome extension feature Kavoom limits: listing and changing other extensions.")
         case "extension.limit.pageCapture":
             return String(localized: "extension.limit.pageCapture", defaultValue: "Saving pages",
-                          comment: "A Chrome extension feature Mn cannot provide: saving a page as MHTML.")
+                          comment: "A Chrome extension feature Kavoom cannot provide: saving a page as MHTML.")
         case "extension.limit.desktopCapture":
             return String(localized: "extension.limit.desktopCapture", defaultValue: "Recording your screen",
-                          comment: "A Chrome extension feature Mn cannot provide: the desktopCapture API.")
+                          comment: "A Chrome extension feature Kavoom cannot provide: the desktopCapture API.")
         case "extension.limit.addressBarKeyword":
             return String(localized: "extension.limit.addressBarKeyword", defaultValue: "Address bar keyword",
-                          comment: "A Chrome extension feature Mn cannot provide: an omnibox keyword.")
+                          comment: "A Chrome extension feature Kavoom cannot provide: an omnibox keyword.")
         case "extension.limit.publicSuffix":
             return String(localized: "extension.limit.publicSuffix", defaultValue: "Domain names",
-                          comment: "A Chrome extension feature Mn cannot provide: the publicSuffix API.")
+                          comment: "A Chrome extension feature Kavoom cannot provide: the publicSuffix API.")
         case "extension.limit.devtools":
             return String(localized: "extension.limit.devtools", defaultValue: "Developer tools",
-                          comment: "A Chrome extension feature Mn cannot provide: extension DevTools panels.")
+                          comment: "A Chrome extension feature Kavoom cannot provide: extension DevTools panels.")
         case "extension.limit.contentSettings":
             return String(localized: "extension.limit.contentSettings", defaultValue: "Content settings",
-                          comment: "A Chrome extension feature Mn cannot provide: the contentSettings API.")
+                          comment: "A Chrome extension feature Kavoom cannot provide: the contentSettings API.")
         case "extension.limit.readingList":
             return String(localized: "extension.limit.readingList", defaultValue: "Reading list",
-                          comment: "A Chrome extension feature Mn cannot provide: the readingList API.")
+                          comment: "A Chrome extension feature Kavoom cannot provide: the readingList API.")
         case "extension.limit.tts":
             return String(localized: "extension.limit.tts", defaultValue: "Reading aloud",
-                          comment: "A Chrome extension feature Mn limits: extensions that are themselves a text-to-speech engine.")
+                          comment: "A Chrome extension feature Kavoom limits: extensions that are themselves a text-to-speech engine.")
         case "extension.limit.geolocation":
             return String(localized: "extension.limit.geolocation", defaultValue: "Your location",
-                          comment: "A Chrome extension feature Mn cannot provide: the geolocation permission.")
+                          comment: "A Chrome extension feature Kavoom cannot provide: the geolocation permission.")
         case "extension.limit.clipboardRead":
             return String(localized: "extension.limit.clipboardRead", defaultValue: "Reading what you copy",
-                          comment: "A Chrome extension feature Mn cannot provide: reading the clipboard.")
+                          comment: "A Chrome extension feature Kavoom cannot provide: reading the clipboard.")
         case "extension.limit.proxyScripts":
             return String(localized: "extension.limit.proxyScripts", defaultValue: "Proxy scripts (PAC)",
-                          comment: "A Chrome extension feature Mn cannot provide: proxy auto-config scripts, which choose a proxy for each site.")
+                          comment: "A Chrome extension feature Kavoom cannot provide: proxy auto-config scripts, which choose a proxy for each site.")
         case "extension.limit.deprecatedChannel":
             return String(localized: "extension.limit.deprecatedChannel", defaultValue: "Deprecated Google APIs",
                           comment: "A Chrome extension feature Chrome removed: its old Google messaging channels.")

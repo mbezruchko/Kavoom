@@ -2063,7 +2063,7 @@ final class MenuPanel: FloatingPanelView {
             setAccessibilityRole(.menuItem)
             setAccessibilityLabel(item.title)
             if !item.shortcut.isEmpty { setAccessibilityHelp(item.shortcut) }
-            setAccessibilityValue(item.isChecked ? String(localized: "selected", comment: "What VoiceOver says after a checked item in one of Mn's menus.") : nil)
+            setAccessibilityValue(item.isChecked ? String(localized: "selected", comment: "What VoiceOver says after a checked item in one of Kavoom's menus.") : nil)
             stateDidChange(animated: false)
         }
 

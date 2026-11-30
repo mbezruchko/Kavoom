@@ -157,7 +157,7 @@ nonisolated enum ChromiumImporter {
         }
         if files.contains(where: { FileManager.default.fileExists(atPath: $0.path) && !FileManager.default.isReadableFile(atPath: $0.path) })
             || (profiles.isEmpty && FileManager.default.fileExists(atPath: root.path)) {
-            batch.problems.append(ImportProblem(message: String(localized: "macOS keeps \(browser.name)’s data private until you allow it. In System Settings › Privacy & Security › Files & Folders, find Mn and turn on \(browser.name), then try again.",
+            batch.problems.append(ImportProblem(message: String(localized: "macOS keeps \(browser.name)’s data private until you allow it. In System Settings › Privacy & Security › Files & Folders, find Kavoom and turn on \(browser.name), then try again.",
                                                                 comment: "Problem in the Import window. The placeholder is a browser's name, like Chrome; System Settings › Privacy & Security › Files & Folders is macOS's own wording."),
                                                 fix: .fullDiskAccess))
             return batch
@@ -180,7 +180,7 @@ nonisolated enum ChromiumImporter {
             // Never a quiet zero: passwords that are there but wouldn't open are said, with a way to try again.
             if unreadable > 0 {
                 let message = batch.logins.isEmpty
-                    ? String(localized: "Mn couldn’t open \(browser.name)’s passwords. Quit \(browser.name), then try again.",
+                    ? String(localized: "Kavoom couldn’t open \(browser.name)’s passwords. Quit \(browser.name), then try again.",
                              comment: "Problem in the Import window. The placeholder is a browser's name, like Chrome.")
                     : String(localized: "\(unreadable) passwords from \(browser.name) couldn’t be opened. Quit \(browser.name), then try again.",
                              comment: "Problem in the Import window: how many passwords couldn't be opened, then a browser's name, like Chrome.")

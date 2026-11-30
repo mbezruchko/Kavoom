@@ -105,7 +105,7 @@ nonisolated enum VersionName {
         if tag.count == 2, tag[0].lowercased() == "beta", Int(tag[1]) != nil {
             let number = tag[1]
             return String(localized: "\(base) beta \(number)",
-                          comment: "A beta of Mn as people read it: 0.9.2 beta 1. The placeholders are the version and the beta's number.")
+                          comment: "A beta of Kavoom as people read it: 0.9.2 beta 1. The placeholders are the version and the beta's number.")
         }
         return ([base] + tag).joined(separator: " ")
     }

@@ -3,7 +3,7 @@
 
 <!-- What AppleScript, Shortcuts and osascript can do with Mn. The names follow Safari's and Chrome's dictionaries,
      so scripts written for them mostly work here too. The Swift side is in App/Scripting.swift. -->
-<dictionary title="Mn Terminology">
+<dictionary title="Kavoom Terminology">
 
 	<suite name="Standard Suite" code="????" description="Common classes and commands for all applications.">
 
@@ -57,7 +57,7 @@
 			<result type="specifier" description="The new object."/>
 		</command>
 
-		<class name="application" code="capp" description="Mn.">
+		<class name="application" code="capp" description="Kavoom.">
 			<cocoa class="NSApplication"/>
 			<property name="name" code="pnam" type="text" access="r" description="The name of the application.">
 				<cocoa key="scriptingName"/>
@@ -121,7 +121,7 @@
 
 	</suite>
 
-	<suite name="Mn Suite" code="Zgzg" description="Mn's windows, tabs and pages.">
+	<suite name="Kavoom Suite" code="Zgzg" description="Kavoom's windows, tabs and pages.">
 
 		<class-extension extends="window" description="A browser window.">
 			<cocoa class="NSWindow"/>
@@ -139,7 +139,7 @@
 
 		<class name="tab" code="bTab" description="A tab." plural="tabs">
 			<cocoa class="MnScriptTab"/>
-			<property name="id" code="ID  " type="integer" access="r" description="The unique identifier of the tab, kept until Mn quits.">
+			<property name="id" code="ID  " type="integer" access="r" description="The unique identifier of the tab, kept until Kavoom quits.">
 				<cocoa key="uniqueID"/>
 			</property>
 			<property name="index" code="pidx" type="integer" access="r" description="The index of the tab in its window's tabs.">

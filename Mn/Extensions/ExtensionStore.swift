@@ -331,7 +331,7 @@ enum ExtensionStore {
             case .verification: String(localized: "This extension’s package couldn’t be verified, so it wasn’t installed.", comment: "Shown when an extension couldn't be installed because its package didn't pass the signature check.")
             case .unpack: String(localized: "This extension’s package is damaged, so it wasn’t installed.", comment: "Shown when an extension couldn't be installed because its package is damaged.")
             case .notListed: String(localized: "This extension isn’t in the Chrome Web Store any more.", comment: "Shown when an extension couldn't be installed because the Chrome Web Store no longer has it. Chrome Web Store is Google's name.")
-            case .unsupported: String(localized: "This extension doesn’t work in Mn yet.", comment: "Shown when an extension couldn't be installed because WebKit can't run it.")
+            case .unsupported: String(localized: "This extension doesn’t work in Kavoom yet.", comment: "Shown when an extension couldn't be installed because WebKit can't run it.")
             }
         }
         /// The same, short enough for one line beside the extension's name.
@@ -341,7 +341,7 @@ enum ExtensionStore {
             case .verification: String(localized: "Its package couldn’t be verified.", comment: "One line beside an extension's name when its update didn't pass the signature check.")
             case .unpack: String(localized: "Its package is damaged.", comment: "One line beside an extension's name when its update's package is damaged.")
             case .notListed: String(localized: "Not in the Chrome Web Store any more.", comment: "One line beside an extension's name when the Chrome Web Store no longer has it. Chrome Web Store is Google's name.")
-            case .unsupported: String(localized: "Doesn’t work in Mn yet.", comment: "One line beside an extension's name when WebKit can't run it.")
+            case .unsupported: String(localized: "Doesn’t work in Kavoom yet.", comment: "One line beside an extension's name when WebKit can't run it.")
             }
         }
     }
@@ -916,7 +916,7 @@ enum ExtensionShims {
       const noop = () => {};
       const event = () => ({ addListener: noop, removeListener: noop, hasListener: () => false, hasListeners: () => false });
       const done = (value) => (...args) => { const cb = typeof args[args.length - 1] === 'function' ? args[args.length - 1] : null; if (cb) { setTimeout(() => cb(value), 0); return; } return Promise.resolve(value); };
-      const no = (what) => (...args) => { const cb = typeof args[args.length - 1] === 'function' ? args[args.length - 1] : null; const e = new Error(what + " isn't available in Mn"); if (cb) { setTimeout(() => cb(undefined), 0); return; } return Promise.reject(e); };
+      const no = (what) => (...args) => { const cb = typeof args[args.length - 1] === 'function' ? args[args.length - 1] : null; const e = new Error(what + " isn't available in Kavoom"); if (cb) { setTimeout(() => cb(undefined), 0); return; } return Promise.reject(e); };
       let manifest = {};
       try { manifest = api.runtime.getManifest() || {}; } catch (e) {}
       const asked = new Set([...(manifest.permissions || []), ...(manifest.optional_permissions || [])]);
@@ -1329,12 +1329,12 @@ enum ExtensionShims {
     };
     addTo('scripting', { ExecutionWorld: { ISOLATED: 'ISOLATED', MAIN: 'MAIN' } });
     addTo('runtime', { getContexts: async () => [], ContextType: { BACKGROUND: 'BACKGROUND', OFFSCREEN_DOCUMENT: 'OFFSCREEN_DOCUMENT', POPUP: 'POPUP', SIDE_PANEL: 'SIDE_PANEL', TAB: 'TAB' } });
-    add('offscreen', { createDocument: async () => { throw new Error("Offscreen documents aren't available in Mn"); }, closeDocument: async () => {}, hasDocument: async () => false, Reason: { CLIPBOARD: 'CLIPBOARD', LOCAL_STORAGE: 'LOCAL_STORAGE' } });
+    add('offscreen', { createDocument: async () => { throw new Error("Offscreen documents aren't available in Kavoom"); }, closeDocument: async () => {}, hasDocument: async () => false, Reason: { CLIPBOARD: 'CLIPBOARD', LOCAL_STORAGE: 'LOCAL_STORAGE' } });
     add('idle', { queryState: async () => 'active', setDetectionInterval: noop, onStateChanged: event() });
     addTo('storage', { managed: { get: async () => ({}), getBytesInUse: async () => 0, onChanged: event() } });
     // Without a notifications API it swaps in a service that throws at startup and takes the rest of the
     // background down with it. With this one, its notification requests are refused one at a time instead.
-    add('notifications', { create: async () => { throw new Error("Notifications aren't available in Mn"); }, update: async () => false, clear: async () => false, getAll: async () => ({}), onClicked: event(), onClosed: event(), onButtonClicked: event() });
+    add('notifications', { create: async () => { throw new Error("Notifications aren't available in Kavoom"); }, update: async () => false, clear: async () => false, getAll: async () => ({}), onClicked: event(), onClosed: event(), onButtonClicked: event() });
 
     """
 
@@ -1346,7 +1346,7 @@ enum ExtensionShims {
     const api = globalThis.browser || globalThis.chrome;
     const noop = () => {};
     const event = () => ({ addListener: noop, removeListener: noop, hasListener: () => false });
-    const unavailable = (what) => async () => { throw new Error(what + " isn't available in Mn"); };
+    const unavailable = (what) => async () => { throw new Error(what + " isn't available in Kavoom"); };
     // API objects are cached weakly; holding each one here keeps what we add to it.
     const held = {};
     const namespace = (name) => (held[name] = held[name] || api[name]);

@@ -19,7 +19,7 @@ nonisolated enum MCPTools {
     }
 
     static let definitions: [JSON] = [
-        tool("list_tabs", "List Tabs", "Lists the open tabs in Mn's windows, front window first: id, title, url, whether each is the active tab, its window (1 is in front) and space. Private windows are never listed.",
+        tool("list_tabs", "List Tabs", "Lists the open tabs in Kavoom's windows, front window first: id, title, url, whether each is the active tab, its window (1 is in front) and space. Private windows are never listed.",
              readOnly: true),
         tool("open_tab", "Open Tab", "Opens a web page (http or https) in a new tab of the front window and waits for it to load.",
              properties: ["url": ["type": "string", "description": "The page's address."],
@@ -64,7 +64,7 @@ nonisolated enum MCPTools {
                           "timeout_ms": ["type": "integer", "minimum": .int(waitMin), "maximum": .int(waitMax),
                                          "description": "How long to wait, in milliseconds. Default \(waitDefault)."]],
              readOnly: true),
-        tool("press_key", "Press Key", "Presses a key in the page, as the person would on the keyboard: in the element that has the focus, or in the one a CSS selector finds, focused first. Keys: Enter, Escape, Tab, Backspace, Delete, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Home, End, PageUp, PageDown, Space, or one character. Modifiers can be given as \"Shift+Tab\" or in modifiers. Keys only reach the page, never Mn's own shortcuts, and never type into password fields.",
+        tool("press_key", "Press Key", "Presses a key in the page, as the person would on the keyboard: in the element that has the focus, or in the one a CSS selector finds, focused first. Keys: Enter, Escape, Tab, Backspace, Delete, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Home, End, PageUp, PageDown, Space, or one character. Modifiers can be given as \"Shift+Tab\" or in modifiers. Keys only reach the page, never Kavoom's own shortcuts, and never type into password fields.",
              properties: ["id": tabID,
                           "key": ["type": "string", "description": "The key, like Enter, Shift+Tab, ArrowDown or a."],
                           "modifiers": ["type": "array", "items": ["type": "string", "enum": ["shift", "alt", "ctrl", "meta"]],
@@ -214,7 +214,7 @@ nonisolated enum MCPCommand: Equatable, Sendable {
         func url(_ key: String) throws -> URL {
             guard let string = try string(key) else { throw MCPArgumentError("\(key) is needed.") }
             guard let url = MCPSafety.webAddress(string) else {
-                throw MCPArgumentError("\(string) isn't a web address. Only http and https pages can be opened, never javascript:, file:, data: or Mn's own pages.")
+                throw MCPArgumentError("\(string) isn't a web address. Only http and https pages can be opened, never javascript:, file:, data: or Kavoom's own pages.")
             }
             return url
         }
@@ -269,14 +269,14 @@ nonisolated enum MCPSafety {
 
     static func message(_ refusal: Refusal) -> String {
         switch refusal {
-        case .privateWindow: "That tab is in a private window. Mn keeps AI apps out of private windows."
-        case .ownPage: "That tab shows one of Mn's own pages (Settings, History). AI apps can't use them."
+        case .privateWindow: "That tab is in a private window. Kavoom keeps AI apps out of private windows."
+        case .ownPage: "That tab shows one of Kavoom's own pages (Settings, History). AI apps can't use them."
         case .extensionPage: "That tab shows an extension's page. AI apps can't use extension pages."
         case .notAWebPage: "That tab doesn't show a website. Only http and https pages can be used."
         case .emptyTab: "That tab is empty. Navigate it to a page first."
-        case .stopped: "The person using Mn stopped control of this tab. Leave it alone, or ask them first."
-        case .errorPage: "That tab shows Mn's error or certificate warning page. AI apps can't use it; only the person can choose to go on. Go back, or open another page."
-        case .turnedOff: "Mn's MCP server was turned off in Settings."
+        case .stopped: "The person using Kavoom stopped control of this tab. Leave it alone, or ask them first."
+        case .errorPage: "That tab shows Kavoom's error or certificate warning page. AI apps can't use it; only the person can choose to go on. Go back, or open another page."
+        case .turnedOff: "Kavoom's MCP server was turned off in Settings."
         }
     }
 

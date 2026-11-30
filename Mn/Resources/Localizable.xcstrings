@@ -153,7 +153,7 @@
       }
     },
     "%@ beta %@" : {
-      "comment" : "A beta of Mn as people read it: 0.9.2 beta 1. The placeholders are the version and the beta's number.",
+      "comment" : "A beta of Kavoom as people read it: 0.9.2 beta 1. The placeholders are the version and the beta's number.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -192,7 +192,7 @@
       }
     },
     "%@ can’t hear this tab. Its sound is protected or can’t be reached." : {
-      "comment" : "Toast when an extension asks to hear a tab whose sound Mn can't hand it (protected video, or sound it can't reach). The placeholder is the extension's name.",
+      "comment" : "Toast when an extension asks to hear a tab whose sound Kavoom can't hand it (protected video, or sound it can't reach). The placeholder is the extension's name.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -297,19 +297,19 @@
         }
       }
     },
-    "%@ has no bookmarks Mn can read. Export your bookmarks as an HTML file from your browser, then choose it." : {
+    "%@ has no bookmarks Kavoom can read. Export your bookmarks as an HTML file from your browser, then choose it." : {
       "comment" : "Problem in the Import window. The placeholder is the chosen file's name.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“%@”里没有 Mn 能读取的书签。从你的浏览器把书签导出为 HTML 文件，然后选择它。"
+            "value" : "“%@”里没有 Kavoom 能读取的书签。从你的浏览器把书签导出为 HTML 文件，然后选择它。"
           }
         }
       }
     },
     "%@ is blocking ads on YouTube." : {
-      "comment" : "After the explanation under “Block ads and trackers” in Settings › Privacy, while an ad blocker extension (its name, like uBlock Origin Lite) handles YouTube instead of Mn.",
+      "comment" : "After the explanation under “Block ads and trackers” in Settings › Privacy, while an ad blocker extension (its name, like uBlock Origin Lite) handles YouTube instead of Kavoom.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -403,24 +403,24 @@
         }
       }
     },
-    "%@ isn’t a Safari export Mn can open. In Safari, choose File › Export Browsing Data, then choose the zip it makes." : {
+    "%@ isn’t a Safari export Kavoom can open. In Safari, choose File › Export Browsing Data, then choose the zip it makes." : {
       "comment" : "Problem in the Import window. The placeholder is the file's name; File › Export Browsing Data is Safari's own menu wording.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“%@”不是 Mn 能打开的 Safari 导出文件。在 Safari 中，选取“文件 › 导出浏览数据”，然后选择它生成的 zip 文件。"
+            "value" : "“%@”不是 Kavoom 能打开的 Safari 导出文件。在 Safari 中，选取“文件 › 导出浏览数据”，然后选择它生成的 zip 文件。"
           }
         }
       }
     },
-    "%@ isn’t a password export Mn recognizes. Export a CSV from your password manager or browser and choose it." : {
+    "%@ isn’t a password export Kavoom recognizes. Export a CSV from your password manager or browser and choose it." : {
       "comment" : "Problem in the Import window. The placeholder is the chosen file's name.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“%@”不是 Mn 能识别的密码导出文件。请从你的密码管理器或浏览器导出 CSV 文件，然后选择它。"
+            "value" : "“%@”不是 Kavoom 能识别的密码导出文件。请从你的密码管理器或浏览器导出 CSV 文件，然后选择它。"
           }
         }
       }
@@ -436,19 +436,19 @@
         }
       }
     },
-    "%@ keeps its %lld passwords in a newer format Mn can’t read yet. Export them from %@’s Passwords page as a CSV file, then choose it here." : {
+    "%@ keeps its %lld passwords in a newer format Kavoom can’t read yet. Export them from %@’s Passwords page as a CSV file, then choose it here." : {
       "comment" : "Problem in the Import window. The placeholders are a browser's name, like Firefox, and how many passwords it has.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%1$@ keeps its %2$lld passwords in a newer format Mn can’t read yet. Export them from %3$@’s Passwords page as a CSV file, then choose it here."
+            "value" : "%1$@ keeps its %2$lld passwords in a newer format Kavoom can’t read yet. Export them from %3$@’s Passwords page as a CSV file, then choose it here."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ 的 %2$lld 个密码使用了 Mn 暂时无法读取的新格式。请在 %3$@ 的“密码”页面将它们导出为 CSV 文件，然后在这里选择。"
+            "value" : "%1$@ 的 %2$lld 个密码使用了 Kavoom 暂时无法读取的新格式。请在 %3$@ 的“密码”页面将它们导出为 CSV 文件，然后在这里选择。"
           }
         }
       }
@@ -742,13 +742,13 @@
         }
       }
     },
-    "%@ won’t work in Mn." : {
-      "comment" : "Under an extension's name in Settings › Extensions, after its version: the features it uses that Mn lacks, like “Side panel and notifications won’t work in Mn.”",
+    "%@ won’t work in Kavoom." : {
+      "comment" : "Under an extension's name in Settings › Extensions, after its version: the features it uses that Kavoom lacks, like “Side panel and notifications won’t work in Kavoom.”",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 在 Mn 里用不了。"
+            "value" : "%@ 在 Kavoom 里用不了。"
           }
         }
       }
@@ -946,7 +946,7 @@
       }
     },
     "%@: in its settings, choose Browser, then Add Browser" : {
-      "comment" : "Toast when an extension needs a step in its own app. The placeholder is a title like “Connect 1Password to Mn”. Browser and Add Browser are names in 1Password's settings.",
+      "comment" : "Toast when an extension needs a step in its own app. The placeholder is a title like “Connect 1Password to Kavoom”. Browser and Add Browser are names in 1Password's settings.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -1022,19 +1022,19 @@
         }
       }
     },
-    "%@’s passwords are in a format Mn can’t read. Export them from %@’s Passwords page as a CSV file, then choose it here." : {
+    "%@’s passwords are in a format Kavoom can’t read. Export them from %@’s Passwords page as a CSV file, then choose it here." : {
       "comment" : "Problem in the Import window. The placeholder is a browser's name, like Firefox.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%1$@’s passwords are in a format Mn can’t read. Export them from %2$@’s Passwords page as a CSV file, then choose it here."
+            "value" : "%1$@’s passwords are in a format Kavoom can’t read. Export them from %2$@’s Passwords page as a CSV file, then choose it here."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ 的密码格式 Mn 无法读取。请在 %2$@ 的“密码”页面将它们导出为 CSV 文件，然后在这里选择。"
+            "value" : "%1$@ 的密码格式 Kavoom 无法读取。请在 %2$@ 的“密码”页面将它们导出为 CSV 文件，然后在这里选择。"
           }
         }
       }
@@ -1129,7 +1129,7 @@
         }
       }
     },
-    "%lld downloads are still in progress. They pause, and you can resume them from Downloads when you open Mn again." : {
+    "%lld downloads are still in progress. They pause, and you can resume them from Downloads when you open Kavoom again." : {
       "comment" : "Message of the sheet that asks before quitting while files download.",
       "localizations" : {
         "en" : {
@@ -1138,13 +1138,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "A download is still in progress. It pauses, and you can resume it from Downloads when you open Mn again."
+                  "value" : "A download is still in progress. It pauses, and you can resume it from Downloads when you open Kavoom again."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld downloads are still in progress. They pause, and you can resume them from Downloads when you open Mn again."
+                  "value" : "%lld downloads are still in progress. They pause, and you can resume them from Downloads when you open Kavoom again."
                 }
               }
             }
@@ -1156,7 +1156,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "还有 %lld 个下载正在进行。退出后它们会暂停，下次打开 Mn 时可以在“下载”中继续。"
+                  "value" : "还有 %lld 个下载正在进行。退出后它们会暂停，下次打开 Kavoom 时可以在“下载”中继续。"
                 }
               }
             }
@@ -1844,35 +1844,35 @@
         }
       }
     },
-    "1. In 1Password, open Settings › Browser.\n2. Click Add Browser and choose Mn.\n3. Come back and click 1Password again.\n\n1Password only works with browsers it trusts, so this is a one-time step." : {
+    "1. In 1Password, open Settings › Browser.\n2. Click Add Browser and choose Kavoom.\n3. Come back and click 1Password again.\n\n1Password only works with browsers it trusts, so this is a one-time step." : {
       "comment" : "Steps in the note from the 1Password extension's button. Keep each step on its own line starting with its number and a period (1. 2. 3.); the line after the blank line is a note. Settings › Browser and Add Browser are names in 1Password.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "1. 在 1Password 中，打开“设置 › 浏览器”。\n2. 点按“添加浏览器”，然后选择 Mn。\n3. 回到这里，再次点按 1Password。\n\n1Password 只与它信任的浏览器配合使用，所以这一步只需做一次。"
+            "value" : "1. 在 1Password 中，打开“设置 › 浏览器”。\n2. 点按“添加浏览器”，然后选择 Kavoom。\n3. 回到这里，再次点按 1Password。\n\n1Password 只与它信任的浏览器配合使用，所以这一步只需做一次。"
           }
         }
       }
     },
-    "1Password doesn’t trust Mn yet. In 1Password, go to Settings › Browser › Add Browser and choose Mn." : {
-      "comment" : "Toast when the 1Password app turns Mn away. Settings › Browser › Add Browser are names in 1Password; match 1Password's own translation.",
+    "1Password doesn’t trust Kavoom yet. In 1Password, go to Settings › Browser › Add Browser and choose Kavoom." : {
+      "comment" : "Toast when the 1Password app turns Kavoom away. Settings › Browser › Add Browser are names in 1Password; match 1Password's own translation.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "1Password 还不信任 Mn。请在 1Password 中前往“设置 › 浏览器 › 添加浏览器”，然后选择 Mn。"
+            "value" : "1Password 还不信任 Kavoom。请在 1Password 中前往“设置 › 浏览器 › 添加浏览器”，然后选择 Kavoom。"
           }
         }
       }
     },
-    "1Password is waiting for you in its app. Unlock it, or allow Mn if it asks." : {
+    "1Password is waiting for you in its app. Unlock it, or allow Kavoom if it asks." : {
       "comment" : "Toast when the 1Password extension waits on the 1Password app.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "1Password 正在它的 App 中等你。请解锁它；如果它询问，请允许 Mn。"
+            "value" : "1Password 正在它的 App 中等你。请解锁它；如果它询问，请允许 Kavoom。"
           }
         }
       }
@@ -1889,7 +1889,7 @@
       }
     },
     "A blocker stopped this page" : {
-      "comment" : "Title of the page Mn shows when a content blocker kept a page from loading.",
+      "comment" : "Title of the page Kavoom shows when a content blocker kept a page from loading.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -1900,7 +1900,7 @@
       }
     },
     "A content blocker doesn’t let this page load. If you trust the site, allow it in the blocker, then try again." : {
-      "comment" : "Message on the page Mn shows when a content blocker kept a page from loading.",
+      "comment" : "Message on the page Kavoom shows when a content blocker kept a page from loading.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -2021,7 +2021,7 @@
       }
     },
     "A quick look, without losing your place" : {
-      "comment" : "Under what's said once a step is done, in the getting-started guide, a card in the window. Peek is a Mn feature's name.",
+      "comment" : "Under what's said once a step is done, in the getting-started guide, a card in the window. Peek is a Kavoom feature's name.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -2076,7 +2076,7 @@
       }
     },
     "A small window for a quick look at a page. Esc closes it, and ⌘O moves it into your browser window to keep it." : {
-      "comment" : "Explanation under “New Mn Mini” in Settings › Mn Mini: what Mn Mini is.",
+      "comment" : "Explanation under “New Kavoom Mini” in Settings › Kavoom Mini: what Kavoom Mini is.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -2159,7 +2159,7 @@
       }
     },
     "A tab on %@ was using a lot of energy, so it’s asleep now" : {
-      "comment" : "Toast after Mn put a background tab to sleep because it used a lot of energy. The site is a domain, like example.com. The tab wakes when you open it.",
+      "comment" : "Toast after Kavoom put a background tab to sleep because it used a lot of energy. The site is a domain, like example.com. The tab wakes when you open it.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -2203,7 +2203,7 @@
       }
     },
     "A video you’re watching keeps playing in a small player over other apps and desktops, and goes back in its page when you come back to it." : {
-      "comment" : "Explanation under “Show a mini player when you leave Mn” in Settings › Tabs.",
+      "comment" : "Explanation under “Show a mini player when you leave Kavoom” in Settings › Tabs.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -2213,19 +2213,19 @@
         }
       }
     },
-    "A web address opens in Mn or your default browser. Anything else opens in its own app." : {
-      "comment" : "Under the Open in choice of an Open URL download rule: only the web's own addresses are Mn's to open.",
+    "A web address opens in Kavoom or your default browser. Anything else opens in its own app." : {
+      "comment" : "Under the Open in choice of an Open URL download rule: only the web's own addresses are Kavoom's to open.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "网页地址在 Mn 或默认浏览器中打开，其他地址在各自的 App 中打开。"
+            "value" : "网页地址在 Kavoom 或默认浏览器中打开，其他地址在各自的 App 中打开。"
           }
         }
       }
     },
     "AD" : {
-      "comment" : "Label on a sample ad in the welcome window’s picture of Mn.",
+      "comment" : "Label on a sample ad in the welcome window’s picture of Kavoom.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -2268,30 +2268,30 @@
         }
       }
     },
-    "AI apps can’t use Mn now. Turn them back on in Settings › Automation." : {
+    "AI apps can’t use Kavoom now. Turn them back on in Settings › Automation." : {
       "comment" : "Toast after Stop on the bar over a tab an AI app was using: every AI app is cut off until the setting is turned on again.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "AI App 现在不能使用 Mn 了。可在“设置 › 自动化”中重新打开。"
+            "value" : "AI App 现在不能使用 Kavoom 了。可在“设置 › 自动化”中重新打开。"
           }
         }
       }
     },
-    "About Mn" : {
-      "comment" : "Title of the About window.\nMn menu item.",
+    "About Kavoom" : {
+      "comment" : "Title of the About window.\nKavoom menu item.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "关于 Mn"
+            "value" : "关于 Kavoom"
           }
         }
       }
     },
     "Acknowledgments" : {
-      "comment" : "Row in the About window: the licenses of the works Mn uses.\nTitle of the window with the licenses of the works Mn uses.",
+      "comment" : "Row in the About window: the licenses of the works Kavoom uses.\nTitle of the window with the licenses of the works Kavoom uses.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -2609,13 +2609,13 @@
         }
       }
     },
-    "Add to Mn" : {
+    "Add to Kavoom" : {
       "comment" : "The Chrome Web Store's own button, and the bar over its page: installs the extension.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "添加到 Mn"
+            "value" : "添加到 Kavoom"
           }
         }
       }
@@ -2692,13 +2692,13 @@
         }
       }
     },
-    "Adding to Mn…" : {
+    "Adding to Kavoom…" : {
       "comment" : "On the bar over a Chrome Web Store page while the extension installs.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在添加到 Mn…"
+            "value" : "正在添加到 Kavoom…"
           }
         }
       }
@@ -2748,7 +2748,7 @@
       }
     },
     "Ads and trackers blocked" : {
-      "comment" : "Badge on a sample page in the welcome window’s picture of Mn.",
+      "comment" : "Badge on a sample page in the welcome window’s picture of Kavoom.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -2879,19 +2879,19 @@
         }
       }
     },
-    "All in Mn" : {
+    "All in Kavoom" : {
       "comment" : "Welcome window’s import step, once everything came over.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "都已在 Mn 中"
+            "value" : "都已在 Kavoom 中"
           }
         }
       }
     },
     "All set" : {
-      "comment" : "Shown large when an import finishes and everything was already in Mn.",
+      "comment" : "Shown large when an import finishes and everything was already in Kavoom.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -2902,7 +2902,7 @@
       }
     },
     "Allow" : {
-      "comment" : "A choice in a permission's dropdown in Site Controls: the site may use it.\nButton by a browser in the welcome window: let Mn read it.\nButton in the sheet shown when an extension asks for more access: gives it.\nButton of the folder panel that lets Mn read a browser’s data, from the welcome window.\nButton on a site's permission question.",
+      "comment" : "A choice in a permission's dropdown in Site Controls: the site may use it.\nButton by a browser in the welcome window: let Kavoom read it.\nButton in the sheet shown when an extension asks for more access: gives it.\nButton of the folder panel that lets Kavoom read a browser’s data, from the welcome window.\nButton on a site's permission question.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -2913,7 +2913,7 @@
       }
     },
     "Allow Access" : {
-      "comment" : "Button under a problem in the welcome window: let Mn read a browser’s data.",
+      "comment" : "Button under a problem in the welcome window: let Kavoom read a browser’s data.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -3253,13 +3253,13 @@
         }
       }
     },
-    "Apps you connect over MCP, on this Mac only, can open, read and use your tabs. Never private windows, passwords or Mn’s own pages." : {
-      "comment" : "Explanation under “Let AI apps use Mn” in Settings › Automation.",
+    "Apps you connect over MCP, on this Mac only, can open, read and use your tabs. Never private windows, passwords or Kavoom’s own pages." : {
+      "comment" : "Explanation under “Let AI apps use Kavoom” in Settings › Automation.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你通过 MCP 连接的 App（仅限这台 Mac）可以打开、读取和操作你的标签页。不包括无痕浏览窗口、密码和 Mn 自己的页面。"
+            "value" : "你通过 MCP 连接的 App（仅限这台 Mac）可以打开、读取和操作你的标签页。不包括无痕浏览窗口、密码和 Kavoom 自己的页面。"
           }
         }
       }
@@ -3452,7 +3452,7 @@
       }
     },
     "Asleep to save energy." : {
-      "comment" : "Under a sleeping tab's title in its hover card, or its tooltip: Mn put it to sleep because it used a lot of energy in the background.",
+      "comment" : "Under a sleeping tab's title in its hover card, or its tooltip: Kavoom put it to sleep because it used a lot of energy in the background.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -3463,7 +3463,7 @@
       }
     },
     "Asleep to save energy. Freed about %@." : {
-      "comment" : "Under a sleeping tab's title in its hover card, or its tooltip: Mn put it to sleep because it used a lot of energy in the background. The size is how much memory that gave back, like 180 MB.",
+      "comment" : "Under a sleeping tab's title in its hover card, or its tooltip: Kavoom put it to sleep because it used a lot of energy in the background. The size is how much memory that gave back, like 180 MB.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -3474,7 +3474,7 @@
       }
     },
     "Asleep to save memory." : {
-      "comment" : "Under a sleeping tab's title in its hover card, or its tooltip: Mn put it to sleep because it wasn't used for a while or the Mac was low on memory.",
+      "comment" : "Under a sleeping tab's title in its hover card, or its tooltip: Kavoom put it to sleep because it wasn't used for a while or the Mac was low on memory.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -3485,7 +3485,7 @@
       }
     },
     "Asleep to save memory. Freed about %@." : {
-      "comment" : "Under a sleeping tab's title in its hover card, or its tooltip: Mn put it to sleep because it wasn't used for a while or the Mac was low on memory. The size is how much memory that gave back, like 180 MB.",
+      "comment" : "Under a sleeping tab's title in its hover card, or its tooltip: Kavoom put it to sleep because it wasn't used for a while or the Mac was low on memory. The size is how much memory that gave back, like 180 MB.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -3562,7 +3562,7 @@
       }
     },
     "AutoFill" : {
-      "comment" : "A heading in Settings › Passwords: when Mn offers to save and fill passwords and forms.",
+      "comment" : "A heading in Settings › Passwords: when Kavoom offers to save and fill passwords and forms.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -3595,7 +3595,7 @@
       }
     },
     "Automation" : {
-      "comment" : "A section of Settings: AI apps over MCP, and what scripts and Shortcuts may do in Mn.",
+      "comment" : "A section of Settings: AI apps over MCP, and what scripts and Shortcuts may do in Kavoom.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -3671,13 +3671,13 @@
         }
       }
     },
-    "Back to Mn’s Shortcut" : {
+    "Back to Kavoom’s Shortcut" : {
       "comment" : "Tooltip of the button that puts a changed shortcut back, in Settings › Shortcuts.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "恢复为 Mn 的快捷键"
+            "value" : "恢复为 Kavoom 的快捷键"
           }
         }
       }
@@ -3771,7 +3771,7 @@
       }
     },
     "Block ads and trackers" : {
-      "comment" : "A setting in Settings › Privacy.\nSwitch in the site panel, in the welcome window’s picture of Mn.",
+      "comment" : "A setting in Settings › Privacy.\nSwitch in the site panel, in the welcome window’s picture of Kavoom.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -3881,7 +3881,7 @@
       }
     },
     "Custom DevTools theme" : {
-      "comment" : "A setting in Settings › Developer: the Web Inspector in Mn's own colors and type.",
+      "comment" : "A setting in Settings › Developer: the Web Inspector in Kavoom's own colors and type.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -3914,7 +3914,7 @@
       }
     },
     "Erase and Restart" : {
-      "comment" : "Button of the sheet that erases Mn's data and sets it up again from the beginning.",
+      "comment" : "Button of the sheet that erases Kavoom's data and sets it up again from the beginning.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -3925,7 +3925,7 @@
       }
     },
     "Erase everything and start over?" : {
-      "comment" : "Title of the sheet that erases Mn's data and sets it up again from the beginning.",
+      "comment" : "Title of the sheet that erases Kavoom's data and sets it up again from the beginning.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -3935,13 +3935,13 @@
         }
       }
     },
-    "Erase tabs, spaces, history, settings and sign-ins to sites, and set Mn up again. Passwords stay." : {
+    "Erase tabs, spaces, history, settings and sign-ins to sites, and set Kavoom up again. Passwords stay." : {
       "comment" : "Explanation under “Start over” in Settings › General.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "抹掉标签页、空间、历史记录、设置和网站登录状态，并重新设置 Mn。密码会保留。"
+            "value" : "抹掉标签页、空间、历史记录、设置和网站登录状态，并重新设置 Kavoom。密码会保留。"
           }
         }
       }
@@ -3980,7 +3980,7 @@
       }
     },
     "Load pages ahead" : {
-      "comment" : "A setting in Settings › Privacy: Mn loads the page a link goes to while the pointer rests on it, and the page of the address being typed.",
+      "comment" : "A setting in Settings › Privacy: Kavoom loads the page a link goes to while the pointer rests on it, and the page of the address being typed.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -3990,13 +3990,13 @@
         }
       }
     },
-    "Mn loads the page of a link to the same site while the pointer rests on it, and of an address you’ve been to as you type it, so they open at once. Links to other sites and links that do something are left alone; a page that sends you on to another site loads that one too." : {
+    "Kavoom loads the page of a link to the same site while the pointer rests on it, and of an address you’ve been to as you type it, so they open at once. Links to other sites and links that do something are left alone; a page that sends you on to another site loads that one too." : {
       "comment" : "Explanation under “Load pages ahead” in Settings › Privacy.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "指针停在同一网站的链接上时，以及你输入访问过的地址时，Mn 会提前载入其网页，让它们立即打开。指向其他网站的链接和会执行操作的链接不会提前载入；若网页会把你转到另一个网站，也会一并载入那个网站。"
+            "value" : "指针停在同一网站的链接上时，以及你输入访问过的地址时，Kavoom 会提前载入其网页，让它们立即打开。指向其他网站的链接和会执行操作的链接不会提前载入；若网页会把你转到另一个网站，也会一并载入那个网站。"
           }
         }
       }
@@ -4112,7 +4112,7 @@
       }
     },
     "Start over" : {
-      "comment" : "A setting in Settings › General: erases Mn's data and sets it up again from the beginning.",
+      "comment" : "A setting in Settings › General: erases Kavoom's data and sets it up again from the beginning.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -4123,7 +4123,7 @@
       }
     },
     "Start Over…" : {
-      "comment" : "Button in Settings › General that erases Mn's data and sets it up again from the beginning.",
+      "comment" : "Button in Settings › General that erases Kavoom's data and sets it up again from the beginning.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -4133,13 +4133,13 @@
         }
       }
     },
-    "The model couldn’t be downloaded. Mn tries again when you next open it." : {
+    "The model couldn’t be downloaded. Kavoom tries again when you next open it." : {
       "comment" : "Under “Search history by meaning” in Settings › Search, when its model failed to download.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无法下载模型。下次打开 Mn 时会再试一次。"
+            "value" : "无法下载模型。下次打开 Kavoom 时会再试一次。"
           }
         }
       }
@@ -4265,13 +4265,13 @@
         }
       }
     },
-    "Your tabs, spaces, favorites, history and settings, and what sites keep, like sign-ins and cookies, go to the Trash. Mn restarts as on its first day, ready to bring things over from another browser. Passwords stay." : {
-      "comment" : "Message of the sheet that erases Mn's data and sets it up again from the beginning.",
+    "Your tabs, spaces, favorites, history and settings, and what sites keep, like sign-ins and cookies, go to the Trash. Kavoom restarts as on its first day, ready to bring things over from another browser. Passwords stay." : {
+      "comment" : "Message of the sheet that erases Kavoom's data and sets it up again from the beginning.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的标签页、空间、收藏、历史记录和设置，以及网站保存的内容（如登录状态和 Cookie）会移到废纸篓。Mn 会像第一次打开时那样重新启动，可从其他浏览器导入内容。密码会保留。"
+            "value" : "你的标签页、空间、收藏、历史记录和设置，以及网站保存的内容（如登录状态和 Cookie）会移到废纸篓。Kavoom 会像第一次打开时那样重新启动，可从其他浏览器导入内容。密码会保留。"
           }
         }
       }
@@ -4543,7 +4543,7 @@
       }
     },
     "Can’t connect securely" : {
-      "comment" : "Title of the page Mn shows when a page can't load.",
+      "comment" : "Title of the page Kavoom shows when a page can't load.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -4554,7 +4554,7 @@
       }
     },
     "Can’t connect to this site" : {
-      "comment" : "Title of the page Mn shows when a page can't load.",
+      "comment" : "Title of the page Kavoom shows when a page can't load.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -4565,7 +4565,7 @@
       }
     },
     "Can’t find this site" : {
-      "comment" : "Title of the page Mn shows when a page can't load.",
+      "comment" : "Title of the page Kavoom shows when a page can't load.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -4576,7 +4576,7 @@
       }
     },
     "Can’t open this page" : {
-      "comment" : "Title of the page Mn shows when a page can't load.",
+      "comment" : "Title of the page Kavoom shows when a page can't load.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -4587,7 +4587,7 @@
       }
     },
     "Can’t open this site" : {
-      "comment" : "Title of the page Mn shows when a page can't load through a proxy on this Mac (like Clash).",
+      "comment" : "Title of the page Kavoom shows when a page can't load through a proxy on this Mac (like Clash).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -4829,7 +4829,7 @@
       }
     },
     "Check for Updates…" : {
-      "comment" : "Button in Settings › General, beside Mn's version.\nMn menu item.",
+      "comment" : "Button in Settings › General, beside Kavoom's version.\nKavoom menu item.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -4840,7 +4840,7 @@
       }
     },
     "Check the address for typos." : {
-      "comment" : "Message on the page Mn shows when a page can't load.",
+      "comment" : "Message on the page Kavoom shows when a page can't load.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -4850,19 +4850,19 @@
         }
       }
     },
-    "Check your Wi-Fi or network connection. Mn tries again by itself once you’re back online." : {
-      "comment" : "Message on the page Mn shows when a page can't load because the Mac is offline.",
+    "Check your Wi-Fi or network connection. Kavoom tries again by itself once you’re back online." : {
+      "comment" : "Message on the page Kavoom shows when a page can't load because the Mac is offline.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请检查你的 Wi-Fi 或网络连接。恢复联网后，Mn 会自动再试一次。"
+            "value" : "请检查你的 Wi-Fi 或网络连接。恢复联网后，Kavoom 会自动再试一次。"
           }
         }
       }
     },
     "Checking for updates…" : {
-      "comment" : "Toast while Mn › Check for Updates… looks for a new version.",
+      "comment" : "Toast while Kavoom › Check for Updates… looks for a new version.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -5104,7 +5104,7 @@
       }
     },
     "Chooses the space the page opens in" : {
-      "comment" : "VoiceOver hint of the space in Mn Mini's top strip.",
+      "comment" : "VoiceOver hint of the space in Kavoom Mini's top strip.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -5411,30 +5411,30 @@
         }
       }
     },
-    "Click Allow to let Mn read %@’s bookmarks and passwords. Nothing in %@ changes." : {
-      "comment" : "Message of the folder panel that lets Mn read a browser’s data. The placeholder is a browser’s name.",
+    "Click Allow to let Kavoom read %@’s bookmarks and passwords. Nothing in %@ changes." : {
+      "comment" : "Message of the folder panel that lets Kavoom read a browser’s data. The placeholder is a browser’s name.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Click Allow to let Mn read %1$@’s bookmarks and passwords. Nothing in %2$@ changes."
+            "value" : "Click Allow to let Kavoom read %1$@’s bookmarks and passwords. Nothing in %2$@ changes."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "点按“允许”，让 Mn 读取 %1$@ 的书签和密码。%2$@ 中的内容不会有任何改动。"
+            "value" : "点按“允许”，让 Kavoom 读取 %1$@ 的书签和密码。%2$@ 中的内容不会有任何改动。"
           }
         }
       }
     },
-    "Click Allow to let Mn read Safari’s bookmarks and history. Nothing in Safari changes." : {
-      "comment" : "Message of the folder panel that lets Mn read Safari’s data.",
+    "Click Allow to let Kavoom read Safari’s bookmarks and history. Nothing in Safari changes." : {
+      "comment" : "Message of the folder panel that lets Kavoom read Safari’s data.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "点按“允许”，让 Mn 读取 Safari 的书签和历史记录。Safari 中的内容不会有任何改动。"
+            "value" : "点按“允许”，让 Kavoom 读取 Safari 的书签和历史记录。Safari 中的内容不会有任何改动。"
           }
         }
       }
@@ -5970,19 +5970,19 @@
         }
       }
     },
-    "Connect 1Password to Mn" : {
-      "comment" : "Title of the note shown from the 1Password extension's button until the 1Password app trusts Mn.",
+    "Connect 1Password to Kavoom" : {
+      "comment" : "Title of the note shown from the 1Password extension's button until the 1Password app trusts Kavoom.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "将 1Password 连接到 Mn"
+            "value" : "将 1Password 连接到 Kavoom"
           }
         }
       }
     },
     "Connect an App" : {
-      "comment" : "A heading in Settings › Automation: how to connect an AI app to Mn over MCP.",
+      "comment" : "A heading in Settings › Automation: how to connect an AI app to Kavoom over MCP.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -5992,19 +5992,19 @@
         }
       }
     },
-    "Connect to Mn, my web browser, as an MCP server. Use the HTTP transport at %@ and send this header with every request: %@. It works on this Mac only. Once connected, you can list my tabs, open, read and screenshot pages, and click, type and scroll in them. Mn never lets you use private windows, passwords or its own pages, and I can stop you on any tab. If you can’t add an MCP server yourself, tell me where to add it in your settings." : {
-      "comment" : "Copied by Copy Prompt in Settings › Automation, to paste into an AI app's chat so it connects to Mn. The first placeholder is the server's address, the second the Authorization header with its key; keep both as they are.",
+    "Connect to Kavoom, my web browser, as an MCP server. Use the HTTP transport at %@ and send this header with every request: %@. It works on this Mac only. Once connected, you can list my tabs, open, read and screenshot pages, and click, type and scroll in them. Kavoom never lets you use private windows, passwords or its own pages, and I can stop you on any tab. If you can’t add an MCP server yourself, tell me where to add it in your settings." : {
+      "comment" : "Copied by Copy Prompt in Settings › Automation, to paste into an AI app's chat so it connects to Kavoom. The first placeholder is the server's address, the second the Authorization header with its key; keep both as they are.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Connect to Mn, my web browser, as an MCP server. Use the HTTP transport at %1$@ and send this header with every request: %2$@. It works on this Mac only. Once connected, you can list my tabs, open, read and screenshot pages, and click, type and scroll in them. Mn never lets you use private windows, passwords or its own pages, and I can stop you on any tab. If you can’t add an MCP server yourself, tell me where to add it in your settings."
+            "value" : "Connect to Kavoom, my web browser, as an MCP server. Use the HTTP transport at %1$@ and send this header with every request: %2$@. It works on this Mac only. Once connected, you can list my tabs, open, read and screenshot pages, and click, type and scroll in them. Kavoom never lets you use private windows, passwords or its own pages, and I can stop you on any tab. If you can’t add an MCP server yourself, tell me where to add it in your settings."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "以 MCP 服务器的方式连接 Mn，也就是我的网页浏览器。使用 HTTP 传输，地址是 %@，每个请求都带上这个请求头：%@。它只在这台 Mac 上可用。连接后，你可以列出我的标签页，打开、读取页面和截图，并在页面中点按、输入和滚动。Mn 不会让你使用无痕浏览窗口、密码或它自己的页面，我也可以随时在任何标签页上让你停下。如果你无法自己添加 MCP 服务器，请告诉我在你的设置中哪里添加。"
+            "value" : "以 MCP 服务器的方式连接 Kavoom，也就是我的网页浏览器。使用 HTTP 传输，地址是 %@，每个请求都带上这个请求头：%@。它只在这台 Mac 上可用。连接后，你可以列出我的标签页，打开、读取页面和截图，并在页面中点按、输入和滚动。Kavoom 不会让你使用无痕浏览窗口、密码或它自己的页面，我也可以随时在任何标签页上让你停下。如果你无法自己添加 MCP 服务器，请告诉我在你的设置中哪里添加。"
           }
         }
       }
@@ -6065,7 +6065,7 @@
       }
     },
     "Cookie banners" : {
-      "comment" : "A setting in Settings › Privacy: what Mn does with a site's cookie consent pop-up.\nRow in the site panel's This Site group: whether Mn answers this site's cookie consent pop-ups with no.",
+      "comment" : "A setting in Settings › Privacy: what Kavoom does with a site's cookie consent pop-up.\nRow in the site panel's This Site group: whether Kavoom answers this site's cookie consent pop-ups with no.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -6164,7 +6164,7 @@
       }
     },
     "Copy" : {
-      "comment" : "Button that copies something to the clipboard.\nButton under Details on the page Mn shows when a page can't load: copies the error.\nContext menu item in the PDF viewer: copies the selected text.\nEdit menu item.",
+      "comment" : "Button that copies something to the clipboard.\nButton under Details on the page Kavoom shows when a page can't load: copies the error.\nContext menu item in the PDF viewer: copies the selected text.\nEdit menu item.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -6230,7 +6230,7 @@
       }
     },
     "Copy Prompt" : {
-      "comment" : "Button in Settings › Automation › Connect an App: copies a prompt to paste into an AI app's chat, so it connects to Mn.",
+      "comment" : "Button in Settings › Automation › Connect an App: copies a prompt to paste into an AI app's chat, so it connects to Kavoom.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -6263,7 +6263,7 @@
       }
     },
     "Copyright %@ Michael Bezruchko. Based on Zigzag, copyright 2026 Zigao Wang. The code is licensed under the Apache License, Version 2.0, in full at the end." : {
-      "comment" : "In the Acknowledgments window, under Mn. “Apache License, Version 2.0” is the license's name.",
+      "comment" : "In the Acknowledgments window, under Kavoom. “Apache License, Version 2.0” is the license's name.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -6405,13 +6405,13 @@
         }
       }
     },
-    "Couldn’t move Mn to Applications" : {
+    "Couldn’t move Kavoom to Applications" : {
       "comment" : "Toast when moving the app into Applications fails.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "未能将 Mn 移到“应用程序”文件夹"
+            "value" : "未能将 Kavoom 移到“应用程序”文件夹"
           }
         }
       }
@@ -6526,19 +6526,19 @@
         }
       }
     },
-    "Couldn’t start. Port %lld is in use by another app, so Mn made a new key. Give your AI apps the new key." : {
-      "comment" : "Under “Server address” in Settings › Automation when another app holds the MCP server's port: Mn replaced the key, since an AI app connecting there may have sent the old one to that app. The placeholder is a port number.",
+    "Couldn’t start. Port %lld is in use by another app, so Kavoom made a new key. Give your AI apps the new key." : {
+      "comment" : "Under “Server address” in Settings › Automation when another app holds the MCP server's port: Kavoom replaced the key, since an AI app connecting there may have sent the old one to that app. The placeholder is a port number.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无法启动。端口 %lld 已被其他 App 占用，所以 Mn 生成了新的密钥。请把新密钥交给你的 AI App。"
+            "value" : "无法启动。端口 %lld 已被其他 App 占用，所以 Kavoom 生成了新的密钥。请把新密钥交给你的 AI App。"
           }
         }
       }
     },
     "Couldn’t start. Port %lld may be in use by another app." : {
-      "comment" : "Under “Server address” in Settings › Automation when Mn's MCP server couldn't start. The placeholder is a port number.",
+      "comment" : "Under “Server address” in Settings › Automation when Kavoom's MCP server couldn't start. The placeholder is a port number.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -6791,7 +6791,7 @@
       }
     },
     "Default" : {
-      "comment" : "The name of the first profile, which holds what Mn kept before there were profiles, until it's renamed.",
+      "comment" : "The name of the first profile, which holds what Kavoom kept before there were profiles, until it's renamed.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -6802,7 +6802,7 @@
       }
     },
     "Default Browser" : {
-      "comment" : "Choice in an Open URL download rule's Open in dropdown: opens the web address in the Mac's default browser, as these rules did before Mn had its own places.",
+      "comment" : "Choice in an Open URL download rule's Open in dropdown: opens the web address in the Mac's default browser, as these rules did before Kavoom had its own places.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -6835,7 +6835,7 @@
       }
     },
     "extension.limit.action" : {
-      "comment" : "A Chrome extension feature Mn limits: badge text color and toolbar button settings.",
+      "comment" : "A Chrome extension feature Kavoom limits: badge text color and toolbar button settings.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -6853,7 +6853,7 @@
       }
     },
     "extension.limit.addressBarKeyword" : {
-      "comment" : "A Chrome extension feature Mn cannot provide: an omnibox keyword.",
+      "comment" : "A Chrome extension feature Kavoom cannot provide: an omnibox keyword.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -6871,7 +6871,7 @@
       }
     },
     "extension.limit.backgroundPage" : {
-      "comment" : "A Chrome extension feature Mn limits: runtime.getBackgroundPage answers Manifest V2 only; a Manifest V3 page gets “You do not have a background page.” A Manifest V3 worker keeps WebKit's member, visible rather than absent.",
+      "comment" : "A Chrome extension feature Kavoom limits: runtime.getBackgroundPage answers Manifest V2 only; a Manifest V3 page gets “You do not have a background page.” A Manifest V3 worker keeps WebKit's member, visible rather than absent.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -6889,7 +6889,7 @@
       }
     },
     "extension.limit.blockingRules" : {
-      "comment" : "A Chrome extension feature Mn limits: switching individual network rules on and off.",
+      "comment" : "A Chrome extension feature Kavoom limits: switching individual network rules on and off.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -6907,7 +6907,7 @@
       }
     },
     "extension.limit.bookmarks" : {
-      "comment" : "A Chrome extension feature Mn limits: bookmark import and reorder events.",
+      "comment" : "A Chrome extension feature Kavoom limits: bookmark import and reorder events.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -6925,7 +6925,7 @@
       }
     },
     "extension.limit.clipboardRead" : {
-      "comment" : "A Chrome extension feature Mn cannot provide: reading the clipboard.",
+      "comment" : "A Chrome extension feature Kavoom cannot provide: reading the clipboard.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -6943,7 +6943,7 @@
       }
     },
     "extension.limit.contentSettings" : {
-      "comment" : "A Chrome extension feature Mn cannot provide: the contentSettings API.",
+      "comment" : "A Chrome extension feature Kavoom cannot provide: the contentSettings API.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -6961,7 +6961,7 @@
       }
     },
     "extension.limit.cookiePartitions" : {
-      "comment" : "A Chrome extension feature Mn cannot provide: reading a cookie's partition key.",
+      "comment" : "A Chrome extension feature Kavoom cannot provide: reading a cookie's partition key.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -6979,7 +6979,7 @@
       }
     },
     "extension.limit.cookies" : {
-      "comment" : "A Chrome extension feature Mn limits: cookie partition keys.",
+      "comment" : "A Chrome extension feature Kavoom limits: cookie partition keys.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -6997,7 +6997,7 @@
       }
     },
     "extension.limit.debugger" : {
-      "comment" : "A Chrome extension feature Mn cannot provide: the debugger API.",
+      "comment" : "A Chrome extension feature Kavoom cannot provide: the debugger API.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7033,7 +7033,7 @@
       }
     },
     "extension.limit.desktopCapture" : {
-      "comment" : "A Chrome extension feature Mn cannot provide: the desktopCapture API.",
+      "comment" : "A Chrome extension feature Kavoom cannot provide: the desktopCapture API.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7051,7 +7051,7 @@
       }
     },
     "extension.limit.devtools" : {
-      "comment" : "A Chrome extension feature Mn cannot provide: extension DevTools panels.",
+      "comment" : "A Chrome extension feature Kavoom cannot provide: extension DevTools panels.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7069,7 +7069,7 @@
       }
     },
     "extension.limit.downloads" : {
-      "comment" : "A Chrome extension feature Mn limits: the download shelf, danger prompts and filename events.",
+      "comment" : "A Chrome extension feature Kavoom limits: the download shelf, danger prompts and filename events.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7087,7 +7087,7 @@
       }
     },
     "extension.limit.fontSettings" : {
-      "comment" : "A Chrome extension feature Mn cannot provide: the fontSettings API.",
+      "comment" : "A Chrome extension feature Kavoom cannot provide: the fontSettings API.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7105,7 +7105,7 @@
       }
     },
     "extension.limit.geolocation" : {
-      "comment" : "A Chrome extension feature Mn cannot provide: the geolocation permission.",
+      "comment" : "A Chrome extension feature Kavoom cannot provide: the geolocation permission.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7123,7 +7123,7 @@
       }
     },
     "extension.limit.hostAccessRequests" : {
-      "comment" : "A Chrome extension feature Mn cannot provide: asking for host access at runtime.",
+      "comment" : "A Chrome extension feature Kavoom cannot provide: asking for host access at runtime.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7141,7 +7141,7 @@
       }
     },
     "extension.limit.languageDetection" : {
-      "comment" : "A Chrome extension feature Mn cannot provide: i18n.detectLanguage.",
+      "comment" : "A Chrome extension feature Kavoom cannot provide: i18n.detectLanguage.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7177,7 +7177,7 @@
       }
     },
     "extension.limit.localScripts" : {
-      "comment" : "A Chrome extension feature Mn limits: registered content scripts that name file: pages.",
+      "comment" : "A Chrome extension feature Kavoom limits: registered content scripts that name file: pages.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7195,7 +7195,7 @@
       }
     },
     "extension.limit.management" : {
-      "comment" : "A Chrome extension feature Mn limits: listing and changing other extensions.",
+      "comment" : "A Chrome extension feature Kavoom limits: listing and changing other extensions.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7213,7 +7213,7 @@
       }
     },
     "extension.limit.matchedRuleDebugging" : {
-      "comment" : "A Chrome extension feature Mn cannot provide: seeing which blocking rules matched a request.",
+      "comment" : "A Chrome extension feature Kavoom cannot provide: seeing which blocking rules matched a request.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7231,7 +7231,7 @@
       }
     },
     "extension.limit.notifications" : {
-      "comment" : "A Chrome extension feature Mn limits: notification buttons and settings.",
+      "comment" : "A Chrome extension feature Kavoom limits: notification buttons and settings.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7249,7 +7249,7 @@
       }
     },
     "extension.limit.pageCapture" : {
-      "comment" : "A Chrome extension feature Mn cannot provide: saving a page as MHTML.",
+      "comment" : "A Chrome extension feature Kavoom cannot provide: saving a page as MHTML.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7267,7 +7267,7 @@
       }
     },
     "extension.limit.power" : {
-      "comment" : "A Chrome extension feature Mn limits: reporting activity to keep the Mac awake.",
+      "comment" : "A Chrome extension feature Kavoom limits: reporting activity to keep the Mac awake.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7285,7 +7285,7 @@
       }
     },
     "extension.limit.privacySettings" : {
-      "comment" : "A Chrome extension feature Mn cannot provide: changing the browser's privacy settings.",
+      "comment" : "A Chrome extension feature Kavoom cannot provide: changing the browser's privacy settings.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7303,7 +7303,7 @@
       }
     },
     "extension.limit.proxyScripts" : {
-      "comment" : "A Chrome extension feature Mn cannot provide: proxy auto-config scripts, which choose a proxy for each site.",
+      "comment" : "A Chrome extension feature Kavoom cannot provide: proxy auto-config scripts, which choose a proxy for each site.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7321,7 +7321,7 @@
       }
     },
     "extension.limit.publicSuffix" : {
-      "comment" : "A Chrome extension feature Mn cannot provide: the publicSuffix API.",
+      "comment" : "A Chrome extension feature Kavoom cannot provide: the publicSuffix API.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7339,7 +7339,7 @@
       }
     },
     "extension.limit.readingList" : {
-      "comment" : "A Chrome extension feature Mn cannot provide: the readingList API.",
+      "comment" : "A Chrome extension feature Kavoom cannot provide: the readingList API.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7357,25 +7357,25 @@
       }
     },
     "extension.limit.runtime" : {
-      "comment" : "A Chrome extension feature Mn cannot provide: restarting the browser or reading its package folder.",
+      "comment" : "A Chrome extension feature Kavoom cannot provide: restarting the browser or reading its package folder.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Restarting Mn"
+            "value" : "Restarting Kavoom"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重新启动 Mn"
+            "value" : "重新启动 Kavoom"
           }
         }
       }
     },
     "extension.limit.runtimeContexts" : {
-      "comment" : "A Chrome extension feature Mn limits: runtime.getContexts reports background, popup, side panel and offscreen contexts only; tabs, subframes, developer tools and real document IDs are not reported.",
+      "comment" : "A Chrome extension feature Kavoom limits: runtime.getContexts reports background, popup, side panel and offscreen contexts only; tabs, subframes, developer tools and real document IDs are not reported.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7393,7 +7393,7 @@
       }
     },
     "extension.limit.search" : {
-      "comment" : "A Chrome extension feature Mn cannot provide: the search API.",
+      "comment" : "A Chrome extension feature Kavoom cannot provide: the search API.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7411,7 +7411,7 @@
       }
     },
     "extension.limit.sessions" : {
-      "comment" : "A Chrome extension feature Mn cannot provide: the sessions API.",
+      "comment" : "A Chrome extension feature Kavoom cannot provide: the sessions API.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7429,7 +7429,7 @@
       }
     },
     "extension.limit.sidePanel" : {
-      "comment" : "A Chrome extension feature Mn limits: the side panel's layout and open/close events.",
+      "comment" : "A Chrome extension feature Kavoom limits: the side panel's layout and open/close events.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7447,7 +7447,7 @@
       }
     },
     "extension.limit.signIn" : {
-      "comment" : "A Chrome extension feature Mn limits: Chrome's own Google account sign-in.",
+      "comment" : "A Chrome extension feature Kavoom limits: Chrome's own Google account sign-in.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7465,7 +7465,7 @@
       }
     },
     "extension.limit.staticRuleChanges" : {
-      "comment" : "A Chrome extension feature Mn cannot provide: switching individual static rules on and off with declarativeNetRequest.updateStaticRules.",
+      "comment" : "A Chrome extension feature Kavoom cannot provide: switching individual static rules on and off with declarativeNetRequest.updateStaticRules.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7483,7 +7483,7 @@
       }
     },
     "extension.limit.storage" : {
-      "comment" : "A Chrome extension feature Mn emulates: managed extension storage.",
+      "comment" : "A Chrome extension feature Kavoom emulates: managed extension storage.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7501,7 +7501,7 @@
       }
     },
     "extension.limit.storageSync" : {
-      "comment" : "A Chrome extension feature Mn limits: storage.sync keeps its settings on this Mac instead of syncing them.",
+      "comment" : "A Chrome extension feature Kavoom limits: storage.sync keeps its settings on this Mac instead of syncing them.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7519,7 +7519,7 @@
       }
     },
     "extension.limit.systemDisplay" : {
-      "comment" : "A Chrome extension feature Mn limits: changing display settings.",
+      "comment" : "A Chrome extension feature Kavoom limits: changing display settings.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7537,7 +7537,7 @@
       }
     },
     "extension.limit.tabActions" : {
-      "comment" : "A Chrome extension feature Mn cannot provide: splitting tabs and other tab actions beyond opening and switching.",
+      "comment" : "A Chrome extension feature Kavoom cannot provide: splitting tabs and other tab actions beyond opening and switching.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7555,7 +7555,7 @@
       }
     },
     "extension.limit.tabCapture" : {
-      "comment" : "A Chrome extension feature Mn limits: tab video capture; audio is captured.",
+      "comment" : "A Chrome extension feature Kavoom limits: tab video capture; audio is captured.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7573,7 +7573,7 @@
       }
     },
     "extension.limit.tabGroups" : {
-      "comment" : "A Chrome extension feature Mn cannot provide: grouping tabs.",
+      "comment" : "A Chrome extension feature Kavoom cannot provide: grouping tabs.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7591,7 +7591,7 @@
       }
     },
     "extension.limit.tabHousekeeping" : {
-      "comment" : "A Chrome extension feature Mn cannot provide: discarding tabs to save memory and highlighting a set of tabs.",
+      "comment" : "A Chrome extension feature Kavoom cannot provide: discarding tabs to save memory and highlighting a set of tabs.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7609,7 +7609,7 @@
       }
     },
     "extension.limit.tabVideoCapture" : {
-      "comment" : "A Chrome extension feature Mn cannot provide: recording a tab's video; audio capture works.",
+      "comment" : "A Chrome extension feature Kavoom cannot provide: recording a tab's video; audio capture works.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7627,7 +7627,7 @@
       }
     },
     "extension.limit.tts" : {
-      "comment" : "A Chrome extension feature Mn limits: extensions that are themselves a text-to-speech engine.",
+      "comment" : "A Chrome extension feature Kavoom limits: extensions that are themselves a text-to-speech engine.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7645,7 +7645,7 @@
       }
     },
     "extension.limit.webRequestBlocking" : {
-      "comment" : "A Chrome extension feature Mn cannot provide: blocking web requests with webRequest.",
+      "comment" : "A Chrome extension feature Kavoom cannot provide: blocking web requests with webRequest.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7663,7 +7663,7 @@
       }
     },
     "extension.limit.windowsPopup" : {
-      "comment" : "A Chrome extension feature Mn limits: extension windows opened as popups.",
+      "comment" : "A Chrome extension feature Kavoom limits: extension windows opened as popups.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -7889,13 +7889,13 @@
         }
       }
     },
-    "That isn’t a working regular expression. Mn saves nothing it can’t read." : {
+    "That isn’t a working regular expression. Kavoom saves nothing it can’t read." : {
       "comment" : "Tooltip on the address field of a download rule whose regular expression doesn't compile.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这个正则表达式无法运行。Mn 不会保存它读不懂的内容。"
+            "value" : "这个正则表达式无法运行。Kavoom 不会保存它读不懂的内容。"
           }
         }
       }
@@ -8088,7 +8088,7 @@
       }
     },
     "Destination" : {
-      "comment" : "Label of the choice in a per-extension destination's sheet: a folder of its own, or Mn showing the file itself.",
+      "comment" : "Label of the choice in a per-extension destination's sheet: a folder of its own, or Kavoom showing the file itself.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -8099,7 +8099,7 @@
       }
     },
     "Details" : {
-      "comment" : "Disclosure on the page Mn shows when a page can't load: the error as the system reports it.",
+      "comment" : "Disclosure on the page Kavoom shows when a page can't load: the error as the system reports it.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -8241,13 +8241,13 @@
         }
       }
     },
-    "Doesn’t work in Mn yet." : {
+    "Doesn’t work in Kavoom yet." : {
       "comment" : "One line beside an extension's name when WebKit can't run it.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "暂时无法在 Mn 中使用。"
+            "value" : "暂时无法在 Kavoom 中使用。"
           }
         }
       }
@@ -8362,13 +8362,13 @@
         }
       }
     },
-    "Downloading Mn %@…" : {
+    "Downloading Kavoom %@…" : {
       "comment" : "VoiceOver label of the sidebar's update card while an update downloads. The placeholder is the version.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在下载 Mn %@…"
+            "value" : "正在下载 Kavoom %@…"
           }
         }
       }
@@ -8396,7 +8396,7 @@
       }
     },
     "Downloading version %@…" : {
-      "comment" : "Under Mn's name in Settings › General while an update you asked for downloads. The placeholder is the new version.",
+      "comment" : "Under Kavoom's name in Settings › General while an update you asked for downloads. The placeholder is the new version.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -8418,7 +8418,7 @@
       }
     },
     "Downloads" : {
-      "comment" : "Feature name in the list of things an extension uses that won’t work in Mn.\nTitle of the downloads panel.\nTooltip of the floating downloads button, shown while the sidebar is hidden.\nTooltip of the sidebar's downloads button.\nWindow menu item.",
+      "comment" : "Feature name in the list of things an extension uses that won’t work in Kavoom.\nTitle of the downloads panel.\nTooltip of the floating downloads button, shown while the sidebar is hidden.\nTooltip of the sidebar's downloads button.\nWindow menu item.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -8852,13 +8852,13 @@
         }
       }
     },
-    "Everything else is saved by Mn, as before." : {
+    "Everything else is saved by Kavoom, as before." : {
       "comment" : "Under “No rules yet” in Settings › Downloads.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "其他内容仍像以前一样由 Mn 存储。"
+            "value" : "其他内容仍像以前一样由 Kavoom 存储。"
           }
         }
       }
@@ -8875,7 +8875,7 @@
       }
     },
     "Everything was already here." : {
-      "comment" : "Under “All set” when an import finishes and everything was already in Mn.",
+      "comment" : "Under “All set” when an import finishes and everything was already in Kavoom.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -9044,7 +9044,7 @@
       }
     },
     "Extensions" : {
-      "comment" : "A section of Settings.\nChoice in the Import window: bring extensions over from the Chrome Web Store.\nHeading in the site panel, in the welcome window’s picture of Mn.\nLabel in the sheet that makes a profile: which extensions it starts with.\nRow in the site panel's This Site group.\nSection label in Site Controls over your extensions, which folds them away; also the title of the panel on a new tab.",
+      "comment" : "A section of Settings.\nChoice in the Import window: bring extensions over from the Chrome Web Store.\nHeading in the site panel, in the welcome window’s picture of Kavoom.\nLabel in the sheet that makes a profile: which extensions it starts with.\nRow in the site panel's This Site group.\nSection label in Site Controls over your extensions, which folds them away; also the title of the panel on a new tab.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -9329,13 +9329,13 @@
         }
       }
     },
-    "Find one in the Chrome Web Store and choose Add to Mn." : {
+    "Find one in the Chrome Web Store and choose Add to Kavoom." : {
       "comment" : "Explanation under “No extensions yet” in Settings › Extensions.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在 Chrome 网上应用店中找一个扩展，然后选择“添加到 Mn”。"
+            "value" : "在 Chrome 网上应用店中找一个扩展，然后选择“添加到 Kavoom”。"
           }
         }
       }
@@ -9693,7 +9693,7 @@
       }
     },
     "Generated password" : {
-      "comment" : "In place of a username, for a strong password Mn made that the site hasn't accepted yet.",
+      "comment" : "In place of a username, for a strong password Kavoom made that the site hasn't accepted yet.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -9704,7 +9704,7 @@
       }
     },
     "Generated password for %@" : {
-      "comment" : "In place of a username, for a strong password Mn made that the site hasn't accepted yet. The placeholder is the account's username, like sam@example.com.",
+      "comment" : "In place of a username, for a strong password Kavoom made that the site hasn't accepted yet. The placeholder is the account's username, like sam@example.com.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -9809,7 +9809,7 @@
       }
     },
     "Glance, then get back to what you were doing. To keep the page, use this button or press ⌘O." : {
-      "comment" : "Text of the note shown once in Mn Mini, the first time a link from another app opens there. The note points at the Open in button, which (like ⌘O) moves the page into a tab of a browser window.",
+      "comment" : "Text of the note shown once in Kavoom Mini, the first time a link from another app opens there. The note points at the Open in button, which (like ⌘O) moves the page into a tab of a browser window.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -9820,7 +9820,7 @@
       }
     },
     "Go Back" : {
-      "comment" : "Button on the page Mn shows when a page can't load: back to the page before.",
+      "comment" : "Button on the page Kavoom shows when a page can't load: back to the page before.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -9875,7 +9875,7 @@
       }
     },
     "Got It" : {
-      "comment" : "Button on the note shown the first time a link from another app opens in Mn Mini: puts the note away and keeps using Mn Mini.",
+      "comment" : "Button on the note shown the first time a link from another app opens in Kavoom Mini: puts the note away and keeps using Kavoom Mini.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -10108,7 +10108,7 @@
       }
     },
     "Hide Others" : {
-      "comment" : "Mn menu item.",
+      "comment" : "Kavoom menu item.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -10173,13 +10173,13 @@
         }
       }
     },
-    "Hide Mn" : {
-      "comment" : "Mn menu item.",
+    "Hide Kavoom" : {
+      "comment" : "Kavoom menu item.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "隐藏 Mn"
+            "value" : "隐藏 Kavoom"
           }
         }
       }
@@ -10196,7 +10196,7 @@
       }
     },
     "History" : {
-      "comment" : "A menu in the menu bar.\nA setting in Settings › Privacy.\nChoice in the Import window: bring browsing history over.\nThe address bar's name for Mn's History page.\nThe name of the tab showing Mn's History.\nTitle of the History page.",
+      "comment" : "A menu in the menu bar.\nA setting in Settings › Privacy.\nChoice in the Import window: bring browsing history over.\nThe address bar's name for Kavoom's History page.\nThe name of the tab showing Kavoom's History.\nTitle of the History page.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -10251,7 +10251,7 @@
       }
     },
     "If it’s a server on your Mac, check that it’s running, then try again." : {
-      "comment" : "Message on the page Mn shows when a server on this Mac (localhost) refuses the connection.",
+      "comment" : "Message on the page Kavoom shows when a server on this Mac (localhost) refuses the connection.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -10377,13 +10377,13 @@
         }
       }
     },
-    "In Files & Folders, find Mn and turn on %@. Then come back and click Check Again." : {
+    "In Files & Folders, find Kavoom and turn on %@. Then come back and click Check Again." : {
       "comment" : "Under a browser in the welcome window. The placeholder is a browser’s name; Files & Folders is a pane in macOS’s System Settings, Check Again a button here.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在“文件与文件夹”中找到 Mn，然后打开“%@”。完成后回到这里，点按“再次检查”。"
+            "value" : "在“文件与文件夹”中找到 Kavoom，然后打开“%@”。完成后回到这里，点按“再次检查”。"
           }
         }
       }
@@ -10648,7 +10648,7 @@
       }
     },
     "It may be busy or down right now. Try again in a moment." : {
-      "comment" : "Message on the page Mn shows when a page can't load.",
+      "comment" : "Message on the page Kavoom shows when a page can't load.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -10659,7 +10659,7 @@
       }
     },
     "It may have been moved, renamed or deleted." : {
-      "comment" : "Message on the page Mn shows when a page can't load.",
+      "comment" : "Message on the page Kavoom shows when a page can't load.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -10670,7 +10670,7 @@
       }
     },
     "It may need more memory than your Mac can spare right now. Close some tabs, then try again." : {
-      "comment" : "Message on the page Mn shows when a page can't load.",
+      "comment" : "Message on the page Kavoom shows when a page can't load.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -10702,13 +10702,13 @@
         }
       }
     },
-    "It sends Mn around in a loop. Clearing this site’s cookies often fixes it." : {
-      "comment" : "Message on the page Mn shows when a page can't load.",
+    "It sends Kavoom around in a loop. Clearing this site’s cookies often fixes it." : {
+      "comment" : "Message on the page Kavoom shows when a page can't load.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "它让 Mn 陷入了循环跳转。清除此网站的 Cookie 通常可以解决。"
+            "value" : "它让 Kavoom 陷入了循环跳转。清除此网站的 Cookie 通常可以解决。"
           }
         }
       }
@@ -10746,24 +10746,24 @@
         }
       }
     },
-    "Its addresses are saved by Mn again, and nothing else changes." : {
+    "Its addresses are saved by Kavoom again, and nothing else changes." : {
       "comment" : "Message of the sheet that deletes a download rule.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "它的地址会重新由 Mn 存储，其他都不会改变。"
+            "value" : "它的地址会重新由 Kavoom 存储，其他都不会改变。"
           }
         }
       }
     },
-    "Its certificate isn’t trusted. You chose to visit it anyway, until you quit Mn." : {
+    "Its certificate isn’t trusted. You chose to visit it anyway, until you quit Kavoom." : {
       "comment" : "Under the site's name at the top of the site panel, on a page whose certificate isn't trusted but you chose Visit this site anyway on the warning.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "它的证书不受信任。你选择了仍然访问，直到退出 Mn 为止。"
+            "value" : "它的证书不受信任。你选择了仍然访问，直到退出 Kavoom 为止。"
           }
         }
       }
@@ -10933,13 +10933,13 @@
         }
       }
     },
-    "JavaScript from Apple Events is turned off. To allow it, turn on “Allow JavaScript from Apple Events” in Mn’s Settings › Automation." : {
+    "JavaScript from Apple Events is turned off. To allow it, turn on “Allow JavaScript from Apple Events” in Kavoom’s Settings › Automation." : {
       "comment" : "Error a script gets when it runs JavaScript in a page before the setting is on. The setting's name is in quotes.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "来自 Apple 事件的 JavaScript 已关闭。如要允许，请在 Mn 的“设置 › 自动化”中打开“允许来自 Apple 事件的 JavaScript”。"
+            "value" : "来自 Apple 事件的 JavaScript 已关闭。如要允许，请在 Kavoom 的“设置 › 自动化”中打开“允许来自 Apple 事件的 JavaScript”。"
           }
         }
       }
@@ -10989,7 +10989,7 @@
       }
     },
     "Keep on Top" : {
-      "comment" : "Window menu item and the pin button's tooltip in a pop-up and Mn Mini: keeps the window above all other windows, other apps' too. Checked while on.",
+      "comment" : "Window menu item and the pin button's tooltip in a pop-up and Kavoom Mini: keeps the window above all other windows, other apps' too. Checked while on.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -11010,7 +11010,7 @@
         }
       }
     },
-    "Kept %lld passwords already in Mn instead of the imported ones." : {
+    "Kept %lld passwords already in Kavoom instead of the imported ones." : {
       "comment" : "Import window: passwords that stayed as they were because the imported ones weren't known to be newer.",
       "localizations" : {
         "en" : {
@@ -11019,13 +11019,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Kept %lld password already in Mn instead of the imported one."
+                  "value" : "Kept %lld password already in Kavoom instead of the imported one."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Kept %lld passwords already in Mn instead of the imported ones."
+                  "value" : "Kept %lld passwords already in Kavoom instead of the imported ones."
                 }
               }
             }
@@ -11037,7 +11037,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "保留了 Mn 中已有的 %lld 个密码，没有用导入的密码替换。"
+                  "value" : "保留了 Kavoom 中已有的 %lld 个密码，没有用导入的密码替换。"
                 }
               }
             }
@@ -11046,7 +11046,7 @@
       }
     },
     "Key" : {
-      "comment" : "A row in Settings › Automation, shown while AI apps may use Mn: the secret key an app sends.",
+      "comment" : "A row in Settings › Automation, shown while AI apps may use Kavoom: the secret key an app sends.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -11210,13 +11210,13 @@
         }
       }
     },
-    "Let AI apps use Mn" : {
-      "comment" : "A setting in Settings › Automation: turns on Mn's MCP server, for AI apps on this Mac.",
+    "Let AI apps use Kavoom" : {
+      "comment" : "A setting in Settings › Automation: turns on Kavoom's MCP server, for AI apps on this Mac.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "允许 AI App 使用 Mn"
+            "value" : "允许 AI App 使用 Kavoom"
           }
         }
       }
@@ -11277,7 +11277,7 @@
       }
     },
     "Links from other apps open here" : {
-      "comment" : "Title of the note shown once in Mn Mini (the small window for one page), the first time a link from another app opens there. The note points at the Open in button.",
+      "comment" : "Title of the note shown once in Kavoom Mini (the small window for one page), the first time a link from another app opens there. The note points at the Open in button.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -11299,7 +11299,7 @@
       }
     },
     "Links from other apps will open as tabs." : {
-      "comment" : "Toast in the browser window after Use Tabs Instead on the note shown the first time a link from another app opened in Mn Mini. The page has moved into a tab.",
+      "comment" : "Toast in the browser window after Use Tabs Instead on the note shown the first time a link from another app opened in Kavoom Mini. The page has moved into a tab.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -11386,13 +11386,13 @@
         }
       }
     },
-    "Make Mn your default browser?" : {
+    "Make Kavoom your default browser?" : {
       "comment" : "Title of the welcome window’s last step.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "要将 Mn 设为默认浏览器吗？"
+            "value" : "要将 Kavoom 设为默认浏览器吗？"
           }
         }
       }
@@ -11832,13 +11832,13 @@
         }
       }
     },
-    "Move Mn to Applications?" : {
+    "Move Kavoom to Applications?" : {
       "comment" : "Title of the sheet offering to move the app into the Applications folder.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "要将 Mn 移到“应用程序”文件夹吗？"
+            "value" : "要将 Kavoom 移到“应用程序”文件夹吗？"
           }
         }
       }
@@ -12366,13 +12366,13 @@
         }
       }
     },
-    "New Mn Mini" : {
-      "comment" : "A row in Settings › Mn Mini, showing its keyboard shortcut. Mn Mini is a name, kept in Latin letters.\nFile menu item: opens the command bar on its own, for a page in Mn Mini (a small window for one page, without the sidebar). Mn Mini is a name, kept in Latin letters.",
+    "New Kavoom Mini" : {
+      "comment" : "A row in Settings › Kavoom Mini, showing its keyboard shortcut. Kavoom Mini is a name, kept in Latin letters.\nFile menu item: opens the command bar on its own, for a page in Kavoom Mini (a small window for one page, without the sidebar). Kavoom Mini is a name, kept in Latin letters.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "新建 Mn Mini"
+            "value" : "新建 Kavoom Mini"
           }
         }
       }
@@ -12586,13 +12586,13 @@
         }
       }
     },
-    "No rule matches, so Mn saves it in Downloads." : {
+    "No rule matches, so Kavoom saves it in Downloads." : {
       "comment" : "Under the test address in Settings › Downloads, when no rule takes it.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "没有规则匹配，Mn 会把它存储到下载文件夹。"
+            "value" : "没有规则匹配，Kavoom 会把它存储到下载文件夹。"
           }
         }
       }
@@ -12741,7 +12741,7 @@
       }
     },
     "Not Now" : {
-      "comment" : "Answer in the welcome window’s default browser step.\nButton in the Import window: close it without importing.\nButton in the note shown after an update: puts it away.\nButton in the save-password prompt.\nButton that leaves an extension's update waiting.\nTooltip and VoiceOver action of the close button on the sidebar's update card: puts the card away; the update installs when Mn quits.\nTooltip of the close button on a toast that offers something, like translating the page.\nTooltip of the close button on the bar over a Chrome Web Store page.\nTooltip of the × on a site's permission question.",
+      "comment" : "Answer in the welcome window’s default browser step.\nButton in the Import window: close it without importing.\nButton in the note shown after an update: puts it away.\nButton in the save-password prompt.\nButton that leaves an extension's update waiting.\nTooltip and VoiceOver action of the close button on the sidebar's update card: puts the card away; the update installs when Kavoom quits.\nTooltip of the close button on a toast that offers something, like translating the page.\nTooltip of the close button on the bar over a Chrome Web Store page.\nTooltip of the × on a site's permission question.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -12806,13 +12806,13 @@
         }
       }
     },
-    "Not loaded since Mn reopened. Loads when you click it." : {
-      "comment" : "Under a tab's title in its hover card, or a favorite's tooltip: the tab came back after Mn was quit and opened again, and its page loads only once you click it.",
+    "Not loaded since Kavoom reopened. Loads when you click it." : {
+      "comment" : "Under a tab's title in its hover card, or a favorite's tooltip: the tab came back after Kavoom was quit and opened again, and its page loads only once you click it.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 重新打开后还没有载入，点按即可载入。"
+            "value" : "Kavoom 重新打开后还没有载入，点按即可载入。"
           }
         }
       }
@@ -12861,13 +12861,13 @@
         }
       }
     },
-    "Not yet. In Files & Folders, under Mn, turn on %@, then click Check Again." : {
+    "Not yet. In Files & Folders, under Kavoom, turn on %@, then click Check Again." : {
       "comment" : "Under a browser in the welcome window. The placeholder is a browser’s name; Files & Folders is a pane in macOS’s System Settings, Check Again a button here.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "还没有。请在“文件与文件夹”中的 Mn 下打开“%@”，然后点按“再次检查”。"
+            "value" : "还没有。请在“文件与文件夹”中的 Kavoom 下打开“%@”，然后点按“再次检查”。"
           }
         }
       }
@@ -12939,7 +12939,7 @@
       }
     },
     "Nothing new to bring over" : {
-      "comment" : "Under “All set” when an import finishes and everything was already in Mn.",
+      "comment" : "Under “All set” when an import finishes and everything was already in Kavoom.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -12994,7 +12994,7 @@
       }
     },
     "Nothing’s answering at this address" : {
-      "comment" : "Title of the page Mn shows when a server on this Mac (localhost) refuses the connection.",
+      "comment" : "Title of the page Kavoom shows when a server on this Mac (localhost) refuses the connection.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -13005,7 +13005,7 @@
       }
     },
     "Notifications" : {
-      "comment" : "Feature name in the list of things an extension uses that won’t work in Mn.\nRow in the site panel's This Site group.",
+      "comment" : "Feature name in the list of things an extension uses that won’t work in Kavoom.\nRow in the site panel's This Site group.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -13313,7 +13313,7 @@
       }
     },
     "Open %@ in a new window" : {
-      "comment" : "A page's question before Mn opens the pop-up window it asked for. The placeholder is the address it wants to open, like meet.example.com.",
+      "comment" : "A page's question before Kavoom opens the pop-up window it asked for. The placeholder is the address it wants to open, like meet.example.com.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -13467,7 +13467,7 @@
       }
     },
     "Open Link in Peek" : {
-      "comment" : "Item in a page's right-click menu. Peek is Mn's preview of a link over the page.",
+      "comment" : "Item in a page's right-click menu. Peek is Kavoom's preview of a link over the page.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -13665,7 +13665,7 @@
       }
     },
     "Open in %@" : {
-      "comment" : "The button in Mn Mini's top strip, and the File menu item in place of Open File… while it's in front: moves its page into a browser window as a tab, in this space. The placeholder is the space's name.\nTooltip of a row on the Archive page: the tab opens again in the space it came from. The placeholder is the space's name.",
+      "comment" : "The button in Kavoom Mini's top strip, and the File menu item in place of Open File… while it's in front: moves its page into a browser window as a tab, in this space. The placeholder is the space's name.\nTooltip of a row on the Archive page: the tab opens again in the space it came from. The placeholder is the space's name.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -13687,7 +13687,7 @@
       }
     },
     "Open in New Tab" : {
-      "comment" : "Button in the toast when Mn blocks a page's pop-up: opens it as a tab instead.\nItem in a page's right-click menu over selected text that's a web address, not a link: opens it in a new tab.",
+      "comment" : "Button in the toast when Kavoom blocks a page's pop-up: opens it as a tab instead.\nItem in a page's right-click menu over selected text that's a web address, not a link: opens it in a new tab.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -13708,46 +13708,46 @@
         }
       }
     },
-    "Open in Mn" : {
-      "comment" : "File menu item of an installed app's window: opens the page it shows in a tab of a Mn window.",
+    "Open in Kavoom" : {
+      "comment" : "File menu item of an installed app's window: opens the page it shows in a tab of a Kavoom window.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在 Mn 中打开"
+            "value" : "在 Kavoom 中打开"
           }
         }
       }
     },
-    "Open in Mn Mini" : {
-      "comment" : "Item in a tab's context menu in the sidebar: moves the tab's page into a Mn Mini window (the small window for one page, without the sidebar). Mn Mini is a name, kept in Latin letters.\nUndo action name, shown in the Edit menu as Undo Open in Mn Mini.",
+    "Open in Kavoom Mini" : {
+      "comment" : "Item in a tab's context menu in the sidebar: moves the tab's page into a Kavoom Mini window (the small window for one page, without the sidebar). Kavoom Mini is a name, kept in Latin letters.\nUndo action name, shown in the Edit menu as Undo Open in Kavoom Mini.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在 Mn Mini 中打开"
+            "value" : "在 Kavoom Mini 中打开"
           }
         }
       }
     },
-    "Open links from other apps in Mn Mini" : {
-      "comment" : "A setting in Settings › Mn Mini.",
+    "Open links from other apps in Kavoom Mini" : {
+      "comment" : "A setting in Settings › Kavoom Mini.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在 Mn Mini 中打开来自其他 App 的链接"
+            "value" : "在 Kavoom Mini 中打开来自其他 App 的链接"
           }
         }
       }
     },
-    "Open links in Mn?" : {
-      "comment" : "Toast offering to make Mn the default browser.",
+    "Open links in Kavoom?" : {
+      "comment" : "Toast offering to make Kavoom the default browser.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "要在 Mn 中打开链接吗？"
+            "value" : "要在 Kavoom 中打开链接吗？"
           }
         }
       }
@@ -13873,13 +13873,13 @@
         }
       }
     },
-    "Or have Mn ask where, each time." : {
+    "Or have Kavoom ask where, each time." : {
       "comment" : "Explanation under “Save downloads to” in Settings › General.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "也可以让 Mn 每次询问存储位置。"
+            "value" : "也可以让 Kavoom 每次询问存储位置。"
           }
         }
       }
@@ -14331,7 +14331,7 @@
       }
     },
     "Password manager" : {
-      "comment" : "A setting in Settings › Passwords: whether Mn or Apple's iCloud Passwords extension saves and fills passwords.",
+      "comment" : "A setting in Settings › Passwords: whether Kavoom or Apple's iCloud Passwords extension saves and fills passwords.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -14364,7 +14364,7 @@
       }
     },
     "Passwords" : {
-      "comment" : "A command in the command bar, named as in the menu bar.\nA section of Settings.\nChoice in the Import window: bring passwords over.\nLink at the bottom of the menu that fills a password into a page: opens the Passwords window.\nTitle of the Passwords window.\nTitle over the column of kinds in the Passwords window.\nWhat VoiceOver calls the menu that fills a password into a page.\nMn menu item.",
+      "comment" : "A command in the command bar, named as in the menu bar.\nA section of Settings.\nChoice in the Import window: bring passwords over.\nLink at the bottom of the menu that fills a password into a page: opens the Passwords window.\nTitle of the Passwords window.\nTitle over the column of kinds in the Passwords window.\nWhat VoiceOver calls the menu that fills a password into a page.\nKavoom menu item.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -14579,7 +14579,7 @@
       }
     },
     "Personal" : {
-      "comment" : "Name of the first space, in the welcome window’s picture of Mn.\nThe name of the first space in a new Mn. People can rename it.",
+      "comment" : "Name of the first space, in the welcome window’s picture of Kavoom.\nThe name of the first space in a new Kavoom. People can rename it.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -14867,7 +14867,7 @@
       }
     },
     "Preparing version %@…" : {
-      "comment" : "Under Mn's name in Settings › General once an update has downloaded, while it's unpacked and checked. The placeholder is the new version.",
+      "comment" : "Under Kavoom's name in Settings › General once an update has downloaded, while it's unpacked and checked. The placeholder is the new version.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -14877,13 +14877,13 @@
         }
       }
     },
-    "Preparing Mn %@…" : {
+    "Preparing Kavoom %@…" : {
       "comment" : "VoiceOver label of the sidebar's update card while a downloaded update is unpacked and checked. The placeholder is the version.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在准备 Mn %@…"
+            "value" : "正在准备 Kavoom %@…"
           }
         }
       }
@@ -15218,24 +15218,24 @@
         }
       }
     },
-    "Quit Mn" : {
-      "comment" : "Mn menu item.",
+    "Quit Kavoom" : {
+      "comment" : "Kavoom menu item.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "退出 Mn"
+            "value" : "退出 Kavoom"
           }
         }
       }
     },
-    "Quit Mn?" : {
+    "Quit Kavoom?" : {
       "comment" : "Title of the sheet that asks before quitting.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "要退出 Mn 吗？"
+            "value" : "要退出 Kavoom 吗？"
           }
         }
       }
@@ -15362,7 +15362,7 @@
       }
     },
     "Read more" : {
-      "comment" : "A button on a sample news page in the welcome window’s picture of Mn.",
+      "comment" : "A button on a sample news page in the welcome window’s picture of Kavoom.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -15439,7 +15439,7 @@
       }
     },
     "Recipes" : {
-      "comment" : "A sample tab’s title in the welcome window’s picture of Mn.",
+      "comment" : "A sample tab’s title in the welcome window’s picture of Kavoom.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -15494,7 +15494,7 @@
       }
     },
     "Reject When Possible" : {
-      "comment" : "A choice for “Cookie banners” in Settings › Privacy: Mn says no to a site's cookie consent pop-up, or hides one that only needs hiding.",
+      "comment" : "A choice for “Cookie banners” in Settings › Privacy: Kavoom says no to a site's cookie consent pop-up, or hides one that only needs hiding.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -15505,7 +15505,7 @@
       }
     },
     "Rejected on this site" : {
-      "comment" : "Under Cookie banners in the site panel's This Site group: Mn said no to the cookies the site's consent pop-up asked for.",
+      "comment" : "Under Cookie banners in the site panel's This Site group: Kavoom said no to the cookies the site's consent pop-up asked for.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -15571,7 +15571,7 @@
       }
     },
     "Reload Page" : {
-      "comment" : "Button on the page Mn shows when a page keeps stopping.\nItem in a tab's context menu in the sidebar.\nView menu item.",
+      "comment" : "Button on the page Kavoom shows when a page keeps stopping.\nItem in a tab's context menu in the sidebar.\nView menu item.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -15593,7 +15593,7 @@
       }
     },
     "Remove" : {
-      "comment" : "Button of the sheet that asks before removing an extension.\nButton of the sheet that asks before removing pages from History.\nButton of the sheet that removes a site installed as an app.\nButton of the sheet that removes one site's data.\nButton on a row in Settings › Developer: takes the site or the page size off its list.\nButton on a row in Settings › Spaces › Sites in Spaces: the site opens in any space again.\nTooltip of a download's button in the downloads panel: takes the download off the list.\nVoiceOver action on the Background swatch in a space's editor: takes the picture off the space's empty page and deletes Mn's copy of it.",
+      "comment" : "Button of the sheet that asks before removing an extension.\nButton of the sheet that asks before removing pages from History.\nButton of the sheet that removes a site installed as an app.\nButton of the sheet that removes one site's data.\nButton on a row in Settings › Developer: takes the site or the page size off its list.\nButton on a row in Settings › Spaces › Sites in Spaces: the site opens in any space again.\nTooltip of a download's button in the downloads panel: takes the download off the list.\nVoiceOver action on the Background swatch in a space's editor: takes the picture off the space's empty page and deletes Kavoom's copy of it.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -15845,24 +15845,24 @@
         }
       }
     },
-    "Remove from Mn" : {
+    "Remove from Kavoom" : {
       "comment" : "The Chrome Web Store's own button once an extension is in, and the tooltip of the trash button on an extension's row in Settings › Extensions.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "从 Mn 中移除"
+            "value" : "从 Kavoom 中移除"
           }
         }
       }
     },
-    "Remove from Mn…" : {
+    "Remove from Kavoom…" : {
       "comment" : "Item in an extension's menu: removes the extension.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "从 Mn 中移除…"
+            "value" : "从 Kavoom 中移除…"
           }
         }
       }
@@ -16165,7 +16165,7 @@
       }
     },
     "Restart" : {
-      "comment" : "Button that restarts Mn into an update that's ready: on the sidebar's update card, in a toast and in Settings › General.",
+      "comment" : "Button that restarts Kavoom into an update that's ready: on the sidebar's update card, in a toast and in Settings › General.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -16186,19 +16186,19 @@
         }
       }
     },
-    "Restart Mn in %@?" : {
+    "Restart Kavoom in %@?" : {
       "comment" : "Title of the sheet after picking a language in Settings › General. The placeholder is the language’s name.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "要以%@重新启动 Mn 吗？"
+            "value" : "要以%@重新启动 Kavoom 吗？"
           }
         }
       }
     },
     "Restart to Update" : {
-      "comment" : "Mn menu item in place of Check for Updates… while an update is ready: restarts Mn into it.",
+      "comment" : "Kavoom menu item in place of Check for Updates… while an update is ready: restarts Kavoom into it.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -16670,13 +16670,13 @@
         }
       }
     },
-    "Save in Mn" : {
-      "comment" : "Button that saves a download in Mn instead of running a download rule.",
+    "Save in Kavoom" : {
+      "comment" : "Button that saves a download in Kavoom instead of running a download rule.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在 Mn 中保存"
+            "value" : "在 Kavoom 中保存"
           }
         }
       }
@@ -16787,7 +16787,7 @@
       }
     },
     "Saved passwords stay." : {
-      "comment" : "Added to the message of the sheet that deletes a profile: the passwords Mn saved, which every profile shares, aren't deleted with it.",
+      "comment" : "Added to the message of the sheet that deletes a profile: the passwords Kavoom saved, which every profile shares, aren't deleted with it.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -16809,7 +16809,7 @@
       }
     },
     "Saving and Filling in %@" : {
-      "comment" : "A heading in Settings › Passwords, with more than one profile: whether Mn offers to save and fill passwords in the profile. The placeholder is a profile's name.",
+      "comment" : "A heading in Settings › Passwords, with more than one profile: whether Kavoom offers to save and fill passwords in the profile. The placeholder is a profile's name.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -16831,7 +16831,7 @@
       }
     },
     "Screen Time or a content filter on this Mac doesn’t allow it." : {
-      "comment" : "Message on the page Mn shows when Screen Time or a content filter blocks a site.",
+      "comment" : "Message on the page Kavoom shows when Screen Time or a content filter blocks a site.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -16897,7 +16897,7 @@
       }
     },
     "Scripts" : {
-      "comment" : "A heading in Settings › Automation: what AppleScript and Shortcuts may do in Mn.",
+      "comment" : "A heading in Settings › Automation: what AppleScript and Shortcuts may do in Kavoom.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -16929,13 +16929,13 @@
         }
       }
     },
-    "Scripts can’t run JavaScript in Mn’s error or certificate warning page." : {
+    "Scripts can’t run JavaScript in Kavoom’s error or certificate warning page." : {
       "comment" : "Error a script gets when it runs JavaScript in a tab showing a page that couldn't load or a certificate warning.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "脚本不能在 Mn 的错误页面或证书警告页面中运行 JavaScript。"
+            "value" : "脚本不能在 Kavoom 的错误页面或证书警告页面中运行 JavaScript。"
           }
         }
       }
@@ -17007,7 +17007,7 @@
       }
     },
     "Search or enter address" : {
-      "comment" : "Placeholder of the address field, in the welcome window’s picture of Mn.\nPlaceholder of the address in the sidebar, on a new tab.\nPlaceholder of the command bar's field.",
+      "comment" : "Placeholder of the address field, in the welcome window’s picture of Kavoom.\nPlaceholder of the address in the sidebar, on a new tab.\nPlaceholder of the command bar's field.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -17095,7 +17095,7 @@
       }
     },
     "Secure connection" : {
-      "comment" : "In the site panel, in the welcome window’s picture of Mn.\nSmall, under the site's name at the top of the site panel: the page came over https. Clicking it shows the certificate.\nVoiceOver label of the lock before the address in a pop-up window.",
+      "comment" : "In the site panel, in the welcome window’s picture of Kavoom.\nSmall, under the site's name at the top of the site panel: the page came over https. Clicking it shows the certificate.\nVoiceOver label of the lock before the address in a pop-up window.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -17150,7 +17150,7 @@
       }
     },
     "See what’s new and what’s fixed in this version." : {
-      "comment" : "Under “Mn updated to 0.7.7” in the note shown after an update.",
+      "comment" : "Under “Kavoom updated to 0.7.7” in the note shown after an update.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -17337,7 +17337,7 @@
       }
     },
     "Server address" : {
-      "comment" : "A row in Settings › Automation, shown while AI apps may use Mn: the MCP server's address, to give an app.",
+      "comment" : "A row in Settings › Automation, shown while AI apps may use Kavoom: the MCP server's address, to give an app.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -17348,7 +17348,7 @@
       }
     },
     "Services" : {
-      "comment" : "Submenu of the Mn menu, filled by macOS.",
+      "comment" : "Submenu of the Kavoom menu, filled by macOS.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -17370,7 +17370,7 @@
       }
     },
     "Set as Default" : {
-      "comment" : "Answer in the welcome window’s default browser step.\nButton in Settings › General that makes Mn the default browser.\nButton in the toast offering to make Mn the default browser.",
+      "comment" : "Answer in the welcome window’s default browser step.\nButton in Settings › General that makes Kavoom the default browser.\nButton in the toast offering to make Kavoom the default browser.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -17381,7 +17381,7 @@
       }
     },
     "Set as Default Browser" : {
-      "comment" : "Mn menu item.",
+      "comment" : "Kavoom menu item.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -17392,7 +17392,7 @@
       }
     },
     "Settings" : {
-      "comment" : "A command in the command bar, named as in the menu bar.\nItem in an extension's menu: opens the extension's own settings page.\nThe address bar's name for Mn's Settings page.\nThe name of the tab showing Mn's Settings.\nTitle of the Settings page, also its tab's name.",
+      "comment" : "A command in the command bar, named as in the menu bar.\nItem in an extension's menu: opens the extension's own settings page.\nThe address bar's name for Kavoom's Settings page.\nThe name of the tab showing Kavoom's Settings.\nTitle of the Settings page, also its tab's name.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -17403,7 +17403,7 @@
       }
     },
     "Settings…" : {
-      "comment" : "Mn menu item.",
+      "comment" : "Kavoom menu item.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -17546,7 +17546,7 @@
       }
     },
     "Show All" : {
-      "comment" : "Button under the first 30 sites in Settings › Privacy.\nMn menu item.",
+      "comment" : "Button under the first 30 sites in Settings › Privacy.\nKavoom menu item.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -17798,13 +17798,13 @@
         }
       }
     },
-    "Show a mini player when you leave Mn" : {
-      "comment" : "A setting in Settings › Tabs, below “Show a mini player when you switch tabs”: a playing video moves into Mn's small player, over other apps, when you switch to another app or desktop.",
+    "Show a mini player when you leave Kavoom" : {
+      "comment" : "A setting in Settings › Tabs, below “Show a mini player when you switch tabs”: a playing video moves into Kavoom's small player, over other apps, when you switch to another app or desktop.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "离开 Mn 时显示小播放器"
+            "value" : "离开 Kavoom 时显示小播放器"
           }
         }
       }
@@ -17964,7 +17964,7 @@
       }
     },
     "Sign-in pages and links from scripts and other apps open in a small window instead of a new tab." : {
-      "comment" : "Explanation under “Open links from other apps in Mn Mini” in Settings › Mn Mini.",
+      "comment" : "Explanation under “Open links from other apps in Kavoom Mini” in Settings › Kavoom Mini.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -18084,13 +18084,13 @@
         }
       }
     },
-    "Sites where you choose Never when Mn offers to save show up here, so you can change your mind." : {
+    "Sites where you choose Never when Kavoom offers to save show up here, so you can change your mind." : {
       "comment" : "Shown in the Passwords window's Never Saved list when it's empty. Never is the button in the save-password prompt.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当 Mn 提示存储密码时，你选择“永不”的网站会显示在这里，方便你改变主意。"
+            "value" : "当 Kavoom 提示存储密码时，你选择“永不”的网站会显示在这里，方便你改变主意。"
           }
         }
       }
@@ -18283,7 +18283,7 @@
       }
     },
     "Something went wrong on the site’s side. Try again in a moment." : {
-      "comment" : "Message on the page Mn shows when a page can't load.",
+      "comment" : "Message on the page Kavoom shows when a page can't load.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -18294,7 +18294,7 @@
       }
     },
     "Something went wrong while loading it. Try again in a moment." : {
-      "comment" : "Message on the page Mn shows when a page can't load.",
+      "comment" : "Message on the page Kavoom shows when a page can't load.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -18360,7 +18360,7 @@
       }
     },
     "Space" : {
-      "comment" : "Label of the space menu in the sheet that sends a site to a space, from Settings › Spaces.\nVoiceOver name of the space in Mn Mini's top strip, the one Open in moves the page to. Its value is the space's name.",
+      "comment" : "Label of the space menu in the sheet that sends a site to a space, from Settings › Spaces.\nVoiceOver name of the space in Kavoom Mini's top strip, the one Open in moves the page to. Its value is the space's name.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -18834,7 +18834,7 @@
       }
     },
     "Taking a screenshot of the whole page…" : {
-      "comment" : "Toast while Mn takes a screenshot of the whole page.",
+      "comment" : "Toast while Kavoom takes a screenshot of the whole page.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -18965,13 +18965,13 @@
         }
       }
     },
-    "Thanks for trying Mn. I made it to be a calm home for everything you do on the web. I hope it feels that way." : {
+    "Thanks for trying Kavoom. I made it to be a calm home for everything you do on the web. I hope it feels that way." : {
       "comment" : "Thank-you note from the maker at the end of the getting-started guide, a card in the window, signed by the maker.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "感谢你试用 Mn。我做它，是想给你在网上做的一切一个安静的家。希望它给你的感觉也是这样。"
+            "value" : "感谢你试用 Kavoom。我做它，是想给你在网上做的一切一个安静的家。希望它给你的感觉也是这样。"
           }
         }
       }
@@ -18998,13 +18998,13 @@
         }
       }
     },
-    "That folder needs a manifest.json that Mn can read. Choose the folder that holds it." : {
+    "That folder needs a manifest.json that Kavoom can read. Choose the folder that holds it." : {
       "comment" : "Message of the notice when an unpacked extension can't load. manifest.json is a file name.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "该文件夹需要一个 Mn 能读取的 manifest.json。请选取包含它的文件夹。"
+            "value" : "该文件夹需要一个 Kavoom 能读取的 manifest.json。请选取包含它的文件夹。"
           }
         }
       }
@@ -19169,19 +19169,19 @@
         }
       }
     },
-    "Mn is based on Zigzag by Zigao Wang. The Zigzag name, app icon and logo are Zigao Wang’s trademarks and aren’t used in Mn: see [TRADEMARKS.md](TRADEMARKS.md)." : {
+    "Kavoom is based on Zigzag by Zigao Wang. The Zigzag name, app icon and logo are Zigao Wang’s trademarks and aren’t used in Kavoom: see [TRADEMARKS.md](TRADEMARKS.md)." : {
       "comment" : "In the Acknowledgments window. Keep the Markdown link [TRADEMARKS.md](TRADEMARKS.md) as it is.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 基于 Zigao Wang 的 Zigzag。Zigzag 名称、App 图标和标志是 Zigao Wang 的商标，Mn 没有使用它们：请参阅 [TRADEMARKS.md](TRADEMARKS.md)。"
+            "value" : "Kavoom 基于 Zigao Wang 的 Zigzag。Zigzag 名称、App 图标和标志是 Zigao Wang 的商标，Kavoom 没有使用它们：请参阅 [TRADEMARKS.md](TRADEMARKS.md)。"
           }
         }
       }
     },
     "The address may have a typo, or your Mac may not be connected to the internet. Check both, then try again." : {
-      "comment" : "Message on the page Mn shows when a page can't load.",
+      "comment" : "Message on the page Kavoom shows when a page can't load.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -19192,7 +19192,7 @@
       }
     },
     "The address uses a port kept for other things, like email, so browsers don’t open it." : {
-      "comment" : "Message on the page Mn shows when a page can't load.",
+      "comment" : "Message on the page Kavoom shows when a page can't load.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -19202,13 +19202,13 @@
         }
       }
     },
-    "The app is deleted from your Applications folder. You stay signed in to the site in Mn." : {
+    "The app is deleted from your Applications folder. You stay signed in to the site in Kavoom." : {
       "comment" : "Message of the sheet that removes a site installed as an app.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "App 会从“应用程序”文件夹中删除。你在 Mn 中的网站登录状态不受影响。"
+            "value" : "App 会从“应用程序”文件夹中删除。你在 Kavoom 中的网站登录状态不受影响。"
           }
         }
       }
@@ -19280,7 +19280,7 @@
       }
     },
     "The free encyclopedia" : {
-      "comment" : "Wikipedia’s tagline, on a sample page in the welcome window’s picture of Mn.",
+      "comment" : "Wikipedia’s tagline, on a sample page in the welcome window’s picture of Kavoom.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -19291,7 +19291,7 @@
       }
     },
     "The iCloud Passwords extension is installed too. You can remove it in Settings › Extensions." : {
-      "comment" : "Under “Password manager” in Settings › Passwords, with Mn chosen while Apple's iCloud Passwords extension is still installed.",
+      "comment" : "Under “Password manager” in Settings › Passwords, with Kavoom chosen while Apple's iCloud Passwords extension is still installed.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -19324,7 +19324,7 @@
       }
     },
     "The page belongs to an extension that has been removed or turned off. Turn it back on in Settings › Extensions, or close this tab." : {
-      "comment" : "Message on the page Mn shows when a page can't load.",
+      "comment" : "Message on the page Kavoom shows when a page can't load.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -19445,7 +19445,7 @@
       }
     },
     "The secure connection was cut off, often by the network you’re on. Try again, or try another network." : {
-      "comment" : "Message on the page Mn shows when a page can't load.",
+      "comment" : "Message on the page Kavoom shows when a page can't load.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -19500,7 +19500,7 @@
       }
     },
     "The site may be down right now. Try again in a moment." : {
-      "comment" : "Message on the page Mn shows when a page can't load.",
+      "comment" : "Message on the page Kavoom shows when a page can't load.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -19511,7 +19511,7 @@
       }
     },
     "The site only opens for Macs with a certificate it trusts, often one from work or school." : {
-      "comment" : "Message on the page Mn shows when a page can't load.",
+      "comment" : "Message on the page Kavoom shows when a page can't load.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -19533,7 +19533,7 @@
       }
     },
     "The site signed its certificate itself, so nobody your Mac trusts vouches for it. Sites on your own network, like a router, often look like this." : {
-      "comment" : "Why a site's certificate can't be trusted, under Show details on the page Mn shows for it: it's self-signed.",
+      "comment" : "Why a site's certificate can't be trusted, under Show details on the page Kavoom shows for it: it's self-signed.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -19544,7 +19544,7 @@
       }
     },
     "The site’s certificate can’t be trusted. Someone could be pretending to be this site." : {
-      "comment" : "Why a site's certificate can't be trusted, under Show details on the page Mn shows for it, when it isn't known why.",
+      "comment" : "Why a site's certificate can't be trusted, under Show details on the page Kavoom shows for it, when it isn't known why.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -19555,7 +19555,7 @@
       }
     },
     "The site’s certificate expired on %@. The site may not have renewed it, or your Mac’s date and time are wrong." : {
-      "comment" : "Why a site's certificate can't be trusted, under Show details on the page Mn shows for it. The placeholder is the day it expired, like November 14, 2026.",
+      "comment" : "Why a site's certificate can't be trusted, under Show details on the page Kavoom shows for it. The placeholder is the day it expired, like November 14, 2026.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -19566,7 +19566,7 @@
       }
     },
     "The site’s certificate has expired, or your Mac’s date and time are wrong." : {
-      "comment" : "Why a site's certificate can't be trusted, under Show details on the page Mn shows for it.",
+      "comment" : "Why a site's certificate can't be trusted, under Show details on the page Kavoom shows for it.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -19577,7 +19577,7 @@
       }
     },
     "The site’s certificate is for a different address, %@. Someone could be pretending to be this site." : {
-      "comment" : "Why a site's certificate can't be trusted, under Show details on the page Mn shows for it. The placeholder is the address the certificate is for, like *.example.com.",
+      "comment" : "Why a site's certificate can't be trusted, under Show details on the page Kavoom shows for it. The placeholder is the address the certificate is for, like *.example.com.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -19588,7 +19588,7 @@
       }
     },
     "The site’s certificate is for a different address. Someone could be pretending to be this site." : {
-      "comment" : "Why a site's certificate can't be trusted, under Show details on the page Mn shows for it.",
+      "comment" : "Why a site's certificate can't be trusted, under Show details on the page Kavoom shows for it.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -19599,7 +19599,7 @@
       }
     },
     "The site’s certificate isn’t valid until %@. Check your Mac’s date and time." : {
-      "comment" : "Why a site's certificate can't be trusted, under Show details on the page Mn shows for it. The placeholder is the first day it's valid, like November 14, 2026.",
+      "comment" : "Why a site's certificate can't be trusted, under Show details on the page Kavoom shows for it. The placeholder is the first day it's valid, like November 14, 2026.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -19610,7 +19610,7 @@
       }
     },
     "The site’s certificate isn’t valid yet. Check your Mac’s date and time." : {
-      "comment" : "Why a site's certificate can't be trusted, under Show details on the page Mn shows for it.",
+      "comment" : "Why a site's certificate can't be trusted, under Show details on the page Kavoom shows for it.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -19621,7 +19621,7 @@
       }
     },
     "The site’s certificate wasn’t issued by anyone your Mac trusts. Sites on your own network, like a router, often look like this." : {
-      "comment" : "Why a site's certificate can't be trusted, under Show details on the page Mn shows for it.",
+      "comment" : "Why a site's certificate can't be trusted, under Show details on the page Kavoom shows for it.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -19752,30 +19752,30 @@
         }
       }
     },
-    "This app opens in Mn, which isn’t on this Mac anymore." : {
-      "comment" : "Shown by an app made with Install as App when the Mn that made it is gone.",
+    "This app opens in Kavoom, which isn’t on this Mac anymore." : {
+      "comment" : "Shown by an app made with Install as App when the Kavoom that made it is gone.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此 App 要在 Mn 中打开，但这台 Mac 上已经没有 Mn 了。"
+            "value" : "此 App 要在 Kavoom 中打开，但这台 Mac 上已经没有 Kavoom 了。"
           }
         }
       }
     },
-    "This build doesn’t update itself. Release builds of Mn update automatically." : {
+    "This build doesn’t update itself. Release builds of Kavoom update automatically." : {
       "comment" : "Toast after Check for Updates in a development build.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这个版本不会自动更新。Mn 的正式版会自动更新。"
+            "value" : "这个版本不会自动更新。Kavoom 的正式版会自动更新。"
           }
         }
       }
     },
     "This connection isn’t private" : {
-      "comment" : "Title of the page Mn shows when a page can't load.",
+      "comment" : "Title of the page Kavoom shows when a page can't load.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -19807,19 +19807,19 @@
         }
       }
     },
-    "This extension doesn’t work in Mn yet." : {
+    "This extension doesn’t work in Kavoom yet." : {
       "comment" : "Shown when an extension couldn't be installed because WebKit can't run it.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这个扩展暂时无法在 Mn 中使用。"
+            "value" : "这个扩展暂时无法在 Kavoom 中使用。"
           }
         }
       }
     },
     "This extension isn’t here" : {
-      "comment" : "Title of the page Mn shows when a page can't load.",
+      "comment" : "Title of the page Kavoom shows when a page can't load.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -19874,7 +19874,7 @@
       }
     },
     "This file isn’t there" : {
-      "comment" : "Title of the page Mn shows when a page can't load.",
+      "comment" : "Title of the page Kavoom shows when a page can't load.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -19906,13 +19906,13 @@
         }
       }
     },
-    "This page changed before Mn could fill it. Click the field again." : {
+    "This page changed before Kavoom could fill it. Click the field again." : {
       "comment" : "Toast when a login or strong password was picked but the page went to another site, or its tab was no longer in front.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 填写前这个页面变了。请再点一下输入框。"
+            "value" : "Kavoom 填写前这个页面变了。请再点一下输入框。"
           }
         }
       }
@@ -19951,7 +19951,7 @@
       }
     },
     "This page isn’t available" : {
-      "comment" : "Title of the page Mn shows when a page can't load.",
+      "comment" : "Title of the page Kavoom shows when a page can't load.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -19962,7 +19962,7 @@
       }
     },
     "This page keeps redirecting" : {
-      "comment" : "Title of the page Mn shows when a page can't load.",
+      "comment" : "Title of the page Kavoom shows when a page can't load.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -19973,7 +19973,7 @@
       }
     },
     "This page keeps stopping" : {
-      "comment" : "Title of the page Mn shows when a page can't load.",
+      "comment" : "Title of the page Kavoom shows when a page can't load.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -20005,13 +20005,13 @@
         }
       }
     },
-    "This password is easy to guess. Change it on the site, and use a strong password Mn makes for you." : {
+    "This password is easy to guess. Change it on the site, and use a strong password Kavoom makes for you." : {
       "comment" : "Warning on a weak password in the Passwords window.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这个密码很容易被猜到。请在网站上更改它，并使用 Mn 为你生成的强密码。"
+            "value" : "这个密码很容易被猜到。请在网站上更改它，并使用 Kavoom 为你生成的强密码。"
           }
         }
       }
@@ -20028,7 +20028,7 @@
       }
     },
     "This site asks to be visited only over a secure connection, so it can’t be opened with this certificate." : {
-      "comment" : "Under Details on the page Mn shows for a site whose certificate can't be trusted, in place of Visit this site anyway, for a site that uses HSTS.",
+      "comment" : "Under Details on the page Kavoom shows for a site whose certificate can't be trusted, in place of Visit this site anyway, for a site that uses HSTS.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -20038,13 +20038,13 @@
         }
       }
     },
-    "This site can’t prove it is who it says it is, so Mn didn’t open it. Someone could be pretending to be it to see what you send." : {
-      "comment" : "Message on the page Mn shows for a site whose certificate can't be trusted.",
+    "This site can’t prove it is who it says it is, so Kavoom didn’t open it. Someone could be pretending to be it to see what you send." : {
+      "comment" : "Message on the page Kavoom shows for a site whose certificate can't be trusted.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此网站无法证明自己的身份，所以 Mn 没有打开它。可能有人在冒充它，想看到你发送的内容。"
+            "value" : "此网站无法证明自己的身份，所以 Kavoom 没有打开它。可能有人在冒充它，想看到你发送的内容。"
           }
         }
       }
@@ -20072,7 +20072,7 @@
       }
     },
     "This site is blocked on this Mac" : {
-      "comment" : "Title of the page Mn shows when Screen Time or a content filter blocks a site.",
+      "comment" : "Title of the page Kavoom shows when Screen Time or a content filter blocks a site.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -20094,7 +20094,7 @@
       }
     },
     "This site sent a broken page" : {
-      "comment" : "Title of the page Mn shows when a page can't load.",
+      "comment" : "Title of the page Kavoom shows when a page can't load.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -20105,7 +20105,7 @@
       }
     },
     "This site took too long to answer" : {
-      "comment" : "Title of the page Mn shows when a page can't load.",
+      "comment" : "Title of the page Kavoom shows when a page can't load.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -20127,7 +20127,7 @@
       }
     },
     "This site wants a certificate" : {
-      "comment" : "Title of the page Mn shows when a page can't load.",
+      "comment" : "Title of the page Kavoom shows when a page can't load.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -20138,7 +20138,7 @@
       }
     },
     "This site’s password rules didn’t fit a strong password. Type one yourself." : {
-      "comment" : "Toast when Mn couldn't make a strong password the site accepts.",
+      "comment" : "Toast when Kavoom couldn't make a strong password the site accepts.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -20237,7 +20237,7 @@
       }
     },
     "Today’s news" : {
-      "comment" : "Heading of a sample news page in the welcome window’s picture of Mn.",
+      "comment" : "Heading of a sample news page in the welcome window’s picture of Kavoom.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -20336,7 +20336,7 @@
       }
     },
     "Tools" : {
-      "comment" : "A heading in the column of Settings, over Search, Mn Mini and Translation.",
+      "comment" : "A heading in the column of Settings, over Search, Kavoom Mini and Translation.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -20446,7 +20446,7 @@
       }
     },
     "Trip ideas" : {
-      "comment" : "A sample tab’s title in the welcome window’s picture of Mn.",
+      "comment" : "A sample tab’s title in the welcome window’s picture of Kavoom.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -20468,7 +20468,7 @@
       }
     },
     "Try Again" : {
-      "comment" : "Button in the Passwords window after the passwords couldn't be read.\nButton in the toast when a download fails.\nButton on the bar over a Chrome Web Store page after installing failed.\nButton on the page Mn shows when a page can't load.\nButton under a problem in the Import window.\nTooltip of a download's button in the downloads panel: downloads the file again.",
+      "comment" : "Button in the Passwords window after the passwords couldn't be read.\nButton in the toast when a download fails.\nButton on the bar over a Chrome Web Store page after installing failed.\nButton on the page Kavoom shows when a page can't load.\nButton under a problem in the Import window.\nTooltip of a download's button in the downloads panel: downloads the file again.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -20479,7 +20479,7 @@
       }
     },
     "Try again in a moment." : {
-      "comment" : "Message on the page Mn shows when a page can't load.",
+      "comment" : "Message on the page Kavoom shows when a page can't load.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -21143,7 +21143,7 @@
       }
     },
     "Updates" : {
-      "comment" : "A heading in Settings › General: Mn's version and how it updates.",
+      "comment" : "A heading in Settings › General: Kavoom's version and how it updates.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -21154,7 +21154,7 @@
       }
     },
     "Use" : {
-      "comment" : "Button in the toast offering an extension's search engine: makes it the one Mn searches with.\nButton in the toast offering iCloud Passwords: it fills passwords instead of Mn.",
+      "comment" : "Button in the toast offering an extension's search engine: makes it the one Kavoom searches with.\nButton in the toast offering iCloud Passwords: it fills passwords instead of Kavoom.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -21209,7 +21209,7 @@
       }
     },
     "Use Strong Password" : {
-      "comment" : "A row in the fill-password menu on a sign-up form: fill in a password Mn makes.",
+      "comment" : "A row in the fill-password menu on a sign-up form: fill in a password Kavoom makes.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -21220,7 +21220,7 @@
       }
     },
     "Use Tabs Instead" : {
-      "comment" : "Button on the note shown the first time a link from another app opens in Mn Mini: links from other apps open as tabs from now on, and this page moves into a tab.",
+      "comment" : "Button on the note shown the first time a link from another app opens in Kavoom Mini: links from other apps open as tabs from now on, and this page moves into a tab.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -21252,24 +21252,24 @@
         }
       }
     },
-    "Use iCloud Passwords instead of Mn’s?" : {
-      "comment" : "Toast after adding Apple's iCloud Passwords extension while Mn itself still saves and fills passwords. iCloud Passwords is the extension's name, as Apple writes it.",
+    "Use iCloud Passwords instead of Kavoom’s?" : {
+      "comment" : "Toast after adding Apple's iCloud Passwords extension while Kavoom itself still saves and fills passwords. iCloud Passwords is the extension's name, as Apple writes it.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "要改用 iCloud 密码，而不用 Mn 自己的密码功能吗？"
+            "value" : "要改用 iCloud 密码，而不用 Kavoom 自己的密码功能吗？"
           }
         }
       }
     },
-    "Use more of Mn’s features" : {
+    "Use more of Kavoom’s features" : {
       "comment" : "One thing an extension can do, in the sheet that asks before it gets more access: stands in for permissions with no line of their own.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用 Mn 的更多功能"
+            "value" : "使用 Kavoom 的更多功能"
           }
         }
       }
@@ -21384,13 +21384,13 @@
         }
       }
     },
-    "User Agent: Mn" : {
-      "comment" : "View › Developer menu item and command, on a development site: the page is told it's in Mn, as any page.",
+    "User Agent: Kavoom" : {
+      "comment" : "View › Developer menu item and command, on a development site: the page is told it's in Kavoom, as any page.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "用户代理：Mn"
+            "value" : "用户代理：Kavoom"
           }
         }
       }
@@ -21517,7 +21517,7 @@
       }
     },
     "Version %@" : {
-      "comment" : "An extension's version, under its name in Settings › Extensions.\nIn the About window: the version.\nUnder the title of the What’s New sheet: the version number, like 0.5.2.\nMn's version, in Settings › General.",
+      "comment" : "An extension's version, under its name in Settings › Extensions.\nIn the About window: the version.\nUnder the title of the What’s New sheet: the version number, like 0.5.2.\nKavoom's version, in Settings › General.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -21545,7 +21545,7 @@
       }
     },
     "Version %@ is ready to install. You have %@." : {
-      "comment" : "Under Mn's name in Settings › General while an update is ready, beside Restart. The placeholders are the new version and the one running.",
+      "comment" : "Under Kavoom's name in Settings › General while an update is ready, beside Restart. The placeholders are the new version and the one running.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -21634,7 +21634,7 @@
       }
     },
     "Visit this site anyway" : {
-      "comment" : "Link on the page Mn shows for a site whose certificate can't be trusted, under Show details.",
+      "comment" : "Link on the page Kavoom shows for a site whose certificate can't be trusted, under Show details.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -21766,7 +21766,7 @@
       }
     },
     "Welcome to" : {
-      "comment" : "First words of the welcome window, above the Mn mark.",
+      "comment" : "First words of the welcome window, above the Kavoom mark.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -21776,13 +21776,13 @@
         }
       }
     },
-    "Welcome to Mn" : {
+    "Welcome to Kavoom" : {
       "comment" : "Title of the welcome window shown on first launch.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "欢迎使用 Mn"
+            "value" : "欢迎使用 Kavoom"
           }
         }
       }
@@ -21875,13 +21875,13 @@
         }
       }
     },
-    "What’s New in Mn" : {
+    "What’s New in Kavoom" : {
       "comment" : "Help menu item.\nVoiceOver name of the What’s New sheet.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 新功能"
+            "value" : "Kavoom 新功能"
           }
         }
       }
@@ -21897,13 +21897,13 @@
         }
       }
     },
-    "When a page is in another language, Mn asks once per site." : {
+    "When a page is in another language, Kavoom asks once per site." : {
       "comment" : "Explanation under “Offer to translate” in Settings › Translation.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当页面是其他语言时，Mn 会在每个网站上询问一次。"
+            "value" : "当页面是其他语言时，Kavoom 会在每个网站上询问一次。"
           }
         }
       }
@@ -21920,7 +21920,7 @@
       }
     },
     "Where should this open" : {
-      "comment" : "A download rule's question the first time an Open URL rule fires on a web address: which of Mn's own places to open it in. The card adds the question mark.",
+      "comment" : "A download rule's question the first time an Open URL rule fires on a web address: which of Kavoom's own places to open it in. The card adds the question mark.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -22031,19 +22031,19 @@
         }
       }
     },
-    "Won’t work in Mn: %@." : {
-      "comment" : "In the extension install sheet. The placeholder lists features the extension uses that Mn lacks, like “side panel and notifications”.",
+    "Won’t work in Kavoom: %@." : {
+      "comment" : "In the extension install sheet. The placeholder lists features the extension uses that Kavoom lacks, like “side panel and notifications”.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在 Mn 中无法使用：%@。"
+            "value" : "在 Kavoom 中无法使用：%@。"
           }
         }
       }
     },
     "Works by others" : {
-      "comment" : "Heading in the Acknowledgments window, above the open source works Mn ships with.",
+      "comment" : "Heading in the Acknowledgments window, above the open source works Kavoom ships with.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -22053,13 +22053,13 @@
         }
       }
     },
-    "Works in Mn" : {
-      "comment" : "On the bar over a Chrome Web Store page for an extension that works in Mn.",
+    "Works in Kavoom" : {
+      "comment" : "On the bar over a Chrome Web Store page for an extension that works in Kavoom.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "可在 Mn 中使用"
+            "value" : "可在 Kavoom 中使用"
           }
         }
       }
@@ -22185,19 +22185,19 @@
         }
       }
     },
-    "Your Mac doesn’t let Mn open it." : {
-      "comment" : "Message on the page Mn shows when a page can't load.",
+    "Your Mac doesn’t let Kavoom open it." : {
+      "comment" : "Message on the page Kavoom shows when a page can't load.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的 Mac 不允许 Mn 打开它。"
+            "value" : "你的 Mac 不允许 Kavoom 打开它。"
           }
         }
       }
     },
     "Your Mac sends pages through a proxy (%@). The address may have a typo, or the proxy couldn’t reach the site. Check the address, or try again with the proxy off." : {
-      "comment" : "Message on the page Mn shows when a page can't load through a proxy on this Mac (like Clash). The placeholder is the proxy's address, like 127.0.0.1:7890.",
+      "comment" : "Message on the page Kavoom shows when a page can't load through a proxy on this Mac (like Clash). The placeholder is the proxy's address, like 127.0.0.1:7890.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -22262,13 +22262,13 @@
         }
       }
     },
-    "Your passwords are saved in Mn, in your Mac’s Keychain, and sync with iCloud Keychain. Find them in Mn › Passwords." : {
-      "comment" : "Import window when the import is done. Mn › Passwords is the menu item's path; Keychain and iCloud Keychain are Apple's names.",
+    "Your passwords are saved in Kavoom, in your Mac’s Keychain, and sync with iCloud Keychain. Find them in Kavoom › Passwords." : {
+      "comment" : "Import window when the import is done. Kavoom › Passwords is the menu item's path; Keychain and iCloud Keychain are Apple's names.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的密码存储在 Mn 中，保存在你 Mac 的钥匙串里，并通过 iCloud 钥匙串同步。可以在“Mn › 密码”中找到它们。"
+            "value" : "你的密码存储在 Kavoom 中，保存在你 Mac 的钥匙串里，并通过 iCloud 钥匙串同步。可以在“Kavoom › 密码”中找到它们。"
           }
         }
       }
@@ -22295,19 +22295,19 @@
         }
       }
     },
-    "Your spaces, tabs, favorites and history go back to how they were before the last update, and Mn restarts. Logins and passwords aren’t affected." : {
+    "Your spaces, tabs, favorites and history go back to how they were before the last update, and Kavoom restarts. Logins and passwords aren’t affected." : {
       "comment" : "Message of the sheet that restores the backup.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的空间、标签页、收藏和历史记录会恢复到上次更新之前的样子，然后 Mn 会重新启动。登录信息和密码不受影响。"
+            "value" : "你的空间、标签页、收藏和历史记录会恢复到上次更新之前的样子，然后 Kavoom 会重新启动。登录信息和密码不受影响。"
           }
         }
       }
     },
     "Your tabs and spaces will be right here when you open it again." : {
-      "comment" : "Message of the sheet that asks before quitting; “it” is Mn.",
+      "comment" : "Message of the sheet that asks before quitting; “it” is Kavoom.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -22317,13 +22317,13 @@
         }
       }
     },
-    "Your windows and tabs come back as they are. Or it switches the next time you open Mn." : {
+    "Your windows and tabs come back as they are. Or it switches the next time you open Kavoom." : {
       "comment" : "Message of the sheet after picking a language in Settings › General.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的窗口和标签页会原样回来。也可以等下次打开 Mn 时再切换。"
+            "value" : "你的窗口和标签页会原样回来。也可以等下次打开 Kavoom 时再切换。"
           }
         }
       }
@@ -22395,7 +22395,7 @@
       }
     },
     "You’re offline" : {
-      "comment" : "Title of the page Mn shows when a page can't load.\nWhy a download failed, under its name in the downloads panel.",
+      "comment" : "Title of the page Kavoom shows when a page can't load.\nWhy a download failed, under its name in the downloads panel.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -22427,360 +22427,360 @@
         }
       }
     },
-    "Michael, who makes Mn" : {
+    "Michael, who makes Kavoom" : {
       "comment" : "Signature under the thank-you note at the end of the getting-started guide, a card in the window. Michael is the maker's name.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Michael，Mn 的作者"
+            "value" : "Michael，Kavoom 的作者"
           }
         }
       }
     },
-    "Mn %@ is ready. Restart to update." : {
+    "Kavoom %@ is ready. Restart to update." : {
       "comment" : "Tooltip and VoiceOver label of the sidebar's update card. The placeholder is the version.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn %@ 已就绪，重新启动即可更新。"
+            "value" : "Kavoom %@ 已就绪，重新启动即可更新。"
           }
         }
       }
     },
-    "Mn can’t read that file as a picture. Choose a photo or an image file, like a JPEG, PNG or HEIC." : {
+    "Kavoom can’t read that file as a picture. Choose a photo or an image file, like a JPEG, PNG or HEIC." : {
       "comment" : "Message of the notice when a picture chosen for a space's empty page can't be read.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 无法将该文件读取为图像。请选取照片或图像文件，例如 JPEG、PNG 或 HEIC。"
+            "value" : "Kavoom 无法将该文件读取为图像。请选取照片或图像文件，例如 JPEG、PNG 或 HEIC。"
           }
         }
       }
     },
-    "Mn Mini" : {
-      "comment" : "The name of Mn's small window for one page, without the sidebar (Arc called it Little Arc). Kept in Latin letters, like the app's name.",
+    "Kavoom Mini" : {
+      "comment" : "The name of Kavoom's small window for one page, without the sidebar (Arc called it Little Arc). Kept in Latin letters, like the app's name.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn Mini"
+            "value" : "Kavoom Mini"
           }
         }
       }
     },
-    "Mn Passwords.csv" : {
+    "Kavoom Passwords.csv" : {
       "comment" : "The file name suggested when exporting passwords. Keep .csv.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 密码.csv"
+            "value" : "Kavoom 密码.csv"
           }
         }
       }
     },
-    "Mn can’t open this address" : {
-      "comment" : "Title of the page Mn shows when a page can't load.",
+    "Kavoom can’t open this address" : {
+      "comment" : "Title of the page Kavoom shows when a page can't load.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 无法打开此地址"
+            "value" : "Kavoom 无法打开此地址"
           }
         }
       }
     },
-    "Mn can’t read this file" : {
-      "comment" : "Title of the page Mn shows when a page can't load.",
+    "Kavoom can’t read this file" : {
+      "comment" : "Title of the page Kavoom shows when a page can't load.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 无法读取此文件"
+            "value" : "Kavoom 无法读取此文件"
           }
         }
       }
     },
-    "Mn can’t read your card. Allow it in System Settings › Privacy › Contacts, and set My Card in Contacts." : {
+    "Kavoom can’t read your card. Allow it in System Settings › Privacy › Contacts, and set My Card in Contacts." : {
       "comment" : "Toast when filling a form from Contacts isn't allowed. System Settings › Privacy › Contacts and My Card are names macOS uses; match them.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 无法读取你的名片。请在“系统设置 › 隐私与安全性 › 通讯录”中允许访问，并在“通讯录”中设置“我的名片”。"
+            "value" : "Kavoom 无法读取你的名片。请在“系统设置 › 隐私与安全性 › 通讯录”中允许访问，并在“通讯录”中设置“我的名片”。"
           }
         }
       }
     },
-    "Mn couldn’t find a password field it can see on this page. Copy the password from Passwords instead." : {
+    "Kavoom couldn’t find a password field it can see on this page. Copy the password from Passwords instead." : {
       "comment" : "Toast when a login or strong password was picked but the page has no visible password field to put it in. Passwords is the window.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 在这个页面上找不到看得见的密码框。请到“密码”里拷贝密码。"
+            "value" : "Kavoom 在这个页面上找不到看得见的密码框。请到“密码”里拷贝密码。"
           }
         }
       }
     },
-    "Mn couldn’t find fields for your card that it can see here." : {
+    "Kavoom couldn’t find fields for your card that it can see here." : {
       "comment" : "Toast when Fill from My Card was picked but no visible name, email, phone or address field on the page could take it. My Card is the person's own card in Contacts, as macOS calls it.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 在这里找不到看得见的、能填写名片信息的输入框。"
+            "value" : "Kavoom 在这里找不到看得见的、能填写名片信息的输入框。"
           }
         }
       }
     },
-    "Mn couldn’t move it to the Trash. Show it in Finder and delete it there." : {
+    "Kavoom couldn’t move it to the Trash. Show it in Finder and delete it there." : {
       "comment" : "Import window, when the exported passwords file couldn't be moved to the Trash.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 未能将它移到废纸篓。请在“访达”中显示它，然后在那里删除。"
+            "value" : "Kavoom 未能将它移到废纸篓。请在“访达”中显示它，然后在那里删除。"
           }
         }
       }
     },
-    "Mn couldn’t open %@’s passwords. Quit %@, then try again." : {
+    "Kavoom couldn’t open %@’s passwords. Quit %@, then try again." : {
       "comment" : "Problem in the Import window. The placeholder is a browser's name, like Chrome.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Mn couldn’t open %1$@’s passwords. Quit %2$@, then try again."
+            "value" : "Kavoom couldn’t open %1$@’s passwords. Quit %2$@, then try again."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 未能打开 %1$@ 的密码。请退出 %2$@，然后再试一次。"
+            "value" : "Kavoom 未能打开 %1$@ 的密码。请退出 %2$@，然后再试一次。"
           }
         }
       }
     },
-    "Mn couldn’t read Arc’s history. Try again." : {
+    "Kavoom couldn’t read Arc’s history. Try again." : {
       "comment" : "Problem in the Import window. Arc is a browser's name.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 未能读取 Arc 的历史记录。请再试一次。"
+            "value" : "Kavoom 未能读取 Arc 的历史记录。请再试一次。"
           }
         }
       }
     },
-    "Mn couldn’t read Arc’s spaces and pinned tabs. Try again." : {
+    "Kavoom couldn’t read Arc’s spaces and pinned tabs. Try again." : {
       "comment" : "Problem in the Import window. Arc is a browser's name.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 未能读取 Arc 的空间和已固定标签页。请再试一次。"
+            "value" : "Kavoom 未能读取 Arc 的空间和已固定标签页。请再试一次。"
           }
         }
       }
     },
-    "Mn couldn’t read the passwords it already has, so it didn’t add any. Try again." : {
+    "Kavoom couldn’t read the passwords it already has, so it didn’t add any. Try again." : {
       "comment" : "Problem in the Import window.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 未能读取它已有的密码，所以没有添加任何密码。请再试一次。"
+            "value" : "Kavoom 未能读取它已有的密码，所以没有添加任何密码。请再试一次。"
           }
         }
       }
     },
-    "Mn couldn’t read the site’s certificate, so it can’t be trusted anyway." : {
-      "comment" : "Under Details on the page Mn shows for a site whose certificate can't be trusted, in place of Visit this site anyway, when the certificate couldn't be read.",
+    "Kavoom couldn’t read the site’s certificate, so it can’t be trusted anyway." : {
+      "comment" : "Under Details on the page Kavoom shows for a site whose certificate can't be trusted, in place of Visit this site anyway, when the certificate couldn't be read.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 无法读取该网站的证书，所以无法仍然信任它。"
+            "value" : "Kavoom 无法读取该网站的证书，所以无法仍然信任它。"
           }
         }
       }
     },
-    "Mn couldn’t read your profiles, so every space is on Default for now. The file was kept." : {
+    "Kavoom couldn’t read your profiles, so every space is on Default for now. The file was kept." : {
       "comment" : "Toast at launch when the file listing the profiles couldn't be read and was set aside. Default is the first profile's name.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 无法读取你的个人资料，所有空间暂时位于“默认”。该文件已保留。"
+            "value" : "Kavoom 无法读取你的个人资料，所有空间暂时位于“默认”。该文件已保留。"
           }
         }
       }
     },
-    "Mn couldn’t save your tabs and spaces" : {
-      "comment" : "Toast when Mn can't write its library of spaces and tabs; a reason may follow as its own sentence.",
+    "Kavoom couldn’t save your tabs and spaces" : {
+      "comment" : "Toast when Kavoom can't write its library of spaces and tabs; a reason may follow as its own sentence.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 未能存储你的标签页和空间"
+            "value" : "Kavoom 未能存储你的标签页和空间"
           }
         }
       }
     },
-    "Mn follows your Mac’s language unless you pick one here." : {
+    "Kavoom follows your Mac’s language unless you pick one here." : {
       "comment" : "Explanation under “Language” in Settings › General.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 跟随你的 Mac 的语言，除非你在这里另选一种。"
+            "value" : "Kavoom 跟随你的 Mac 的语言，除非你在这里另选一种。"
           }
         }
       }
     },
-    "Mn has a blocker built in. Pages load faster, with fewer trackers." : {
+    "Kavoom has a blocker built in. Pages load faster, with fewer trackers." : {
       "comment" : "Line under the title of the welcome window’s ad blocking step.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 内置了拦截器。页面载入更快，跟踪器更少。"
+            "value" : "Kavoom 内置了拦截器。页面载入更快，跟踪器更少。"
           }
         }
       }
     },
-    "Mn is made by Michael Bezruchko and is open source under the Apache License, Version 2.0. It builds on the work of others, listed below with their licenses. Thank you." : {
+    "Kavoom is made by Michael Bezruchko and is open source under the Apache License, Version 2.0. It builds on the work of others, listed below with their licenses. Thank you." : {
       "comment" : "First paragraph of the Acknowledgments window. “Apache License, Version 2.0” is the license's name.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 由 Michael Bezruchko 制作，依据 Apache License, Version 2.0 开源。它建立在他人的成果之上，下面列出了这些作品及其许可证。谢谢你们。"
+            "value" : "Kavoom 由 Michael Bezruchko 制作，依据 Apache License, Version 2.0 开源。它建立在他人的成果之上，下面列出了这些作品及其许可证。谢谢你们。"
           }
         }
       }
     },
-    "Mn is running from the disk image or a download, where it can’t update itself. In Applications, updates install on their own." : {
+    "Kavoom is running from the disk image or a download, where it can’t update itself. In Applications, updates install on their own." : {
       "comment" : "Message of the sheet offering to move the app into the Applications folder.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 正从磁盘映像或下载位置运行，无法自行更新。放进“应用程序”文件夹后，更新会自动安装。"
+            "value" : "Kavoom 正从磁盘映像或下载位置运行，无法自行更新。放进“应用程序”文件夹后，更新会自动安装。"
           }
         }
       }
     },
-    "Mn is up to date." : {
+    "Kavoom is up to date." : {
       "comment" : "Toast after Check for Updates… finds no newer version.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 已是最新版本。"
+            "value" : "Kavoom 已是最新版本。"
           }
         }
       }
     },
-    "Mn is your default browser" : {
+    "Kavoom is your default browser" : {
       "comment" : "In Settings › General, in place of Set as Default once it's done.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 是你的默认浏览器"
+            "value" : "Kavoom 是你的默认浏览器"
           }
         }
       }
     },
-    "Mn isn’t allowed to save in that folder" : {
+    "Kavoom isn’t allowed to save in that folder" : {
       "comment" : "Why a file couldn't be saved, said after what failed, like “Couldn’t save the page. Not enough space on your Mac.”",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 无权存储到该文件夹"
+            "value" : "Kavoom 无权存储到该文件夹"
           }
         }
       }
     },
-    "Mn made this strong password for a form on this site. It takes the place of the account’s saved password once the site accepts it; until then, the old one stays saved too." : {
+    "Kavoom made this strong password for a form on this site. It takes the place of the account’s saved password once the site accepts it; until then, the old one stays saved too." : {
       "comment" : "Note on a generated password in the Passwords window that the site hasn't been seen to accept yet.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这是 Mn 为此网站上的表单生成的强密码。网站接受后，它会替换此账户已存储的密码；在此之前，旧密码也会继续保留。"
+            "value" : "这是 Kavoom 为此网站上的表单生成的强密码。网站接受后，它会替换此账户已存储的密码；在此之前，旧密码也会继续保留。"
           }
         }
       }
     },
-    "Mn on GitHub" : {
+    "Kavoom on GitHub" : {
       "comment" : "Help menu item.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "GitHub 上的 Mn"
+            "value" : "GitHub 上的 Kavoom"
           }
         }
       }
     },
-    "Mn updated to %@" : {
+    "Kavoom updated to %@" : {
       "comment" : "Title of the note shown after an update, with the new version number, like 0.5.2.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 已更新到 %@"
+            "value" : "Kavoom 已更新到 %@"
           }
         }
       }
     },
-    "Mn won’t offer to save passwords on this site. Allow it, and the next time you sign in there you’ll be asked again." : {
+    "Kavoom won’t offer to save passwords on this site. Allow it, and the next time you sign in there you’ll be asked again." : {
       "comment" : "Shown for a Never Saved site in the Passwords window.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 不会在此网站上提示存储密码。允许后，下次你在那里登录时会再次询问。"
+            "value" : "Kavoom 不会在此网站上提示存储密码。允许后，下次你在那里登录时会再次询问。"
           }
         }
       }
     },
-    "Mn won’t open this port" : {
-      "comment" : "Title of the page Mn shows when a page can't load.",
+    "Kavoom won’t open this port" : {
+      "comment" : "Title of the page Kavoom shows when a page can't load.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 不会打开此端口"
+            "value" : "Kavoom 不会打开此端口"
           }
         }
       }
     },
-    "Mn would restart into %@ now." : {
+    "Kavoom would restart into %@ now." : {
       "comment" : "Debug builds only: toast after Restart on a pretend update. The placeholder is its version.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 现在会重新启动到 %@。"
+            "value" : "Kavoom 现在会重新启动到 %@。"
           }
         }
       }
     },
-    "Mn writes a short report for your email: its version, your Mac, what went wrong lately and on which sites, and crash and freeze reports. Never the pages’ addresses, your tabs or history. Show Report lets you read it first." : {
+    "Kavoom writes a short report for your email: its version, your Mac, what went wrong lately and on which sites, and crash and freeze reports. Never the pages’ addresses, your tabs or history. Show Report lets you read it first." : {
       "comment" : "Message of the Report a Problem sheet. “Show Report” is the sheet's other button.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 会为你的电子邮件写一份简短的报告：它的版本、你的 Mac、最近出了什么问题以及在哪些网站上，还有崩溃和卡顿报告。绝不包含页面地址、你的标签页或历史记录。点按“显示报告”可以先读一读。"
+            "value" : "Kavoom 会为你的电子邮件写一份简短的报告：它的版本、你的 Mac、最近出了什么问题以及在哪些网站上，还有崩溃和卡顿报告。绝不包含页面地址、你的标签页或历史记录。点按“显示报告”可以先读一读。"
           }
         }
       }
@@ -23194,7 +23194,7 @@
       }
     },
     "export your passwords" : {
-      "comment" : "Why Touch ID is asked for, finishing the sentence macOS starts with “Mn is trying to”.",
+      "comment" : "Why Touch ID is asked for, finishing the sentence macOS starts with “Kavoom is trying to”.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -23646,7 +23646,7 @@
       }
     },
     "key.space-bar" : {
-      "comment" : "The space bar's name in a keyboard shortcut, like ⌥Space. Not a Mn space.",
+      "comment" : "The space bar's name in a keyboard shortcut, like ⌥Space. Not a Kavoom space.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -23663,41 +23663,41 @@
         }
       }
     },
-    "macOS didn’t let Mn read Arc’s history. In System Settings › Privacy & Security › Files & Folders, find Mn and turn on Arc, then try again." : {
+    "macOS didn’t let Kavoom read Arc’s history. In System Settings › Privacy & Security › Files & Folders, find Kavoom and turn on Arc, then try again." : {
       "comment" : "Problem in the Import window. Arc is a browser's name; System Settings › Privacy & Security › Files & Folders is macOS's own wording.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "macOS 不允许 Mn 读取 Arc 的历史记录。请在“系统设置 › 隐私与安全性 › 文件与文件夹”中找到 Mn，打开 Arc，然后再试一次。"
+            "value" : "macOS 不允许 Kavoom 读取 Arc 的历史记录。请在“系统设置 › 隐私与安全性 › 文件与文件夹”中找到 Kavoom，打开 Arc，然后再试一次。"
           }
         }
       }
     },
-    "macOS didn’t let Mn read Arc’s spaces and pinned tabs. In System Settings › Privacy & Security › Files & Folders, find Mn and turn on Arc, then try again." : {
+    "macOS didn’t let Kavoom read Arc’s spaces and pinned tabs. In System Settings › Privacy & Security › Files & Folders, find Kavoom and turn on Arc, then try again." : {
       "comment" : "Problem in the Import window. Arc is a browser's name; System Settings › Privacy & Security › Files & Folders is macOS's own wording.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "macOS 不允许 Mn 读取 Arc 的空间和已固定标签页。请在“系统设置 › 隐私与安全性 › 文件与文件夹”中找到 Mn，打开 Arc，然后再试一次。"
+            "value" : "macOS 不允许 Kavoom 读取 Arc 的空间和已固定标签页。请在“系统设置 › 隐私与安全性 › 文件与文件夹”中找到 Kavoom，打开 Arc，然后再试一次。"
           }
         }
       }
     },
-    "macOS keeps %@’s data private until you allow it. In System Settings › Privacy & Security › Files & Folders, find Mn and turn on %@, then try again." : {
+    "macOS keeps %@’s data private until you allow it. In System Settings › Privacy & Security › Files & Folders, find Kavoom and turn on %@, then try again." : {
       "comment" : "Problem in the Import window. The placeholder is a browser's name, like Chrome; System Settings › Privacy & Security › Files & Folders is macOS's own wording.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "macOS keeps %1$@’s data private until you allow it. In System Settings › Privacy & Security › Files & Folders, find Mn and turn on %2$@, then try again."
+            "value" : "macOS keeps %1$@’s data private until you allow it. In System Settings › Privacy & Security › Files & Folders, find Kavoom and turn on %2$@, then try again."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在你允许之前，macOS 会对 %1$@ 的数据保密。请在“系统设置 › 隐私与安全性 › 文件与文件夹”中找到 Mn，打开 %2$@，然后再试一次。"
+            "value" : "在你允许之前，macOS 会对 %1$@ 的数据保密。请在“系统设置 › 隐私与安全性 › 文件与文件夹”中找到 Kavoom，打开 %2$@，然后再试一次。"
           }
         }
       }
@@ -23780,7 +23780,7 @@
       }
     },
     "mcp ai agent automation model context protocol server" : {
-      "comment" : "Words that find the Let AI apps use Mn setting with Find a setting in Settings. Not shown.",
+      "comment" : "Words that find the Let AI apps use Kavoom setting with Find a setting in Settings. Not shown.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -23813,7 +23813,7 @@
       }
     },
     "mini player picture in picture pip floating video other app desktop space leave switch away background automatic" : {
-      "comment" : "Words that find the Show a mini player when you leave Mn setting with Find a setting in Settings. Not shown.",
+      "comment" : "Words that find the Show a mini player when you leave Kavoom setting with Find a setting in Settings. Not shown.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -23857,7 +23857,7 @@
       }
     },
     "new tab homepage home page start page position order same site domain group organize" : {
-      "comment" : "Words that find the New tabs open setting with Find a setting in Settings. Mn has no homepage, so words about one find this row. Not shown.",
+      "comment" : "Words that find the New tabs open setting with Find a setting in Settings. Kavoom has no homepage, so words about one find this row. Not shown.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -23868,7 +23868,7 @@
       }
     },
     "not loaded" : {
-      "comment" : "Spoken by VoiceOver after a tab row's name: the tab's page isn't running (put to sleep, or not loaded yet since Mn reopened); it loads when you click it.",
+      "comment" : "Spoken by VoiceOver after a tab row's name: the tab's page isn't running (put to sleep, or not loaded yet since Kavoom reopened); it loads when you click it.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -24042,7 +24042,7 @@
       }
     },
     "see your saved passwords" : {
-      "comment" : "Why Touch ID is asked for, finishing the sentence macOS starts with “Mn is trying to”.",
+      "comment" : "Why Touch ID is asked for, finishing the sentence macOS starts with “Kavoom is trying to”.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -24053,7 +24053,7 @@
       }
     },
     "selected" : {
-      "comment" : "What VoiceOver says after a checked item in one of Mn's menus.",
+      "comment" : "What VoiceOver says after a checked item in one of Kavoom's menus.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -24097,7 +24097,7 @@
       }
     },
     "show your password for %@" : {
-      "comment" : "Why Touch ID is asked for, finishing the sentence macOS starts with “Mn is trying to”. The placeholder is a site, like github.com.",
+      "comment" : "Why Touch ID is asked for, finishing the sentence macOS starts with “Kavoom is trying to”. The placeholder is a site, like github.com.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -24188,7 +24188,7 @@
       }
     },
     "startup launch on start restore reopen session close quit" : {
-      "comment" : "Words that find the Ask before quitting setting with Find a setting in Settings. Mn has no startup setting (tabs always come back), so words about starting up find this row. Not shown.",
+      "comment" : "Words that find the Ask before quitting setting with Find a setting in Settings. Kavoom has no startup setting (tabs always come back), so words about starting up find this row. Not shown.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -24515,13 +24515,13 @@
         }
       }
     },
-    "Mn can’t read that file as an image. Choose an SVG, PNG, JPEG, HEIC, PDF or ICNS file." : {
+    "Kavoom can’t read that file as an image. Choose an SVG, PNG, JPEG, HEIC, PDF or ICNS file." : {
       "comment" : "Message of the notice when an image file chosen as a page's icon can't be read.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 无法将此文件读取为图像。请选取 SVG、PNG、JPEG、HEIC、PDF 或 ICNS 文件。"
+            "value" : "Kavoom 无法将此文件读取为图像。请选取 SVG、PNG、JPEG、HEIC、PDF 或 ICNS 文件。"
           }
         }
       }

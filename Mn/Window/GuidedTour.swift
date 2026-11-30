@@ -21,7 +21,7 @@ final class GuidedTour: NSView {
     // The last card: a note from the person who made Mn.
     private let wordmark = WordmarkView()
     private let letter = NSTextField(wrappingLabelWithString: "")
-    private let signature = Label(String(localized: "Michael, who makes Mn", comment: "Signature under the thank-you note at the end of the getting-started guide, a card in the window. Michael is the maker's name."), font: Tokens.Font.body(.medium), color: Tokens.Color.textSecondary)
+    private let signature = Label(String(localized: "Michael, who makes Kavoom", comment: "Signature under the thank-you note at the end of the getting-started guide, a card in the window. Michael is the maker's name."), font: Tokens.Font.body(.medium), color: Tokens.Color.textSecondary)
     /// The step shown being done, in the window itself, on your own tabs and buttons.
     private lazy var demo = TourDemo(in: layer!)
     /// Where Peek's link is on the page, looked up now and then as you scroll.
@@ -94,7 +94,7 @@ final class GuidedTour: NSView {
         letter.textColor = Tokens.Color.textPrimary
         letter.alignment = .center
         signature.alignment = .center
-        letter.stringValue = String(localized: "Thanks for trying Mn. I made it to be a calm home for everything you do on the web. I hope it feels that way.", comment: "Thank-you note from the maker at the end of the getting-started guide, a card in the window, signed by the maker.")
+        letter.stringValue = String(localized: "Thanks for trying Kavoom. I made it to be a calm home for everything you do on the web. I hope it feels that way.", comment: "Thank-you note from the maker at the end of the getting-started guide, a card in the window, signed by the maker.")
         
         addSubview(card)
         // One skip per step: a burst of clicks never runs past steps you haven't seen.

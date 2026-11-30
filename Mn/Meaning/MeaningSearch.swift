@@ -152,7 +152,7 @@ enum MeaningSearch {
             let done = fraction.formatted(.percent.precision(.fractionLength(0)))
             return String(localized: "Downloading the model (250 MB): \(done)", comment: "Under “Search history by meaning” in Settings › Search, while its model downloads. The value is how much is done, like 42%.")
         case .failed:
-            return String(localized: "The model couldn’t be downloaded. Mn tries again when you next open it.", comment: "Under “Search history by meaning” in Settings › Search, when its model failed to download.")
+            return String(localized: "The model couldn’t be downloaded. Kavoom tries again when you next open it.", comment: "Under “Search history by meaning” in Settings › Search, when its model failed to download.")
         case .ready:
             let count = index(of: profile).pageCount()
             return String(localized: "Pages read: \(count)", comment: "Under “Search history by meaning” in Settings › Search: how many pages it has read so far.")

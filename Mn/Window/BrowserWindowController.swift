@@ -1116,7 +1116,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         guard let provider = ExtensionSearchProvider.provider(for: id), !ExtensionSearchProvider.isChosen(id) else { return }
         Toast.show(String(localized: "\(provider.name) can be your search engine", comment: "Toast after adding an extension that gives a search engine. The name is the engine's, like ChatGPT."),
                    symbol: "magnifyingglass",
-                   action: (String(localized: "Use", comment: "Button in the toast offering an extension's search engine: makes it the one Mn searches with."), { ExtensionSearchProvider.use(provider) }),
+                   action: (String(localized: "Use", comment: "Button in the toast offering an extension's search engine: makes it the one Kavoom searches with."), { ExtensionSearchProvider.use(provider) }),
                    duration: 10, closes: true, in: self)
     }
 
@@ -1129,9 +1129,9 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
                                           mnHandles: PasswordCapture.offersToSave(in: profile) || Autofill.isOn(in: profile),
                                           offered: UserDefaults.standard.bool(forKey: offered)) else { return }
         UserDefaults.standard.set(true, forKey: offered)
-        Toast.show(String(localized: "Use iCloud Passwords instead of Mn’s?", comment: "Toast after adding Apple's iCloud Passwords extension while Mn itself still saves and fills passwords. iCloud Passwords is the extension's name, as Apple writes it."),
+        Toast.show(String(localized: "Use iCloud Passwords instead of Kavoom’s?", comment: "Toast after adding Apple's iCloud Passwords extension while Kavoom itself still saves and fills passwords. iCloud Passwords is the extension's name, as Apple writes it."),
                    symbol: "key",
-                   action: (String(localized: "Use", comment: "Button in the toast offering iCloud Passwords: it fills passwords instead of Mn."), { ICloudPasswords.use(in: profile) }),
+                   action: (String(localized: "Use", comment: "Button in the toast offering iCloud Passwords: it fills passwords instead of Kavoom."), { ICloudPasswords.use(in: profile) }),
                    duration: 10, closes: true, in: self)
     }
 
@@ -1766,7 +1766,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         menu.addItem(siteAccessItem(for: id))
         addPinItems(to: menu, id: id)
         menu.addItem(SidebarMenus.Item(String(localized: "Turn Off", comment: "Item in an extension's menu: turns the extension off."), symbol: "pause.circle") { installs.setEnabled(id, false) })
-        menu.addItem(SidebarMenus.Item(String(localized: "Remove from Mn…", comment: "Item in an extension's menu: removes the extension."), symbol: "trash") { [weak self] in
+        menu.addItem(SidebarMenus.Item(String(localized: "Remove from Kavoom…", comment: "Item in an extension's menu: removes the extension."), symbol: "trash") { [weak self] in
             guard let self else { return }
             ConfirmSheet.removeExtension(id: id, name: context.webExtension.displayName, from: profile, in: self.root.overlay)
         })
@@ -2270,7 +2270,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         let tab = tabManager.selectedTab
         // Every title change makes AppKit lay out the title bar again, so skip no-op changes. Setting `representedURL`
         // does too, even to nil, so it's never set: no document icon.
-        let title = tab?.displayTitle ?? "Mn"
+        let title = tab?.displayTitle ?? Brand.name
         if window?.title != title { window?.title = title }
         // Lets accessibility clients (1Password, Raycast, Shortcuts) know which page is showing.
         window?.setAccessibilityDocument(tab?.url?.absoluteString)
@@ -3183,11 +3183,11 @@ extension BrowserWindowController: SidebarDelegate {
     }
 
     static var openInMiniTitle: String {
-        String(localized: "Open in Mn Mini", comment: "Item in a tab's context menu in the sidebar: moves the tab's page into a Mn Mini window (the small window for one page, without the sidebar). Mn Mini is a name, kept in Latin letters.")
+        String(localized: "Open in Kavoom Mini", comment: "Item in a tab's context menu in the sidebar: moves the tab's page into a Kavoom Mini window (the small window for one page, without the sidebar). Kavoom Mini is a name, kept in Latin letters.")
     }
 
     private static var openInMiniName: String {
-        String(localized: "Open in Mn Mini", comment: "Undo action name, shown in the Edit menu as Undo Open in Mn Mini.")
+        String(localized: "Open in Kavoom Mini", comment: "Undo action name, shown in the Edit menu as Undo Open in Kavoom Mini.")
     }
 
     /// Tabs into another window's list at `index` (#167), pages and all, as they are: the window they land in shows
@@ -3458,7 +3458,7 @@ extension BrowserWindowController: SidebarDelegate {
         case .tooLarge:
             String(localized: "That file is larger than 1 MB. Choose a smaller image.", comment: "Message of the notice when an image file chosen as a page's icon is too big.")
         case .unreadable:
-            String(localized: "Mn can’t read that file as an image. Choose an SVG, PNG, JPEG, HEIC, PDF or ICNS file.", comment: "Message of the notice when an image file chosen as a page's icon can't be read.")
+            String(localized: "Kavoom can’t read that file as an image. Choose an SVG, PNG, JPEG, HEIC, PDF or ICNS file.", comment: "Message of the notice when an image file chosen as a page's icon can't be read.")
         }
     }
 

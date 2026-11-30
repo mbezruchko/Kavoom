@@ -52,7 +52,7 @@ nonisolated final class SystemAudioTap: @unchecked Sendable {
         let processes = pids.compactMap { try? Self.audioObject(for: $0) }
         guard !processes.isEmpty else { throw Failure.noAudioProcess }
         let description = CATapDescription(stereoMixdownOfProcesses: processes)
-        description.name = "Mn tab capture"
+        description.name = "Kavoom tab capture"
         description.isPrivate = true
         description.muteBehavior = muting ? .mutedWhenTapped : .unmuted
         var status = AudioHardwareCreateProcessTap(description, &tapID)
@@ -65,7 +65,7 @@ nonisolated final class SystemAudioTap: @unchecked Sendable {
         guard status == noErr else { stop(); throw Failure.status("Reading the tap's format", status) }
 
         let aggregate: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "Mn Tab Capture",
+            kAudioAggregateDeviceNameKey: "Kavoom Tab Capture",
             kAudioAggregateDeviceUIDKey: UUID().uuidString,
             kAudioAggregateDeviceIsPrivateKey: true,
             kAudioAggregateDeviceIsStackedKey: false,

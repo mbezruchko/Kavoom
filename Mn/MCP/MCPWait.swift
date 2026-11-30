@@ -49,7 +49,7 @@ final class MCPWait {
 
     static var count: Int { active.count }
 
-    static let stoppedMessage = "AI apps were stopped from using Mn, so the wait ended."
+    static let stoppedMessage = "AI apps were stopped from using Kavoom, so the wait ended."
 
     /// Stop, or AI access turned off: every wait ends, with `message`.
     static func cancelAll(_ message: String) {

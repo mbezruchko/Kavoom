@@ -122,7 +122,7 @@ enum MCPService {
         MCPKeyFile.reset()
         setOn(false)
         if let controller = WindowManager.shared.keyController {
-            Toast.show(String(localized: "AI apps can’t use Mn now. Turn them back on in Settings › Automation.", comment: "Toast after Stop on the bar over a tab an AI app was using: every AI app is cut off until the setting is turned on again."),
+            Toast.show(String(localized: "AI apps can’t use Kavoom now. Turn them back on in Settings › Automation.", comment: "Toast after Stop on the bar over a tab an AI app was using: every AI app is cut off until the setting is turned on again."),
                        symbol: "hand.raised", duration: 5, in: controller)
         }
     }

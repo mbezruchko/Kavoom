@@ -17,8 +17,8 @@ enum WebStoreButton {
     /// What only Mn knows, for web-store.js: its own words for the store's button, and the Chrome version it
     /// answers with.
     static let config = [
-        "add": String(localized: "Add to Mn", comment: "The Chrome Web Store's own button, and the bar over its page: installs the extension."),
-        "remove": String(localized: "Remove from Mn", comment: "The Chrome Web Store's own button once an extension is in, and the tooltip of the trash button on an extension's row in Settings › Extensions."),
+        "add": String(localized: "Add to Kavoom", comment: "The Chrome Web Store's own button, and the bar over its page: installs the extension."),
+        "remove": String(localized: "Remove from Kavoom", comment: "The Chrome Web Store's own button once an extension is in, and the tooltip of the trash button on an extension's row in Settings › Extensions."),
         "version": ExtensionStore.chromeVersion + ".0.0",
     ]
 

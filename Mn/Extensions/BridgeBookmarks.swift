@@ -309,7 +309,7 @@ final class BridgeBookmarks: BridgeNamespace {
         case "b": library.removeBookmark(uuid)
         // The folder goes; its pages stay pinned where they were, as when you remove one in the sidebar.
         case "f": library.removeFolder(uuid)
-        case "s": throw BridgeError("Spaces can only be removed in Mn")
+        case "s": throw BridgeError("Spaces can only be removed in Kavoom")
         default: throw BridgeError("Can't find bookmark")
         }
     }

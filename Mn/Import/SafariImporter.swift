@@ -73,7 +73,7 @@ nonisolated enum SafariImporter {
     /// Safari's "Export Browsing Data" zip: its passwords CSV, bookmarks HTML and history JSON, whichever are in it.
     static func readExport(_ zip: URL) -> ImportBatch {
         var batch = ImportBatch()
-        let unreadable = ImportProblem(message: String(localized: "\(zip.lastPathComponent) isn’t a Safari export Mn can open. In Safari, choose File › Export Browsing Data, then choose the zip it makes.",
+        let unreadable = ImportProblem(message: String(localized: "\(zip.lastPathComponent) isn’t a Safari export Kavoom can open. In Safari, choose File › Export Browsing Data, then choose the zip it makes.",
                                                               comment: "Problem in the Import window. The placeholder is the file's name; File › Export Browsing Data is Safari's own menu wording."),
                                        fix: .none)
         // Unzipped into a folder only you can open: the export's passwords are in plain text.

@@ -97,21 +97,21 @@ enum MainMenu {
         let main = NSMenu()
         typealias C = BrowserWindowController
 
-        main.addItem(submenu("Mn", [
-            item(String(localized: "About Mn", comment: "Mn menu item."), #selector(AppDelegate.showAbout(_:)), ""),
-            item(String(localized: "Check for Updates…", comment: "Mn menu item."), #selector(AppDelegate.checkForUpdates(_:)), ""),
+        main.addItem(submenu(Brand.name, [
+            item(String(localized: "About Kavoom", comment: "Kavoom menu item."), #selector(AppDelegate.showAbout(_:)), ""),
+            item(String(localized: "Check for Updates…", comment: "Kavoom menu item."), #selector(AppDelegate.checkForUpdates(_:)), ""),
             .separator(),
-            item(String(localized: "Settings…", comment: "Mn menu item."), #selector(AppDelegate.showSettings(_:)), ","),
-            item(String(localized: "Passwords", comment: "Mn menu item."), #selector(AppDelegate.showPasswords(_:)), "k", [.command, .option]),
-            item(String(localized: "Set as Default Browser", comment: "Mn menu item."), #selector(AppDelegate.makeDefaultBrowser(_:)), ""),
+            item(String(localized: "Settings…", comment: "Kavoom menu item."), #selector(AppDelegate.showSettings(_:)), ","),
+            item(String(localized: "Passwords", comment: "Kavoom menu item."), #selector(AppDelegate.showPasswords(_:)), "k", [.command, .option]),
+            item(String(localized: "Set as Default Browser", comment: "Kavoom menu item."), #selector(AppDelegate.makeDefaultBrowser(_:)), ""),
             .separator(),
             servicesItem(),
             .separator(),
-            item(String(localized: "Hide Mn", comment: "Mn menu item."), #selector(NSApplication.hide(_:)), "h"),
-            item(String(localized: "Hide Others", comment: "Mn menu item."), #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
-            item(String(localized: "Show All", comment: "Mn menu item."), #selector(NSApplication.unhideAllApplications(_:)), ""),
+            item(String(localized: "Hide Kavoom", comment: "Kavoom menu item."), #selector(NSApplication.hide(_:)), "h"),
+            item(String(localized: "Hide Others", comment: "Kavoom menu item."), #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
+            item(String(localized: "Show All", comment: "Kavoom menu item."), #selector(NSApplication.unhideAllApplications(_:)), ""),
             .separator(),
-            item(String(localized: "Quit Mn", comment: "Mn menu item."), #selector(NSApplication.terminate(_:)), "q"),
+            item(String(localized: "Quit Kavoom", comment: "Kavoom menu item."), #selector(NSApplication.terminate(_:)), "q"),
         ]))
 
         main.addItem(submenu(String(localized: "File", comment: "A menu in the menu bar."), [
@@ -119,7 +119,7 @@ enum MainMenu {
             item(String(localized: "New Window", comment: "File menu item."), #selector(AppDelegate.newWindow(_:)), "n"),
             item(String(localized: "New Private Window", comment: "File menu item."), #selector(AppDelegate.newPrivateWindow(_:)), "n", [.command, .shift]),
             // Arc's Little Arc was ⌥⌘N, which is New Space here.
-            item(String(localized: "New Mn Mini", comment: "File menu item: opens the command bar on its own, for a page in Mn Mini (a small window for one page, without the sidebar). Mn Mini is a name, kept in Latin letters."), #selector(AppDelegate.newMiniWindow(_:)), "n", [.command, .control]),
+            item(String(localized: "New Kavoom Mini", comment: "File menu item: opens the command bar on its own, for a page in Kavoom Mini (a small window for one page, without the sidebar). Kavoom Mini is a name, kept in Latin letters."), #selector(AppDelegate.newMiniWindow(_:)), "n", [.command, .control]),
             item(String(localized: "Open Location…", comment: "File menu item."), #selector(C.openLocation(_:)), "l"),
             item(String(localized: "Open File…", comment: "File menu item."), #selector(C.openDocument(_:)), "o"),
             .separator(),
@@ -237,11 +237,11 @@ enum MainMenu {
         let help = submenu(String(localized: "Help", comment: "A menu in the menu bar."), [
             item(String(localized: "Getting Started", comment: "Help menu item."), #selector(C.showGettingStarted(_:)), ""),
             item(String(localized: "Keyboard Shortcuts", comment: "Help menu item: opens Settings › Shortcuts."), #selector(AppDelegate.showKeyboardShortcuts(_:)), ""),
-            item(String(localized: "What’s New in Mn", comment: "Help menu item."), #selector(C.showWhatsNew(_:)), ""),
+            item(String(localized: "What’s New in Kavoom", comment: "Help menu item."), #selector(C.showWhatsNew(_:)), ""),
             item(String(localized: "Send Feedback…", comment: "Help menu item."), #selector(C.sendFeedback(_:)), ""),
             item(String(localized: "Report a Problem…", comment: "Help menu item."), #selector(C.reportProblem(_:)), ""),
             .separator(),
-            item(String(localized: "Mn on GitHub", comment: "Help menu item."), #selector(AppDelegate.showSourceCode(_:)), ""),
+            item(String(localized: "Kavoom on GitHub", comment: "Help menu item."), #selector(AppDelegate.showSourceCode(_:)), ""),
         ])
         main.addItem(help)
         NSApp.helpMenu = help.submenu
@@ -255,22 +255,22 @@ enum MainMenu {
     static func buildWebApp(name: String) -> (menu: NSMenu, windows: NSMenu, services: NSMenu) {
         typealias W = WebAppWindowController
         let main = NSMenu()
-        let services = NSMenu(title: String(localized: "Services", comment: "Submenu of the Mn menu, filled by macOS."))
+        let services = NSMenu(title: String(localized: "Services", comment: "Submenu of the Kavoom menu, filled by macOS."))
         let servicesItem = NSMenuItem(title: services.title, action: nil, keyEquivalent: "")
         servicesItem.submenu = services
         main.addItem(submenu(name, [
-            item(String(localized: "Settings…", comment: "Mn menu item."), #selector(AppDelegate.showSettings(_:)), ","),
+            item(String(localized: "Settings…", comment: "Kavoom menu item."), #selector(AppDelegate.showSettings(_:)), ","),
             .separator(),
             servicesItem,
             .separator(),
             item(String(localized: "Hide \(name)", comment: "First menu of an installed app's window: hides the app. The placeholder is the app's name, like Wikipedia."), #selector(W.hideWebApp(_:)), "h"),
-            item(String(localized: "Hide Others", comment: "Mn menu item."), #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
-            item(String(localized: "Show All", comment: "Mn menu item."), #selector(NSApplication.unhideAllApplications(_:)), ""),
+            item(String(localized: "Hide Others", comment: "Kavoom menu item."), #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
+            item(String(localized: "Show All", comment: "Kavoom menu item."), #selector(NSApplication.unhideAllApplications(_:)), ""),
             .separator(),
             item(String(localized: "Quit \(name)", comment: "First menu of an installed app's window: quits the app, and only it. The placeholder is the app's name, like Wikipedia."), #selector(W.quitWebApp(_:)), "q"),
         ]))
         main.addItem(submenu(String(localized: "File", comment: "A menu in the menu bar."), [
-            item(String(localized: "Open in Mn", comment: "File menu item of an installed app's window: opens the page it shows in a tab of a Mn window."), #selector(W.openInBrowser(_:)), ""),
+            item(String(localized: "Open in Kavoom", comment: "File menu item of an installed app's window: opens the page it shows in a tab of a Kavoom window."), #selector(W.openInBrowser(_:)), ""),
             item(String(localized: "Show in Finder", comment: "File menu item of an installed app's window: shows the app itself, selected in its folder in Finder."), #selector(W.showAppInFinder(_:)), ""),
             .separator(),
             item(String(localized: "Close Window", comment: "File menu item."), #selector(NSWindow.performClose(_:)), "w"),
@@ -363,7 +363,7 @@ enum MainMenu {
     }
 
     private static func servicesItem() -> NSMenuItem {
-        let title = String(localized: "Services", comment: "Submenu of the Mn menu, filled by macOS.")
+        let title = String(localized: "Services", comment: "Submenu of the Kavoom menu, filled by macOS.")
         let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         let menu = NSMenu(title: title)
         item.submenu = menu

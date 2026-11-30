@@ -82,7 +82,7 @@ nonisolated enum Diagnostics {
         state.withLock { s in
             s.events = Array(previous.suffix(keep - 2))
             if !previous.isEmpty || endedBadly {
-                s.events.append(Event(date: Date(), kind: endedBadly ? "Mn started after quitting unexpectedly" : "Mn started",
+                s.events.append(Event(date: Date(), kind: endedBadly ? "Kavoom started after quitting unexpectedly" : "Kavoom started",
                                       site: nil, detail: version))
             }
         }

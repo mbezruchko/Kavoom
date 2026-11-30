@@ -305,6 +305,14 @@ enum Brand {
     @MainActor static func libraryChanged() { libraryChanges.schedule { themeChanged.send(()) } }
     @MainActor private static let libraryChanges = Coalescer()
 
+    // MARK: Name
+
+    /// The browser's name and its line, as they're written in every language: a name, not words to translate.
+    nonisolated static let name = "Kavoom"
+    nonisolated static let slogan = "Web goes boom"
+    /// Both together, as a sentence: "Kavoom. Web goes boom".
+    nonisolated static var tagline: String { "\(name). \(slogan)" }
+
     // MARK: Type
 
     /// Display type for brand moments: the app's voice (light and tight).
@@ -773,84 +781,84 @@ final class BrandSurface: NSView {
     }
 }
 
-/// Mn's mark: the "25 / Mn" cell. Its frame draws itself in like a pen, and the lettering fades in after it.
+/// Kavoom's mark, in one color: the icon's burst as a dome on its base, an arc around a half disc with the white band
+/// between them left open. It comes in from its base: the core first, then the arc around it.
 final class WordmarkView: NSView {
     var color: NSColor = Brand.mark { didSet { refreshColors() } }
-    private let frameStroke = CAShapeLayer()
-    private let lettering = CAShapeLayer()
+    private let arc = CAShapeLayer()
+    private let core = CAShapeLayer()
 
-    /// Width over height, for sizing.
-    static var aspect: CGFloat { Brand.aspect }
+    /// Width over height, for sizing: a half circle.
+    static let aspect: CGFloat = 2
 
-    /// The same drawing as SVG, for Mn's HTML pages, in `currentColor` on the 100 grid. Made from the same paths as
-    /// the view, so the page and the app can never differ.
-    static func svg(class name: String, label: String? = "Mn") -> String {
-        let n = Self.svgNumber
-        var data = ""
-        let letters = CGMutablePath()
-        letters.addPath(Brand.number)
-        letters.addPath(Brand.symbol)
-        letters.applyWithBlock { element in
-            let e = element.pointee
-            func p(_ i: Int) -> String { "\(n(e.points[i].x)),\(n(100 - e.points[i].y))" }
-            switch e.type {
-            case .moveToPoint: data += "M\(p(0))"
-            case .addLineToPoint: data += "L\(p(0))"
-            case .addQuadCurveToPoint: data += "Q\(p(0)) \(p(1))"
-            case .addCurveToPoint: data += "C\(p(0)) \(p(1)) \(p(2))"
-            case .closeSubpath: data += "Z"
-            @unknown default: break
-            }
+    /// The icon's radii over its outer one (392, 326 and 284 of 1024): the arc runs from `outer` in to `band`, the
+    /// core from `core` in.
+    private static let outer: CGFloat = 1, band: CGFloat = 326 / 392, coreRadius: CGFloat = 284 / 392
+
+    /// The dome `rect` holds, centered: its base's middle and its outer radius.
+    private static func dome(in rect: CGRect) -> (base: CGPoint, radius: CGFloat) {
+        let radius = min(rect.width / 2, rect.height)
+        return (CGPoint(x: rect.midX, y: rect.midY - radius / 2), radius)
+    }
+
+    /// A half ring from `inner` to `outer` (shares of `radius`) on `base`, y up; a half disc when `inner` is 0.
+    private static func halfRing(base: CGPoint, radius: CGFloat, outer: CGFloat, inner: CGFloat) -> CGPath {
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: base.x - radius * outer, y: base.y))
+        path.addArc(center: base, radius: radius * outer, startAngle: .pi, endAngle: 0, clockwise: true)
+        if inner > 0 {
+            path.addLine(to: CGPoint(x: base.x + radius * inner, y: base.y))
+            path.addArc(center: base, radius: radius * inner, startAngle: 0, endAngle: .pi, clockwise: false)
         }
-        let w = Brand.weight * 100, corner = 0.2 * (100 - w)
+        path.closeSubpath()
+        return path
+    }
+
+    private static func arcPath(in rect: CGRect) -> CGPath {
+        let d = dome(in: rect)
+        return halfRing(base: d.base, radius: d.radius, outer: outer, inner: band)
+    }
+
+    private static func corePath(in rect: CGRect) -> CGPath {
+        let d = dome(in: rect)
+        return halfRing(base: d.base, radius: d.radius, outer: coreRadius, inner: 0)
+    }
+
+    /// The same drawing as SVG, for Kavoom's HTML pages, in `currentColor`. Made from the same geometry as the view,
+    /// so the page and the app can never differ.
+    static func svg(class name: String, label: String? = "Kavoom") -> String {
+        let n = Self.svgNumber
+        let r = 50.0, b = 50.0
+        func ring(_ outer: CGFloat, _ inner: CGFloat) -> String {
+            let o = r * outer, i = r * inner
+            var d = "M\(n(r - o)),\(n(b)) A\(n(o)),\(n(o)) 0 0 1 \(n(r + o)),\(n(b))"
+            if inner > 0 { d += " L\(n(r + i)),\(n(b)) A\(n(i)),\(n(i)) 0 0 0 \(n(r - i)),\(n(b))" }
+            return d + "Z"
+        }
         let a11y = label.map { "role=\"img\" aria-label=\"\($0)\"" } ?? "aria-hidden=\"true\""
-        return "<svg class=\"\(name)\" viewBox=\"0 0 100 100\" \(a11y)><rect x=\"\(n(w / 2))\" y=\"\(n(w / 2))\" width=\"\(n(100 - w))\" "
-            + "height=\"\(n(100 - w))\" rx=\"\(n(corner))\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"\(n(w))\"/>"
-            + "<path fill=\"currentColor\" d=\"\(data)\"/></svg>"
+        return "<svg class=\"\(name)\" viewBox=\"0 0 100 50\" \(a11y)><path fill=\"currentColor\" d=\"\(ring(outer, band)) \(ring(coreRadius, 0))\"/></svg>"
     }
 
     private nonisolated static func svgNumber(_ v: CGFloat) -> String { String(format: "%.2f", v) }
 
-    /// The square the cell takes in `rect`, its frame's stroke inside it.
-    private static func cellRect(in rect: CGRect) -> CGRect {
-        let side = min(rect.width, rect.height)
-        return CGRect(x: rect.midX - side / 2, y: rect.midY - side / 2, width: side, height: side)
-    }
-
-    private static func framePath(in cell: CGRect) -> CGPath {
-        let inset = cell.width * Brand.weight / 2
-        return Brand.path(Brand.centerline(in: cell.insetBy(dx: inset, dy: inset)))
-    }
-
-    private static func letteringPath(in cell: CGRect) -> CGPath {
-        let scale = cell.width / 100
-        let place = CGAffineTransform(translationX: cell.minX, y: cell.minY).scaledBy(x: scale, y: scale)
-        let path = CGMutablePath()
-        path.addPath(Brand.number, transform: place)
-        path.addPath(Brand.symbol, transform: place)
-        return path
-    }
-
-    /// The cell's ink as one filled outline, fit and centered in `rect` (y up): for drawing it as a material,
-    /// with a gradient, a bevel and a shadow of its own (`EmbossedWordmark`).
+    /// The mark's ink as one filled outline, fit and centered in `rect` (y up): for drawing it as a material, with a
+    /// gradient, a bevel and a shadow of its own (`EmbossedWordmark`).
     static func outline(in rect: CGRect) -> CGPath {
-        let cell = cellRect(in: rect)
-        let ring = framePath(in: cell).copy(strokingWithWidth: cell.width * Brand.weight, lineCap: .round, lineJoin: .round, miterLimit: 10)
-        return ring.normalized().union(letteringPath(in: cell))
+        let path = CGMutablePath()
+        path.addPath(arcPath(in: rect))
+        path.addPath(corePath(in: rect))
+        return path
     }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        frameStroke.fillColor = nil
-        frameStroke.lineCap = .round
-        frameStroke.lineJoin = .round
-        layer?.addSublayer(frameStroke)
-        layer?.addSublayer(lettering)
+        layer?.addSublayer(arc)
+        layer?.addSublayer(core)
         refreshColors()
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
-        setAccessibilityLabel("Mn")
+        setAccessibilityLabel(Brand.name)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -858,13 +866,14 @@ final class WordmarkView: NSView {
 
     override func layout() {
         super.layout()
-        let cell = Self.cellRect(in: bounds)
+        let base = Self.dome(in: bounds).base
         Tokens.Motion.withoutAnimation {
-            frameStroke.frame = bounds
-            frameStroke.lineWidth = cell.width * Brand.weight
-            frameStroke.path = Self.framePath(in: cell)
-            lettering.frame = bounds
-            lettering.path = Self.letteringPath(in: cell)
+            for (shape, path) in [(arc, Self.arcPath(in: bounds)), (core, Self.corePath(in: bounds))] {
+                // Grows from the base's middle.
+                shape.anchorPoint = CGPoint(x: bounds.width > 0 ? base.x / bounds.width : 0.5, y: bounds.height > 0 ? base.y / bounds.height : 0)
+                shape.frame = bounds
+                shape.path = path
+            }
         }
     }
 
@@ -875,12 +884,12 @@ final class WordmarkView: NSView {
 
     private func refreshColors() {
         Tokens.Motion.withoutAnimation {
-            frameStroke.strokeColor = cgColor(color)
-            lettering.fillColor = cgColor(color)
+            arc.fillColor = cgColor(color)
+            core.fillColor = cgColor(color)
         }
     }
 
-    /// Draws the frame in, like a pen, then brings the lettering up.
+    /// Brings the mark in from its base: the core rises and swells, the arc a beat after it.
     func drawIn(delay: CFTimeInterval = 0, total: CFTimeInterval = Tokens.Motion.Ambient.wordmark) {
         layoutSubtreeIfNeeded()
         let begin = CACurrentMediaTime() + delay
@@ -894,22 +903,21 @@ final class WordmarkView: NSView {
             layer?.add(fade, forKey: "fade")
             return
         }
-        let draw = CABasicAnimation(keyPath: "strokeEnd")
-        draw.fromValue = 0
-        draw.toValue = 1
-        draw.duration = total * 0.7
-        draw.beginTime = begin
-        draw.fillMode = .backwards
-        draw.timingFunction = RibbonView.writing
-        frameStroke.add(draw, forKey: "draw")
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = 0
-        fade.toValue = 1
-        fade.duration = total * 0.45
-        fade.beginTime = begin + total * 0.4
-        fade.fillMode = .backwards
-        fade.timingFunction = Tokens.Motion.easeOut
-        lettering.add(fade, forKey: "fade")
+        for (shape, start, from) in [(core, 0.0, 0.35), (arc, 0.22, 0.7)] as [(CAShapeLayer, Double, CGFloat)] {
+            let grow = CABasicAnimation(keyPath: "transform.scale")
+            grow.fromValue = from
+            grow.toValue = 1
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0
+            fade.toValue = 1
+            let both = CAAnimationGroup()
+            both.animations = [grow, fade]
+            both.duration = total * 0.6
+            both.beginTime = begin + total * start
+            both.fillMode = .backwards
+            both.timingFunction = Tokens.Motion.easeOut
+            shape.add(both, forKey: "drawIn")
+        }
     }
 }
 
@@ -989,7 +997,7 @@ final class BrandBanner: NSView {
         }
         // The cell, whole: a mark at the right, level with the title, never cropped.
         let markHeight = min(bounds.height * 0.5, 56)
-        let markWidth = markHeight * Brand.aspect
+        let markWidth = markHeight * WordmarkView.aspect
         ribbonMark.frame = NSRect(x: bounds.width - contentInset - markWidth, y: bounds.height - Tokens.Space.x4 - markHeight - 2,
                                   width: markWidth, height: markHeight)
         let x = contentInset

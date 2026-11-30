@@ -488,6 +488,7 @@
 		DE4FC7EE8B70F6463B77CFC1 /* Autofill.swift in Sources */ = {isa = PBXBuildFile; fileRef = B27EDE12ABC5F50D3A3E2BA1 /* Autofill.swift */; };
 		DE8AFA9894141483180B6AA7 /* darkreader.js in Resources */ = {isa = PBXBuildFile; fileRef = 32F979E527010B0305E93FF6 /* darkreader.js */; };
 		DE8EB3E1B9ACB3AAE604D0BB /* compatibility.json in Resources */ = {isa = PBXBuildFile; fileRef = 64F483898986075EC1DED6C7 /* compatibility.json */; };
+		DEB286D0E4545AA00C961DC9 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 40E14FFB4AF1576B0CA4B0C1 /* AppIcon.icon */; };
 		DEC4E4E94FF72E9B3702464C /* TabPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = C32A457D6FC5420A8848D1CA /* TabPreview.swift */; };
 		E092A74EBBFBBEB5D32EDA8F /* UpdateCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 153311D66038E5A6A0034B96 /* UpdateCard.swift */; };
 		E0A8439D05189142A2A93523 /* BrowserWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DB76394409E227C25B04C33 /* BrowserWindow.swift */; };
@@ -757,6 +758,7 @@
 		402BD720E724248869762981 /* SettingsMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsMode.swift; sourceTree = "<group>"; };
 		40A158E7EB58AC21585D52BB /* SiteSignInTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiteSignInTests.swift; sourceTree = "<group>"; };
 		40A91905EF8B64B24F99613D /* EmptyPageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmptyPageTests.swift; sourceTree = "<group>"; };
+		40E14FFB4AF1576B0CA4B0C1 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		414C06B88AED085DB09B4088 /* Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
 		419D24B0B9B6033214167942 /* MiniPlayerLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiniPlayerLayout.swift; sourceTree = "<group>"; };
 		41BAA1091BAEDE1C7D721766 /* SitePermissions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SitePermissions.swift; sourceTree = "<group>"; };
@@ -1978,6 +1980,7 @@
 		E60FAD3D7FDC7331C7C3F893 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
+				40E14FFB4AF1576B0CA4B0C1 /* AppIcon.icon */,
 				A52F8770CC21344E93459B91 /* Assets.xcassets */,
 				0DBE52C3C635A47D10439915 /* dark-pages.js */,
 				43139CC6E98DE6CEB850B4CB /* hsts_preload.txt */,
@@ -2080,6 +2083,7 @@
 				249C7B8EE3F37574E25C4916 /* CopyFiles */,
 				A80EACC7BFBE36E4ECD79971 /* Frameworks */,
 				715EC41197D92B4BFC4DA6FB /* Embed Dependencies */,
+				5CC4C2853410580B7B6CE7CA /* Full-size icon for macOS 15 */,
 			);
 			buildRules = (
 			);
@@ -2248,6 +2252,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				DEB286D0E4545AA00C961DC9 /* AppIcon.icon in Resources */,
 				904746681B9A3DFDECFF17CA /* Assets.xcassets in Resources */,
 				14629DFBE653DF32FEBE0746 /* CHANGELOG.md in Resources */,
 				767F99F8856BB49F2B359029 /* CHANGELOG.zh-Hans.md in Resources */,
@@ -2300,6 +2305,26 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		5CC4C2853410580B7B6CE7CA /* Full-size icon for macOS 15 */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/Mn/Resources/AppIcon.icns",
+			);
+			name = "Full-size icon for macOS 15";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/AppIcon.icns",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "cp \"$SCRIPT_INPUT_FILE_0\" \"$SCRIPT_OUTPUT_FILE_0\"";
+		};
 		8B86ADD585D167C0A9916238 /* Build llama.cpp */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -2906,7 +2931,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.mbezruchko.mn.tests;
 				SDKROOT = macosx;
 				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Vendor/CLlama";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Mn.app/Contents/MacOS/Mn";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Kavoom.app/Contents/MacOS/Kavoom";
 			};
 			name = Release;
 		};
@@ -2914,7 +2939,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
-				APP_DISPLAY_NAME = Mn;
+				APP_DISPLAY_NAME = Kavoom;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
@@ -2997,7 +3022,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.mbezruchko.mn.tests;
 				SDKROOT = macosx;
 				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Vendor/CLlama";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Mn.app/Contents/MacOS/Mn";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Kavoom.app/Contents/MacOS/Kavoom";
 			};
 			name = Debug;
 		};
@@ -3022,7 +3047,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
-				APP_DISPLAY_NAME = "Mn Dev";
+				APP_DISPLAY_NAME = "Kavoom Dev";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
@@ -3107,6 +3132,8 @@
 					"@executable_path/../Frameworks",
 				);
 				LIBRARY_SEARCH_PATHS = "$(SRCROOT)/Vendor/llama/lib";
+				PRODUCT_MODULE_NAME = Mn;
+				PRODUCT_NAME = Kavoom;
 				SDKROOT = macosx;
 				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Vendor/CLlama";
 			};
@@ -3138,6 +3165,8 @@
 					"@executable_path/../Frameworks",
 				);
 				LIBRARY_SEARCH_PATHS = "$(SRCROOT)/Vendor/llama/lib";
+				PRODUCT_MODULE_NAME = Mn;
+				PRODUCT_NAME = Kavoom;
 				SDKROOT = macosx;
 				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Vendor/CLlama";
 			};

@@ -195,7 +195,7 @@ final class PasswordsView: NSView {
         Task { @MainActor in
             locked.action?.isEnabled = false
             locked.text = Self.lockedPrompt
-            let ok = await PasswordAuthentication.authenticate(String(localized: "see your saved passwords", comment: "Why Touch ID is asked for, finishing the sentence macOS starts with “Mn is trying to”."), keepUnlockedFor: PasswordAuthentication.unlockDuration)
+            let ok = await PasswordAuthentication.authenticate(String(localized: "see your saved passwords", comment: "Why Touch ID is asked for, finishing the sentence macOS starts with “Kavoom is trying to”."), keepUnlockedFor: PasswordAuthentication.unlockDuration)
             locked.action?.isEnabled = true
             guard ok else { locked.text = String(localized: "Not unlocked. Try again when you’re ready.", comment: "Shown in the locked Passwords window after Touch ID was cancelled or failed."); return }
             setLocked(false)
@@ -380,7 +380,7 @@ final class PasswordsView: NSView {
                 empty.showsAction = true
             case .weak: empty.text = String(localized: "No weak passwords. Every one is long and varied enough to stand up to guessing.", comment: "Shown in the Passwords window's Weak list when it's empty.")
             case .reused: empty.text = String(localized: "No reused passwords. Each site has a password of its own.", comment: "Shown in the Passwords window's Reused list when it's empty.")
-            case .never: empty.text = String(localized: "Sites where you choose Never when Mn offers to save show up here, so you can change your mind.", comment: "Shown in the Passwords window's Never Saved list when it's empty. Never is the button in the save-password prompt.")
+            case .never: empty.text = String(localized: "Sites where you choose Never when Kavoom offers to save show up here, so you can change your mind.", comment: "Shown in the Passwords window's Never Saved list when it's empty. Never is the button in the save-password prompt.")
             }
         }
         empty.appear()
@@ -397,9 +397,9 @@ final class PasswordsView: NSView {
             guard confirmed, let self else { return }
             Task { @MainActor in
                 // Always asked fresh, even while unlocked.
-                guard await PasswordAuthentication.authenticate(String(localized: "export your passwords", comment: "Why Touch ID is asked for, finishing the sentence macOS starts with “Mn is trying to”.")) else { return }
+                guard await PasswordAuthentication.authenticate(String(localized: "export your passwords", comment: "Why Touch ID is asked for, finishing the sentence macOS starts with “Kavoom is trying to”.")) else { return }
                 let panel = NSSavePanel()
-                panel.nameFieldStringValue = String(localized: "Mn Passwords.csv", comment: "The file name suggested when exporting passwords. Keep .csv.")
+                panel.nameFieldStringValue = String(localized: "Kavoom Passwords.csv", comment: "The file name suggested when exporting passwords. Keep .csv.")
                 panel.allowedContentTypes = [.commaSeparatedText]
                 guard let window = self.window, await panel.beginSheetModal(for: window) == .OK, let url = panel.url else { return }
                 do {
@@ -745,11 +745,11 @@ private final class DetailView: NSView, NSTextFieldDelegate {
         notesRow.isHidden = credential.notes.isEmpty
         if credential.isPendingGenerated {
             // Said first: until the site takes it, the account's saved password is the one that signs in.
-            warning.set(String(localized: "Mn made this strong password for a form on this site. It takes the place of the account’s saved password once the site accepts it; until then, the old one stays saved too.", comment: "Note on a generated password in the Passwords window that the site hasn't been seen to accept yet."), color: Tokens.Color.accent, symbol: "key.fill")
+            warning.set(String(localized: "Kavoom made this strong password for a form on this site. It takes the place of the account’s saved password once the site accepts it; until then, the old one stays saved too.", comment: "Note on a generated password in the Passwords window that the site hasn't been seen to accept yet."), color: Tokens.Color.accent, symbol: "key.fill")
         } else if isReused {
             warning.set(String(localized: "This password is used on other sites. If one of them leaks, this account is at risk too. Change it on the site, then update it here.", comment: "Warning on a reused password in the Passwords window."), color: Tokens.Color.caution)
         } else if isWeak {
-            warning.set(String(localized: "This password is easy to guess. Change it on the site, and use a strong password Mn makes for you.", comment: "Warning on a weak password in the Passwords window."), color: Tokens.Color.warning)
+            warning.set(String(localized: "This password is easy to guess. Change it on the site, and use a strong password Kavoom makes for you.", comment: "Warning on a weak password in the Passwords window."), color: Tokens.Color.warning)
         }
         warning.isHidden = !(isWeak || isReused || credential.isPendingGenerated)
         applyEditing()
@@ -766,7 +766,7 @@ private final class DetailView: NSView, NSTextFieldDelegate {
         icon.image = SiteIcon.image(for: origin)
         title.stringValue = origin.displayName
         subtitle.stringValue = origin.description
-        neverBody.stringValue = String(localized: "Mn won’t offer to save passwords on this site. Allow it, and the next time you sign in there you’ll be asked again.", comment: "Shown for a Never Saved site in the Passwords window.")
+        neverBody.stringValue = String(localized: "Kavoom won’t offer to save passwords on this site. Allow it, and the next time you sign in there you’ll be asked again.", comment: "Shown for a Never Saved site in the Passwords window.")
         needsLayout = true
     }
 
@@ -798,7 +798,7 @@ private final class DetailView: NSView, NSTextFieldDelegate {
     // MARK: Actions
 
     private func password() async -> SecretString? {
-        guard let credential, await PasswordAuthentication.authenticate(String(localized: "show your password for \(credential.origin.displayName)", comment: "Why Touch ID is asked for, finishing the sentence macOS starts with “Mn is trying to”. The placeholder is a site, like github.com."), keepUnlockedFor: PasswordAuthentication.unlockDuration) else { return nil }
+        guard let credential, await PasswordAuthentication.authenticate(String(localized: "show your password for \(credential.origin.displayName)", comment: "Why Touch ID is asked for, finishing the sentence macOS starts with “Kavoom is trying to”. The placeholder is a site, like github.com."), keepUnlockedFor: PasswordAuthentication.unlockDuration) else { return nil }
         return try? await PasswordStore.shared.password(for: credential.id)
     }
 

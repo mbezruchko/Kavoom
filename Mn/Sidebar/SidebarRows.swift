@@ -606,7 +606,7 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
         let split = partner != nil
         let development = showsDeveloperMode ? DeveloperTool.modeName : nil
         // What its ring shows: its page isn't running.
-        let unloaded = showsUnloaded(tab) ? String(localized: "not loaded", comment: "Spoken by VoiceOver after a tab row's name: the tab's page isn't running (put to sleep, or not loaded yet since Mn reopened); it loads when you click it.") : nil
+        let unloaded = showsUnloaded(tab) ? String(localized: "not loaded", comment: "Spoken by VoiceOver after a tab row's name: the tab's page isn't running (put to sleep, or not loaded yet since Kavoom reopened); it loads when you click it.") : nil
         let waiting = ([tab, partner] + extraPages).compactMap { $0 }.contains { PendingQuestions.hasPending(tabID: $0.id) }
             ? String(localized: "needs your answer", comment: "Spoken by VoiceOver after a tab row's name, and shown in its tooltip: a question is waiting for that page.")
             : nil

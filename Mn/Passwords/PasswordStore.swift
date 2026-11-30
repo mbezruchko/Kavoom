@@ -70,8 +70,8 @@ nonisolated struct Credential: Identifiable, Hashable, Sendable {
     var shownUsername: String {
         if isPendingGenerated {
             return generatedFor.isEmpty
-                ? String(localized: "Generated password", comment: "In place of a username, for a strong password Mn made that the site hasn't accepted yet.")
-                : String(localized: "Generated password for \(generatedFor)", comment: "In place of a username, for a strong password Mn made that the site hasn't accepted yet. The placeholder is the account's username, like sam@example.com.")
+                ? String(localized: "Generated password", comment: "In place of a username, for a strong password Kavoom made that the site hasn't accepted yet.")
+                : String(localized: "Generated password for \(generatedFor)", comment: "In place of a username, for a strong password Kavoom made that the site hasn't accepted yet. The placeholder is the account's username, like sam@example.com.")
         }
         return username.isEmpty ? String(localized: "No username", comment: "Shown in place of a login's username when it has none.") : username
     }

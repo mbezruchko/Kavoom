@@ -598,7 +598,7 @@ final class EmbossedWordmark: NSView {
         [cast.ambient, cast.contact, body, bottomShade.layer, topLight.layer, glint].forEach { layer?.addSublayer($0) }
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
-        setAccessibilityLabel("Mn")
+        setAccessibilityLabel(Brand.name)
         refresh()
     }
 

@@ -7,8 +7,8 @@ final class WebStoreOffer: FloatingPanelView {
     private weak var controller: BrowserWindowController?
     private let icon = NSImageView()
     private let name = Label("", font: Tokens.Font.body(.semibold), color: Tokens.Color.textPrimary)
-    private let line = Label(String(localized: "Works in Mn", comment: "On the bar over a Chrome Web Store page for an extension that works in Mn."), font: Tokens.Font.small(), color: Tokens.Color.textSecondary)
-    private let add = PillButton(title: String(localized: "Add to Mn", comment: "The Chrome Web Store's own button, and the bar over its page: installs the extension."), style: .prominent)
+    private let line = Label(String(localized: "Works in Kavoom", comment: "On the bar over a Chrome Web Store page for an extension that works in Kavoom."), font: Tokens.Font.small(), color: Tokens.Color.textSecondary)
+    private let add = PillButton(title: String(localized: "Add to Kavoom", comment: "The Chrome Web Store's own button, and the bar over its page: installs the extension."), style: .prominent)
     private let close = IconButton(symbol: "xmark", toolTip: String(localized: "Not Now", comment: "Tooltip of the close button on the bar over a Chrome Web Store page."))
     private let id: String
     private let spinner = Spinner()
@@ -88,7 +88,7 @@ final class WebStoreOffer: FloatingPanelView {
             case .reviewing:
                 self.busy(String(localized: "Review what it can do, then Add", comment: "On the bar over a Chrome Web Store page while the install sheet is up. Add is the sheet's button."))
                 self.spinner.stopAnimation(nil)
-            case .adding: self.busy(String(localized: "Adding to Mn…", comment: "On the bar over a Chrome Web Store page while the extension installs."))
+            case .adding: self.busy(String(localized: "Adding to Kavoom…", comment: "On the bar over a Chrome Web Store page while the extension installs."))
             case .added(let added):
                 self.spinner.stopAnimation(nil)
                 self.add.isHidden = true
@@ -106,7 +106,7 @@ final class WebStoreOffer: FloatingPanelView {
             case .cancelled:
                 self.spinner.stopAnimation(nil)
                 self.add.isHidden = false
-                self.line.stringValue = String(localized: "Works in Mn", comment: "On the bar over a Chrome Web Store page for an extension that works in Mn.")
+                self.line.stringValue = String(localized: "Works in Kavoom", comment: "On the bar over a Chrome Web Store page for an extension that works in Kavoom.")
                 self.line.textColor = Tokens.Color.textSecondary
             }
             self.needsLayout = true

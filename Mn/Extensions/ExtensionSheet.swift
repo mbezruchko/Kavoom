@@ -82,8 +82,8 @@ final class ExtensionSheet: FloatingPanelView {
             // One sentence: English names in lower case ("…: side panel, notifications.").
             let names = content.report.limits.map { Words.lowercasedForList($0.text) }
             let list = Words.list(names)
-            limitsText.stringValue = String(localized: "Won’t work in Mn: \(list).",
-                                            comment: "In the extension install sheet. The placeholder lists features the extension uses that Mn lacks, like “side panel and notifications”.")
+            limitsText.stringValue = String(localized: "Won’t work in Kavoom: \(list).",
+                                            comment: "In the extension install sheet. The placeholder lists features the extension uses that Kavoom lacks, like “side panel and notifications”.")
             limitsText.font = Tokens.Font.small()
             limitsText.textColor = Tokens.Color.textSecondary
             limitsText.isSelectable = false

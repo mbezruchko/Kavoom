@@ -8,7 +8,7 @@ nonisolated enum BookmarksHTML {
         var batch = ImportBatch()
         if let data = try? Data(contentsOf: file) { batch.bookmarks = bookmarks(in: text(of: data)) }
         if batch.bookmarks.isEmpty {
-            batch.problems.append(ImportProblem(message: String(localized: "\(file.lastPathComponent) has no bookmarks Mn can read. Export your bookmarks as an HTML file from your browser, then choose it.",
+            batch.problems.append(ImportProblem(message: String(localized: "\(file.lastPathComponent) has no bookmarks Kavoom can read. Export your bookmarks as an HTML file from your browser, then choose it.",
                                                                 comment: "Problem in the Import window. The placeholder is the chosen file's name."),
                                                 fix: .none))
         }

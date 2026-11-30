@@ -159,7 +159,7 @@ struct ExtensionReport {
         worded.formUnion(["tabCapture", "topSites", "webRequest", "webRequestBlocking", "webRequestAuthProvider", "clipboardRead",
                           "identity", "scripting", "offscreen"])
         if !permissions.subtracting(worded).isEmpty {
-            lines.append(Line(symbol: "puzzlepiece.extension", text: String(localized: "Use more of Mn’s features", comment: "One thing an extension can do, in the sheet that asks before it gets more access: stands in for permissions with no line of their own.")))
+            lines.append(Line(symbol: "puzzlepiece.extension", text: String(localized: "Use more of Kavoom’s features", comment: "One thing an extension can do, in the sheet that asks before it gets more access: stands in for permissions with no line of their own.")))
         }
         abilities = lines
         limits = Self.claimedLines(for: permissions, manifestKeys: [], id: id, log: true)

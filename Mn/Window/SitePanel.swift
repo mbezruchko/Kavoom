@@ -127,7 +127,7 @@ final class SitePanel: FloatingPanelView {
     static func connection(scheme: String?, onlySecureContent: Bool, certificateException: Bool, hasCertificate: Bool = true) -> (value: String, warns: Bool, reason: String?) {
         let https = scheme?.lowercased() == "https"
         if https, certificateException {
-            return (notSecure, true, String(localized: "Its certificate isn’t trusted. You chose to visit it anyway, until you quit Mn.", comment: "Under the site's name at the top of the site panel, on a page whose certificate isn't trusted but you chose Visit this site anyway on the warning."))
+            return (notSecure, true, String(localized: "Its certificate isn’t trusted. You chose to visit it anyway, until you quit Kavoom.", comment: "Under the site's name at the top of the site panel, on a page whose certificate isn't trusted but you chose Visit this site anyway on the warning."))
         }
         if https, !hasCertificate { return (notSecure, true, nil) }
         if https, onlySecureContent { return (String(localized: "Secure connection", comment: "Small, under the site's name at the top of the site panel: the page came over https. Clicking it shows the certificate."), false, nil) }
@@ -932,10 +932,10 @@ final class SitePanel: FloatingPanelView {
             case .cookieBanners:
                 // Cookie banners (#175), for this site alone. What was done says so quietly, under its name.
                 let banner = CookieBanners.outcome(in: tab.webView, site: site)
-                let rejected = String(localized: "Rejected on this site", comment: "Under Cookie banners in the site panel's This Site group: Mn said no to the cookies the site's consent pop-up asked for.")
+                let rejected = String(localized: "Rejected on this site", comment: "Under Cookie banners in the site panel's This Site group: Kavoom said no to the cookies the site's consent pop-up asked for.")
                 let hidden = String(localized: "Hidden on this site", comment: "Under Cookie banners in the site panel's This Site group: the site's cookie notice was only hidden, since there was nothing to say no to.")
                 let handledNow = CookieBanners.handles(url)
-                rows.append(.toggle(String(localized: "Cookie banners", comment: "Row in the site panel's This Site group: whether Mn answers this site's cookie consent pop-ups with no."),
+                rows.append(.toggle(String(localized: "Cookie banners", comment: "Row in the site panel's This Site group: whether Kavoom answers this site's cookie consent pop-ups with no."),
                                     on: handledNow, status: { on in
                                         guard on, on == handledNow else { return on ? Self.onHere : Self.offHere }
                                         return banner == .rejected ? rejected : banner == .hidden ? hidden : Self.onHere

@@ -115,8 +115,8 @@ enum DownloadRuleSheet {
             openInField = place
             actionRows.append(FormSheet.Row(label: String(localized: "Opens in", comment: "Label of the choice of where a web address opens, in an Open URL download rule's sheet."),
                                             view: place))
-            actionRows.append(.note(String(localized: "A web address opens in Mn or your default browser. Anything else opens in its own app.",
-                                           comment: "Under the Open in choice of an Open URL download rule: only the web's own addresses are Mn's to open.")))
+            actionRows.append(.note(String(localized: "A web address opens in Kavoom or your default browser. Anything else opens in its own app.",
+                                           comment: "Under the Open in choice of an Open URL download rule: only the web's own addresses are Kavoom's to open.")))
         case .runScript:
             let field = FilledField(placeholder: String(localized: "Choose a script…", comment: "Placeholder of the script field in a download rule's sheet."))
             field.stringValue = action.scriptPath
@@ -197,7 +197,7 @@ enum DownloadRuleSheet {
             whereTo.options = destinationKinds.map { DropdownButton.Option(title: $0.title) }
             whereTo.selectedIndex = destinationKinds.firstIndex(of: action.kind) ?? 0
             destinationField = whereTo
-            actionRows.append(FormSheet.Row(label: String(localized: "Destination", comment: "Label of the choice in a per-extension destination's sheet: a folder of its own, or Mn showing the file itself."),
+            actionRows.append(FormSheet.Row(label: String(localized: "Destination", comment: "Label of the choice in a per-extension destination's sheet: a folder of its own, or Kavoom showing the file itself."),
                                             view: whereTo))
             let folder = FilledField(placeholder: String(localized: "Choose a folder…", comment: "Placeholder of the folder field in a per-extension destination's sheet."))
             // New types default to the downloads folder.
@@ -420,7 +420,7 @@ enum DownloadRuleSheet {
                 held.append((.pattern, String(localized: "Type what this rule catches.", comment: "Tooltip on the address field of a download rule with no pattern yet, so its Add button can't be pressed.")))
             }
         } else if !rule.isValidPattern {
-            held.append((.pattern, String(localized: "That isn’t a working regular expression. Mn saves nothing it can’t read.", comment: "Tooltip on the address field of a download rule whose regular expression doesn't compile.")))
+            held.append((.pattern, String(localized: "That isn’t a working regular expression. Kavoom saves nothing it can’t read.", comment: "Tooltip on the address field of a download rule whose regular expression doesn't compile.")))
         }
         if let action = actionHoldUp(rule.action) { held.append((.action(action.field), action.note)) }
         return held

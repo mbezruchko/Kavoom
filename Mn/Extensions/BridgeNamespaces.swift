@@ -816,7 +816,7 @@ final class BridgePower: BridgeNamespace {
             release(extensionID)
             let type = args.string(0) == "display" ? kIOPMAssertionTypePreventUserIdleDisplaySleep : kIOPMAssertionTypePreventUserIdleSystemSleep
             var id: IOPMAssertionID = 0
-            let reason = "An extension in Mn (\(host.displayName(for: extensionID)))" as CFString
+            let reason = "An extension in Kavoom (\(host.displayName(for: extensionID)))" as CFString
             if IOPMAssertionCreateWithName(type as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn), reason, &id) == kIOReturnSuccess {
                 assertions[extensionID] = id
             }
@@ -1167,7 +1167,7 @@ final class ExtensionFetchRequests {
             });
           } catch (error) {
             // A redirect to another origin, which this page can't follow with the site's cookies, or no answer:
-            // a read is safe to ask again, so WebKit's own fetch takes it, as it did before Mn stepped in.
+            // a read is safe to ask again, so WebKit's own fetch takes it, as it did before Kavoom stepped in.
             if (controller.signal.aborted || options.redirect === 'error') throw error;
             return { fallback: true };
           }
@@ -1800,7 +1800,7 @@ final class BridgeTabCapture: NSObject, BridgeNamespace, WKScriptMessageHandler 
             return id
         case "capture":
             let options = args.object(0)
-            guard options["audio"] as? Bool == true else { throw BridgeError("Mn can capture a tab's sound, not its picture") }
+            guard options["audio"] as? Bool == true else { throw BridgeError("Kavoom can capture a tab's sound, not its picture") }
             let tab: Tab, controller: BrowserWindowController
             if let streamID = options.string("streamId") {
                 // A tab getMediaStreamId named: good once, for a few seconds, for the extension it was given to.
@@ -2001,7 +2001,7 @@ final class BridgeTabCapture: NSObject, BridgeNamespace, WKScriptMessageHandler 
 
     /// Says where you're looking that the extension can't hear this tab, and why, instead of it seeming broken.
     private func tellUnreachable(_ extensionID: String, in controller: BrowserWindowController) {
-        Toast.show(String(localized: "\(host.displayName(for: extensionID)) can’t hear this tab. Its sound is protected or can’t be reached.", comment: "Toast when an extension asks to hear a tab whose sound Mn can't hand it (protected video, or sound it can't reach). The placeholder is the extension's name."),
+        Toast.show(String(localized: "\(host.displayName(for: extensionID)) can’t hear this tab. Its sound is protected or can’t be reached.", comment: "Toast when an extension asks to hear a tab whose sound Kavoom can't hand it (protected video, or sound it can't reach). The placeholder is the extension's name."),
                    symbol: "waveform.slash", duration: 5, in: controller)
     }
 
@@ -2026,7 +2026,7 @@ final class BridgeTabCapture: NSObject, BridgeNamespace, WKScriptMessageHandler 
         let shared = SharedSoundCapture(SoundSource.all(capturing: webView, extensionHost: host), now: SystemAudioTap.now()) { [weak webView] receive in
             let chunks = SharedSoundChunks(send: receive)
             chunks.report = { peak in
-                ExtensionLog.write("tab capture for \(name): WebKit's sound over its first 3 s peaked at \(String(format: "%.2g", peak))\(peak == 0 ? " (silence: macOS may not be letting Mn hear it)" : "")")
+                ExtensionLog.write("tab capture for \(name): WebKit's sound over its first 3 s peaked at \(String(format: "%.2g", peak))\(peak == 0 ? " (silence: macOS may not be letting Kavoom hear it)" : "")")
             }
             #if DEBUG
             // Silence at the real pace, without macOS's capture, to test everything around it.

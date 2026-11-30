@@ -475,11 +475,11 @@ final class AddressView: InteractiveView {
             // An extension's own page (its settings) is named after the extension, not its random address.
             return ext.displayName ?? String(localized: "Extension", comment: "The address bar's name for an extension's own page, when the extension has no name.")
         } else if HistoryPage.isHistory(url) {
-            return String(localized: "History", comment: "The address bar's name for Mn's History page.")
+            return String(localized: "History", comment: "The address bar's name for Kavoom's History page.")
         } else if ArchivePage.isArchive(url) {
             return ArchivePage.title
         } else if SettingsPage.isSettings(url) {
-            return String(localized: "Settings", comment: "The address bar's name for Mn's Settings page.")
+            return String(localized: "Settings", comment: "The address bar's name for Kavoom's Settings page.")
         } else if let url, let host = url.host() {
             return site(host, port: url.port, scheme: url.scheme)
         } else if let url, url.isFileURL {

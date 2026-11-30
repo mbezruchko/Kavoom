@@ -510,7 +510,7 @@ struct ExtensionCompatibilityTests {
             "extension.limit.tabActions": "Some tab actions",
             "extension.limit.tabHousekeeping": "Discarding and highlighting tabs",
             "extension.limit.windowsPopup": "Popup windows",
-            "extension.limit.runtime": "Restarting Mn",
+            "extension.limit.runtime": "Restarting Kavoom",
             "extension.limit.runtimeContexts": "Open pages (background, popup, side panel and offscreen only; no tabs, subframes, developer tools or document IDs)",
             "extension.limit.backgroundPage": "The background page (Manifest V2 only; Manifest V3 pages get “You do not have a background page.”)",
             "extension.limit.action": "Toolbar button settings",

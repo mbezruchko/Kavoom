@@ -55,7 +55,7 @@ enum KeepOnTop {
 
     /// The menu item's and the buttons' name.
     static var title: String {
-        String(localized: "Keep on Top", comment: "Window menu item and the pin button's tooltip in a pop-up and Mn Mini: keeps the window above all other windows, other apps' too. Checked while on.")
+        String(localized: "Keep on Top", comment: "Window menu item and the pin button's tooltip in a pop-up and Kavoom Mini: keeps the window above all other windows, other apps' too. Checked while on.")
     }
 
     /// The pin in a pop-up's or Mn Mini's top strip: filled while the window is kept on top.

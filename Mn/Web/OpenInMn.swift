@@ -15,7 +15,7 @@ nonisolated enum OpenInMn {
             switch self {
             case .thisTab: String(localized: "This Tab", comment: "Choice in the pop-up question's menu, and in a download rule's Open in choice: loads the address in the tab you are in.")
             case .newTab: String(localized: "New Tab", comment: "Choice in the pop-up question's menu, and in a download rule's Open in choice: opens the address in a new tab.")
-            case .mini: String(localized: "Mn Mini", comment: "Choice in the pop-up question's menu, and in a download rule's Open in choice: opens the address in Mn's small window for one page, which the app calls Mn Mini everywhere else.")
+            case .mini: String(localized: "Kavoom Mini", comment: "Choice in the pop-up question's menu, and in a download rule's Open in choice: opens the address in Kavoom's small window for one page, which the app calls Kavoom Mini everywhere else.")
             }
         }
     }
@@ -45,7 +45,7 @@ nonisolated enum OpenInMn {
         var title: String {
             switch self {
             case .ask: String(localized: "Ask", comment: "Choice in an Open URL download rule's Open in dropdown: the rule asks where to open the first time it fires, and keeps the answer. Also a choice in Site Controls' permission dropdown: the site asks each time.")
-            case .defaultBrowser: String(localized: "Default Browser", comment: "Choice in an Open URL download rule's Open in dropdown: opens the web address in the Mac's default browser, as these rules did before Mn had its own places.")
+            case .defaultBrowser: String(localized: "Default Browser", comment: "Choice in an Open URL download rule's Open in dropdown: opens the web address in the Mac's default browser, as these rules did before Kavoom had its own places.")
             case .thisTab, .newTab, .mini: place?.title ?? ""
             }
         }

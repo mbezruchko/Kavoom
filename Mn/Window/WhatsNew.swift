@@ -370,7 +370,7 @@ final class WhatsNewSheet: NSView, NSTextViewDelegate {
         all.onClick = { [weak self] _ in self?.openLink(WhatsNew.allNotes) }
         panel.onLayout = { [weak self] in self?.layoutPanel() }
         setAccessibilityRole(.sheet)
-        setAccessibilityLabel(String(localized: "What’s New in Mn", comment: "VoiceOver name of the What’s New sheet."))
+        setAccessibilityLabel(String(localized: "What’s New in Kavoom", comment: "VoiceOver name of the What’s New sheet."))
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -631,8 +631,8 @@ final class WhatsNewSheet: NSView, NSTextViewDelegate {
 /// by itself after a while, as a notification banner does, but never while the pointer rests on it. The notes are in
 /// Help › What’s New in Mn after that.
 final class WhatsNewOffer: FloatingPanelView {
-    private let header = DialogHeader(title: String(localized: "Mn updated to \(VersionName.display(WhatsNew.version))", comment: "Title of the note shown after an update, with the new version number, like 0.5.2."),
-                                      subtitle: String(localized: "See what’s new and what’s fixed in this version.", comment: "Under “Mn updated to 0.7.7” in the note shown after an update."))
+    private let header = DialogHeader(title: String(localized: "Kavoom updated to \(VersionName.display(WhatsNew.version))", comment: "Title of the note shown after an update, with the new version number, like 0.5.2."),
+                                      subtitle: String(localized: "See what’s new and what’s fixed in this version.", comment: "Under “Kavoom updated to 0.7.7” in the note shown after an update."))
     private let buttons = DialogButtons()
     private let notNow = PillButton(title: String(localized: "Not Now", comment: "Button in the note shown after an update: puts it away."), style: .plain)
     private let open = PillButton(title: String(localized: "What’s New", comment: "Default button in the note shown after an update: shows the release notes."), style: .prominent)

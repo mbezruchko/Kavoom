@@ -750,7 +750,7 @@ extension DownloadManager: WKDownloadDelegate {
     static func markDownloaded(_ file: URL, from source: URL?, page: URL?, isPrivate: Bool) {
         var properties: [String: Any] = [
             kLSQuarantineTypeKey as String: kLSQuarantineTypeWebDownload as String,
-            kLSQuarantineAgentNameKey as String: "Mn",
+            kLSQuarantineAgentNameKey as String: Brand.name,
             kLSQuarantineAgentBundleIdentifierKey as String: Bundle.main.bundleIdentifier ?? "app.mn",
             kLSQuarantineTimeStampKey as String: Date(),
         ]

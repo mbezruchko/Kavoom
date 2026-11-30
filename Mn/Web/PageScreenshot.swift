@@ -30,7 +30,7 @@ enum PageScreenshot {
     static func take(_ tab: Tab, in controller: BrowserWindowController) {
         guard !isTaking, canTake(tab), let webView = tab.webView else { return }
         isTaking = true
-        Toast.show(String(localized: "Taking a screenshot of the whole page…", comment: "Toast while Mn takes a screenshot of the whole page."), symbol: "camera.viewfinder", duration: 30, in: controller)
+        Toast.show(String(localized: "Taking a screenshot of the whole page…", comment: "Toast while Kavoom takes a screenshot of the whole page."), symbol: "camera.viewfinder", duration: 30, in: controller)
         Task { @MainActor [controller] in
             defer { isTaking = false }
             let (data, onScreenOnly) = await capture(webView)

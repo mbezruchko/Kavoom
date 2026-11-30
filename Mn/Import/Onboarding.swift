@@ -104,10 +104,10 @@ final class OnboardingView: NSView {
         case .ads:
             content = AdsPicker()
             title = String(localized: "Block ads?", comment: "Title of the welcome window’s ad blocking step.")
-            body = String(localized: "Mn has a blocker built in. Pages load faster, with fewer trackers.", comment: "Line under the title of the welcome window’s ad blocking step.")
+            body = String(localized: "Kavoom has a blocker built in. Pages load faster, with fewer trackers.", comment: "Line under the title of the welcome window’s ad blocking step.")
         default:
             content = ReadyPicker()
-            title = String(localized: "Make Mn your default browser?", comment: "Title of the welcome window’s last step.")
+            title = String(localized: "Make Kavoom your default browser?", comment: "Title of the welcome window’s last step.")
             body = String(localized: "Links from Mail, Messages and other apps will open here.", comment: "Line under the title of the welcome window’s last step. Mail and Messages are Apple’s apps.")
         }
         // The steps share one frame: moving between them changes only what's on it.
@@ -544,17 +544,23 @@ private enum Onboard {
 /// "Welcome to", then the wordmark writing itself in, then one button. Nothing else on the screen moves.
 private final class HelloPage: NSView {
     var onStart: (() -> Void)?
-    private let welcome = Label(String(localized: "Welcome to", comment: "First words of the welcome window, above the Mn mark."), font: Tokens.Font.title(.light), color: Brand.ribbon.withAlphaComponent(0.78))
+    private let welcome = Label(String(localized: "Welcome to", comment: "First words of the welcome window, above the Kavoom mark."), font: Tokens.Font.title(.light), color: Brand.ribbon.withAlphaComponent(0.78))
     private let wordmark = WordmarkView()
+    private let name = Label(Brand.name, font: Brand.displayFont(44), color: Brand.ribbon)
+    private let slogan = Label(Brand.slogan, font: Tokens.Font.body(), color: Brand.ribbon.withAlphaComponent(0.6))
     private let start = Onboard.light(String(localized: "Get Started", comment: "Button on the first screen of the welcome window."))
     private var drewIn = false
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         welcome.alignment = .center
+        name.alignment = .center
+        slogan.alignment = .center
         wordmark.color = Brand.ribbon
+        // The mark and the name say it once to VoiceOver: "Kavoom".
+        wordmark.setAccessibilityElement(false)
         start.onClick = { [weak self] _ in self?.onStart?() }
-        [welcome, wordmark, start].forEach { addSubview($0) }
+        [welcome, wordmark, name, slogan, start].forEach { addSubview($0) }
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -568,8 +574,7 @@ private final class HelloPage: NSView {
         guard window != nil, !drewIn else { return }
         drewIn = true
         layoutSubtreeIfNeeded()
-        welcome.alphaValue = 0
-        start.alphaValue = 0
+        [welcome, name, slogan, start].forEach { $0.alphaValue = 0 }
         let ease = Tokens.Motion.easeOut
         func fadeIn(_ view: NSView, after delay: TimeInterval) {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
@@ -582,20 +587,27 @@ private final class HelloPage: NSView {
         }
         fadeIn(welcome, after: 0.15)
         wordmark.drawIn(delay: 0.4, total: 1.1)
-        fadeIn(start, after: 1.6)
+        fadeIn(name, after: 0.9)
+        fadeIn(slogan, after: 1.25)
+        fadeIn(start, after: 1.7)
     }
 
     override func layout() {
         super.layout()
-        let markHeight: CGFloat = 88
+        let markHeight: CGFloat = 64
         let markWidth = markHeight * WordmarkView.aspect
         let h = Tokens.Space.x10
-        let total = welcome.lineHeight + Tokens.Space.x5 + markHeight + Tokens.Space.x16 + h
+        let total = welcome.lineHeight + Tokens.Space.x5 + markHeight + Tokens.Space.x4 + name.lineHeight + Tokens.Space.x1
+            + slogan.lineHeight + Tokens.Space.x12 + h
         var y = round((bounds.height - total) / 2) - Tokens.Space.x4
         welcome.frame = NSRect(x: 0, y: y, width: bounds.width, height: welcome.lineHeight)
         y = welcome.frame.maxY + Tokens.Space.x5
         wordmark.frame = NSRect(x: round((bounds.width - markWidth) / 2), y: y, width: markWidth, height: markHeight)
-        y = wordmark.frame.maxY + Tokens.Space.x16
+        y = wordmark.frame.maxY + Tokens.Space.x4
+        name.frame = NSRect(x: 0, y: y, width: bounds.width, height: name.lineHeight)
+        y = name.frame.maxY + Tokens.Space.x1
+        slogan.frame = NSRect(x: 0, y: y, width: bounds.width, height: slogan.lineHeight)
+        y = slogan.frame.maxY + Tokens.Space.x12
         let w: CGFloat = 176
         start.frame = NSRect(x: round((bounds.width - w) / 2), y: y, width: w, height: h)
     }
@@ -861,7 +873,7 @@ private final class BrowserRow: InteractiveView {
             await touchFiles()
             let text = await ImportCoordinator.preview(source)
             if ImportCoordinator.asksPermission(text) {
-                note(waitingForSettings ? String(localized: "Not yet. In Files & Folders, under Mn, turn on \(source.name), then click Check Again.",
+                note(waitingForSettings ? String(localized: "Not yet. In Files & Folders, under Kavoom, turn on \(source.name), then click Check Again.",
                                                  comment: "Under a browser in the welcome window. The placeholder is a browser’s name; Files & Folders is a pane in macOS’s System Settings, Check Again a button here.")
                                         : String(localized: "macOS still keeps it private. One switch in System Settings fixes it.", comment: "Under a browser in the welcome window."))
             } else {
@@ -908,7 +920,7 @@ private final class BrowserRow: InteractiveView {
             if needsAccess {
                 fixButton.title = waitingForSettings ? String(localized: "Check Again", comment: "Button by a browser in the welcome window: check again whether macOS allows reading it.")
                     : triedPicker && !isSafari ? String(localized: "Open System Settings", comment: "Button by a browser in the welcome window. System Settings is macOS’s app.")
-                    : String(localized: "Allow", comment: "Button by a browser in the welcome window: let Mn read it.")
+                    : String(localized: "Allow", comment: "Button by a browser in the welcome window: let Kavoom read it.")
                 fixButton.isHidden = false
             }
         case .waiting:
@@ -925,7 +937,7 @@ private final class BrowserRow: InteractiveView {
                 fixKind = first.fix
                 switch first.fix {
                 case .retry: fixButton.title = String(localized: "Try Again", comment: "Button under a problem in the Import window.")
-                case .fullDiskAccess: fixButton.title = String(localized: "Allow Access", comment: "Button under a problem in the welcome window: let Mn read a browser’s data.")
+                case .fullDiskAccess: fixButton.title = String(localized: "Allow Access", comment: "Button under a problem in the welcome window: let Kavoom read a browser’s data.")
                 case .primaryPassword: fixButton.title = String(localized: "Unlock", comment: "Button in the Import window after typing Firefox’s primary password.")
                 case .exportFromApplePasswords: fixButton.title = String(localized: "Show Me How", comment: "Button under a note in the welcome window: show how to export passwords.")
                 case .none: break
@@ -1284,7 +1296,7 @@ private final class BringPicker: StepContent {
             // macOS 27 keeps some browsers' folders private unless you switch them on, under Mn, in
             // Privacy & Security › Files & Folders.
             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders")!)
-            row.note(String(localized: "In Files & Folders, find Mn and turn on \(browser.name). Then come back and click Check Again.",
+            row.note(String(localized: "In Files & Folders, find Kavoom and turn on \(browser.name). Then come back and click Check Again.",
                              comment: "Under a browser in the welcome window. The placeholder is a browser’s name; Files & Folders is a pane in macOS’s System Settings, Check Again a button here."))
             row.awaitSettings()
         case .chromium(let browser):
@@ -1295,9 +1307,9 @@ private final class BringPicker: StepContent {
             panel.canChooseFiles = false
             panel.allowsMultipleSelection = false
             panel.directoryURL = folder.deletingLastPathComponent()
-            panel.prompt = String(localized: "Allow", comment: "Button of the folder panel that lets Mn read a browser’s data, from the welcome window.")
-            panel.message = String(localized: "Click Allow to let Mn read \(browser.name)’s bookmarks and passwords. Nothing in \(browser.name) changes.",
-                                   comment: "Message of the folder panel that lets Mn read a browser’s data. The placeholder is a browser’s name.")
+            panel.prompt = String(localized: "Allow", comment: "Button of the folder panel that lets Kavoom read a browser’s data, from the welcome window.")
+            panel.message = String(localized: "Click Allow to let Kavoom read \(browser.name)’s bookmarks and passwords. Nothing in \(browser.name) changes.",
+                                   comment: "Message of the folder panel that lets Kavoom read a browser’s data. The placeholder is a browser’s name.")
             panel.beginSheetModal(for: window) { [weak self, weak row] _ in
                 guard let self, let row else { return }
                 row.recheckAccess()
@@ -1310,9 +1322,9 @@ private final class BringPicker: StepContent {
             panel.canChooseDirectories = true
             panel.canChooseFiles = false
             panel.directoryURL = folder
-            panel.prompt = String(localized: "Allow", comment: "Button of the folder panel that lets Mn read a browser’s data, from the welcome window.")
-            panel.message = String(localized: "Click Allow to let Mn read Safari’s bookmarks and history. Nothing in Safari changes.",
-                                   comment: "Message of the folder panel that lets Mn read Safari’s data.")
+            panel.prompt = String(localized: "Allow", comment: "Button of the folder panel that lets Kavoom read a browser’s data, from the welcome window.")
+            panel.message = String(localized: "Click Allow to let Kavoom read Safari’s bookmarks and history. Nothing in Safari changes.",
+                                   comment: "Message of the folder panel that lets Kavoom read Safari’s data.")
             panel.beginSheetModal(for: window) { [weak self, weak row] _ in
                 guard let self, let row else { return }
                 row.recheckAccess()
@@ -1321,7 +1333,7 @@ private final class BringPicker: StepContent {
         case .orion:
             // Its folder has no picker step of its own here: macOS's switch for it is in Files & Folders.
             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders")!)
-            row.note(String(localized: "In Files & Folders, find Mn and turn on \(OrionImporter.name). Then come back and click Check Again.",
+            row.note(String(localized: "In Files & Folders, find Kavoom and turn on \(OrionImporter.name). Then come back and click Check Again.",
                              comment: "Under a browser in the welcome window. The placeholder is a browser’s name; Files & Folders is a pane in macOS’s System Settings, Check Again a button here."))
             row.awaitSettings()
         default:
@@ -1484,7 +1496,7 @@ final class IntoMn: NSView {
             dot.add(both, forKey: "run")
         }
         caption.stringValue = new == .importing ? String(localized: "Bringing it over…", comment: "Title of the Import window while importing.")
-            : new == .done ? String(localized: "All in Mn", comment: "Welcome window’s import step, once everything came over.") : ""
+            : new == .done ? String(localized: "All in Kavoom", comment: "Welcome window’s import step, once everything came over.") : ""
         badge.isHidden = true
         if new == .done {
             // Each browser glides into Mn and fades, one after another; then Mn gets a little pop.
@@ -1581,7 +1593,7 @@ final class IntoMn: NSView {
                 .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: Tokens.TypeSize.title, weight: .semibold).applying(.init(paletteColors: [.white, Tokens.Color.success])))
             check.image = symbol
             let text = NSMutableAttributedString(attachment: check)
-            text.append(NSAttributedString(string: "  " + String(localized: "All in Mn", comment: "Welcome window’s import step, once everything came over."), attributes: [.font: Tokens.Font.title(.semibold), .foregroundColor: Brand.ribbon]))
+            text.append(NSAttributedString(string: "  " + String(localized: "All in Kavoom", comment: "Welcome window’s import step, once everything came over."), attributes: [.font: Tokens.Font.title(.semibold), .foregroundColor: Brand.ribbon]))
             let style = NSMutableParagraphStyle(); style.alignment = .center
             text.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: text.length))
             caption.attributedStringValue = text
@@ -1917,8 +1929,8 @@ final class LiveBrowser: NSView {
     private let side: CGFloat = 170
     private var shotsToken: SignalToken?
     var page: Page = .wikipedia { didSet { needsDisplay = true } }
-    var tabs = ["Wikipedia", String(localized: "Recipes", comment: "A sample tab’s title in the welcome window’s picture of Mn."),
-                String(localized: "Trip ideas", comment: "A sample tab’s title in the welcome window’s picture of Mn.")] { didSet { needsDisplay = true } }
+    var tabs = ["Wikipedia", String(localized: "Recipes", comment: "A sample tab’s title in the welcome window’s picture of Kavoom."),
+                String(localized: "Trip ideas", comment: "A sample tab’s title in the welcome window’s picture of Kavoom.")] { didSet { needsDisplay = true } }
     private var background: NSColor = SpaceColor.sky.background
     /// Where a gradient ends, which way it runs, how grainy, and whether it's see-through: the frame as the real one draws it.
     private var background2: NSColor?
@@ -2010,7 +2022,7 @@ final class LiveBrowser: NSView {
         // Address field, with extension icons at its end once you've added some.
         let address = NSRect(x: pad, y: 32, width: side - pad * 2, height: 24)
         box(address, ink.withAlphaComponent(0.07), 7)
-        let label: String = { switch page { case .news: "thedailyfield.com"; case .wikipedia: "wikipedia.org"; case .blank: String(localized: "Search or enter address", comment: "Placeholder of the address field, in the welcome window’s picture of Mn.") } }()
+        let label: String = { switch page { case .news: "thedailyfield.com"; case .wikipedia: "wikipedia.org"; case .blank: String(localized: "Search or enter address", comment: "Placeholder of the address field, in the welcome window’s picture of Kavoom.") } }()
         text(label, NSPoint(x: address.minX + 8, y: address.minY + 5), size: 10.5, color: ink.withAlphaComponent(0.5), width: address.width - 16)
         // Favorites: the sites you picked, with their own icons.
         let favs = liveFavorites != nil ? [] : favorites ?? Library.shared.favorites.prefix(8).compactMap { FaviconStore.shared.cachedIcon(for: $0.url) }
@@ -2033,7 +2045,7 @@ final class LiveBrowser: NSView {
             }
         }
         y += CGFloat(max(1, (slots + cols - 1) / cols)) * 37 + 8
-        text(Library.shared.spaces.first?.name ?? String(localized: "Personal", comment: "Name of the first space, in the welcome window’s picture of Mn."), NSPoint(x: pad + 2, y: y), size: 9.5, weight: .semibold, color: ink.withAlphaComponent(0.5))
+        text(Library.shared.spaces.first?.name ?? String(localized: "Personal", comment: "Name of the first space, in the welcome window’s picture of Kavoom."), NSPoint(x: pad + 2, y: y), size: 9.5, weight: .semibold, color: ink.withAlphaComponent(0.5))
         y += 18
         for (i, title) in tabs.enumerated() {
             let r = NSRect(x: pad - 3, y: y + CGFloat(i) * 26, width: side - pad * 2 + 6, height: 23)
@@ -2065,7 +2077,7 @@ final class LiveBrowser: NSView {
             if case .news(false) = page {
                 let badge = NSRect(x: pageRect.minX + 16, y: pageRect.maxY - 42, width: 180, height: 26)
                 box(badge, accent, 8)
-                text(String(localized: "Ads and trackers blocked", comment: "Badge on a sample page in the welcome window’s picture of Mn."), NSPoint(x: badge.minX + 12, y: badge.minY + 6), size: 10.5, weight: .semibold, color: .white, width: 170)
+                text(String(localized: "Ads and trackers blocked", comment: "Badge on a sample page in the welcome window’s picture of Kavoom."), NSPoint(x: badge.minX + 12, y: badge.minY + 6), size: 10.5, weight: .semibold, color: .white, width: 170)
             }
         } else {
         switch page {
@@ -2073,23 +2085,23 @@ final class LiveBrowser: NSView {
             break
         case .wikipedia:
             text("Wikipedia", NSPoint(x: px, y: pageRect.minY + 20), size: 18, weight: .semibold, color: pageInk.withAlphaComponent(0.85), width: pageRect.width - 44)
-            text(String(localized: "The free encyclopedia", comment: "Wikipedia’s tagline, on a sample page in the welcome window’s picture of Mn."), NSPoint(x: px, y: pageRect.minY + 46), size: 11, color: pageInk.withAlphaComponent(0.5), width: pageRect.width - 44)
+            text(String(localized: "The free encyclopedia", comment: "Wikipedia’s tagline, on a sample page in the welcome window’s picture of Kavoom."), NSPoint(x: px, y: pageRect.minY + 46), size: 11, color: pageInk.withAlphaComponent(0.5), width: pageRect.width - 44)
             for (k, w) in [0.9, 0.82, 0.86, 0.64].enumerated() {
                 box(NSRect(x: px, y: pageRect.minY + 76 + CGFloat(k) * 13, width: (pageRect.width - 44) * w, height: 6), pageInk.withAlphaComponent(0.12), 3)
             }
             let card = NSRect(x: px, y: pageRect.minY + 142, width: pageRect.width - 44, height: pageRect.height - 162)
             box(card, accent.withAlphaComponent(0.16), 9)
             box(NSRect(x: card.minX + 14, y: card.minY + 14, width: 78, height: 22), accent, 6)
-            text(String(localized: "Read more", comment: "A button on a sample news page in the welcome window’s picture of Mn."), NSPoint(x: card.minX + 23, y: card.minY + 18), size: 10, weight: .semibold, color: .white, width: 70)
+            text(String(localized: "Read more", comment: "A button on a sample news page in the welcome window’s picture of Kavoom."), NSPoint(x: card.minX + 23, y: card.minY + 18), size: 10, weight: .semibold, color: .white, width: 70)
         case .news(let ads):
-            text(String(localized: "Today’s news", comment: "Heading of a sample news page in the welcome window’s picture of Mn."), NSPoint(x: px, y: pageRect.minY + 20), size: 18, weight: .semibold, color: pageInk.withAlphaComponent(0.85), width: pageRect.width - 44)
+            text(String(localized: "Today’s news", comment: "Heading of a sample news page in the welcome window’s picture of Kavoom."), NSPoint(x: px, y: pageRect.minY + 20), size: 18, weight: .semibold, color: pageInk.withAlphaComponent(0.85), width: pageRect.width - 44)
             for (k, w) in [0.92, 0.84, 0.88, 0.7, 0.9, 0.8, 0.86, 0.6, 0.88, 0.75].enumerated() {
                 box(NSRect(x: px, y: pageRect.minY + 58 + CGFloat(k) * 15 + (k > 4 ? 12 : 0), width: (pageRect.width - 44) * w, height: 6), pageInk.withAlphaComponent(0.12), 3)
             }
             if ads {
                 func ad(_ r: NSRect, _ c: NSColor) {
                     box(r, c, 6)
-                    text(String(localized: "AD", comment: "Label on a sample ad in the welcome window’s picture of Mn."), NSPoint(x: r.minX + 8, y: r.minY + 6), size: 10, weight: .heavy, color: .white.withAlphaComponent(0.9))
+                    text(String(localized: "AD", comment: "Label on a sample ad in the welcome window’s picture of Kavoom."), NSPoint(x: r.minX + 8, y: r.minY + 6), size: 10, weight: .heavy, color: .white.withAlphaComponent(0.9))
                 }
                 ad(NSRect(x: px, y: pageRect.minY + 50, width: pageRect.width - 44, height: 40), NSColor.systemOrange)
                 ad(NSRect(x: pageRect.maxX - 140, y: pageRect.minY + 110, width: 118, height: 110), NSColor.systemPink)
@@ -2103,7 +2115,7 @@ final class LiveBrowser: NSView {
             } else {
                 let badge = NSRect(x: pageRect.maxX - 196, y: pageRect.maxY - 40, width: 180, height: 26)
                 box(badge, accent.withAlphaComponent(0.14), 8)
-                text(String(localized: "Ads and trackers blocked", comment: "Badge on a sample page in the welcome window’s picture of Mn."), NSPoint(x: badge.minX + 12, y: badge.minY + 6), size: 10.5, weight: .semibold, color: accent, width: 170)
+                text(String(localized: "Ads and trackers blocked", comment: "Badge on a sample page in the welcome window’s picture of Kavoom."), NSPoint(x: badge.minX + 12, y: badge.minY + 6), size: 10.5, weight: .semibold, color: accent, width: 170)
             }
         }
         }
@@ -2123,15 +2135,15 @@ final class LiveBrowser: NSView {
                 favicon.draw(in: NSRect(x: inset, y: panel.minY + 12, width: 16, height: 16))
             }
             text("wikipedia.org", NSPoint(x: inset + 24, y: panel.minY + 11), size: 11.5, weight: .semibold, color: pageInk.withAlphaComponent(0.85))
-            text(String(localized: "Secure connection", comment: "In the site panel, in the welcome window’s picture of Mn."), NSPoint(x: inset + 24, y: panel.minY + 26), size: 9.5, color: pageInk.withAlphaComponent(0.45))
+            text(String(localized: "Secure connection", comment: "In the site panel, in the welcome window’s picture of Kavoom."), NSPoint(x: inset + 24, y: panel.minY + 26), size: 9.5, color: pageInk.withAlphaComponent(0.45))
             box(NSRect(x: inset, y: panel.minY + 46, width: panel.width - 28, height: 1), pageInk.withAlphaComponent(0.08), 0)
-            text(String(localized: "Extensions", comment: "Heading in the site panel, in the welcome window’s picture of Mn."), NSPoint(x: inset, y: panel.minY + 54), size: 9.5, weight: .semibold, color: pageInk.withAlphaComponent(0.45))
+            text(String(localized: "Extensions", comment: "Heading in the site panel, in the welcome window’s picture of Kavoom."), NSPoint(x: inset, y: panel.minY + 54), size: 9.5, weight: .semibold, color: pageInk.withAlphaComponent(0.45))
             for (k, icon) in extensions.prefix(6).enumerated() {
                 let r = NSRect(x: inset + CGFloat(k) * 32, y: panel.minY + 70, width: 28, height: 28)
                 box(r, pageInk.withAlphaComponent(0.06), 8)
                 icon.draw(in: r.insetBy(dx: 5, dy: 5))
             }
-            text(String(localized: "Block ads and trackers", comment: "Switch in the site panel, in the welcome window’s picture of Mn."), NSPoint(x: inset, y: panel.minY + 112), size: 10.5, color: pageInk.withAlphaComponent(0.75))
+            text(String(localized: "Block ads and trackers", comment: "Switch in the site panel, in the welcome window’s picture of Kavoom."), NSPoint(x: inset, y: panel.minY + 112), size: 10.5, color: pageInk.withAlphaComponent(0.75))
             let toggle = NSRect(x: panel.maxX - 14 - 26, y: panel.minY + 110, width: 26, height: 16)
             box(toggle, accent, 8)
             NSColor.white.setFill()

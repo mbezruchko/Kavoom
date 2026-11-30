@@ -173,11 +173,11 @@ enum PopupNotice {
             let answer = await PermissionPrompt.ask(
                 host: SitePermissions.askerName(frame: frameOrigin ?? origin, page: origin), origin: origin, answerKey: key,
                 what: target, symbol: "macwindow.badge.plus", in: host, tab: tab,
-                title: String(localized: "Open \(target) in a new window", comment: "A page's question before Mn opens the pop-up window it asked for. The placeholder is the address it wants to open, like meet.example.com."),
+                title: String(localized: "Open \(target) in a new window", comment: "A page's question before Kavoom opens the pop-up window it asked for. The placeholder is the address it wants to open, like meet.example.com."),
                 actions: [.deny],
                 menu: [.alternate("thisTab", String(localized: "This Tab", comment: "Choice in the pop-up question's menu: loads the pop-up's page in the tab you are in.")),
                        .alternate("newTab", String(localized: "New Tab", comment: "Choice in the pop-up question's menu: opens the pop-up's page in a new tab.")),
-                       .alternate("mini", String(localized: "Mn Mini", comment: "Choice in the pop-up question's menu: opens the pop-up's page in Mn's small window for one page, which the app calls Mn Mini everywhere else."))],
+                       .alternate("mini", String(localized: "Kavoom Mini", comment: "Choice in the pop-up question's menu: opens the pop-up's page in Kavoom's small window for one page, which the app calls Kavoom Mini everywhere else."))],
                 canRemember: !isPrivate && origin != nil && secure && sameFrame,
                 cancellation: cancellation,
                 answered: {

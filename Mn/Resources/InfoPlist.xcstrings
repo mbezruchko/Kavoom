@@ -44,13 +44,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Mn fills your name, email, phone and address into forms from your own card in Contacts."
+            "value" : "Kavoom fills your name, email, phone and address into forms from your own card in Contacts."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 会用你在“通讯录”中自己的名片，在表单中填写你的姓名、电子邮件、电话和地址。"
+            "value" : "Kavoom 会用你在“通讯录”中自己的名片，在表单中填写你的姓名、电子邮件、电话和地址。"
           }
         }
       }
@@ -62,13 +62,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Mn saves the files you download here."
+            "value" : "Kavoom saves the files you download here."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mn 会把你下载的文件存储在这里。"
+            "value" : "Kavoom 会把你下载的文件存储在这里。"
           }
         }
       }

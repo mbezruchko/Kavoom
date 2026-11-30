@@ -320,7 +320,7 @@ enum ImportCoordinator {
                 }
             }
             if keptPasswords > 0 {
-                sentences.append(String(localized: "Kept \(keptPasswords) passwords already in Mn instead of the imported ones.",
+                sentences.append(String(localized: "Kept \(keptPasswords) passwords already in Kavoom instead of the imported ones.",
                                         comment: "Import window: passwords that stayed as they were because the imported ones weren't known to be newer."))
             }
             return sentences.dropFirst().reduce(sentences[0]) {
@@ -421,7 +421,7 @@ enum ImportCoordinator {
                 if ["html", "htm"].contains(url.pathExtension.lowercased()) { return BookmarksHTML.read(url) }
                 switch CSVImporter.read(url) {
                 case .success(let (_, batch)): return batch
-                case .failure: return ImportBatch(problems: [ImportProblem(message: String(localized: "\(url.lastPathComponent) isn’t a password export Mn recognizes. Export a CSV from your password manager or browser and choose it.",
+                case .failure: return ImportBatch(problems: [ImportProblem(message: String(localized: "\(url.lastPathComponent) isn’t a password export Kavoom recognizes. Export a CSV from your password manager or browser and choose it.",
                                                                                     comment: "Problem in the Import window. The placeholder is the chosen file's name."),
                                                                   fix: .none)])
                 }
@@ -498,7 +498,7 @@ enum ImportCoordinator {
         var here: [Key: Credential] = [:]
         // Unreadable (the Keychain locked, or refusing): adding now would put a second copy of every login here.
         guard let existing = try? await store.all() else {
-            summary.problems.append(ImportProblem(message: String(localized: "Mn couldn’t read the passwords it already has, so it didn’t add any. Try again.", comment: "Problem in the Import window."),
+            summary.problems.append(ImportProblem(message: String(localized: "Kavoom couldn’t read the passwords it already has, so it didn’t add any. Try again.", comment: "Problem in the Import window."),
                                                   fix: .retry, retries: Choice.passwords.rawValue))
             return
         }

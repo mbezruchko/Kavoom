@@ -135,7 +135,7 @@ nonisolated final class Freezes: @unchecked Sendable {
             Self.append("\(Date().formatted(.iso8601)) \(Int(length * 1000)) ms  \(running)\n", to: Paths.support.appendingPathComponent("stalls.log"), keep: 400_000)
         }
         guard length >= 1 else { return }
-        Diagnostics.note("Mn froze", String(format: "for %.1f s", length) + (running.isEmpty ? "" : ", in \(running)"), limit: 400)
+        Diagnostics.note("Kavoom froze", String(format: "for %.1f s", length) + (running.isEmpty ? "" : ", in \(running)"), limit: 400)
         if let chosen {
             let lines = chosen.prefix(40).map { "  \($0.text)" }.joined(separator: "\n")
             let header = "\(Date().formatted(.iso8601)) froze for \(String(format: "%.1f", length)) s (\(looks.count) looks)\n"

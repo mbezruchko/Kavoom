@@ -594,7 +594,7 @@ final class Tab: NSObject {
         // A web view WebKit made for a page's new window shows no address until its first page arrives: the page
         // that opened it can write into it while a load that never finishes would name another site over it.
         self.url = configuration == nil ? url : nil
-        self.title = title ?? (SettingsPage.isSettings(self.url) ? String(localized: "Settings", comment: "The name of the tab showing Mn's Settings.") : self.url?.host() ?? String(localized: "New Tab", comment: "The name of a tab with no page yet."))
+        self.title = title ?? (SettingsPage.isSettings(self.url) ? String(localized: "Settings", comment: "The name of the tab showing Kavoom's Settings.") : self.url?.host() ?? String(localized: "New Tab", comment: "The name of a tab with no page yet."))
         self.spaceID = spaceID
         // A page WebKit made for another page's new window is in that page's profile, whatever space it lands in.
         self.profile = configuration.flatMap { Profiles.shared.profile(ofStore: $0.websiteDataStore) } ?? Profiles.shared.profile(forSpace: spaceID)
@@ -711,7 +711,7 @@ final class Tab: NSObject {
         guard !isLoaded else { return nil }
         if let asleepNote { return asleepNote }
         return isRestored
-            ? String(localized: "Not loaded since Mn reopened. Loads when you click it.", comment: "Under a tab's title in its hover card, or a favorite's tooltip: the tab came back after Mn was quit and opened again, and its page loads only once you click it.")
+            ? String(localized: "Not loaded since Kavoom reopened. Loads when you click it.", comment: "Under a tab's title in its hover card, or a favorite's tooltip: the tab came back after Kavoom was quit and opened again, and its page loads only once you click it.")
             : String(localized: "Not loaded yet. Loads when you click it.", comment: "Under a tab's title in its hover card, or a favorite's tooltip: the tab's page hasn't loaded yet and loads once you click it.")
     }
     /// Put to sleep this run (not merely not loaded yet after a relaunch), and whether it was for using a lot of energy:
@@ -855,8 +855,8 @@ final class Tab: NSObject {
     var displayTitle: String {
         if let customTitle, !customTitle.isEmpty { return customTitle }
         // Mn's own pages go by their names wherever the chrome names them.
-        if SettingsPage.isSettings(url) { return String(localized: "Settings", comment: "The name of the tab showing Mn's Settings.") }
-        if HistoryPage.isHistory(url) { return String(localized: "History", comment: "The name of the tab showing Mn's History.") }
+        if SettingsPage.isSettings(url) { return String(localized: "Settings", comment: "The name of the tab showing Kavoom's Settings.") }
+        if HistoryPage.isHistory(url) { return String(localized: "History", comment: "The name of the tab showing Kavoom's History.") }
         if ArchivePage.isArchive(url) { return ArchivePage.title }
         if !title.isEmpty { return title }
         // A file on your Mac, or a PDF from the web, is called by its name: it has no title of its own.

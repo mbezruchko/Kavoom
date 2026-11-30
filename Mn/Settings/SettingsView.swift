@@ -391,14 +391,14 @@ enum SettingsVersionRow {
     static func make() -> FormRow {
         let update = PillButton(title: checkTitle)
         update.onClick = { _ in Updater.shared.checkForUpdates() }
-        let row = FormRow(title: "Mn", detail: "", control: update)
+        let row = FormRow(title: Brand.name, detail: "", control: update)
         row.keywords = String(localized: "check for updates", comment: "Words that find the version row with Find a setting in Settings. Not shown.")
         let refresh = { [weak row, weak update] in
             guard let row, let update else { return }
             let ready = Updater.shared.readiness.staged?.version
             row.detailText = detail(ready: ready, coming: Updater.shared.activity)
             update.title = ready == nil ? checkTitle
-                : String(localized: "Restart", comment: "Button that restarts Mn into an update that's ready: on the sidebar's update card, in a toast and in Settings › General.")
+                : String(localized: "Restart", comment: "Button that restarts Kavoom into an update that's ready: on the sidebar's update card, in a toast and in Settings › General.")
         }
         refresh()
         // Lives as long as the row.
@@ -412,18 +412,18 @@ enum SettingsVersionRow {
         switch coming {
         case .downloading(let new, _, _):
             return String(localized: "Downloading version \(VersionName.display(new))…",
-                          comment: "Under Mn's name in Settings › General while an update you asked for downloads. The placeholder is the new version.")
+                          comment: "Under Kavoom's name in Settings › General while an update you asked for downloads. The placeholder is the new version.")
         case .preparing(let new):
             return String(localized: "Preparing version \(VersionName.display(new))…",
-                          comment: "Under Mn's name in Settings › General once an update has downloaded, while it's unpacked and checked. The placeholder is the new version.")
+                          comment: "Under Kavoom's name in Settings › General once an update has downloaded, while it's unpacked and checked. The placeholder is the new version.")
         default: break
         }
-        guard let ready = ready.map(VersionName.display) else { return String(localized: "Version \(version)", comment: "Mn's version, in Settings › General.") }
+        guard let ready = ready.map(VersionName.display) else { return String(localized: "Version \(version)", comment: "Kavoom's version, in Settings › General.") }
         return String(localized: "Version \(ready) is ready to install. You have \(version).",
-                      comment: "Under Mn's name in Settings › General while an update is ready, beside Restart. The placeholders are the new version and the one running.")
+                      comment: "Under Kavoom's name in Settings › General while an update is ready, beside Restart. The placeholders are the new version and the one running.")
     }
 
-    private static var checkTitle: String { String(localized: "Check for Updates…", comment: "Button in Settings › General, beside Mn's version.") }
+    private static var checkTitle: String { String(localized: "Check for Updates…", comment: "Button in Settings › General, beside Kavoom's version.") }
     private static var watchKey = 0
 
     /// Betas first, for those who want to try new versions on their own tabs and data.
@@ -439,19 +439,19 @@ enum SettingsVersionRow {
 
     /// Mn as on the day it was installed, set up again from its welcome (`StartOver`).
     static func startOver() -> FormRow {
-        let button = PillButton(title: String(localized: "Start Over…", comment: "Button in Settings › General that erases Mn's data and sets it up again from the beginning."))
+        let button = PillButton(title: String(localized: "Start Over…", comment: "Button in Settings › General that erases Kavoom's data and sets it up again from the beginning."))
         button.onClick = { [weak button] _ in
             guard let host = button?.window?.contentView else { return }
-            ConfirmSheet.show(in: host, title: String(localized: "Erase everything and start over?", comment: "Title of the sheet that erases Mn's data and sets it up again from the beginning."),
-                              message: String(localized: "Your tabs, spaces, favorites, history and settings, and what sites keep, like sign-ins and cookies, go to the Trash. Mn restarts as on its first day, ready to bring things over from another browser. Passwords stay.",
-                                              comment: "Message of the sheet that erases Mn's data and sets it up again from the beginning."),
-                              confirmTitle: String(localized: "Erase and Restart", comment: "Button of the sheet that erases Mn's data and sets it up again from the beginning."),
+            ConfirmSheet.show(in: host, title: String(localized: "Erase everything and start over?", comment: "Title of the sheet that erases Kavoom's data and sets it up again from the beginning."),
+                              message: String(localized: "Your tabs, spaces, favorites, history and settings, and what sites keep, like sign-ins and cookies, go to the Trash. Kavoom restarts as on its first day, ready to bring things over from another browser. Passwords stay.",
+                                              comment: "Message of the sheet that erases Kavoom's data and sets it up again from the beginning."),
+                              confirmTitle: String(localized: "Erase and Restart", comment: "Button of the sheet that erases Kavoom's data and sets it up again from the beginning."),
                               destructive: true) { confirmed in
                 if confirmed { StartOver.eraseAndRelaunch() }
             }
         }
-        let row = FormRow(title: String(localized: "Start over", comment: "A setting in Settings › General: erases Mn's data and sets it up again from the beginning."),
-                          detail: String(localized: "Erase tabs, spaces, history, settings and sign-ins to sites, and set Mn up again. Passwords stay.",
+        let row = FormRow(title: String(localized: "Start over", comment: "A setting in Settings › General: erases Kavoom's data and sets it up again from the beginning."),
+                          detail: String(localized: "Erase tabs, spaces, history, settings and sign-ins to sites, and set Kavoom up again. Passwords stay.",
                                          comment: "Explanation under “Start over” in Settings › General."),
                           control: button)
         row.keywords = String(localized: "reset erase factory fresh onboarding welcome clear everything", comment: "Words that find the Start over row with Find a setting in Settings. Not shown.")
@@ -475,7 +475,7 @@ enum SettingsVersionRow {
         button.onClick = { [weak button] _ in
             guard let host = button?.window?.contentView else { return }
             ConfirmSheet.show(in: host, title: String(localized: "Restore from before the last update?", comment: "Title of the sheet that restores the backup."),
-                              message: String(localized: "Your spaces, tabs, favorites and history go back to how they were before the last update, and Mn restarts. Logins and passwords aren’t affected.",
+                              message: String(localized: "Your spaces, tabs, favorites and history go back to how they were before the last update, and Kavoom restarts. Logins and passwords aren’t affected.",
                                               comment: "Message of the sheet that restores the backup."),
                               confirmTitle: String(localized: "Restore and Restart", comment: "Button of the sheet that restores the backup.")) { confirmed in
                 if confirmed { UpdateBackup.restoreLatestAndRelaunch() }
@@ -851,7 +851,7 @@ enum SettingsPane: String, CaseIterable {
         case .extensions: String(localized: "Extensions", comment: "A section of Settings.")
         case .websiteData: String(localized: "Website Data", comment: "A section of Settings, there with more than one profile: what websites keep on this Mac in the profile chosen, and clearing it.")
         case .shortcuts: String(localized: "Shortcuts", comment: "A section of Settings: keyboard shortcuts.")
-        case .automation: String(localized: "Automation", comment: "A section of Settings: AI apps over MCP, and what scripts and Shortcuts may do in Mn.")
+        case .automation: String(localized: "Automation", comment: "A section of Settings: AI apps over MCP, and what scripts and Shortcuts may do in Kavoom.")
         case .developer: String(localized: "Developer", comment: "A section of Settings: tools for people who build websites, and the sites they build.")
         }
     }
@@ -920,7 +920,7 @@ enum SettingsPane: String, CaseIterable {
     static func groupTitle(startingAt pane: SettingsPane) -> String? {
         switch pane {
         case .general: String(localized: "Browser", comment: "A heading in the column of Settings, over General, Appearance, Tabs, Spaces and Profiles.")
-        case .search: String(localized: "Tools", comment: "A heading in the column of Settings, over Search, Mn Mini and Translation.")
+        case .search: String(localized: "Tools", comment: "A heading in the column of Settings, over Search, Kavoom Mini and Translation.")
         case .passwords: String(localized: "Privacy & Security", comment: "A heading in the column of Settings, over Passwords and Privacy.")
         case .extensions, .shortcuts: String(localized: "Advanced", comment: "A heading in the column of Settings, over Extensions, Shortcuts, Automation and Developer.")
         default: nil
@@ -1160,8 +1160,8 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private let miniToggle = Toggle()
     private let energyToggle = Toggle()
     private let languagePicker = DropdownButton()
-    private let defaultButton = PillButton(title: String(localized: "Set as Default", comment: "Button in Settings › General that makes Mn the default browser."))
-    private let defaultStatus = StatusLabel(String(localized: "Mn is your default browser", comment: "In Settings › General, in place of Set as Default once it's done."))
+    private let defaultButton = PillButton(title: String(localized: "Set as Default", comment: "Button in Settings › General that makes Kavoom the default browser."))
+    private let defaultStatus = StatusLabel(String(localized: "Kavoom is your default browser", comment: "In Settings › General, in place of Set as Default once it's done."))
     private let blockingToggle = Toggle()
     private let webRTCToggle = Toggle()
     private let pagesAheadToggle = Toggle()
@@ -1193,7 +1193,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
             Self.copy(MCPService.address)
             copy?.flash(String(localized: "Copied", comment: "Shown on a Copy button for a moment after it copies."))
         }
-        let row = FormRow(title: String(localized: "Server address", comment: "A row in Settings › Automation, shown while AI apps may use Mn: the MCP server's address, to give an app."),
+        let row = FormRow(title: String(localized: "Server address", comment: "A row in Settings › Automation, shown while AI apps may use Kavoom: the MCP server's address, to give an app."),
                           detail: MCPService.address, control: copy)
         row.keywords = Self.aiAppsKeywords
         return row
@@ -1211,7 +1211,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         }
         let buttons = NSStackView(views: [copy, reset])
         buttons.spacing = Tokens.Space.x2
-        let row = FormRow(title: String(localized: "Key", comment: "A row in Settings › Automation, shown while AI apps may use Mn: the secret key an app sends."),
+        let row = FormRow(title: String(localized: "Key", comment: "A row in Settings › Automation, shown while AI apps may use Kavoom: the secret key an app sends."),
                           detail: String(localized: "Apps send it in the Authorization header. A new key disconnects every app.",
                                          comment: "Explanation under “Key” in Settings › Automation."),
                           control: buttons)
@@ -1234,7 +1234,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     }()
     /// A short prompt for an app's chat, so the app connects itself.
     private lazy var aiPromptRow: FormRow = {
-        let copy = PillButton(title: String(localized: "Copy Prompt", comment: "Button in Settings › Automation › Connect an App: copies a prompt to paste into an AI app's chat, so it connects to Mn."))
+        let copy = PillButton(title: String(localized: "Copy Prompt", comment: "Button in Settings › Automation › Connect an App: copies a prompt to paste into an AI app's chat, so it connects to Kavoom."))
         copy.onClick = { [weak copy] _ in
             Self.copy(MCPSetup.prompt(address: MCPService.address, token: MCPService.token), concealed: true)
             copy?.flash(String(localized: "Copied", comment: "Shown on a Copy button for a moment after it copies."))
@@ -1371,7 +1371,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
             languagePicker.selectedIndex = AppLanguage.choices.firstIndex { $0.code == AppLanguage.chosen } ?? 0
             languagePicker.onSelect = { [weak self] index in self?.chooseLanguage(AppLanguage.choices[index].code) }
             generalGroup.add(FormRow(title: String(localized: "Language", comment: "A setting in Settings › General."),
-                                     detail: String(localized: "Mn follows your Mac’s language unless you pick one here.",
+                                     detail: String(localized: "Kavoom follows your Mac’s language unless you pick one here.",
                                                     comment: "Explanation under “Language” in Settings › General."),
                                      control: languagePicker))
         }
@@ -1381,13 +1381,13 @@ final class SettingsView: NSView, NSTextFieldDelegate {
             self?.refreshDownloadPlaceRules()
         }
         generalGroup.add(FormRow(title: String(localized: "Save downloads to", comment: "A setting in Settings › General."),
-                                 detail: String(localized: "Or have Mn ask where, each time.", comment: "Explanation under “Save downloads to” in Settings › General."),
+                                 detail: String(localized: "Or have Kavoom ask where, each time.", comment: "Explanation under “Save downloads to” in Settings › General."),
                                  control: downloadPlace))
 
         // Downloads: folder and handoff rules.
         downloadPlaceRules.onSelect = { index in DownloadPlace.pick(index) }
         let rulesPlaceRow = FormRow(title: String(localized: "Save downloads to", comment: "A setting in Settings › Downloads."),
-                                    detail: String(localized: "Or have Mn ask where, each time.", comment: "Explanation under “Save downloads to” in Settings › Downloads."),
+                                    detail: String(localized: "Or have Kavoom ask where, each time.", comment: "Explanation under “Save downloads to” in Settings › Downloads."),
                                     control: downloadPlaceRules)
         rulesPlaceRow.keywords = String(localized: "folder location downloads", comment: "Words that find the Save downloads to setting with Find a setting. Not shown.")
         downloadPlaceGroup.add(rulesPlaceRow)
@@ -1419,7 +1419,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
                               detail: String(localized: "So ⌘Q never closes everything by accident.", comment: "Explanation under “Ask before quitting” in Settings › General."),
                               control: quitToggle)
         // There's no startup setting: your tabs always come back. Quitting is the nearest, and where people look.
-        quitRow.keywords = String(localized: "startup launch on start restore reopen session close quit", comment: "Words that find the Ask before quitting setting with Find a setting in Settings. Mn has no startup setting (tabs always come back), so words about starting up find this row. Not shown.")
+        quitRow.keywords = String(localized: "startup launch on start restore reopen session close quit", comment: "Words that find the Ask before quitting setting with Find a setting in Settings. Kavoom has no startup setting (tabs always come back), so words about starting up find this row. Not shown.")
         generalGroup.add(quitRow)
         reloadWebApps()
         webAppsToken = WebAppStore.shared.changed.observe { [weak self] in
@@ -1433,9 +1433,9 @@ final class SettingsView: NSView, NSTextFieldDelegate {
             MCPService.setOn(on)
             self?.refreshAIApps()
         }
-        let aiRow = FormRow(title: String(localized: "Let AI apps use Mn", comment: "A setting in Settings › Automation: turns on Mn's MCP server, for AI apps on this Mac."),
-                            detail: String(localized: "Apps you connect over MCP, on this Mac only, can open, read and use your tabs. Never private windows, passwords or Mn’s own pages.",
-                                           comment: "Explanation under “Let AI apps use Mn” in Settings › Automation."),
+        let aiRow = FormRow(title: String(localized: "Let AI apps use Kavoom", comment: "A setting in Settings › Automation: turns on Kavoom's MCP server, for AI apps on this Mac."),
+                            detail: String(localized: "Apps you connect over MCP, on this Mac only, can open, read and use your tabs. Never private windows, passwords or Kavoom’s own pages.",
+                                           comment: "Explanation under “Let AI apps use Kavoom” in Settings › Automation."),
                             control: aiAppsToggle)
         aiRow.keywords = Self.aiAppsKeywords
         aiGroup.add(aiRow)
@@ -1473,7 +1473,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
                                                        comment: "Explanation under “Tools above the page” in Settings › Developer."),
                                         control: developerBarToggle))
         developerInspectorThemeToggle.onChange = { on in DeveloperTools.themesInspector = on }
-        developerToolsGroup.add(FormRow(title: String(localized: "Custom DevTools theme", comment: "A setting in Settings › Developer: the Web Inspector in Mn's own colors and type."),
+        developerToolsGroup.add(FormRow(title: String(localized: "Custom DevTools theme", comment: "A setting in Settings › Developer: the Web Inspector in Kavoom's own colors and type."),
                                         detail: String(localized: "The Web Inspector looks and works like Chrome DevTools: its colors, type and keyboard shortcuts, light or dark as your Mac is. Off, it’s as WebKit makes it.",
                                                        comment: "Explanation under “Custom DevTools theme” in Settings › Developer."),
                                         control: developerInspectorThemeToggle))
@@ -1635,7 +1635,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         newTabRow = FormRow(title: String(localized: "New tabs open", comment: "A setting in Settings › Tabs: where a new tab goes in the sidebar's list."),
                             detail: nil, control: newTabPlace)
         // There's no homepage: a new tab opens the address bar. This is the setting nearest to one.
-        newTabRow.keywords = String(localized: "new tab homepage home page start page position order same site domain group organize", comment: "Words that find the New tabs open setting with Find a setting in Settings. Mn has no homepage, so words about one find this row. Not shown.")
+        newTabRow.keywords = String(localized: "new tab homepage home page start page position order same site domain group organize", comment: "Words that find the New tabs open setting with Find a setting in Settings. Kavoom has no homepage, so words about one find this row. Not shown.")
         tabsGroup.add(newTabRow)
         refreshNewTabPlace()
         nestToggle.onChange = { on in TabManager.nestsOpenedLinks = on }
@@ -1677,10 +1677,10 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         videoRow.keywords = String(localized: "mini player picture in picture pip floating", comment: "Words that find the Show a mini player setting with Find a setting in Settings. Not shown.")
         tabsGroup.add(videoRow)
         leavePipToggle.onChange = { on in AutoPictureInPicture.isOn = on }
-        let leaveRow = FormRow(title: String(localized: "Show a mini player when you leave Mn", comment: "A setting in Settings › Tabs, below “Show a mini player when you switch tabs”: a playing video moves into Mn's small player, over other apps, when you switch to another app or desktop."),
-                               detail: String(localized: "A video you’re watching keeps playing in a small player over other apps and desktops, and goes back in its page when you come back to it.", comment: "Explanation under “Show a mini player when you leave Mn” in Settings › Tabs."),
+        let leaveRow = FormRow(title: String(localized: "Show a mini player when you leave Kavoom", comment: "A setting in Settings › Tabs, below “Show a mini player when you switch tabs”: a playing video moves into Kavoom's small player, over other apps, when you switch to another app or desktop."),
+                               detail: String(localized: "A video you’re watching keeps playing in a small player over other apps and desktops, and goes back in its page when you come back to it.", comment: "Explanation under “Show a mini player when you leave Kavoom” in Settings › Tabs."),
                                control: leavePipToggle)
-        leaveRow.keywords = String(localized: "mini player picture in picture pip floating video other app desktop space leave switch away background automatic", comment: "Words that find the Show a mini player when you leave Mn setting with Find a setting in Settings. Not shown.")
+        leaveRow.keywords = String(localized: "mini player picture in picture pip floating video other app desktop space leave switch away background automatic", comment: "Words that find the Show a mini player when you leave Kavoom setting with Find a setting in Settings. Not shown.")
         tabsGroup.add(leaveRow)
         fullScreenFill.options = PageFullScreen.Fill.allCases.map { fill in
             let title = switch fill {
@@ -1773,12 +1773,12 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         meaningToken = MeaningSearch.changed.observe { [weak self] in self?.refreshMeaning() }
 
         // Mn Mini: what it is and how to open it, then where links from other apps go.
-        miniGroup.add(FormRow(title: String(localized: "New Mn Mini", comment: "A row in Settings › Mn Mini, showing its keyboard shortcut. Mn Mini is a name, kept in Latin letters."),
-                              detail: String(localized: "A small window for a quick look at a page. Esc closes it, and ⌘O moves it into your browser window to keep it.", comment: "Explanation under “New Mn Mini” in Settings › Mn Mini: what Mn Mini is."),
+        miniGroup.add(FormRow(title: String(localized: "New Kavoom Mini", comment: "A row in Settings › Kavoom Mini, showing its keyboard shortcut. Kavoom Mini is a name, kept in Latin letters."),
+                              detail: String(localized: "A small window for a quick look at a page. Esc closes it, and ⌘O moves it into your browser window to keep it.", comment: "Explanation under “New Kavoom Mini” in Settings › Kavoom Mini: what Kavoom Mini is."),
                               control: miniKeys))
         miniToggle.onChange = { on in MiniWindowController.opensExternalLinks = on }
-        miniGroup.add(FormRow(title: String(localized: "Open links from other apps in Mn Mini", comment: "A setting in Settings › Mn Mini."),
-                              detail: String(localized: "Sign-in pages and links from scripts and other apps open in a small window instead of a new tab.", comment: "Explanation under “Open links from other apps in Mn Mini” in Settings › Mn Mini."),
+        miniGroup.add(FormRow(title: String(localized: "Open links from other apps in Kavoom Mini", comment: "A setting in Settings › Kavoom Mini."),
+                              detail: String(localized: "Sign-in pages and links from scripts and other apps open in a small window instead of a new tab.", comment: "Explanation under “Open links from other apps in Kavoom Mini” in Settings › Kavoom Mini."),
                               control: miniToggle))
 
         // Privacy
@@ -1796,7 +1796,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         javaScript.onSelect = { index in SiteJavaScript.isAllowed = index == 0 }
         cookieBanners.options = CookieBanners.Mode.allCases.map { mode in
             let title = switch mode {
-            case .reject: String(localized: "Reject When Possible", comment: "A choice for “Cookie banners” in Settings › Privacy: Mn says no to a site's cookie consent pop-up, or hides one that only needs hiding.")
+            case .reject: String(localized: "Reject When Possible", comment: "A choice for “Cookie banners” in Settings › Privacy: Kavoom says no to a site's cookie consent pop-up, or hides one that only needs hiding.")
             case .leave: String(localized: "Leave Alone", comment: "A choice for “Cookie banners” in Settings › Privacy: sites' cookie consent pop-ups are left for you to answer.")
             }
             return DropdownButton.Option(title: title)
@@ -1805,7 +1805,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         reloadBlocking()
 
         // Passwords
-        passwordFiller.options = [DropdownButton.Option(title: "Mn"),
+        passwordFiller.options = [DropdownButton.Option(title: Brand.name),
                                   DropdownButton.Option(title: Self.iCloudPasswordsName)]
         passwordFiller.onSelect = { [weak self] index in self?.choosePasswordFiller(index == 1 ? .iCloud : .mn) }
         saveToggle.onChange = { [weak self] on in
@@ -2320,7 +2320,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
             let get = PillButton(title: String(localized: "Get Extensions", comment: "Button in Settings › Extensions: opens the Chrome Web Store."))
             get.onClick = { [weak self] _ in self?.getExtensions() }
             extensionsGroup.add(FormRow(title: String(localized: "No extensions yet", comment: "A setting in Settings › Extensions."),
-                                        detail: String(localized: "Find one in the Chrome Web Store and choose Add to Mn.", comment: "Explanation under “No extensions yet” in Settings › Extensions."),
+                                        detail: String(localized: "Find one in the Chrome Web Store and choose Add to Kavoom.", comment: "Explanation under “No extensions yet” in Settings › Extensions."),
                                         control: get))
         }
         for (id, ext) in installed {
@@ -2479,7 +2479,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
             controls.append(reload)
         }
         let remove = IconButton(symbol: "trash", size: .compact,
-                                toolTip: String(localized: "Remove from Mn", comment: "The Chrome Web Store's own button once an extension is in, and the tooltip of the trash button on an extension's row in Settings › Extensions."))
+                                toolTip: String(localized: "Remove from Kavoom", comment: "The Chrome Web Store's own button once an extension is in, and the tooltip of the trash button on an extension's row in Settings › Extensions."))
         remove.onClick = { [weak self] _ in if let self { ConfirmSheet.removeExtension(id: id, name: ext.displayName, from: self.profile, in: self) } }
         controls.append(remove)
         let installs = profile.installs
@@ -2512,8 +2512,8 @@ final class SettingsView: NSView, NSTextFieldDelegate {
             let limits = ExtensionReport.limits(for: ext, manifest: manifest, id: id)
             if let first = limits.first {
                 let names = Words.list([first.text] + limits.dropFirst().map { Words.lowercasedForList($0.text) })
-                let note = String(localized: "\(names) won’t work in Mn.",
-                                  comment: "Under an extension's name in Settings › Extensions, after its version: the features it uses that Mn lacks, like “Side panel and notifications won’t work in Mn.”")
+                let note = String(localized: "\(names) won’t work in Kavoom.",
+                                  comment: "Under an extension's name in Settings › Extensions, after its version: the features it uses that Kavoom lacks, like “Side panel and notifications won’t work in Kavoom.”")
                 summary = summary.isEmpty ? note : summary + "\n" + note
             }
         }
@@ -2536,7 +2536,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
             self?.confirmUnpacked(url, from: nil) { [weak self] in
                 if await ExtensionStore.loadUnpacked(url, in: profile) == nil, let host = self {
                     ConfirmSheet.notice(in: host, title: String(localized: "Couldn’t load this extension", comment: "Title of the notice when an unpacked extension can't load."),
-                                        message: String(localized: "That folder needs a manifest.json that Mn can read. Choose the folder that holds it.",
+                                        message: String(localized: "That folder needs a manifest.json that Kavoom can read. Choose the folder that holds it.",
                                                         comment: "Message of the notice when an unpacked extension can't load. manifest.json is a file name."))
                 }
             }
@@ -2684,7 +2684,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         var detail = String(localized: "Uses EasyList and EasyPrivacy, by the EasyList authors, and uBlock Origin’s filter lists.", comment: "Explanation under “Block ads and trackers” in Settings › Privacy. EasyList, EasyPrivacy and uBlock Origin are names of open-source filter lists: keep them as they are.")
         if ContentBlocker.isEnabled, let blocker = AdBlockers.active(in: profile) {
             detail += " " + String(localized: "\(blocker) is blocking ads on YouTube.",
-                                   comment: "After the explanation under “Block ads and trackers” in Settings › Privacy, while an ad blocker extension (its name, like uBlock Origin Lite) handles YouTube instead of Mn.")
+                                   comment: "After the explanation under “Block ads and trackers” in Settings › Privacy, while an ad blocker extension (its name, like uBlock Origin Lite) handles YouTube instead of Kavoom.")
         }
         blockingGroup.add(FormRow(title: String(localized: "Block ads and trackers", comment: "A setting in Settings › Privacy."),
                                   detail: detail, control: blockingToggle))
@@ -2693,7 +2693,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         let bannersDetail = Words.sentences(String(localized: "Says no to the cookies a site’s pop-up asks for, or hides a pop-up that only needs hiding. Never says yes.",
                                                    comment: "Explanation under “Cookie banners” in Settings › Privacy."),
                                             String(localized: "Uses Autoconsent, by DuckDuckGo.", comment: "After the explanation under “Cookie banners” in Settings › Privacy. Autoconsent is the name of DuckDuckGo's open-source library: keep both names as they are."))
-        let bannersRow = FormRow(title: String(localized: "Cookie banners", comment: "A setting in Settings › Privacy: what Mn does with a site's cookie consent pop-up."),
+        let bannersRow = FormRow(title: String(localized: "Cookie banners", comment: "A setting in Settings › Privacy: what Kavoom does with a site's cookie consent pop-up."),
                                  detail: bannersDetail, control: cookieBanners)
         bannersRow.keywords = String(localized: "cookies consent gdpr pop-up popup notice reject accept privacy banner", comment: "Words that find the Cookie banners setting with Find a setting in Settings. Not shown.")
         blockingGroup.add(bannersRow)
@@ -2715,8 +2715,8 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         javaScriptRow.keywords = String(localized: "javascript js scripts disable block noscript privacy", comment: "Words that find the JavaScript setting with Find a setting in Settings. Not shown.")
         blockingGroup.add(javaScriptRow)
         pagesAheadToggle.isOn = LinkPrefetch.isOn
-        let pagesAheadRow = FormRow(title: String(localized: "Load pages ahead", comment: "A setting in Settings › Privacy: Mn loads the page a link goes to while the pointer rests on it, and the page of the address being typed."),
-                                    detail: String(localized: "Mn loads the page of a link to the same site while the pointer rests on it, and of an address you’ve been to as you type it, so they open at once. Links to other sites and links that do something are left alone; a page that sends you on to another site loads that one too.",
+        let pagesAheadRow = FormRow(title: String(localized: "Load pages ahead", comment: "A setting in Settings › Privacy: Kavoom loads the page a link goes to while the pointer rests on it, and the page of the address being typed."),
+                                    detail: String(localized: "Kavoom loads the page of a link to the same site while the pointer rests on it, and of an address you’ve been to as you type it, so they open at once. Links to other sites and links that do something are left alone; a page that sends you on to another site loads that one too.",
                                                    comment: "Explanation under “Load pages ahead” in Settings › Privacy."),
                                     control: pagesAheadToggle)
         pagesAheadRow.keywords = String(localized: "preload prefetch speed fast instant links hover pages", comment: "Words that find the Load pages ahead setting with Find a setting in Settings. Not shown.")
@@ -2740,10 +2740,10 @@ final class SettingsView: NSView, NSTextFieldDelegate {
                              comment: "Under “Password manager” in Settings › Passwords, with iCloud Passwords chosen. iCloud Passwords is Apple's extension, by the name Apple gives it; the code is the one the Passwords app on the Mac shows when the extension connects.")
         case .mn: installs.hasRecord(ICloudPasswords.id)
             ? String(localized: "The iCloud Passwords extension is installed too. You can remove it in Settings › Extensions.",
-                     comment: "Under “Password manager” in Settings › Passwords, with Mn chosen while Apple's iCloud Passwords extension is still installed.")
+                     comment: "Under “Password manager” in Settings › Passwords, with Kavoom chosen while Apple's iCloud Passwords extension is still installed.")
             : nil
         }
-        let fillerRow = FormRow(title: String(localized: "Password manager", comment: "A setting in Settings › Passwords: whether Mn or Apple's iCloud Passwords extension saves and fills passwords."),
+        let fillerRow = FormRow(title: String(localized: "Password manager", comment: "A setting in Settings › Passwords: whether Kavoom or Apple's iCloud Passwords extension saves and fills passwords."),
                                 detail: fillerNote, control: passwordFiller)
         fillerRow.keywords = String(localized: "icloud apple keychain passwords app extension autofill manager", comment: "Words that find the Password manager setting with Find a setting in Settings. Not shown.")
         passwordsGroup.add(fillerRow)
@@ -2845,7 +2845,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
                                      detail: String(localized: "The language you read.", comment: "Explanation under “Translate pages into” in Settings › Translation."),
                                      control: translateInto))
         translationGroup.add(FormRow(title: String(localized: "Offer to translate", comment: "A setting in Settings › Translation."),
-                                     detail: String(localized: "When a page is in another language, Mn asks once per site.", comment: "Explanation under “Offer to translate” in Settings › Translation."),
+                                     detail: String(localized: "When a page is in another language, Kavoom asks once per site.", comment: "Explanation under “Offer to translate” in Settings › Translation."),
                                      control: translateOffer))
         let always = PageTranslator.alwaysLanguages.map { PageTranslator.name(of: Locale.Language(identifier: $0)) }.sorted()
         // Laid out like Sites in Privacy: a heading, Reset All beside it only when there's something to reset.
@@ -2898,7 +2898,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
                     group.add(ShortcutRow(title: title, keys: keys))
                 }
             }
-            if !group.rows.isEmpty { groups.append((top.title == "Mn" ? "Mn" : top.title, group)) }
+            if !group.rows.isEmpty { groups.append((top.title == Brand.name ? Brand.name : top.title, group)) }
         }
         shortcutGroups = groups
     }
@@ -3063,23 +3063,23 @@ final class SettingsView: NSView, NSTextFieldDelegate {
 
     // The groups' headings, each said once for the page and its search.
     private static var webAppsHeading: String { String(localized: "Installed Apps", comment: "A heading in Settings › General: the sites installed as apps with File › Install as App.") }
-    private static var updatesHeading: String { String(localized: "Updates", comment: "A heading in Settings › General: Mn's version and how it updates.") }
+    private static var updatesHeading: String { String(localized: "Updates", comment: "A heading in Settings › General: Kavoom's version and how it updates.") }
     private static var downloadRulesHeading: String { String(localized: "Hand Off Downloads and Links", comment: "A heading in Settings › Downloads, over the rules that send a download or a link to another app.") }
     private static var downloadTypesHeading: String { String(localized: "File Types", comment: "A heading in Settings › Downloads, over the file types and where their downloads go.") }
     private static var downloadTestHeading: String { String(localized: "Test a Rule", comment: "A heading in Settings › Downloads, over the address field that shows which rule would take it.") }
-    private static var connectHeading: String { String(localized: "Connect an App", comment: "A heading in Settings › Automation: how to connect an AI app to Mn over MCP.") }
+    private static var connectHeading: String { String(localized: "Connect an App", comment: "A heading in Settings › Automation: how to connect an AI app to Kavoom over MCP.") }
     private static var localServersHeading: String { String(localized: "Local Servers", comment: "A heading in Settings › Developer: development servers running on this Mac.") }
     private static var pageSizesHeading: String { String(localized: "Page Sizes", comment: "A heading in Settings › Developer: the sizes the developer tools offer for a page.") }
     private static var developmentSitesHeading: String { String(localized: "Sites in Developer Mode", comment: "A heading in Settings › Developer: the sites the developer tools show on.") }
     private static var featureFlagsHeading: String { String(localized: "Feature Flags", comment: "A heading in Settings › Developer, as Safari's Develop menu names them: WebKit's switches for new and experimental features.") }
-    private static var scriptsHeading: String { String(localized: "Scripts", comment: "A heading in Settings › Automation: what AppleScript and Shortcuts may do in Mn.") }
+    private static var scriptsHeading: String { String(localized: "Scripts", comment: "A heading in Settings › Automation: what AppleScript and Shortcuts may do in Kavoom.") }
     private static var spacesHeading: String { String(localized: "Your Spaces", comment: "A heading in Settings › Spaces.") }
     private static var routesHeading: String { String(localized: "Sites in Spaces", comment: "A heading in Settings › Spaces, over the sites that always open in a space you chose, whatever space or app the link came from.") }
     private static var profilesHeading: String { String(localized: "Your Profiles", comment: "A heading in Settings › Profiles.") }
     private static var unlistedHeading: String { String(localized: "Not Listed", comment: "A heading in Settings › Profiles, over data left on this Mac by profiles that are no longer in the list.") }
     private static var sitesHeading: String { String(localized: "Site Permissions", comment: "A heading in Settings › Privacy: camera, location, pop-ups and other choices made for single sites.") }
     private static var alwaysTranslateHeading: String { String(localized: "Always Translate", comment: "A heading in Settings › Translation.") }
-    private static var fillingHeading: String { String(localized: "AutoFill", comment: "A heading in Settings › Passwords: when Mn offers to save and fill passwords and forms.") }
+    private static var fillingHeading: String { String(localized: "AutoFill", comment: "A heading in Settings › Passwords: when Kavoom offers to save and fill passwords and forms.") }
     /// With more than one profile, over the one row every profile shares: what it fills, named plainly, so it doesn't
     /// read as a second heading for what the one over saving and filling passwords already says.
     private static var formsHeading: String { String(localized: "Forms", comment: "A heading in Settings › Passwords, with more than one profile, over “Fill forms from My Card”, which every profile shares.") }
@@ -3098,7 +3098,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
             : String(localized: "Installed", comment: "A heading in Settings › Extensions: the extensions you have.")
     }
     private var savingHeading: String {
-        hasManyProfiles ? String(localized: "Saving and Filling in \(profileName)", comment: "A heading in Settings › Passwords, with more than one profile: whether Mn offers to save and fill passwords in the profile. The placeholder is a profile's name.")
+        hasManyProfiles ? String(localized: "Saving and Filling in \(profileName)", comment: "A heading in Settings › Passwords, with more than one profile: whether Kavoom offers to save and fill passwords in the profile. The placeholder is a profile's name.")
             : Self.fillingHeading
     }
     /// The groups that clear and list what websites keep: in Privacy, or in a section of their own once there's
@@ -3438,7 +3438,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         let rules = DownloadRulesStore.shared.rules.filter { !$0.action.kind.isDestination }
         guard !rules.isEmpty else {
             let empty = FormRow(title: String(localized: "No rules yet", comment: "In Settings › Downloads, when no rule has been made."),
-                                detail: String(localized: "Everything else is saved by Mn, as before.", comment: "Under “No rules yet” in Settings › Downloads."),
+                                detail: String(localized: "Everything else is saved by Kavoom, as before.", comment: "Under “No rules yet” in Settings › Downloads."),
                                 control: NSView())
             empty.keywords = String(localized: "add rule aria2 motrix rtorrent mpv", comment: "Words that find the empty download rules list with Find a setting. Not shown.")
             downloadRulesGroup.add(empty)
@@ -3459,7 +3459,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
                                     toolTip: String(localized: "Delete Rule", comment: "Tooltip of the button that deletes a download rule."))
             remove.onClick = { [weak self] _ in
                 self?.confirm(title: String(localized: "Delete “\(rule.name)”?", comment: "Title of the sheet that deletes a download rule. The placeholder is its name."),
-                              message: String(localized: "Its addresses are saved by Mn again, and nothing else changes.",
+                              message: String(localized: "Its addresses are saved by Kavoom again, and nothing else changes.",
                                               comment: "Message of the sheet that deletes a download rule."),
                               action: String(localized: "Delete", comment: "Button of the sheet that deletes a download rule.")) {
                     DownloadRulesStore.shared.remove(id: rule.id)
@@ -3640,7 +3640,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
             if !name.isEmpty, let (destination, _) = DownloadRulesStore.destination(in: rules, url: url, filename: name) {
                 row.detailText = destination.destinationSentence
             } else {
-                row.detailText = String(localized: "No rule matches, so Mn saves it in Downloads.", comment: "Under the test address in Settings › Downloads, when no rule takes it.")
+                row.detailText = String(localized: "No rule matches, so Kavoom saves it in Downloads.", comment: "Under the test address in Settings › Downloads, when no rule takes it.")
             }
             return
         }
@@ -3709,7 +3709,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     }
 
     private static var aiAppsKeywords: String {
-        String(localized: "mcp ai agent automation model context protocol server", comment: "Words that find the Let AI apps use Mn setting with Find a setting in Settings. Not shown.")
+        String(localized: "mcp ai agent automation model context protocol server", comment: "Words that find the Let AI apps use Kavoom setting with Find a setting in Settings. Not shown.")
     }
 
     /// The guide to AI apps and MCP, docs/automation.md, in a new tab of the window Settings is in.
@@ -3733,10 +3733,10 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         if aiAppsToggle.isOn != shown { aiAppsToggle.isOn = shown }
         let detail = MCPService.problem == nil ? MCPService.address
             : MCPService.replacedKeyForBusyPort
-            ? String(localized: "Couldn’t start. Port \(Int(MCPService.port)) is in use by another app, so Mn made a new key. Give your AI apps the new key.",
-                     comment: "Under “Server address” in Settings › Automation when another app holds the MCP server's port: Mn replaced the key, since an AI app connecting there may have sent the old one to that app. The placeholder is a port number.")
+            ? String(localized: "Couldn’t start. Port \(Int(MCPService.port)) is in use by another app, so Kavoom made a new key. Give your AI apps the new key.",
+                     comment: "Under “Server address” in Settings › Automation when another app holds the MCP server's port: Kavoom replaced the key, since an AI app connecting there may have sent the old one to that app. The placeholder is a port number.")
             : String(localized: "Couldn’t start. Port \(Int(MCPService.port)) may be in use by another app.",
-                     comment: "Under “Server address” in Settings › Automation when Mn's MCP server couldn't start. The placeholder is a port number.")
+                     comment: "Under “Server address” in Settings › Automation when Kavoom's MCP server couldn't start. The placeholder is a port number.")
         let rows = [aiAddressRow, aiKeyRow, aiSetupRow, aiPromptRow]
         guard rows.contains(where: { $0.isAvailable != shown }) || aiAddressRow.detailText != detail else { return }
         aiAddressRow.detailText = detail
@@ -3963,8 +3963,8 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         AppLanguage.chosen = code
         guard let host = window?.contentView else { return }
         let name = AppLanguage.choices.first { $0.code == code }.map { code == nil ? AppLanguage.systemName : $0.title } ?? ""
-        ConfirmSheet.show(in: host, title: String(localized: "Restart Mn in \(name)?", comment: "Title of the sheet after picking a language in Settings › General. The placeholder is the language’s name."),
-                          message: String(localized: "Your windows and tabs come back as they are. Or it switches the next time you open Mn.",
+        ConfirmSheet.show(in: host, title: String(localized: "Restart Kavoom in \(name)?", comment: "Title of the sheet after picking a language in Settings › General. The placeholder is the language’s name."),
+                          message: String(localized: "Your windows and tabs come back as they are. Or it switches the next time you open Kavoom.",
                                           comment: "Message of the sheet after picking a language in Settings › General."),
                           confirmTitle: String(localized: "Restart Now", comment: "Button of the sheet after picking a language in Settings › General.")) { confirmed in
             if confirmed { UpdateBackup.relaunch() }
@@ -4253,7 +4253,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
                     self?.reloadPrivacy()
                     self?.layoutDocument()
                 }
-                rows.append(makeRow(String(localized: "Cookie banners", comment: "Row in Settings › Privacy › Sites: what Mn does with the site's cookie consent pop-up."),
+                rows.append(makeRow(String(localized: "Cookie banners", comment: "Row in Settings › Privacy › Sites: what Kavoom does with the site's cookie consent pop-up."),
                                     control: toggle) { CookieBanners.setChoice(nil, for: url) })
             }
 
@@ -4544,7 +4544,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
             remove.setAccessibilityLabel(String(localized: "Remove “\(app.name)”", comment: "VoiceOver label of the Remove button on an installed app's row in Settings › General; the app's name."))
             remove.onClick = { [weak self] _ in
                 self?.confirm(title: String(localized: "Remove \(app.name)?", comment: "Title of the sheet that removes a site installed as an app. The placeholder is the app's name."),
-                              message: String(localized: "The app is deleted from your Applications folder. You stay signed in to the site in Mn.", comment: "Message of the sheet that removes a site installed as an app."),
+                              message: String(localized: "The app is deleted from your Applications folder. You stay signed in to the site in Kavoom.", comment: "Message of the sheet that removes a site installed as an app."),
                               action: String(localized: "Remove", comment: "Button of the sheet that removes a site installed as an app.")) {
                     WebAppStore.shared.remove(app.id)
                 }
@@ -4641,7 +4641,7 @@ final class ShortcutRow: InteractiveView, SettingsSearchable {
     private var caps: [KeyCap] = []
     private let field = ColorView(color: .clear)
     private let fieldLabel = Label("", font: Tokens.Font.small(.medium), color: Tokens.Color.textSecondary)
-    private let resetButton = IconButton(symbol: "arrow.uturn.backward", size: .compact, toolTip: String(localized: "Back to Mn’s Shortcut", comment: "Tooltip of the button that puts a changed shortcut back, in Settings › Shortcuts."))
+    private let resetButton = IconButton(symbol: "arrow.uturn.backward", size: .compact, toolTip: String(localized: "Back to Kavoom’s Shortcut", comment: "Tooltip of the button that puts a changed shortcut back, in Settings › Shortcuts."))
     /// An × beside the keys while the pointer is on the row or you're typing new ones: the command keeps no shortcut,
     /// for one that gets in a page's way. Delete does the same while typing.
     private let removeButton = IconButton(symbol: "xmark", size: .compact, toolTip: String(localized: "Remove Shortcut", comment: "Tooltip of the × beside a shortcut in Settings › Shortcuts: the command is left with no keys."))

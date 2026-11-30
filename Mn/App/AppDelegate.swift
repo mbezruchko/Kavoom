@@ -254,10 +254,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let message = downloading == 0
             ? String(localized: "Your tabs and spaces will be right here when you open it again.",
-                     comment: "Message of the sheet that asks before quitting; “it” is Mn.")
-            : String(localized: "\(downloading) downloads are still in progress. They pause, and you can resume them from Downloads when you open Mn again.",
+                     comment: "Message of the sheet that asks before quitting; “it” is Kavoom.")
+            : String(localized: "\(downloading) downloads are still in progress. They pause, and you can resume them from Downloads when you open Kavoom again.",
                      comment: "Message of the sheet that asks before quitting while files download.")
-        ConfirmSheet.show(in: host, title: String(localized: "Quit Mn?", comment: "Title of the sheet that asks before quitting."), message: message,
+        ConfirmSheet.show(in: host, title: String(localized: "Quit Kavoom?", comment: "Title of the sheet that asks before quitting."), message: message,
                           confirmTitle: String(localized: "Quit", comment: "Button of the sheet that asks before quitting.")) { answer($0) }
         // While it asks, ⌘Q again means yes (macOS doesn't ask the app a second time on its own).
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
@@ -382,7 +382,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func tellProfilesSetAside() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
             guard let controller = WindowManager.shared.keyController ?? WindowManager.shared.controllers.first else { return }
-            Toast.show(String(localized: "Mn couldn’t read your profiles, so every space is on Default for now. The file was kept.", comment: "Toast at launch when the file listing the profiles couldn't be read and was set aside. Default is the first profile's name."),
+            Toast.show(String(localized: "Kavoom couldn’t read your profiles, so every space is on Default for now. The file was kept.", comment: "Toast at launch when the file listing the profiles couldn't be read and was set aside. Default is the first profile's name."),
                        symbol: "exclamationmark.triangle",
                        action: (String(localized: "Show Profiles", comment: "Button in the toast saying the profiles couldn't be read: opens Settings › Profiles."),
                                 { [weak controller] in controller.map { SettingsPage.open(.profiles, in: $0) } }),
@@ -399,8 +399,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
             guard let controller = WindowManager.shared.keyController else { return }
             defaults.set(true, forKey: "DefaultBrowserOffered")
-            Toast.show(String(localized: "Open links in Mn?", comment: "Toast offering to make Mn the default browser."), symbol: "safari",
-                       action: (String(localized: "Set as Default", comment: "Button in the toast offering to make Mn the default browser."),
+            Toast.show(String(localized: "Open links in Kavoom?", comment: "Toast offering to make Kavoom the default browser."), symbol: "safari",
+                       action: (String(localized: "Set as Default", comment: "Button in the toast offering to make Kavoom the default browser."),
                                 { DefaultBrowser.make() }),
                        duration: 8, closes: true, in: controller)
         }

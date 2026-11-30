@@ -402,7 +402,7 @@ struct ExtensionSecurityTests {
         #expect(ExtensionReport(requesting: ["downloads", "downloads.open"], id: id).abilities.map(\.text) == ["Download files and open them"])
         #expect(ExtensionReport(requesting: ["history", "topSites"], id: id).abilities.map(\.text) == ["Read and change your browsing history"])
         // One with no words of its own still shows.
-        #expect(ExtensionReport(requesting: ["debugger"], id: id).abilities.map(\.text) == ["Use more of Mn’s features"])
+        #expect(ExtensionReport(requesting: ["debugger"], id: id).abilities.map(\.text) == ["Use more of Kavoom’s features"])
         #expect(ExtensionReport(requesting: ["webRequest", "webRequestAuthProvider"], id: id).abilities.count == 1)
     }
 

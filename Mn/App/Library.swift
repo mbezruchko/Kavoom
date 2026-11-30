@@ -677,7 +677,7 @@ final class Library {
             tidyFavorites()
         } else {
             wasRead = false
-            spaces = [SpaceInfo(name: String(localized: "Personal", comment: "The name of the first space in a new Mn. People can rename it."), color: .sky, defaultColor: .sky)]
+            spaces = [SpaceInfo(name: String(localized: "Personal", comment: "The name of the first space in a new Kavoom. People can rename it."), color: .sky, defaultColor: .sky)]
             searchEngine = .google
             importedFromArc = false
             saveNow()

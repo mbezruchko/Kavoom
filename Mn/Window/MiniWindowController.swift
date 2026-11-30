@@ -20,7 +20,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
     static var key: MiniWindowController? { all.first { $0.window?.isKeyWindow == true } }
 
     /// What the feature is called wherever Mn names it.
-    static var name: String { String(localized: "Mn Mini", comment: "The name of Mn's small window for one page, without the sidebar (Arc called it Little Arc). Kept in Latin letters, like the app's name.") }
+    static var name: String { String(localized: "Kavoom Mini", comment: "The name of Kavoom's small window for one page, without the sidebar (Arc called it Little Arc). Kept in Latin letters, like the app's name.") }
 
     let tab: Tab
     private let root = MiniRootView()
@@ -120,7 +120,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
         Self.answerLinksNote(useTabs: useTabs, in: .standard)
         guard useTabs else { return }
         moveOut { target in
-            Toast.show(String(localized: "Links from other apps will open as tabs.", comment: "Toast in the browser window after Use Tabs Instead on the note shown the first time a link from another app opened in Mn Mini. The page has moved into a tab."),
+            Toast.show(String(localized: "Links from other apps will open as tabs.", comment: "Toast in the browser window after Use Tabs Instead on the note shown the first time a link from another app opened in Kavoom Mini. The page has moved into a tab."),
                        action: (String(localized: "Undo", comment: "Toast button"), { MiniWindowController.undoUseTabs(in: .standard) }),
                        duration: Toast.undoDuration, in: target)
         }
@@ -167,7 +167,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
         tab.firstLoad.httpFallback = httpFallback
         let controller = MiniWindowController(tab: tab, frame: frame, overFullScreen: overFullScreen ?? (NSApp.keyWindow?.styleMask.contains(.fullScreen) == true))
         all.append(controller)
-        Diagnostics.note("Mn Mini opened", site: url.host())
+        Diagnostics.note("Kavoom Mini opened", site: url.host())
         controller.appear(from: origin)
         if #available(macOS 15.4, *) { ExtensionCenter.miniOpened(controller) }
         if let webView = controller.tab.webView { controller.window?.makeFirstResponder(webView) }
@@ -198,7 +198,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
         tab.pageHolder?.removeFromSuperview()
         let controller = MiniWindowController(tab: tab, frame: frame, overFullScreen: browser?.styleMask.contains(.fullScreen) == true)
         all.append(controller)
-        Diagnostics.note("Mn Mini opened", site: tab.url?.host())
+        Diagnostics.note("Kavoom Mini opened", site: tab.url?.host())
         // The page has the keyboard before the window comes forward: given it as the window becomes key, WebKit takes
         // it for a Tab from the end and focuses the page's last link, scrolling down to it.
         if let webView = controller.tab.webView { controller.window?.makeFirstResponder(webView) }
@@ -470,7 +470,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
 
     /// "Open in Work": what the button and ⌘O's menu item say, with the space the page goes to.
     private var openTitle: String {
-        String(localized: "Open in \(space.name)", comment: "The button in Mn Mini's top strip, and the File menu item in place of Open File… while it's in front: moves its page into a browser window as a tab, in this space. The placeholder is the space's name.")
+        String(localized: "Open in \(space.name)", comment: "The button in Kavoom Mini's top strip, and the File menu item in place of Open File… while it's in front: moves its page into a browser window as a tab, in this space. The placeholder is the space's name.")
     }
 
     private func refreshStrip() {
@@ -1235,8 +1235,8 @@ final class MiniSpaceChip: InteractiveView {
         label.lineBreakMode = .byTruncatingTail
         [picture, label].forEach(addSubview)
         setAccessibilityRole(.popUpButton)
-        setAccessibilityLabel(String(localized: "Space", comment: "VoiceOver name of the space in Mn Mini's top strip, the one Open in moves the page to. Its value is the space's name."))
-        setAccessibilityHelp(String(localized: "Chooses the space the page opens in", comment: "VoiceOver hint of the space in Mn Mini's top strip."))
+        setAccessibilityLabel(String(localized: "Space", comment: "VoiceOver name of the space in Kavoom Mini's top strip, the one Open in moves the page to. Its value is the space's name."))
+        setAccessibilityHelp(String(localized: "Chooses the space the page opens in", comment: "VoiceOver hint of the space in Kavoom Mini's top strip."))
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -1541,13 +1541,13 @@ enum AppSwitching {
 /// Shown the first time a link from another app opens in Mn Mini, pointing at Open in: what Mn Mini is for,
 /// how to keep the page, and a choice to keep tabs instead. It stays until answered; Return and Esc are Got It.
 final class MiniLinksNote: FloatingPanelView {
-    private let title = Label(String(localized: "Links from other apps open here", comment: "Title of the note shown once in Mn Mini (the small window for one page), the first time a link from another app opens there. The note points at the Open in button."),
+    private let title = Label(String(localized: "Links from other apps open here", comment: "Title of the note shown once in Kavoom Mini (the small window for one page), the first time a link from another app opens there. The note points at the Open in button."),
                               font: Tokens.Font.body(.semibold), color: Tokens.Color.textPrimary)
-    private let line = Label(String(localized: "Glance, then get back to what you were doing. To keep the page, use this button or press ⌘O.", comment: "Text of the note shown once in Mn Mini, the first time a link from another app opens there. The note points at the Open in button, which (like ⌘O) moves the page into a tab of a browser window."),
+    private let line = Label(String(localized: "Glance, then get back to what you were doing. To keep the page, use this button or press ⌘O.", comment: "Text of the note shown once in Kavoom Mini, the first time a link from another app opens there. The note points at the Open in button, which (like ⌘O) moves the page into a tab of a browser window."),
                              font: Tokens.Font.body(), color: Tokens.Color.textSecondary)
     private let buttons = DialogButtons()
-    private let useTabs = PillButton(title: String(localized: "Use Tabs Instead", comment: "Button on the note shown the first time a link from another app opens in Mn Mini: links from other apps open as tabs from now on, and this page moves into a tab."), style: .quiet)
-    private let gotIt = PillButton(title: String(localized: "Got It", comment: "Button on the note shown the first time a link from another app opens in Mn Mini: puts the note away and keeps using Mn Mini."), style: .prominent)
+    private let useTabs = PillButton(title: String(localized: "Use Tabs Instead", comment: "Button on the note shown the first time a link from another app opens in Kavoom Mini: links from other apps open as tabs from now on, and this page moves into a tab."), style: .quiet)
+    private let gotIt = PillButton(title: String(localized: "Got It", comment: "Button on the note shown the first time a link from another app opens in Kavoom Mini: puts the note away and keeps using Kavoom Mini."), style: .prominent)
     /// True for Use Tabs Instead.
     var onAnswer: ((Bool) -> Void)?
     /// The button it points at, in the overlay's coordinates.

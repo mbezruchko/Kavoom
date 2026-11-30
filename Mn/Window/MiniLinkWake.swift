@@ -81,7 +81,7 @@ enum MiniLinkWake {
     static func linkOpenedInMini() {
         // What the wake was taken for, for Help › Report a Problem when windows come up anyway.
         if let last = lastReason, Date().timeIntervalSince(last.at) < 5 {
-            Diagnostics.note("Mn Mini link", last.reason.map { "windows not held: \($0)" } ?? (waiting.isEmpty ? "windows shown before the link" : "windows held"))
+            Diagnostics.note("Kavoom Mini link", last.reason.map { "windows not held: \($0)" } ?? (waiting.isEmpty ? "windows shown before the link" : "windows held"))
         }
         guard !waiting.isEmpty else { return }
         release(restoring: true)
@@ -119,7 +119,7 @@ enum MiniLinkWake {
     static func reasonNotToWait(sinceClick: Double, sinceKey: Double, sinceModifier: Double, under owner: (isMn: Bool, name: String)?) -> String? {
         if sinceModifier < sinceClick { return "a modifier last (⌘Tab)" }
         if sinceKey < sinceClick { return "a key last" }
-        if owner?.isMn == true { return "a click on Mn" }
+        if owner?.isMn == true { return "a click on Kavoom" }
         if let name = owner?.name, ["Dock", "NotificationCenter", "Control Center"].contains(name) { return "a click on \(name)" }
         return nil
     }

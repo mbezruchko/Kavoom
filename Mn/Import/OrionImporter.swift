@@ -117,7 +117,7 @@ nonisolated enum OrionImporter {
         }
         guard choice.contains(.bookmarks) || choice.contains(.history) else { return batch }
         if isPrivate(browser) {
-            batch.problems.append(ImportProblem(message: String(localized: "macOS keeps \(name)’s data private until you allow it. In System Settings › Privacy & Security › Files & Folders, find Mn and turn on \(name), then try again.",
+            batch.problems.append(ImportProblem(message: String(localized: "macOS keeps \(name)’s data private until you allow it. In System Settings › Privacy & Security › Files & Folders, find Kavoom and turn on \(name), then try again.",
                                                                 comment: "Problem in the Import window. The placeholder is a browser's name, like Chrome; System Settings › Privacy & Security › Files & Folders is macOS's own wording."),
                                                 fix: .fullDiskAccess))
             return batch

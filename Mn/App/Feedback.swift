@@ -27,7 +27,7 @@ enum Feedback {
         var components = URLComponents()
         components.scheme = "mailto"
         components.path = address
-        components.queryItems = [URLQueryItem(name: "subject", value: "Mn feedback"), URLQueryItem(name: "body", value: versions)]
+        components.queryItems = [URLQueryItem(name: "subject", value: "\(Brand.name) feedback"), URLQueryItem(name: "body", value: versions)]
         return components.url
     }
 
@@ -38,6 +38,6 @@ enum Feedback {
         let build = info?["CFBundleVersion"] as? String ?? "?"
         let os = ProcessInfo.processInfo.operatingSystemVersion
         let macOS = os.patchVersion == 0 ? "\(os.majorVersion).\(os.minorVersion)" : "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"
-        return "Mn \(short) (\(build)) beta\nmacOS \(macOS)\n\n"
+        return "\(Brand.name) \(short) (\(build)) beta\nmacOS \(macOS)\n\n"
     }
 }

@@ -6,7 +6,7 @@ import Testing
 struct SaveFailureTests {
     @Test func commonReasons() {
         #expect(SaveFailure.reason(for: NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError)) == "Not enough space on your Mac")
-        #expect(SaveFailure.reason(for: NSError(domain: NSCocoaErrorDomain, code: NSFileWriteNoPermissionError)) == "Mn isn’t allowed to save in that folder")
+        #expect(SaveFailure.reason(for: NSError(domain: NSCocoaErrorDomain, code: NSFileWriteNoPermissionError)) == "Kavoom isn’t allowed to save in that folder")
         #expect(SaveFailure.reason(for: NSError(domain: NSPOSIXErrorDomain, code: Int(EBUSY))) == "Another app is using the file")
         #expect(SaveFailure.reason(for: NSError(domain: NSPOSIXErrorDomain, code: Int(EROFS))) == "That disk can’t be written to")
     }

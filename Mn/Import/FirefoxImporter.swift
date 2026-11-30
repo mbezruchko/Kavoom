@@ -103,7 +103,7 @@ nonisolated enum FirefoxImporter {
                     batch.problems.append(ImportProblem(message: message, fix: .primaryPassword))
                 }
             case .failure(.unreadable):
-                batch.problems.append(ImportProblem(message: String(localized: "\(browser.name)’s passwords are in a format Mn can’t read. Export them from \(browser.name)’s Passwords page as a CSV file, then choose it here.",
+                batch.problems.append(ImportProblem(message: String(localized: "\(browser.name)’s passwords are in a format Kavoom can’t read. Export them from \(browser.name)’s Passwords page as a CSV file, then choose it here.",
                                                                     comment: "Problem in the Import window. The placeholder is a browser's name, like Firefox."),
                                                     fix: .exportFromApplePasswords))
             case .success(let key):
@@ -125,7 +125,7 @@ nonisolated enum FirefoxImporter {
             var count: Int64 = 0
             reader.rows("SELECT (SELECT count(*) FROM loginsL WHERE is_deleted = 0) + (SELECT count(*) FROM loginsM WHERE is_deleted = 0)") { count = $0.int(0) }
             if count > 0 {
-                batch.problems.append(ImportProblem(message: String(localized: "\(browser.name) keeps its \(count) passwords in a newer format Mn can’t read yet. Export them from \(browser.name)’s Passwords page as a CSV file, then choose it here.",
+                batch.problems.append(ImportProblem(message: String(localized: "\(browser.name) keeps its \(count) passwords in a newer format Kavoom can’t read yet. Export them from \(browser.name)’s Passwords page as a CSV file, then choose it here.",
                                                                     comment: "Problem in the Import window. The placeholders are a browser's name, like Firefox, and how many passwords it has."),
                                                     fix: .exportFromApplePasswords))
             }

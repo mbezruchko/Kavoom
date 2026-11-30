@@ -370,15 +370,15 @@ final class Autofill: NSObject, WKScriptMessageHandler {
     }
 
     private static var noPasswordField: String {
-        String(localized: "Mn couldn’t find a password field it can see on this page. Copy the password from Passwords instead.", comment: "Toast when a login or strong password was picked but the page has no visible password field to put it in. Passwords is the window.")
+        String(localized: "Kavoom couldn’t find a password field it can see on this page. Copy the password from Passwords instead.", comment: "Toast when a login or strong password was picked but the page has no visible password field to put it in. Passwords is the window.")
     }
 
     private static var pageMovedOn: String {
-        String(localized: "This page changed before Mn could fill it. Click the field again.", comment: "Toast when a login or strong password was picked but the page went to another site, or its tab was no longer in front.")
+        String(localized: "This page changed before Kavoom could fill it. Click the field again.", comment: "Toast when a login or strong password was picked but the page went to another site, or its tab was no longer in front.")
     }
 
     private static var rulesTooTight: String {
-        String(localized: "This site’s password rules didn’t fit a strong password. Type one yourself.", comment: "Toast when Mn couldn't make a strong password the site accepts.")
+        String(localized: "This site’s password rules didn’t fit a strong password. Type one yourself.", comment: "Toast when Kavoom couldn't make a strong password the site accepts.")
     }
 
     /// Fills a new strong password into the form's new-password fields, and saves it right away as a login of its
@@ -439,7 +439,7 @@ final class Autofill: NSObject, WKScriptMessageHandler {
         Task {
             guard let values = await ContactCard.values() else {
                 if let controller = WindowManager.shared.controller(for: target.webView.window) {
-                    Toast.show(String(localized: "Mn can’t read your card. Allow it in System Settings › Privacy › Contacts, and set My Card in Contacts.", comment: "Toast when filling a form from Contacts isn't allowed. System Settings › Privacy › Contacts and My Card are names macOS uses; match them."),
+                    Toast.show(String(localized: "Kavoom can’t read your card. Allow it in System Settings › Privacy › Contacts, and set My Card in Contacts.", comment: "Toast when filling a form from Contacts isn't allowed. System Settings › Privacy › Contacts and My Card are names macOS uses; match them."),
                                symbol: "person.crop.circle.badge.exclamationmark", duration: 5, in: controller)
                 }
                 return
@@ -449,7 +449,7 @@ final class Autofill: NSObject, WKScriptMessageHandler {
             let filled = try? await target.webView.callAsyncJavaScript(Self.formFiller, arguments: arguments, in: target.frame, contentWorld: .defaultClient)
             // Nothing visible filled (or the page navigated): say so instead of failing silently.
             if (filled as? NSNumber)?.intValue ?? 0 == 0, stillThere() {
-                Self.tell(String(localized: "Mn couldn’t find fields for your card that it can see here.", comment: "Toast when Fill from My Card was picked but no visible name, email, phone or address field on the page could take it. My Card is the person's own card in Contacts, as macOS calls it."),
+                Self.tell(String(localized: "Kavoom couldn’t find fields for your card that it can see here.", comment: "Toast when Fill from My Card was picked but no visible name, email, phone or address field on the page could take it. My Card is the person's own card in Contacts, as macOS calls it."),
                           about: target.webView)
             }
         }
@@ -1102,7 +1102,7 @@ private final class AutofillRow: InteractiveView {
             icon.image = Tokens.Symbol.image("person.crop.circle")
             icon.contentTintColor = Tokens.Color.accent
         case .generate:
-            name = Label(String(localized: "Use Strong Password", comment: "A row in the fill-password menu on a sign-up form: fill in a password Mn makes."), font: Tokens.Font.body(.medium), color: Tokens.Color.textPrimary)
+            name = Label(String(localized: "Use Strong Password", comment: "A row in the fill-password menu on a sign-up form: fill in a password Kavoom makes."), font: Tokens.Font.body(.medium), color: Tokens.Color.textPrimary)
             detail = Label(String(localized: "Saved to your Keychain for \(origin.displayName)", comment: "Under Use Strong Password in the fill-password menu. The placeholder is a site, like github.com."), font: Tokens.Font.small(), color: Tokens.Color.textSecondary)
             icon.image = Tokens.Symbol.image("key.viewfinder")
             icon.contentTintColor = Tokens.Color.accent

@@ -1030,7 +1030,7 @@ final class BackgroundSwatch: InteractiveView {
     private let picture = CALayer()
     private let glyph = NSImageView()
     private let badge = RemoveBadge()
-    private static let removeTitle = String(localized: "Remove", comment: "VoiceOver action on the Background swatch in a space's editor: takes the picture off the space's empty page and deletes Mn's copy of it.")
+    private static let removeTitle = String(localized: "Remove", comment: "VoiceOver action on the Background swatch in a space's editor: takes the picture off the space's empty page and deletes Kavoom's copy of it.")
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -1950,7 +1950,7 @@ final class SpaceEditorPanel: FloatingPanelView, NSTextFieldDelegate {
                         guard let name else {
                             if let host = self?.sheetHost {
                                 ConfirmSheet.notice(in: host, title: String(localized: "Couldn’t use this picture", comment: "Title of the notice when a picture chosen for a space's empty page can't be read."),
-                                                    message: String(localized: "Mn can’t read that file as a picture. Choose a photo or an image file, like a JPEG, PNG or HEIC.", comment: "Message of the notice when a picture chosen for a space's empty page can't be read."))
+                                                    message: String(localized: "Kavoom can’t read that file as a picture. Choose a photo or an image file, like a JPEG, PNG or HEIC.", comment: "Message of the notice when a picture chosen for a space's empty page can't be read."))
                             }
                             return
                         }

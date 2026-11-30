@@ -33,7 +33,7 @@
     const guarded = function (constraints) {
       const audio = source(constraints && constraints.audio), video = source(constraints && constraints.video);
       if (audio === undefined && video === undefined) return getUserMedia.call(this, constraints);
-      if (video !== undefined || audio !== 'tab') return refuse("Mn can capture a tab's sound, not its picture or your screen", 'NotSupportedError');
+      if (video !== undefined || audio !== 'tab') return refuse("Kavoom can capture a tab's sound, not its picture or your screen", 'NotSupportedError');
       if (!tabStream) start();
       if (!tabStream) return refuse('Tab capture is not available here', 'NotAllowedError');
       const part = constraints.audio;
@@ -345,7 +345,7 @@
     getRedirectURL: (path) => `https://${api.runtime.id}.chromiumapp.org/${path || ''}`,
     getAuthToken: (...args) => {
       const callback = typeof args[args.length - 1] === 'function' ? args.pop() : null;
-      const error = new Error("Chrome's own account sign-in isn't available in Mn; use launchWebAuthFlow");
+      const error = new Error("Chrome's own account sign-in isn't available in Kavoom; use launchWebAuthFlow");
       if (callback) { setTimeout(() => callback(undefined), 0); return; }
       return Promise.reject(error);
     },

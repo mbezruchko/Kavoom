@@ -740,7 +740,7 @@ nonisolated enum HandoffCookies {
 
     /// Netscape cookies.txt for yt-dlp and aria2. HTTP-only cookies get `#HttpOnly_`, as curl and yt-dlp write them.
     static func netscape(_ cookies: [HandoffCookie]) -> String {
-        var lines = ["# Netscape HTTP Cookie File", "# Written by Mn for one handoff.", ""]
+        var lines = ["# Netscape HTTP Cookie File", "# Written by \(Brand.name) for one handoff.", ""]
         for cookie in cookies {
             // yt-dlp refuses a file where the leading dot and the subdomains flag disagree: host-only is
             // `example.com` FALSE, domain is `.example.com` TRUE.

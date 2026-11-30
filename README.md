@@ -1,53 +1,56 @@
-# Mn
+# Kavoom
 
-A lightweight, open-source browser for macOS, built on the WebKit that ships with the system.
+**Kavoom. Web goes boom.**
 
-Mn is a fork of [Zigzag](https://github.com/ZigaoWang/zigzag) by Zigao Wang, forked at `8fe5839`. It's early:
+A lightweight, open-source browser for macOS, built on the WebKit that ships with the system. It used to be called
+Mn: the code, its folders and the app's data keep that name.
+
+Kavoom is a fork of [Zigzag](https://github.com/ZigaoWang/zigzag) by Zigao Wang, forked at `8fe5839`. It's early:
 expect rough edges, and builds come from source for now.
 
 ## How it's built
 
-Mn is about 120,000 lines of Swift 6 and AppKit around `WKWebView`. There's no Chromium and no Electron: the
+Kavoom is about 120,000 lines of Swift 6 and AppKit around `WKWebView`. There's no Chromium and no Electron: the
 engine is the WebKit that ships with macOS, which is why the app is small and why engine security fixes arrive
 with macOS updates.
 
 | Part | How |
 |---|---|
 | **Pages** | One `WKWebView` per tab. Tabs you haven't used in a while can be suspended: the web view is released and the tab keeps its snapshot and state, then reloads when you come back. Private windows use a non-persistent data store. |
-| **Extensions** | WebKit's web extension support (`WKWebExtensionController`, the reason for the macOS 15.4 minimum). Mn downloads the CRX3 package from the Chrome Web Store, checks its signatures, and loads it. Chrome APIs WebKit doesn't have (history, bookmarks, downloads, notifications, side panels, offscreen pages, web sign-in, tab audio, new tab pages, user scripts, proxies and more) are answered by Mn itself through a small bridge, checked against each extension's own permissions. A search engine an extension gives (`search_provider`) joins the choices in Settings, used only once you pick it. Native messaging connects the helper apps of 1Password and other extensions. |
+| **Extensions** | WebKit's web extension support (`WKWebExtensionController`, the reason for the macOS 15.4 minimum). Kavoom downloads the CRX3 package from the Chrome Web Store, checks its signatures, and loads it. Chrome APIs WebKit doesn't have (history, bookmarks, downloads, notifications, side panels, offscreen pages, web sign-in, tab audio, new tab pages, user scripts, proxies and more) are answered by Kavoom itself through a small bridge, checked against each extension's own permissions. A search engine an extension gives (`search_provider`) joins the choices in Settings, used only once you pick it. Native messaging connects the helper apps of 1Password and other extensions. |
 | **Sandboxing** | Pictures and PDFs from websites are read in two sandboxed XPC helpers, `MnImageDecoder` and `MnPDFRenderer`, with no network and no file access, so a malformed image or PDF can't reach your passwords or profiles. The PDF viewer draws the pages the helper renders; the app never opens a site's PDF itself. |
 | **Secure connections** | Certificate warnings say what's wrong under Details. A site that asked for secure connections only, by its HSTS header or on Chromium's preload list (bundled, about 95,000 names, read in place only when a warning needs it), gets no Visit anyway, as in Safari and Chrome. A site that asks for a certificate to identify you is offered the ones in your Keychain that it would take, as in Safari: add one by opening its .p12 in Keychain Access. |
 | **Ad blocking** | EasyList, EasyPrivacy and EasyList China converted ahead of time with SafariConverterLib into content rule lists (`WKContentRuleListStore`), compiled once and cached. uBlock Origin's lists, downloaded as they expire, are matched by Ghostery's adblocker engine in its own JavaScript context, and each page gets the scriptlets and hiding rules its site needs as it starts to load. |
 | **Dark pages** | Dark Reader's dynamic theme and its site fixes, bundled, in a script world of its own. Pages are told the window is dark first, so a site with its own dark theme uses it and is left alone. |
 | **Cookie pop-ups** | DuckDuckGo's Autoconsent and its rules, bundled, in a script world of its own. |
-| **Passwords** | Saved as Keychain items, so iCloud Keychain syncs them and Touch ID unlocks them. Passkeys need Apple's browser passkey entitlement, which Mn doesn't have yet. Autofill is a small content script that only fills fields you can see. |
+| **Passwords** | Saved as Keychain items, so iCloud Keychain syncs them and Touch ID unlocks them. Passkeys need Apple's browser passkey entitlement, which Kavoom doesn't have yet. Autofill is a small content script that only fills fields you can see. |
 | **Import** | Reads each browser's own files: Arc's `StorableSidebar.json`, Chromium's bookmarks and SQLite history, Safari's `Bookmarks.plist`, Firefox's `places.sqlite`, Orion's `favourites.plist` and `history`. Chromium passwords are decrypted with the key from that browser's Keychain item, after macOS asks you. |
 | **Your data** | Spaces, pins and favorites in `Library.json`, profiles in `Profiles.json`, open tabs in `Session.json`, history in SQLite (one file per profile), all under `~/Library/Application Support/Mn`. Writes are debounced and atomic, and a file that can't be read is set aside, never overwritten. |
-| **Reader** | Mozilla's Readability, run in the page, shown in Mn's own typography. |
-| **Web apps** | A site installed as an app is a small app of its own in `~/Applications/Mn Apps` that hands every launch to Mn, so the page runs in Mn with your sign-ins, extensions and blocking. |
-| **Updates** | Sparkle 2 is built in but off: Mn has no update feed or signing key yet. |
+| **Reader** | Mozilla's Readability, run in the page, shown in Kavoom's own typography. |
+| **Web apps** | A site installed as an app is a small app of its own in `~/Applications/Mn Apps` that hands every launch to Kavoom, so the page runs in Kavoom with your sign-ins, extensions and blocking. |
+| **Updates** | Sparkle 2 is built in but off: Kavoom has no update feed or signing key yet. |
 
 The source is organized by feature: `Sidebar`, `Tabs`, `Web`, `Extensions`, `Passwords`, `Import`, `Profiles`,
 `CommandBar`, `Desk` (every tab at once), `Peek`, `WebApps`, `Developer`, `MCP` (AI apps), `Settings`, `Window` and
-`Design` (Mn's own drawn controls and design tokens). Over 2,000 tests cover importing, passwords, extensions,
+`Design` (Kavoom's own drawn controls and design tokens). Over 2,000 tests cover importing, passwords, extensions,
 address handling, history, AI apps and the security fixes.
 
 ## Privacy
 
 No account, no analytics, no telemetry. Nothing about how you browse is sent anywhere. These are the only
-connections Mn makes on its own, apart from the pages you open:
+connections Kavoom makes on its own, apart from the pages you open:
 
 - **Search suggestions.** As you type in the address bar, the text goes to your search engine for suggestions,
   without cookies. Google, DuckDuckGo, Brave, Bing, Kagi and Ecosia offer them; with any other engine, nothing is
   sent. Turn them off in Settings › Search.
 - **Site icons.** Icons come from each site itself, also for pinned tabs, favorites and imported bookmarks you
   haven't opened yet.
-- **Filter lists.** At launch and then as they expire, every few hours to once a day, Mn downloads uBlock
+- **Filter lists.** At launch and then as they expire, every few hours to once a day, Kavoom downloads uBlock
   Origin's filter lists from uBlock Origin's own addresses (GitHub Pages, Cloudflare Pages or jsDelivr) and its
-  scriptlets from Ghostery's CDN. Mn's own short list of site fixes ships in the app and isn't
+  scriptlets from Ghostery's CDN. Kavoom's own short list of site fixes ships in the app and isn't
   downloaded.
   The requests carry no cookies, and nothing about you or your browsing.
-- **Extensions.** Installing one downloads it from the Chrome Web Store. At launch, at most once a day, Mn
+- **Extensions.** Installing one downloads it from the Chrome Web Store. At launch, at most once a day, Kavoom
   asks the store whether your extensions have updates, which sends their IDs and versions to Google.
 - **Setup.** The welcome screens show a few site icons from Google's icon service and load Wikipedia's front page
   as a preview.
@@ -68,8 +71,8 @@ xcodegen generate
 open Mn.xcodeproj
 ```
 
-Run the **Mn** scheme. Debug builds run as a separate app, "Mn Dev" (`com.mbezruchko.mn.dev`), with their own
-data, so they never touch your everyday Mn.
+Run the **Mn** scheme. Debug builds run as a separate app, "Kavoom Dev" (`com.mbezruchko.mn.dev`), with their own
+data, so they never touch your everyday Kavoom.
 
 `project.yml` is the source of truth; `Mn.xcodeproj` is generated from it. To sign with your own team, change
 `DEVELOPMENT_TEAM` and the `PRODUCT_BUNDLE_IDENTIFIER`s in `project.yml` and run `xcodegen generate` again.
@@ -92,6 +95,6 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) for how the project is built, tested and
 
 ## License
 
-Mn is licensed under the [Apache License, Version 2.0](LICENSE). It's based on Zigzag, copyright 2026 Zigao
-Wang; see [NOTICE](NOTICE) and [TRADEMARKS.md](TRADEMARKS.md). Third-party work Mn uses is listed in
+Kavoom is licensed under the [Apache License, Version 2.0](LICENSE). It's based on Zigzag, copyright 2026 Zigao
+Wang; see [NOTICE](NOTICE) and [TRADEMARKS.md](TRADEMARKS.md). Third-party work Kavoom uses is listed in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

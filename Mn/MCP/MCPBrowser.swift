@@ -21,7 +21,7 @@ enum MCPBrowser {
 
     static func run(_ command: MCPCommand, client: MCPClient) async -> MCPToolResult {
         // Turned off while the request was on its way: nothing happens.
-        guard MCPService.isOn else { return .error("Mn's MCP server was turned off in Settings.") }
+        guard MCPService.isOn else { return .error("Kavoom's MCP server was turned off in Settings.") }
         // Never continue after Stop or an off/on toggle while waiting.
         let generation = AgentControl.shared.generation
         switch command {
@@ -116,7 +116,7 @@ enum MCPBrowser {
                 let before = webView.backForwardList.currentItem
                 switch await MCPPageScript.run("type", ["selector": selector, "text": text, "clear": clear, "submit": submit], in: webView) {
                 case .failure(let error):
-                    return .error(error.message == "password" ? "That's a password field. Mn never lets AI apps type passwords; ask the person to type it." : error.message)
+                    return .error(error.message == "password" ? "That's a password field. Kavoom never lets AI apps type passwords; ask the person to type it." : error.message)
                 case .success(let object):
                     if submit { await waitForLoad(tab, from: before, grace: 0.6) }
                     return .data(json(object))
@@ -144,10 +144,10 @@ enum MCPBrowser {
                 case .success(let object): target = object
                 }
                 if press.editsText, target["secret"] as? Bool == true {
-                    return .error("The focus is in a password field. Mn never lets AI apps type passwords; ask the person to type it.")
+                    return .error("The focus is in a password field. Kavoom never lets AI apps type passwords; ask the person to type it.")
                 }
                 if press.editsText || press.reachesFrame, target["inFrame"] as? Bool == true {
-                    return .error("The focus is in a frame from another site inside the page, where Mn can't tell what the key would do. Click or focus something in the page itself first.")
+                    return .error("The focus is in a frame from another site inside the page, where Kavoom can't tell what the key would do. Click or focus something in the page itself first.")
                 }
                 // The page answered after a wait: still allowed, on the same kind of page?
                 if let refusal = refusal(for: tab, webView: webView, since: generation) { return .error(MCPSafety.message(refusal)) }
@@ -308,10 +308,10 @@ enum MCPBrowser {
         configuration.snapshotWidth = NSNumber(value: Double(min(webView.bounds.width, 1600 / scale)))
         guard let image = try? await webView.takeSnapshot(configuration: configuration),
               let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-            return .error("Mn couldn't take a picture of the page.")
+            return .error("Kavoom couldn't take a picture of the page.")
         }
         let rep = NSBitmapImageRep(cgImage: cgImage)
-        guard let png = rep.representation(using: .png, properties: [:]) else { return .error("Mn couldn't take a picture of the page.") }
+        guard let png = rep.representation(using: .png, properties: [:]) else { return .error("Kavoom couldn't take a picture of the page.") }
         let note: JSON = ["type": "text", "text": .string("\(tab.displayTitle) — \(webView.url?.absoluteString ?? "") (\(cgImage.width)×\(cgImage.height))")]
         return MCPToolResult(content: [["type": "image", "data": .string(png.base64EncodedString()), "mimeType": "image/png"], note])
     }

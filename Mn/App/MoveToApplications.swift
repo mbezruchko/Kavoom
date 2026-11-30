@@ -4,7 +4,7 @@ import AppKit
 /// update itself: Sparkle has nowhere to put the new version. So once it's open, it offers to move itself into
 /// Applications and start again from there. Only release builds ask; a developer's build runs where it's built.
 enum MoveToApplications {
-    private static let destination = URL(fileURLWithPath: "/Applications/Mn.app")
+    private static let destination = URL(fileURLWithPath: "/Applications/Kavoom.app")
 
     /// Once a browser window is up (after onboarding, on a first run from the disk image), the question is asked.
     static func offerWhenReady(tries: Int = 60) {
@@ -23,8 +23,8 @@ enum MoveToApplications {
         let here = Bundle.main.bundleURL
         guard needsMove(here) else { return }
         ConfirmSheet.show(in: controller.root.overlay,
-                          title: String(localized: "Move Mn to Applications?", comment: "Title of the sheet offering to move the app into the Applications folder."),
-                          message: String(localized: "Mn is running from the disk image or a download, where it can’t update itself. In Applications, updates install on their own.",
+                          title: String(localized: "Move Kavoom to Applications?", comment: "Title of the sheet offering to move the app into the Applications folder."),
+                          message: String(localized: "Kavoom is running from the disk image or a download, where it can’t update itself. In Applications, updates install on their own.",
                                           comment: "Message of the sheet offering to move the app into the Applications folder."),
                           confirmTitle: String(localized: "Move to Applications", comment: "Button of the sheet offering to move the app into the Applications folder.")) { confirmed in
             guard confirmed else { return }
@@ -67,14 +67,14 @@ enum MoveToApplications {
             if manager.fileExists(atPath: destination.path) { try manager.trashItem(at: destination, resultingItemURL: nil) }
             try manager.copyItem(at: source, to: destination)
         } catch {
-            Toast.show(SaveFailure.message(String(localized: "Couldn’t move Mn to Applications", comment: "Toast when moving the app into Applications fails."), error), symbol: "exclamationmark.triangle",
+            Toast.show(SaveFailure.message(String(localized: "Couldn’t move Kavoom to Applications", comment: "Toast when moving the app into Applications fails."), error), symbol: "exclamationmark.triangle",
                        duration: 6, in: controller)
             return
         }
         // A copy not signed like this one is deleted; the original stays.
         guard isSigned(like: Bundle.main.bundleURL, destination) else {
             try? manager.trashItem(at: destination, resultingItemURL: nil)
-            Toast.show(String(localized: "Couldn’t move Mn to Applications", comment: "Toast when moving the app into Applications fails."), symbol: "exclamationmark.triangle",
+            Toast.show(String(localized: "Couldn’t move Kavoom to Applications", comment: "Toast when moving the app into Applications fails."), symbol: "exclamationmark.triangle",
                        duration: 6, in: controller)
             return
         }

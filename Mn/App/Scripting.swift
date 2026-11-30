@@ -92,14 +92,14 @@ enum Scripting {
     static func message(for refusal: Refusal) -> String {
         switch refusal {
         case .turnedOff:
-            String(localized: "JavaScript from Apple Events is turned off. To allow it, turn on “Allow JavaScript from Apple Events” in Mn’s Settings › Automation.",
+            String(localized: "JavaScript from Apple Events is turned off. To allow it, turn on “Allow JavaScript from Apple Events” in Kavoom’s Settings › Automation.",
                    comment: "Error a script gets when it runs JavaScript in a page before the setting is on. The setting's name is in quotes.")
         case .privateWindow:
             String(localized: "Scripts can’t run JavaScript in a private window.", comment: "Error a script gets when it runs JavaScript in a private window's tab.")
         case .notAWebPage:
             String(localized: "Scripts can run JavaScript only in web pages.", comment: "Error a script gets when it runs JavaScript in Settings, History or an extension's page.")
         case .errorPage:
-            String(localized: "Scripts can’t run JavaScript in Mn’s error or certificate warning page.",
+            String(localized: "Scripts can’t run JavaScript in Kavoom’s error or certificate warning page.",
                    comment: "Error a script gets when it runs JavaScript in a tab showing a page that couldn't load or a certificate warning.")
         }
     }

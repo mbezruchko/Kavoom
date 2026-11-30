@@ -513,10 +513,10 @@ struct BookmarkFolderTests {
         var summary = ImportCoordinator.Summary(source: "Passwords.csv")
         summary.passwords = 2
         summary.keptPasswords = 3
-        #expect(summary.sentence == "Imported 2 passwords from Passwords.csv. Kept 3 passwords already in Mn instead of the imported ones.")
+        #expect(summary.sentence == "Imported 2 passwords from Passwords.csv. Kept 3 passwords already in Kavoom instead of the imported ones.")
         summary.passwords = 0
         summary.keptPasswords = 1
-        #expect(summary.sentence == "Nothing new to bring over from Passwords.csv. Kept 1 password already in Mn instead of the imported one.")
+        #expect(summary.sentence == "Nothing new to bring over from Passwords.csv. Kept 1 password already in Kavoom instead of the imported one.")
     }
 }
 

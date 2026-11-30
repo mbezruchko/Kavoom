@@ -3,7 +3,7 @@ import AppKit
 extension ProfileInfo {
     /// Its name as shown. The first profile is "Default" until it's given a name of its own.
     var displayName: String {
-        name ?? String(localized: "Default", comment: "The name of the first profile, which holds what Mn kept before there were profiles, until it's renamed.")
+        name ?? String(localized: "Default", comment: "The name of the first profile, which holds what Kavoom kept before there were profiles, until it's renamed.")
     }
 }
 
@@ -224,7 +224,7 @@ enum ProfileSheets {
             let first = library.profiles[0].displayName
             message = Words.sentences(message, String(localized: "Its spaces move to \(first).", comment: "Added to the message of the sheet that deletes a profile, when the profile has spaces. The placeholder is the first profile's name."))
         }
-        message = Words.sentences(message, String(localized: "Saved passwords stay.", comment: "Added to the message of the sheet that deletes a profile: the passwords Mn saved, which every profile shares, aren't deleted with it."))
+        message = Words.sentences(message, String(localized: "Saved passwords stay.", comment: "Added to the message of the sheet that deletes a profile: the passwords Kavoom saved, which every profile shares, aren't deleted with it."))
         message = Words.sentences(message, String(localized: "Write down any recovery phrases first. This can’t be undone.", comment: "Ends the message of the sheet that deletes a profile: a wallet extension's recovery phrase is the only way back to it."))
         let rows = [
             FormSheet.Row.note(String(localized: "Type \(name) to confirm", comment: "Over the field in the sheet that deletes a profile. The placeholder is the profile's name."),

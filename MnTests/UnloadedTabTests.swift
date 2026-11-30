@@ -15,7 +15,7 @@ import Testing
         let tab = restored()
         #expect(!tab.isLoaded)
         #expect(!tab.isAsleep)
-        #expect(tab.notLoadedNote == "Not loaded since Mn reopened. Loads when you click it.")
+        #expect(tab.notLoadedNote == "Not loaded since Kavoom reopened. Loads when you click it.")
     }
 
     @Test func aRestoredTabNeverClaimsMemoryWasFreed() {

@@ -49,9 +49,9 @@ enum ErrorPage {
         var text: String {
             switch self {
             case .strictTransport:
-                String(localized: "This site asks to be visited only over a secure connection, so it can’t be opened with this certificate.", comment: "Under Details on the page Mn shows for a site whose certificate can't be trusted, in place of Visit this site anyway, for a site that uses HSTS.")
+                String(localized: "This site asks to be visited only over a secure connection, so it can’t be opened with this certificate.", comment: "Under Details on the page Kavoom shows for a site whose certificate can't be trusted, in place of Visit this site anyway, for a site that uses HSTS.")
             case .noCertificate:
-                String(localized: "Mn couldn’t read the site’s certificate, so it can’t be trusted anyway.", comment: "Under Details on the page Mn shows for a site whose certificate can't be trusted, in place of Visit this site anyway, when the certificate couldn't be read.")
+                String(localized: "Kavoom couldn’t read the site’s certificate, so it can’t be trusted anyway.", comment: "Under Details on the page Kavoom shows for a site whose certificate can't be trusted, in place of Visit this site anyway, when the certificate couldn't be read.")
             }
         }
     }
@@ -191,72 +191,72 @@ enum ErrorPage {
     static func describe(_ error: NSError, url: URL, proxy: String? = nil) -> (String, String) {
         let kind = Self.kind(of: error, url: url)
         if let proxy, blamesProxy(kind, url: url) {
-            return (String(localized: "Can’t open this site", comment: "Title of the page Mn shows when a page can't load through a proxy on this Mac (like Clash)."),
-                    String(localized: "Your Mac sends pages through a proxy (\(proxy)). The address may have a typo, or the proxy couldn’t reach the site. Check the address, or try again with the proxy off.", comment: "Message on the page Mn shows when a page can't load through a proxy on this Mac (like Clash). The placeholder is the proxy's address, like 127.0.0.1:7890."))
+            return (String(localized: "Can’t open this site", comment: "Title of the page Kavoom shows when a page can't load through a proxy on this Mac (like Clash)."),
+                    String(localized: "Your Mac sends pages through a proxy (\(proxy)). The address may have a typo, or the proxy couldn’t reach the site. Check the address, or try again with the proxy off.", comment: "Message on the page Kavoom shows when a page can't load through a proxy on this Mac (like Clash). The placeholder is the proxy's address, like 127.0.0.1:7890."))
         }
         switch kind {
         case .offline:
-            return (String(localized: "You’re offline", comment: "Title of the page Mn shows when a page can't load."),
-                    String(localized: "Check your Wi-Fi or network connection. Mn tries again by itself once you’re back online.", comment: "Message on the page Mn shows when a page can't load because the Mac is offline."))
+            return (String(localized: "You’re offline", comment: "Title of the page Kavoom shows when a page can't load."),
+                    String(localized: "Check your Wi-Fi or network connection. Kavoom tries again by itself once you’re back online.", comment: "Message on the page Kavoom shows when a page can't load because the Mac is offline."))
         // Most often the internet is down, or the address has a typo; the site itself rarely vanishes.
         case .notFound:
-            return (String(localized: "Can’t find this site", comment: "Title of the page Mn shows when a page can't load."),
-                    String(localized: "The address may have a typo, or your Mac may not be connected to the internet. Check both, then try again.", comment: "Message on the page Mn shows when a page can't load."))
+            return (String(localized: "Can’t find this site", comment: "Title of the page Kavoom shows when a page can't load."),
+                    String(localized: "The address may have a typo, or your Mac may not be connected to the internet. Check both, then try again.", comment: "Message on the page Kavoom shows when a page can't load."))
         case .refused where isOnThisMac(url):
-            return (String(localized: "Nothing’s answering at this address", comment: "Title of the page Mn shows when a server on this Mac (localhost) refuses the connection."),
-                    String(localized: "If it’s a server on your Mac, check that it’s running, then try again.", comment: "Message on the page Mn shows when a server on this Mac (localhost) refuses the connection."))
+            return (String(localized: "Nothing’s answering at this address", comment: "Title of the page Kavoom shows when a server on this Mac (localhost) refuses the connection."),
+                    String(localized: "If it’s a server on your Mac, check that it’s running, then try again.", comment: "Message on the page Kavoom shows when a server on this Mac (localhost) refuses the connection."))
         case .refused:
-            return (String(localized: "Can’t connect to this site", comment: "Title of the page Mn shows when a page can't load."),
-                    String(localized: "The site may be down right now. Try again in a moment.", comment: "Message on the page Mn shows when a page can't load."))
+            return (String(localized: "Can’t connect to this site", comment: "Title of the page Kavoom shows when a page can't load."),
+                    String(localized: "The site may be down right now. Try again in a moment.", comment: "Message on the page Kavoom shows when a page can't load."))
         case .timedOut:
-            return (String(localized: "This site took too long to answer", comment: "Title of the page Mn shows when a page can't load."),
-                    String(localized: "It may be busy or down right now. Try again in a moment.", comment: "Message on the page Mn shows when a page can't load."))
+            return (String(localized: "This site took too long to answer", comment: "Title of the page Kavoom shows when a page can't load."),
+                    String(localized: "It may be busy or down right now. Try again in a moment.", comment: "Message on the page Kavoom shows when a page can't load."))
         // The secure connection itself failed (reset, blocked by a network): nothing says the site is an impostor.
         case .secureFailed:
-            return (String(localized: "Can’t connect securely", comment: "Title of the page Mn shows when a page can't load."),
-                    String(localized: "The secure connection was cut off, often by the network you’re on. Try again, or try another network.", comment: "Message on the page Mn shows when a page can't load."))
+            return (String(localized: "Can’t connect securely", comment: "Title of the page Kavoom shows when a page can't load."),
+                    String(localized: "The secure connection was cut off, often by the network you’re on. Try again, or try another network.", comment: "Message on the page Kavoom shows when a page can't load."))
         case .certificate:
-            return (String(localized: "This connection isn’t private", comment: "Title of the page Mn shows when a page can't load."),
-                    String(localized: "This site can’t prove it is who it says it is, so Mn didn’t open it. Someone could be pretending to be it to see what you send.", comment: "Message on the page Mn shows for a site whose certificate can't be trusted."))
+            return (String(localized: "This connection isn’t private", comment: "Title of the page Kavoom shows when a page can't load."),
+                    String(localized: "This site can’t prove it is who it says it is, so Kavoom didn’t open it. Someone could be pretending to be it to see what you send.", comment: "Message on the page Kavoom shows for a site whose certificate can't be trusted."))
         case .clientCertificate:
-            return (String(localized: "This site wants a certificate", comment: "Title of the page Mn shows when a page can't load."),
-                    String(localized: "The site only opens for Macs with a certificate it trusts, often one from work or school.", comment: "Message on the page Mn shows when a page can't load."))
+            return (String(localized: "This site wants a certificate", comment: "Title of the page Kavoom shows when a page can't load."),
+                    String(localized: "The site only opens for Macs with a certificate it trusts, often one from work or school.", comment: "Message on the page Kavoom shows when a page can't load."))
         case .redirects:
-            return (String(localized: "This page keeps redirecting", comment: "Title of the page Mn shows when a page can't load."),
-                    String(localized: "It sends Mn around in a loop. Clearing this site’s cookies often fixes it.", comment: "Message on the page Mn shows when a page can't load."))
+            return (String(localized: "This page keeps redirecting", comment: "Title of the page Kavoom shows when a page can't load."),
+                    String(localized: "It sends Kavoom around in a loop. Clearing this site’s cookies often fixes it.", comment: "Message on the page Kavoom shows when a page can't load."))
         case .broken:
-            return (String(localized: "This site sent a broken page", comment: "Title of the page Mn shows when a page can't load."),
-                    String(localized: "Something went wrong on the site’s side. Try again in a moment.", comment: "Message on the page Mn shows when a page can't load."))
+            return (String(localized: "This site sent a broken page", comment: "Title of the page Kavoom shows when a page can't load."),
+                    String(localized: "Something went wrong on the site’s side. Try again in a moment.", comment: "Message on the page Kavoom shows when a page can't load."))
         case .badAddress:
-            return (String(localized: "Mn can’t open this address", comment: "Title of the page Mn shows when a page can't load."),
-                    String(localized: "Check the address for typos.", comment: "Message on the page Mn shows when a page can't load."))
+            return (String(localized: "Kavoom can’t open this address", comment: "Title of the page Kavoom shows when a page can't load."),
+                    String(localized: "Check the address for typos.", comment: "Message on the page Kavoom shows when a page can't load."))
         case .port:
-            return (String(localized: "Mn won’t open this port", comment: "Title of the page Mn shows when a page can't load."),
-                    String(localized: "The address uses a port kept for other things, like email, so browsers don’t open it.", comment: "Message on the page Mn shows when a page can't load."))
+            return (String(localized: "Kavoom won’t open this port", comment: "Title of the page Kavoom shows when a page can't load."),
+                    String(localized: "The address uses a port kept for other things, like email, so browsers don’t open it.", comment: "Message on the page Kavoom shows when a page can't load."))
         case .blocked:
-            return (String(localized: "A blocker stopped this page", comment: "Title of the page Mn shows when a content blocker kept a page from loading."),
-                    String(localized: "A content blocker doesn’t let this page load. If you trust the site, allow it in the blocker, then try again.", comment: "Message on the page Mn shows when a content blocker kept a page from loading."))
+            return (String(localized: "A blocker stopped this page", comment: "Title of the page Kavoom shows when a content blocker kept a page from loading."),
+                    String(localized: "A content blocker doesn’t let this page load. If you trust the site, allow it in the blocker, then try again.", comment: "Message on the page Kavoom shows when a content blocker kept a page from loading."))
         case .filtered:
-            return (String(localized: "This site is blocked on this Mac", comment: "Title of the page Mn shows when Screen Time or a content filter blocks a site."),
-                    String(localized: "Screen Time or a content filter on this Mac doesn’t allow it.", comment: "Message on the page Mn shows when Screen Time or a content filter blocks a site."))
+            return (String(localized: "This site is blocked on this Mac", comment: "Title of the page Kavoom shows when Screen Time or a content filter blocks a site."),
+                    String(localized: "Screen Time or a content filter on this Mac doesn’t allow it.", comment: "Message on the page Kavoom shows when Screen Time or a content filter blocks a site."))
         case .missingFile:
-            return (String(localized: "This file isn’t there", comment: "Title of the page Mn shows when a page can't load."),
-                    String(localized: "It may have been moved, renamed or deleted.", comment: "Message on the page Mn shows when a page can't load."))
+            return (String(localized: "This file isn’t there", comment: "Title of the page Kavoom shows when a page can't load."),
+                    String(localized: "It may have been moved, renamed or deleted.", comment: "Message on the page Kavoom shows when a page can't load."))
         case .unreadableFile:
-            return (String(localized: "Mn can’t read this file", comment: "Title of the page Mn shows when a page can't load."),
-                    String(localized: "Your Mac doesn’t let Mn open it.", comment: "Message on the page Mn shows when a page can't load."))
+            return (String(localized: "Kavoom can’t read this file", comment: "Title of the page Kavoom shows when a page can't load."),
+                    String(localized: "Your Mac doesn’t let Kavoom open it.", comment: "Message on the page Kavoom shows when a page can't load."))
         case .unavailable:
-            return (String(localized: "This page isn’t available", comment: "Title of the page Mn shows when a page can't load."),
-                    String(localized: "Try again in a moment.", comment: "Message on the page Mn shows when a page can't load."))
+            return (String(localized: "This page isn’t available", comment: "Title of the page Kavoom shows when a page can't load."),
+                    String(localized: "Try again in a moment.", comment: "Message on the page Kavoom shows when a page can't load."))
         case .extensionGone:
-            return (String(localized: "This extension isn’t here", comment: "Title of the page Mn shows when a page can't load."),
-                    String(localized: "The page belongs to an extension that has been removed or turned off. Turn it back on in Settings › Extensions, or close this tab.", comment: "Message on the page Mn shows when a page can't load."))
+            return (String(localized: "This extension isn’t here", comment: "Title of the page Kavoom shows when a page can't load."),
+                    String(localized: "The page belongs to an extension that has been removed or turned off. Turn it back on in Settings › Extensions, or close this tab.", comment: "Message on the page Kavoom shows when a page can't load."))
         case .stopped:
-            return (String(localized: "This page keeps stopping", comment: "Title of the page Mn shows when a page can't load."),
-                    String(localized: "It may need more memory than your Mac can spare right now. Close some tabs, then try again.", comment: "Message on the page Mn shows when a page can't load."))
+            return (String(localized: "This page keeps stopping", comment: "Title of the page Kavoom shows when a page can't load."),
+                    String(localized: "It may need more memory than your Mac can spare right now. Close some tabs, then try again.", comment: "Message on the page Kavoom shows when a page can't load."))
         case .other:
-            return (String(localized: "Can’t open this page", comment: "Title of the page Mn shows when a page can't load."),
-                    String(localized: "Something went wrong while loading it. Try again in a moment.", comment: "Message on the page Mn shows when a page can't load."))
+            return (String(localized: "Can’t open this page", comment: "Title of the page Kavoom shows when a page can't load."),
+                    String(localized: "Something went wrong while loading it. Try again in a moment.", comment: "Message on the page Kavoom shows when a page can't load."))
         }
     }
 
@@ -290,9 +290,9 @@ enum ErrorPage {
 
     private static func title(of action: Action) -> String {
         switch action {
-        case .tryAgain: String(localized: "Try Again", comment: "Button on the page Mn shows when a page can't load.")
-        case .reload: String(localized: "Reload Page", comment: "Button on the page Mn shows when a page keeps stopping.")
-        case .goBack: String(localized: "Go Back", comment: "Button on the page Mn shows when a page can't load: back to the page before.")
+        case .tryAgain: String(localized: "Try Again", comment: "Button on the page Kavoom shows when a page can't load.")
+        case .reload: String(localized: "Reload Page", comment: "Button on the page Kavoom shows when a page keeps stopping.")
+        case .goBack: String(localized: "Go Back", comment: "Button on the page Kavoom shows when a page can't load: back to the page before.")
         }
     }
 
@@ -430,23 +430,23 @@ enum ErrorPage {
     static func certificateReason(_ problem: CertificateProblem) -> String {
         switch problem {
         case .expired(let date?):
-            String(localized: "The site’s certificate expired on \(certificateDates.string(from: date)). The site may not have renewed it, or your Mac’s date and time are wrong.", comment: "Why a site's certificate can't be trusted, under Show details on the page Mn shows for it. The placeholder is the day it expired, like November 14, 2026.")
+            String(localized: "The site’s certificate expired on \(certificateDates.string(from: date)). The site may not have renewed it, or your Mac’s date and time are wrong.", comment: "Why a site's certificate can't be trusted, under Show details on the page Kavoom shows for it. The placeholder is the day it expired, like November 14, 2026.")
         case .expired(nil):
-            String(localized: "The site’s certificate has expired, or your Mac’s date and time are wrong.", comment: "Why a site's certificate can't be trusted, under Show details on the page Mn shows for it.")
+            String(localized: "The site’s certificate has expired, or your Mac’s date and time are wrong.", comment: "Why a site's certificate can't be trusted, under Show details on the page Kavoom shows for it.")
         case .notYetValid(let date?):
-            String(localized: "The site’s certificate isn’t valid until \(certificateDates.string(from: date)). Check your Mac’s date and time.", comment: "Why a site's certificate can't be trusted, under Show details on the page Mn shows for it. The placeholder is the first day it's valid, like November 14, 2026.")
+            String(localized: "The site’s certificate isn’t valid until \(certificateDates.string(from: date)). Check your Mac’s date and time.", comment: "Why a site's certificate can't be trusted, under Show details on the page Kavoom shows for it. The placeholder is the first day it's valid, like November 14, 2026.")
         case .notYetValid(nil):
-            String(localized: "The site’s certificate isn’t valid yet. Check your Mac’s date and time.", comment: "Why a site's certificate can't be trusted, under Show details on the page Mn shows for it.")
+            String(localized: "The site’s certificate isn’t valid yet. Check your Mac’s date and time.", comment: "Why a site's certificate can't be trusted, under Show details on the page Kavoom shows for it.")
         case .wrongHost(let name?):
-            String(localized: "The site’s certificate is for a different address, \(name). Someone could be pretending to be this site.", comment: "Why a site's certificate can't be trusted, under Show details on the page Mn shows for it. The placeholder is the address the certificate is for, like *.example.com.")
+            String(localized: "The site’s certificate is for a different address, \(name). Someone could be pretending to be this site.", comment: "Why a site's certificate can't be trusted, under Show details on the page Kavoom shows for it. The placeholder is the address the certificate is for, like *.example.com.")
         case .wrongHost(nil):
-            String(localized: "The site’s certificate is for a different address. Someone could be pretending to be this site.", comment: "Why a site's certificate can't be trusted, under Show details on the page Mn shows for it.")
+            String(localized: "The site’s certificate is for a different address. Someone could be pretending to be this site.", comment: "Why a site's certificate can't be trusted, under Show details on the page Kavoom shows for it.")
         case .selfSigned:
-            String(localized: "The site signed its certificate itself, so nobody your Mac trusts vouches for it. Sites on your own network, like a router, often look like this.", comment: "Why a site's certificate can't be trusted, under Show details on the page Mn shows for it: it's self-signed.")
+            String(localized: "The site signed its certificate itself, so nobody your Mac trusts vouches for it. Sites on your own network, like a router, often look like this.", comment: "Why a site's certificate can't be trusted, under Show details on the page Kavoom shows for it: it's self-signed.")
         case .untrustedIssuer:
-            String(localized: "The site’s certificate wasn’t issued by anyone your Mac trusts. Sites on your own network, like a router, often look like this.", comment: "Why a site's certificate can't be trusted, under Show details on the page Mn shows for it.")
+            String(localized: "The site’s certificate wasn’t issued by anyone your Mac trusts. Sites on your own network, like a router, often look like this.", comment: "Why a site's certificate can't be trusted, under Show details on the page Kavoom shows for it.")
         case .unknown:
-            String(localized: "The site’s certificate can’t be trusted. Someone could be pretending to be this site.", comment: "Why a site's certificate can't be trusted, under Show details on the page Mn shows for it, when it isn't known why.")
+            String(localized: "The site’s certificate can’t be trusted. Someone could be pretending to be this site.", comment: "Why a site's certificate can't be trusted, under Show details on the page Kavoom shows for it, when it isn't known why.")
         }
     }
 
@@ -476,10 +476,10 @@ enum ErrorPage {
         let problem = kind == .certificate ? certificateProblem(code: error.code, facts: certificateFacts(of: error, checkingIssuer: false), host: url.host()) : nil
         let reason = problem.map { #"<p class="why" id="why" data-page="\#(escape(nonce))">\#(escape(certificateReason($0)))</p>"# + noWay } ?? ""
         let anyway = proceedLink.map {
-            #"<a class="anyway" href="\#(escape($0.absoluteString))">\#(escape(String(localized: "Visit this site anyway", comment: "Link on the page Mn shows for a site whose certificate can't be trusted, under Show details.")))</a>"#
+            #"<a class="anyway" href="\#(escape($0.absoluteString))">\#(escape(String(localized: "Visit this site anyway", comment: "Link on the page Kavoom shows for a site whose certificate can't be trusted, under Show details.")))</a>"#
         } ?? ""
-        let details = String(localized: "Details", comment: "Disclosure on the page Mn shows when a page can't load: the error as the system reports it.")
-        let copy = String(localized: "Copy", comment: "Button under Details on the page Mn shows when a page can't load: copies the error.")
+        let details = String(localized: "Details", comment: "Disclosure on the page Kavoom shows when a page can't load: the error as the system reports it.")
+        let copy = String(localized: "Copy", comment: "Button under Details on the page Kavoom shows when a page can't load: copies the error.")
         let copied = String(localized: "Copied", comment: "The Copy button under Details on an error page, once it has copied the error.")
         let language = Bundle.main.preferredLocalizations.first ?? "en"
         return """

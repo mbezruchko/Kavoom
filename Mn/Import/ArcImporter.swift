@@ -33,16 +33,16 @@ enum ArcImporter {
             || (ns.underlyingErrors.first as NSError?).map { $0.domain == NSPOSIXErrorDomain && ($0.code == Int(EPERM) || $0.code == Int(EACCES)) } ?? false
         if denied {
             let message = switch part {
-            case .history: String(localized: "macOS didn’t let Mn read Arc’s history. In System Settings › Privacy & Security › Files & Folders, find Mn and turn on Arc, then try again.",
+            case .history: String(localized: "macOS didn’t let Kavoom read Arc’s history. In System Settings › Privacy & Security › Files & Folders, find Kavoom and turn on Arc, then try again.",
                                   comment: "Problem in the Import window. Arc is a browser's name; System Settings › Privacy & Security › Files & Folders is macOS's own wording.")
-            case .sidebar: String(localized: "macOS didn’t let Mn read Arc’s spaces and pinned tabs. In System Settings › Privacy & Security › Files & Folders, find Mn and turn on Arc, then try again.",
+            case .sidebar: String(localized: "macOS didn’t let Kavoom read Arc’s spaces and pinned tabs. In System Settings › Privacy & Security › Files & Folders, find Kavoom and turn on Arc, then try again.",
                                   comment: "Problem in the Import window. Arc is a browser's name; System Settings › Privacy & Security › Files & Folders is macOS's own wording.")
             }
             return ImportProblem(message: message, fix: .fullDiskAccess)
         }
         let message = switch part {
-        case .history: String(localized: "Mn couldn’t read Arc’s history. Try again.", comment: "Problem in the Import window. Arc is a browser's name.")
-        case .sidebar: String(localized: "Mn couldn’t read Arc’s spaces and pinned tabs. Try again.", comment: "Problem in the Import window. Arc is a browser's name.")
+        case .history: String(localized: "Kavoom couldn’t read Arc’s history. Try again.", comment: "Problem in the Import window. Arc is a browser's name.")
+        case .sidebar: String(localized: "Kavoom couldn’t read Arc’s spaces and pinned tabs. Try again.", comment: "Problem in the Import window. Arc is a browser's name.")
         }
         return ImportProblem(message: message, fix: .retry, retries: retries)
     }
@@ -251,7 +251,7 @@ enum ArcImporter {
     // MARK: Sidebar
 
     struct FormatError: LocalizedError {
-        var errorDescription: String? { "its sidebar file is in a format Mn doesn’t know yet" }
+        var errorDescription: String? { "its sidebar file is in a format Kavoom doesn’t know yet" }
     }
 
     /// A page open in one of Arc's spaces. `customTitle`: the name it was given there, if it was renamed.

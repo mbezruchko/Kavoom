@@ -28,10 +28,10 @@ settings:
     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
   configs:
     Debug:
-      # The dev build is its own app, "Mn Dev", with its own settings, data and website logins, so it never
-      # touches the Mn you use day to day.
+      # The dev build is its own app, "Kavoom Dev", with its own settings, data and website logins, so it never
+      # touches the Kavoom you use day to day.
       PRODUCT_BUNDLE_IDENTIFIER: com.mbezruchko.mn.dev
-      APP_DISPLAY_NAME: Mn Dev
+      APP_DISPLAY_NAME: Kavoom Dev
       # A real identity, so the signature stays the same across builds and apps that check who they're
       # talking to (1Password's browser integration) keep trusting it.
       CODE_SIGN_IDENTITY: "Apple Development"
@@ -41,7 +41,7 @@ settings:
       ENABLE_HARDENED_RUNTIME: NO
     Release:
       PRODUCT_BUNDLE_IDENTIFIER: com.mbezruchko.mn
-      APP_DISPLAY_NAME: Mn
+      APP_DISPLAY_NAME: Kavoom
       CODE_SIGN_IDENTITY: "Apple Development"
       CODE_SIGN_STYLE: Automatic
       # Keep Mn's own function names in the shipped app (only local symbols are stripped), so a freeze note in
@@ -55,8 +55,13 @@ targets:
     platform: macOS
     sources:
       - path: Mn
-        # Notes for whoever works on the design, not for the app.
-        excludes: [Design/DESIGN.md]
+        # Notes for whoever works on the design, not for the app. The icon goes in whole, below.
+        excludes: [Design/DESIGN.md, Resources/AppIcon.icon/**, Resources/AppIcon.icns]
+      # The icon in Icon Composer's format: Liquid Glass layers Xcode compiles into the asset catalog for macOS 26.
+      # Resources/AppIcon.icns, flattened from it by scripts/make_icon.swift, is the icon on macOS 15 (below).
+      - path: Mn/Resources/AppIcon.icon
+        type: file
+        buildPhase: resources
       # The release notes the app shows after an update: this version's section of the changelog, in Chinese
       # from the Chinese changelog when the app speaks Chinese.
       - path: CHANGELOG.md
@@ -101,6 +106,7 @@ targets:
         CFBundleLocalizations: [en, zh-Hans]
         CFBundleDisplayName: $(APP_DISPLAY_NAME)
         CFBundleIconName: AppIcon
+        CFBundleIconFile: AppIcon
         CFBundleName: $(APP_DISPLAY_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -123,10 +129,10 @@ targets:
         # What macOS shows when it asks for each permission. Translations go in Resources/InfoPlist.xcstrings, keyed
         # by these names; keep its English the same as here.
         NSCameraUsageDescription: Websites you visit can ask to use your camera.
-        NSContactsUsageDescription: Mn fills your name, email, phone and address into forms from your own card in Contacts.
+        NSContactsUsageDescription: Kavoom fills your name, email, phone and address into forms from your own card in Contacts.
         NSMicrophoneUsageDescription: Websites you visit can ask to use your microphone.
         NSAudioCaptureUsageDescription: Extensions you use, like Shazam, can hear what a tab plays, only while they listen.
-        NSDownloadsFolderUsageDescription: Mn saves the files you download here.
+        NSDownloadsFolderUsageDescription: Kavoom saves the files you download here.
         NSLocalNetworkUsageDescription: Websites you visit can ask to connect to devices on your local network.
         NSLocationUsageDescription: Websites you visit can ask for your location.
         NSLocationWhenInUseUsageDescription: Websites you visit can ask for your location.
@@ -138,7 +144,7 @@ targets:
             CFBundleURLSchemes: [http, https]
             CFBundleTypeRole: Viewer
           # What a site installed as an app (#165) sends when it's opened or quit: only that app's small app asks.
-          - CFBundleURLName: Mn web app
+          - CFBundleURLName: Kavoom web app
             CFBundleURLSchemes: [mn-webapp]
             CFBundleTypeRole: Viewer
         CFBundleDocumentTypes:
@@ -160,8 +166,19 @@ targets:
       - name: Build llama.cpp
         script: '"$SRCROOT/scripts/build-llama.sh"'
         basedOnDependencyAnalysis: false
+    # The icon on macOS 15: the one compiled from AppIcon.icon stops at 256 pixels, so the full flattened one takes its
+    # place, after the asset catalog has written its own and before the app is signed.
+    postBuildScripts:
+      - name: Full-size icon for macOS 15
+        script: cp "$SCRIPT_INPUT_FILE_0" "$SCRIPT_OUTPUT_FILE_0"
+        inputFiles: [$(SRCROOT)/Mn/Resources/AppIcon.icns]
+        outputFiles: [$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/AppIcon.icns]
     settings:
       base:
+        # The browser is Kavoom (it was Mn): Kavoom.app, while the code keeps its module's name. Its bundle identifier
+        # stays, so its settings, data, sign-ins and passwords stay with it.
+        PRODUCT_NAME: Kavoom
+        PRODUCT_MODULE_NAME: Mn
         CODE_SIGN_ENTITLEMENTS: Mn/Mn.entitlements
         SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/CLlama
         LIBRARY_SEARCH_PATHS: $(SRCROOT)/Vendor/llama/lib
@@ -184,7 +201,7 @@ targets:
     info:
       path: MnImageDecoder/Info.plist
       properties:
-        CFBundleDisplayName: Mn Image Decoder
+        CFBundleDisplayName: Kavoom Image Decoder
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
@@ -206,7 +223,7 @@ targets:
     info:
       path: MnPDFRenderer/Info.plist
       properties:
-        CFBundleDisplayName: Mn PDF Renderer
+        CFBundleDisplayName: Kavoom PDF Renderer
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
@@ -231,7 +248,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.mbezruchko.mn.tests
         GENERATE_INFOPLIST_FILE: YES
-        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Mn.app/Contents/MacOS/Mn
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Kavoom.app/Contents/MacOS/Kavoom
         BUNDLE_LOADER: $(TEST_HOST)
         SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/CLlama
 schemes:

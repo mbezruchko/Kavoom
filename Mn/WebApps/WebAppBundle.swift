@@ -145,7 +145,7 @@ enum WebAppInstaller {
     static var launcher: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/\(WebApps.launcherName)") }
 
     static var missingHostMessage: String {
-        String(localized: "This app opens in Mn, which isn’t on this Mac anymore.", comment: "Shown by an app made with Install as App when the Mn that made it is gone.")
+        String(localized: "This app opens in Kavoom, which isn’t on this Mac anymore.", comment: "Shown by an app made with Install as App when the Kavoom that made it is gone.")
     }
 
     /// Opens the app just installed, as Chrome does: its small app starts and its window comes forward. The one it

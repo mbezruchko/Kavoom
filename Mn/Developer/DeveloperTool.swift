@@ -56,7 +56,7 @@ enum DeveloperTool: String, CaseIterable {
         case .images: String(localized: "Disable Images", comment: "View › Developer menu item and command, on a development site, checked while so: the page loads none of its images.")
         case .styles: String(localized: "Disable Styles", comment: "View › Developer menu item and command, on a development site, checked while so: the page is drawn without its styles, as bare HTML.")
         case .outlines: String(localized: "Outline Every Element", comment: "View › Developer menu item and command, on a development site, checked while on: draws a line around each element of the page.")
-        case .userAgentMn: String(localized: "User Agent: Mn", comment: "View › Developer menu item and command, on a development site: the page is told it's in Mn, as any page.")
+        case .userAgentMn: String(localized: "User Agent: Kavoom", comment: "View › Developer menu item and command, on a development site: the page is told it's in Kavoom, as any page.")
         case .userAgentPhone: String(localized: "User Agent: Safari on iPhone", comment: "View › Developer menu item and command, on a development site: the page is told it's in Safari on an iPhone.")
         case .userAgentTablet: String(localized: "User Agent: Safari on iPad", comment: "View › Developer menu item and command, on a development site: the page is told it's in Safari on an iPad.")
         case .userAgentChrome: String(localized: "User Agent: Chrome", comment: "View › Developer menu item and command, on a development site: the page is told it's in Chrome on a Mac.")
@@ -73,7 +73,7 @@ enum DeveloperTool: String, CaseIterable {
         case .appearanceLight: String(localized: "Light", comment: "Choice in the Page Appearance menu of the developer tools above the page: the page is asked for its light look.")
         case .appearanceDark: String(localized: "Dark", comment: "Choice in the Page Appearance menu of the developer tools above the page: the page is asked for its dark look.")
         case .sizeFill: String(localized: "Fill the Window", comment: "Choice in the Page Size menu of the developer tools above the page: the page takes all its room in the window, as any page.")
-        case .userAgentMn: "Mn"
+        case .userAgentMn: Brand.name
         case .userAgentPhone: String(localized: "Safari on iPhone", comment: "Choice under User Agent in the developer tools' menus: the page is told it's in Safari on an iPhone.")
         case .userAgentTablet: String(localized: "Safari on iPad", comment: "Choice under User Agent in the developer tools' menus: the page is told it's in Safari on an iPad.")
         case .userAgentChrome: "Chrome"

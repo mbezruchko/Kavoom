@@ -65,8 +65,8 @@ final class Updater {
 
     /// Mn › Check for Updates…, or Restart to Update while one is ready.
     var menuTitle: String {
-        readiness.canRestart ? String(localized: "Restart to Update", comment: "Mn menu item in place of Check for Updates… while an update is ready: restarts Mn into it.")
-            : String(localized: "Check for Updates…", comment: "Mn menu item.")
+        readiness.canRestart ? String(localized: "Restart to Update", comment: "Kavoom menu item in place of Check for Updates… while an update is ready: restarts Kavoom into it.")
+            : String(localized: "Check for Updates…", comment: "Kavoom menu item.")
     }
 
     /// `waiting` while Sparkle is busy, `running` once installing.
@@ -118,13 +118,13 @@ final class Updater {
         if readiness.canRestart { restartToUpdate(); return }
         guard let updater else {
             // A development build: say so where you're looking, not in a system alert.
-            say(String(localized: "This build doesn’t update itself. Release builds of Mn update automatically.",
+            say(String(localized: "This build doesn’t update itself. Release builds of Kavoom update automatically.",
                        comment: "Toast after Check for Updates in a development build."), symbol: "arrow.down.circle")
             return
         }
         // Already downloading: float the card.
         if activity != nil { cardFloats = true; return }
-        let checking = String(localized: "Checking for updates…", comment: "Toast while Mn › Check for Updates… looks for a new version.")
+        let checking = String(localized: "Checking for updates…", comment: "Toast while Kavoom › Check for Updates… looks for a new version.")
         // Already checking.
         if manualCheck { sayWorking(checking); return }
         manualCheck = true
@@ -144,7 +144,7 @@ final class Updater {
         cardFloats = false
         #if DEBUG
         if stagedForDebug {
-            say(String(localized: "Mn would restart into \(VersionName.display(readiness.staged?.version ?? "")) now.",
+            say(String(localized: "Kavoom would restart into \(VersionName.display(readiness.staged?.version ?? "")) now.",
                        comment: "Debug builds only: toast after Restart on a pretend update. The placeholder is its version."), symbol: "arrow.clockwise")
             return
         }
@@ -228,7 +228,7 @@ final class Updater {
         readiness.clear()
         activity = nil
         if manual {
-            say(String(localized: "Mn is up to date.", comment: "Toast after Check for Updates… finds no newer version."), symbol: "checkmark.circle")
+            say(String(localized: "Kavoom is up to date.", comment: "Toast after Check for Updates… finds no newer version."), symbol: "checkmark.circle")
         }
     }
 
@@ -369,7 +369,7 @@ final class Updater {
         let run = simulation
         debugStage(nil)
         manualCheck = true
-        sayWorking(String(localized: "Checking for updates…", comment: "Toast while Mn › Check for Updates… looks for a new version."))
+        sayWorking(String(localized: "Checking for updates…", comment: "Toast while Kavoom › Check for Updates… looks for a new version."))
         let size: UInt64 = 40_000_000, chunk: UInt64 = 400_000
         let holdShare = hold.flatMap(Double.init)
         func after(_ seconds: TimeInterval, _ step: @escaping () -> Void) {

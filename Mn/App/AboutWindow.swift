@@ -15,7 +15,7 @@ final class AboutWindowController: NSWindowController, NSWindowDelegate {
         let view = AboutView(frame: NSRect(x: 0, y: 0, width: Tokens.Welcome.aboutSize.width, height: AboutView.height))
         let window = NSWindow(contentRect: view.frame, styleMask: [.titled, .closable, .fullSizeContentView],
                               backing: .buffered, defer: true)
-        window.title = String(localized: "About Mn", comment: "Title of the About window.")
+        window.title = String(localized: "About Kavoom", comment: "Title of the About window.")
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.isReleasedWhenClosed = false
@@ -38,11 +38,13 @@ final class AboutWindowController: NSWindowController, NSWindowDelegate {
 private final class AboutView: NSView {
     static let height = Tokens.Welcome.aboutSize.height
     private let icon = NSImageView(image: NSApp.applicationIconImage)
+    private let name = Label(Brand.name, font: Tokens.Font.title(.semibold), color: Tokens.Color.textPrimary)
+    private let slogan = Label(Brand.slogan, font: Tokens.Font.body(), color: Tokens.Color.textSecondary)
     private let version = Label("", font: Tokens.Font.small(), color: Tokens.Color.textSecondary)
     /// Each a name, where it goes in quiet text, and an arrow that says whether it opens here or on the web.
     private let rows: [AboutRow] = [
         AboutRow(String(localized: "Release Notes", comment: "Row in the About window."), open: WhatsNew.allNotes),
-        AboutRow(String(localized: "Acknowledgments", comment: "Row in the About window: the licenses of the works Mn uses."),
+        AboutRow(String(localized: "Acknowledgments", comment: "Row in the About window: the licenses of the works Kavoom uses."),
                  run: { AcknowledgementsWindowController.show() }),
         AboutRow(String(localized: "Source Code", comment: "Row in the About window; GitHub is beside it."), detail: "GitHub",
                  open: URL(string: "https://github.com/mbezruchko/mn-browser")!),
@@ -63,6 +65,8 @@ private final class AboutView: NSView {
         version.stringValue = build.map { String(localized: "Version \(short) (\($0))", comment: "In the About window: the version, then the build number in brackets.") }
             ?? String(localized: "Version \(short)", comment: "In the About window: the version.")
         version.alignment = .center
+        name.alignment = .center
+        slogan.alignment = .center
         // Selectable, so its link can be clicked.
         legal.isSelectable = true
         legal.allowsEditingTextAttributes = true
@@ -71,7 +75,7 @@ private final class AboutView: NSView {
         card.layer?.cornerRadius = Tokens.Radius.group
         card.layer?.cornerCurve = .continuous
         card.layer?.borderWidth = Tokens.Metric.hairline
-        ([icon, version, legal, card] + lines + rows).forEach { addSubview($0) }
+        ([icon, name, slogan, version, legal, card] + lines + rows).forEach { addSubview($0) }
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -104,7 +108,9 @@ private final class AboutView: NSView {
         let width = bounds.width
         let iconSide = Tokens.Welcome.aboutIcon
         icon.frame = NSRect(x: round((width - iconSide) / 2), y: Tokens.Space.x10, width: iconSide, height: iconSide)
-        version.frame = NSRect(x: 0, y: icon.frame.maxY + Tokens.Space.x4, width: width, height: version.lineHeight)
+        name.frame = NSRect(x: 0, y: icon.frame.maxY + Tokens.Space.x3, width: width, height: name.lineHeight)
+        slogan.frame = NSRect(x: 0, y: name.frame.maxY, width: width, height: slogan.lineHeight)
+        version.frame = NSRect(x: 0, y: slogan.frame.maxY + Tokens.Space.x2, width: width, height: version.lineHeight)
         // The list, inset as a panel's rows are, a hairline between each two, the lines lined up with the text.
         let pad = Tokens.Space.x5, inset = Tokens.Space.x1, rowHeight = Tokens.Metric.rowHeight + Tokens.Space.x1
         let top = version.frame.maxY + Tokens.Space.x6

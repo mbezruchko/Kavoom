@@ -14,7 +14,7 @@ final class AcknowledgementsWindowController: NSWindowController, NSWindowDelega
         }
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: Tokens.Welcome.acknowledgementsSize),
                               styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
-        window.title = String(localized: "Acknowledgments", comment: "Title of the window with the licenses of the works Mn uses.")
+        window.title = String(localized: "Acknowledgments", comment: "Title of the window with the licenses of the works Kavoom uses.")
         // The page says its own name, large, as About does.
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
@@ -66,16 +66,16 @@ enum Acknowledgements {
     static func text() -> NSAttributedString {
         let out = NSMutableAttributedString()
         let style = NoticeStyle()
-        out.append(style.title(String(localized: "Acknowledgments", comment: "Title of the window with the licenses of the works Mn uses.")))
-        out.append(style.paragraph(String(localized: "Mn is made by Michael Bezruchko and is open source under the Apache License, Version 2.0. It builds on the work of others, listed below with their licenses. Thank you.",
+        out.append(style.title(String(localized: "Acknowledgments", comment: "Title of the window with the licenses of the works Kavoom uses.")))
+        out.append(style.paragraph(String(localized: "Kavoom is made by Michael Bezruchko and is open source under the Apache License, Version 2.0. It builds on the work of others, listed below with their licenses. Thank you.",
                                           comment: "First paragraph of the Acknowledgments window. “Apache License, Version 2.0” is the license's name.")))
 
         // What NOTICE and TRADEMARKS.md say, in a sentence each.
-        out.append(style.heading("Mn", level: 2))
+        out.append(style.heading(Brand.name, level: 2))
         let year = String(Calendar.current.component(.year, from: Date()))
         out.append(style.paragraph(String(localized: "Copyright \(year) Michael Bezruchko. Based on Zigzag, copyright 2026 Zigao Wang. The code is licensed under the Apache License, Version 2.0, in full at the end.",
-                                          comment: "In the Acknowledgments window, under Mn. “Apache License, Version 2.0” is the license's name.")))
-        out.append(style.paragraph(String(localized: "Mn is based on Zigzag by Zigao Wang. The Zigzag name, app icon and logo are Zigao Wang’s trademarks and aren’t used in Mn: see [TRADEMARKS.md](TRADEMARKS.md).",
+                                          comment: "In the Acknowledgments window, under Kavoom. “Apache License, Version 2.0” is the license's name.")))
+        out.append(style.paragraph(String(localized: "Kavoom is based on Zigzag by Zigao Wang. The Zigzag name, app icon and logo are Zigao Wang’s trademarks and aren’t used in Kavoom: see [TRADEMARKS.md](TRADEMARKS.md).",
                                           comment: "In the Acknowledgments window. Keep the Markdown link [TRADEMARKS.md](TRADEMARKS.md) as it is.")))
 
         // The works shipped in the app, the filter lists it downloads, and the note on names and marks; what's only
@@ -83,7 +83,7 @@ enum Acknowledgements {
         if let notices = bundled("THIRD_PARTY_NOTICES", "md") {
             let shown = sections(of: notices, keeping: ["Shipped in the app", "Downloaded by the app, not shipped", "Names and marks"])
                 .replacingOccurrences(of: "## Shipped in the app",
-                                      with: "## " + String(localized: "Works by others", comment: "Heading in the Acknowledgments window, above the open source works Mn ships with."))
+                                      with: "## " + String(localized: "Works by others", comment: "Heading in the Acknowledgments window, above the open source works Kavoom ships with."))
             out.append(style.markdown(shown))
         }
 
