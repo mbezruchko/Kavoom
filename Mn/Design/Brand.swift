@@ -70,8 +70,9 @@ enum Brand {
     static let iconGreen = Tokens.Color.hex(0x3FD08A)
     static let iconCoral = Tokens.Color.hex(0xF0384F)
     static let iconSky = Tokens.Color.hex(0x9BE7FF)
+    static let iconDeepGreen = Tokens.Color.hex(0x169650)
     /// The tile, from its lit top left to its deep bottom right.
-    static let iconTile = [Tokens.Color.hex(0x2B6B4D), Tokens.Color.hex(0x163D2B), Tokens.Color.hex(0x07170F)]
+    static let iconTile = [Tokens.Color.hex(0x20523B), Tokens.Color.hex(0x163D2B), Tokens.Color.hex(0x07170F)]
     static let mint = Tokens.Color.hex(0xE2F3D6)
     /// Deep green, for words on the mint.
     static let mintInk = Tokens.Color.hex(0x0F2A1D)
@@ -705,25 +706,37 @@ final class BrandSurface: NSView {
     var cornerRadius: CGFloat = 18 { didSet { layer?.cornerRadius = cornerRadius } }
     /// One mark per screen: off where the cell already shows.
     var showsWatermark = true { didSet { watermark.isHidden = !showsWatermark } }
-    /// Lit as the icon is instead of by the theme's accent: green from the top left, coral from the bottom right and a
-    /// breath of sky at the top right.
+    /// Lit as the icon is instead of by the theme's accent: its green, sky, coral and deep green, roaming slowly.
     var litLikeIcon = false { didSet { applyTheme(); needsLayout = true } }
-    private let iconLights = [CAGradientLayer(), CAGradientLayer(), CAGradientLayer()]
-    /// Each light's color and strength, its corner (y up) and its radius against the surface's longer side.
-    private static let iconLighting: [(color: NSColor, strength: CGFloat, corner: CGPoint, radius: CGFloat)] = [
-        (Brand.iconGreen, 0.26, CGPoint(x: 0, y: 1), 0.9),
-        (Brand.iconCoral, 0.17, CGPoint(x: 1, y: 0), 0.85),
-        (Brand.iconSky, 0.1, CGPoint(x: 1, y: 1), 0.55),
+    /// One of the icon's lights: its color and strength, where it rests (shares of the width and height, y up), its
+    /// radius against the longer side, and the loop it travels from there while the surface is on screen: `reach`
+    /// (shares of the width and height: twice that across, that much up and down) along an ellipse or a figure eight,
+    /// back to where it began, in `loop` seconds at an even pace, breathing in size and brightness on beats of its own.
+    /// No two periods are multiples of each other, so the lights never fall into step.
+    private struct IconLight {
+        let color: NSColor
+        let strength: CGFloat
+        let rest: CGPoint
+        let radius: CGFloat
+        let reach: CGSize
+        let figureEight: Bool
+        let loop: CFTimeInterval
+        let breath: CFTimeInterval
+        let pulse: CFTimeInterval
+    }
+    /// Green and sky roam the top and the right side; deep green the lower left; the coral keeps to the bottom right,
+    /// clear of the words in the middle.
+    private static let iconLighting = [
+        IconLight(color: Brand.iconGreen, strength: 0.2, rest: CGPoint(x: 0.1, y: 0.86), radius: 0.55,
+                  reach: CGSize(width: 0.32, height: -0.12), figureEight: false, loop: 14, breath: 5.3, pulse: 4.6),
+        IconLight(color: Brand.iconSky, strength: 0.1, rest: CGPoint(x: 0.88, y: 0.9), radius: 0.42,
+                  reach: CGSize(width: -0.1, height: -0.3), figureEight: true, loop: 11, breath: 4.1, pulse: 3.7),
+        IconLight(color: Brand.iconCoral, strength: 0.2, rest: CGPoint(x: 0.9, y: 0.06), radius: 0.5,
+                  reach: CGSize(width: -0.17, height: 0.1), figureEight: false, loop: 16, breath: 6.7, pulse: 5.5),
+        IconLight(color: Brand.iconDeepGreen, strength: 0.3, rest: CGPoint(x: 0.1, y: 0.12), radius: 0.6,
+                  reach: CGSize(width: 0.14, height: 0.22), figureEight: true, loop: 12.5, breath: 5.9, pulse: 4.9),
     ]
-    /// How each light drifts while the surface is on screen, out from where it rests and back, so it starts without a
-    /// jump: how far along x and y (shares of the longer side) and how much it grows or shrinks, each with its own
-    /// half-period in seconds, none a multiple of another, so the three never fall into step. The coral only slides
-    /// along its edges and out, and shrinks, clear of the words in the middle.
-    private static let iconDrift: [(x: (CGFloat, CFTimeInterval), y: (CGFloat, CFTimeInterval), scale: (CGFloat, CFTimeInterval))] = [
-        ((0.1, 19), (-0.08, 13.3), (1.08, 21)),
-        ((-0.1, 23), (-0.06, 15.7), (0.92, 25.3)),
-        ((-0.12, 17), (-0.06, 11.3), (1.15, 9.7)),
-    ]
+    private let iconLights = BrandSurface.iconLighting.map { _ in CAGradientLayer() }
     private var driftSize: CGSize?
     private var occlusionToken: NSObjectProtocol?
 
@@ -793,10 +806,14 @@ final class BrandSurface: NSView {
 
     isolated deinit { occlusionToken.map(NotificationCenter.default.removeObserver) }
 
-    /// The lights drift only where someone can see them: lit like the icon, in a window on screen, motion allowed.
+    /// The lights roam only where someone can see them: lit like the icon, in a window on screen, motion allowed.
     private func updateDrift() {
-        let wanted = litLikeIcon && !Tokens.Motion.reduceMotion && window?.occlusionState.contains(.visible) == true
-            && bounds.width > 0 && bounds.height > 0
+        #if DEBUG
+        let onScreen = window?.occlusionState.contains(.visible) == true || (Self.framesFolder != nil && window != nil)
+        #else
+        let onScreen = window?.occlusionState.contains(.visible) == true
+        #endif
+        let wanted = litLikeIcon && !Tokens.Motion.reduceMotion && onScreen && bounds.width > 0 && bounds.height > 0
         if wanted, driftSize != bounds.size {
             startDrift()
         } else if !wanted, driftSize != nil {
@@ -807,32 +824,93 @@ final class BrandSurface: NSView {
     private func startDrift() {
         stopDrift()
         driftSize = bounds.size
-        let longer = max(bounds.width, bounds.height)
-        func sway(_ keyPath: String, _ from: Any, _ to: Any, _ half: CFTimeInterval, additive: Bool = true) -> CABasicAnimation {
+        func sway(_ keyPath: String, _ from: Any, _ to: Any, _ half: CFTimeInterval) -> CABasicAnimation {
             let animation = CABasicAnimation(keyPath: keyPath)
             animation.fromValue = from
             animation.toValue = to
             animation.duration = half
             animation.autoreverses = true
             animation.repeatCount = .infinity
-            animation.isAdditive = additive
             animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
             return animation
         }
-        for (light, drift) in zip(iconLights, Self.iconDrift) {
-            light.add(sway("position.x", 0, drift.x.0 * longer, drift.x.1), forKey: "drift.x")
-            light.add(sway("position.y", 0, drift.y.0 * longer, drift.y.1), forKey: "drift.y")
-            light.add(sway("transform.scale", 1, drift.scale.0, drift.scale.1, additive: false), forKey: "drift.scale")
+        for (light, lit) in zip(iconLights, Self.iconLighting) {
+            let travel = CAKeyframeAnimation(keyPath: "position")
+            travel.path = loopPath(of: lit)
+            travel.calculationMode = .paced
+            travel.duration = lit.loop
+            travel.repeatCount = .infinity
+            light.add(travel, forKey: "drift.travel")
+            light.add(sway("transform.scale", 1, 1.14, lit.breath), forKey: "drift.breath")
+            light.add(sway("opacity", 1, 0.7, lit.pulse), forKey: "drift.pulse")
         }
-        base.add(sway("startPoint", CGPoint(x: 0, y: 1), CGPoint(x: 0.2, y: 1), 29, additive: false), forKey: "drift.start")
-        base.add(sway("endPoint", CGPoint(x: 1, y: 0), CGPoint(x: 0.8, y: 0), 29, additive: false), forKey: "drift.end")
+        base.add(sway("startPoint", CGPoint(x: 0, y: 1), CGPoint(x: 0.35, y: 1), 9.5), forKey: "drift.start")
+        base.add(sway("endPoint", CGPoint(x: 1, y: 0), CGPoint(x: 0.65, y: 0), 9.5), forKey: "drift.end")
+        #if DEBUG
+        recordFrames()
+        #endif
+    }
+
+    /// The closed loop `lit` travels, in this surface's coordinates, starting and ending where it rests.
+    private func loopPath(of lit: IconLight) -> CGPath {
+        let rest = CGPoint(x: bounds.width * lit.rest.x, y: bounds.height * lit.rest.y)
+        let reach = CGSize(width: bounds.width * lit.reach.width, height: bounds.height * lit.reach.height)
+        let path = CGMutablePath()
+        let steps = 96
+        for step in 0...steps {
+            let angle = 2 * CGFloat.pi * CGFloat(step) / CGFloat(steps)
+            let point = CGPoint(x: rest.x + reach.width * (1 - cos(angle)),
+                                y: rest.y + reach.height * (lit.figureEight ? sin(2 * angle) : sin(angle)))
+            step == 0 ? path.move(to: point) : path.addLine(to: point)
+        }
+        return path
     }
 
     private func stopDrift() {
         driftSize = nil
-        for light in iconLights { ["drift.x", "drift.y", "drift.scale"].forEach { light.removeAnimation(forKey: $0) } }
+        for light in iconLights { ["drift.travel", "drift.breath", "drift.pulse"].forEach { light.removeAnimation(forKey: $0) } }
         ["drift.start", "drift.end"].forEach { base.removeAnimation(forKey: $0) }
     }
+
+    #if DEBUG
+    /// Debug builds: MN_WELCOME_FRAMES=<folder> keeps the lights roaming in a covered window and writes the surface as
+    /// it is drawn every 2 s for 16 s: `bg-<t>.png` alone, `full-<t>.png` with what sits on it.
+    private static let framesFolder = ProcessInfo.processInfo.environment["MN_WELCOME_FRAMES"]
+    private var recordedFrames = false
+
+    private func recordFrames() {
+        guard let folder = Self.framesFolder, !recordedFrames else { return }
+        recordedFrames = true
+        for t in stride(from: 0, through: 16, by: 2) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(t * 1000 + 50)) { [weak self] in
+                guard let self else { return }
+                self.writeFrame(to: URL(fileURLWithPath: folder).appendingPathComponent(String(format: "bg-%02d.png", t)), withPage: false)
+                self.writeFrame(to: URL(fileURLWithPath: folder).appendingPathComponent(String(format: "full-%02d.png", t)), withPage: true)
+            }
+        }
+    }
+
+    private func writeFrame(to url: URL, withPage: Bool) {
+        let width = Int(bounds.width), height = Int(bounds.height)
+        guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let surface = layer?.presentation() ?? layer else { return }
+        surface.render(in: context)
+        if withPage, let superview {
+            for view in superview.subviews where view !== self && !view.isHidden {
+                guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { continue }
+                view.cacheDisplay(in: view.bounds, to: rep)
+                guard let shown = rep.cgImage else { continue }
+                context.draw(shown, in: convert(view.frame, from: superview))
+            }
+        }
+        guard let image = context.makeImage(),
+              let destination = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) else { return }
+        CGImageDestinationAddImage(destination, image, nil)
+        CGImageDestinationFinalize(destination)
+    }
+    #endif
 
     private func applyTheme() {
         theme = fixedTheme ?? Brand.Theme.for(self)
@@ -873,7 +951,7 @@ final class BrandSurface: NSView {
             let longer = max(bounds.width, bounds.height)
             for (light, lit) in zip(iconLights, Self.iconLighting) {
                 let r = longer * lit.radius
-                light.frame = CGRect(x: bounds.width * lit.corner.x - r, y: bounds.height * lit.corner.y - r, width: r * 2, height: r * 2)
+                light.frame = CGRect(x: bounds.width * lit.rest.x - r, y: bounds.height * lit.rest.y - r, width: r * 2, height: r * 2)
             }
         }
         updateDrift()
