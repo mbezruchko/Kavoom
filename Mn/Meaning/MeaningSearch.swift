@@ -183,6 +183,7 @@ nonisolated final class MeaningWorker: @unchecked Sendable {
     private var cacheOrder: [String] = []
     private var looping = false
     private var nextPageAt: TimeInterval = 0
+    private var closed = false
     // Only touched on `queue`.
     private var embedder: LlamaEmbedderBox?
     private var lastUse: TimeInterval = 0
@@ -199,6 +200,17 @@ nonisolated final class MeaningWorker: @unchecked Sendable {
             if url == nil { pages.removeAll() }
         }
         if url == nil { queue.async { self.unload() } } else { kick() }
+    }
+
+    /// Mn is quitting: the model goes now, once the text it's on is done, and never loads again. `exit` tears down
+    /// llama.cpp's Metal device, which aborts if a model's buffers are still alive.
+    func close() {
+        lock.withLock {
+            closed = true
+            modelURL = nil
+            pages.removeAll()
+        }
+        queue.sync { unload() }
     }
 
     func add(_ page: Page) {
@@ -298,6 +310,7 @@ nonisolated final class MeaningWorker: @unchecked Sendable {
         let inputs = pieces.isEmpty ? [page.title] : pieces
         var vectors: [[Float]] = []
         for piece in inputs {
+            guard !lock.withLock({ closed }) else { return }
             while let query = lock.withLock({ queries.isEmpty ? nil : queries.removeFirst() }) {
                 query.done((try? embedder.embed([MeaningPrompts.query(query.text)]))?.first)
             }
@@ -309,8 +322,10 @@ nonisolated final class MeaningWorker: @unchecked Sendable {
     }
 
     private func loadedEmbedder() -> LlamaEmbedderBox? {
+        let (closed, url) = lock.withLock { (self.closed, modelURL) }
+        guard !closed else { return nil }
         if let embedder { return embedder }
-        guard let url = lock.withLock({ modelURL }) else { return nil }
+        guard let url else { return nil }
         embedder = LlamaEmbedderBox(model: url)
         return embedder
     }

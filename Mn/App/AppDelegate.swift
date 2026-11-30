@@ -284,6 +284,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Clipboard.clearIfStillOurs()
         // Password managers' helpers end with Mn, so none are left running.
         if #available(macOS 15.4, *) { NativeMessagingHost.terminateAll() }
+        // The meaning model goes before `exit`, which aborts while llama.cpp still holds it on the GPU.
+        MeaningWorker.shared.close()
         // Quit properly: the next launch knows this wasn't a crash.
         Diagnostics.stop()
     }
