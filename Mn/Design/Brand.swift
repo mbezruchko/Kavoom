@@ -715,6 +715,17 @@ final class BrandSurface: NSView {
         (Brand.iconCoral, 0.17, CGPoint(x: 1, y: 0), 0.85),
         (Brand.iconSky, 0.1, CGPoint(x: 1, y: 1), 0.55),
     ]
+    /// How each light drifts while the surface is on screen, out from where it rests and back, so it starts without a
+    /// jump: how far along x and y (shares of the longer side) and how much it grows or shrinks, each with its own
+    /// half-period in seconds, none a multiple of another, so the three never fall into step. The coral only slides
+    /// along its edges and out, and shrinks, clear of the words in the middle.
+    private static let iconDrift: [(x: (CGFloat, CFTimeInterval), y: (CGFloat, CFTimeInterval), scale: (CGFloat, CFTimeInterval))] = [
+        ((0.1, 19), (-0.08, 13.3), (1.08, 21)),
+        ((-0.1, 23), (-0.06, 15.7), (0.92, 25.3)),
+        ((-0.12, 17), (-0.06, 11.3), (1.15, 9.7)),
+    ]
+    private var driftSize: CGSize?
+    private var occlusionToken: NSObjectProtocol?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -771,7 +782,56 @@ final class BrandSurface: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        if let occlusionToken { NotificationCenter.default.removeObserver(occlusionToken) }
+        occlusionToken = window.map {
+            NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: $0, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.updateDrift() }
+            }
+        }
         applyTheme()
+    }
+
+    isolated deinit { occlusionToken.map(NotificationCenter.default.removeObserver) }
+
+    /// The lights drift only where someone can see them: lit like the icon, in a window on screen, motion allowed.
+    private func updateDrift() {
+        let wanted = litLikeIcon && !Tokens.Motion.reduceMotion && window?.occlusionState.contains(.visible) == true
+            && bounds.width > 0 && bounds.height > 0
+        if wanted, driftSize != bounds.size {
+            startDrift()
+        } else if !wanted, driftSize != nil {
+            stopDrift()
+        }
+    }
+
+    private func startDrift() {
+        stopDrift()
+        driftSize = bounds.size
+        let longer = max(bounds.width, bounds.height)
+        func sway(_ keyPath: String, _ from: Any, _ to: Any, _ half: CFTimeInterval, additive: Bool = true) -> CABasicAnimation {
+            let animation = CABasicAnimation(keyPath: keyPath)
+            animation.fromValue = from
+            animation.toValue = to
+            animation.duration = half
+            animation.autoreverses = true
+            animation.repeatCount = .infinity
+            animation.isAdditive = additive
+            animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            return animation
+        }
+        for (light, drift) in zip(iconLights, Self.iconDrift) {
+            light.add(sway("position.x", 0, drift.x.0 * longer, drift.x.1), forKey: "drift.x")
+            light.add(sway("position.y", 0, drift.y.0 * longer, drift.y.1), forKey: "drift.y")
+            light.add(sway("transform.scale", 1, drift.scale.0, drift.scale.1, additive: false), forKey: "drift.scale")
+        }
+        base.add(sway("startPoint", CGPoint(x: 0, y: 1), CGPoint(x: 0.2, y: 1), 29, additive: false), forKey: "drift.start")
+        base.add(sway("endPoint", CGPoint(x: 1, y: 0), CGPoint(x: 0.8, y: 0), 29, additive: false), forKey: "drift.end")
+    }
+
+    private func stopDrift() {
+        driftSize = nil
+        for light in iconLights { ["drift.x", "drift.y", "drift.scale"].forEach { light.removeAnimation(forKey: $0) } }
+        ["drift.start", "drift.end"].forEach { base.removeAnimation(forKey: $0) }
     }
 
     private func applyTheme() {
@@ -794,6 +854,7 @@ final class BrandSurface: NSView {
             }
         }
         watermark.color = theme.tint.withAlphaComponent(0.13)
+        updateDrift()
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -815,6 +876,7 @@ final class BrandSurface: NSView {
                 light.frame = CGRect(x: bounds.width * lit.corner.x - r, y: bounds.height * lit.corner.y - r, width: r * 2, height: r * 2)
             }
         }
+        updateDrift()
         // One big cell at the right, a sliver of it past the edge. On a tall surface it's sized by the width and
         // sits in the lower part, clear of the text above.
         let tall = bounds.height > bounds.width * 1.2
