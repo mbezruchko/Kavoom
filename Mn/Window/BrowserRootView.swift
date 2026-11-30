@@ -192,15 +192,13 @@ final class SidebarContainer: NSView {
             return made
         }()
         glass.isHidden = false
-        let style: NSGlassEffectView.Style = isClearGlass ? .clear : .regular
-        if glass.style != style { glass.style = style }
         // Tinted as the window's glass is, so the docked sidebar and the slid-out one are the same color.
         glass.tintColor = windowGlass?.tint
         glass.frame = bounds
     }
 
-    /// The space's own Clear glass (the window's glass not deciding): the clear kind, the page showing through, the
-    /// space's color only as thick as the page lets the rows read (`ClearGlass`).
+    /// The space's own Clear glass (the window's glass not deciding): the space's color over it only as thick as the
+    /// page lets the rows read (`ClearGlass`).
     private var isClearGlass: Bool {
         windowGlass == nil && prefersClearGlass && Self.usesLiquidGlass(isGlass: isGlass, windowGlass: nil, prefersClear: true)
     }
