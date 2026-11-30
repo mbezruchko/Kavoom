@@ -711,6 +711,12 @@ class FloatingPanelView: NSView {
         surface.frame = bounds
         material.frame = bounds
         if (glass?.isHidden ?? true) == usesGlass { refreshColors() } else { refreshGlass() }
+        // The glass follows the panel's size and corners as they change: made while the panel was still small (the new
+        // tab page's field), it kept that little radius.
+        if #available(macOS 26.0, *), let glass = glass as? NSGlassEffectView, !glass.isHidden {
+            if glass.frame != bounds { glass.frame = bounds }
+            if glass.cornerRadius != shapeRadius { glass.cornerRadius = shapeRadius }
+        }
         if let arrowX {
             let path = arrowPath(at: arrowX)
             surface.layer?.cornerRadius = 0

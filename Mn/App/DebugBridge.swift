@@ -791,6 +791,13 @@ enum DebugBridge {
             case "control": controller.numberHints?.debugShowSpaces()
             default: controller.numberHints?.debugShow()
             }
+        case "toprow":
+            // toprow: the sidebar's top row as laid out: its line, the lights, the toggle, and where the address is.
+            let side = controller.sidebar
+            let close = controller.window?.standardWindowButton(.closeButton)
+            let lights = close.map { $0.convert($0.bounds, to: side) } ?? .zero
+            let header = side.list.headerView.map { "\(String(describing: $0.superview.map { type(of: $0) })) hidden=\($0.isHiddenOrHasHiddenAncestor) frame=\($0.frame)" } ?? "none"
+            debugLog("toprow sidebarInWindow=\(side.convert(side.bounds, to: nil)) lightsInWindow=\(close.map { $0.convert($0.bounds, to: nil) } ?? .zero) shift=\(side.lightsShift) line=\(side.trafficLightCenterY) drop=\(side.topRowDrop) lightsMidY=\(lights.midY) toggleMidY=\(side.debugToggleFrame.midY) holds=\(side.holdsAddress) address=\(side.address.frame) hidden=\(side.address.isHiddenOrHasHiddenAncestor) alpha=\(side.address.alphaValue) in=\(side.address.superview.map { String(describing: type(of: $0)) } ?? "-") header=\(header)")
         case "lights":
             let w = controller.window as? BrowserWindow
             let b = w?.standardWindowButton(.closeButton)

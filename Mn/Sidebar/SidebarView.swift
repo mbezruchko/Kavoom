@@ -982,8 +982,11 @@ final class SidebarView: NSView {
         didSet {
             guard holdsAddress != oldValue else { return }
             for list in allLists { list.headerInTopRow = !holdsAddress }
-            // Leaving the top bar: back to the field with the site.
-            if holdsAddress { address.buttonsOnly = false; addressViews.forEach(addSubview) }
+            // The name back over the list: faded out with the top row while Settings show, it comes back with the list,
+            // which they hide anyway, and not when they close (it's no longer the top row's).
+            if holdsAddress { allLists.forEach { $0.headerView?.alphaValue = 1 } }
+            // Leaving the top bar: back to the field with the site, shown as it is here (the bar fades what it holds).
+            if holdsAddress { address.buttonsOnly = false; addressViews.forEach { addSubview($0); $0.alphaValue = 1 } }
             // Moved while Settings cover the sidebar (chosen in Settings › Appearance): what goes to the bar above
             // the page goes as it is there, shown; what comes back is covered with the rest until they close.
             if !holdsAddress { addressViews.forEach { $0.isHidden = false; $0.alphaValue = 1 } }
@@ -1196,6 +1199,10 @@ final class SidebarView: NSView {
         return (at(lead), (0..<3).map { at(x - CGFloat(2 - $0) * b) })
     }
 
+    #if DEBUG
+    var debugToggleFrame: NSRect { sidebarButton.frame }
+    #endif
+
     /// Where the traffic lights start, from the sidebar's left edge.
     static let trafficLightsX = Tokens.Sidebar.lightsX
 
@@ -1210,13 +1217,16 @@ final class SidebarView: NSView {
         defer { if showsSpaceNumbers { layoutSpaceHints() } }
         let pad = Tokens.Sidebar.edge
         let width = bounds.width
-        let rowCenter = trafficLightCenterY
+        // On the window's lights, wherever they stand off the row's usual line (docked, as far in as on the floating
+        // sidebar), as the space's name and Downloads are.
+        let rowCenter = trafficLightCenterY + lightsShift.dy
         placeTrafficLightsPicture()
         let button = Self.toolbarButton
         let row = Self.topRowFrames(width: width, trafficLightsWidth: trafficLightsWidth, onRight: isOnRight, mirrored: isOnRight && !holdsAddress)
         func onLine(_ rect: NSRect) -> NSRect { NSRect(x: rect.minX, y: rowCenter - button / 2, width: button, height: button) }
         for (b, rect) in zip([backButton, forwardButton, reloadButton], row.buttons) where holdsAddress { b.frame = onLine(rect) }
-        sidebarButton.frame = onLine(row.toggle)
+        // After the lights as far as they're shifted, so the gap between them stays.
+        sidebarButton.frame = onLine(row.toggle).offsetBy(dx: trafficLightsWidth > 0 ? lightsShift.dx : 0, dy: 0)
         if list.headerInTopRow, let header = list.headerView { placeNameInTopRow(header) }
         if holdsAddress {
             address.place(in: NSRect(x: pad, y: Tokens.Sidebar.addressTop, width: width - pad * 2, height: Tokens.Sidebar.addressHeight))

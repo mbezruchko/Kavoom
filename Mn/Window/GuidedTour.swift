@@ -531,7 +531,8 @@ final class GuidedTour: NSView {
         pointsIntoSidebar = !d.isFinal && controller.map { target?.isDescendant(of: $0.sidebar) == true } ?? false
         if pointsIntoSidebar { controller?.root.reveal(true) }
         if let target, ["pin", "split"].contains(d.target) || target === controller?.sidebar.list.newTabRow { scrollIntoSight(target) }
-        let visible = target.flatMap { $0.window != nil ? shownRect(of: $0) : nil }
+        // Only what you can see: a row of the tab list under Settings, or anything hidden, isn't ringed in its empty place.
+        let visible = target.flatMap { $0.window != nil && !$0.isHiddenOrHasHiddenAncestor ? shownRect(of: $0) : nil }
         let hole = Tutorial.ringRect(visible: visible, outset: Tokens.Tour.ringOutset, within: bounds, margin: ring.lineWidth + Tokens.Space.x1,
                                        roundBelow: Tokens.Tour.ringRoundBelow) ?? .zero
         // Dragging a tab onto the page uses the sidebar and the page at once: nothing dimmed, nothing ringed.
