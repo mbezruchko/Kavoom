@@ -64,15 +64,16 @@ enum Brand {
     /// The ribbon on ordinary surfaces: navy in light, the pale ribbon in dark.
     static let mark = Tokens.Color.dynamic(light: navy, dark: ribbon)
 
-    /// The icon's own colors: its deep green tile lit by green, coral and a breath of sky, and the pale mint of its
-    /// dome's band for what's drawn on it. The welcome wears them; everything else keeps navy and its spaces' colors.
+    /// The icon's own colors, muted for a surface (about half their chroma, their lightness kept): its deep green
+    /// tile lit by green, coral and a breath of sky, and the pale mint of its dome's band for what's drawn on it. The
+    /// welcome wears them; everything else keeps navy and its spaces' colors.
     static let iconHue: Double = 150.0 / 360
-    static let iconGreen = Tokens.Color.hex(0x3FD08A)
-    static let iconCoral = Tokens.Color.hex(0xF0384F)
-    static let iconSky = Tokens.Color.hex(0x9BE7FF)
-    static let iconDeepGreen = Tokens.Color.hex(0x169650)
+    static let iconGreen = Tokens.Color.hex(0x8CC1A1)
+    static let iconCoral = Tokens.Color.hex(0xBD7070)
+    static let iconSky = Tokens.Color.hex(0xBDE1EC)
+    static let iconDeepGreen = Tokens.Color.hex(0x5F8A6B)
     /// The tile, from its lit top left to its deep bottom right.
-    static let iconTile = [Tokens.Color.hex(0x20523B), Tokens.Color.hex(0x163D2B), Tokens.Color.hex(0x07170F)]
+    static let iconTile = [Tokens.Color.hex(0x374D41), Tokens.Color.hex(0x283930), Tokens.Color.hex(0x0E1511)]
     static let mint = Tokens.Color.hex(0xE2F3D6)
     /// Deep green, for words on the mint.
     static let mintInk = Tokens.Color.hex(0x0F2A1D)
@@ -727,13 +728,13 @@ final class BrandSurface: NSView {
     /// Green and sky roam the top and the right side; deep green the lower left; the coral keeps to the bottom right,
     /// clear of the words in the middle.
     private static let iconLighting = [
-        IconLight(color: Brand.iconGreen, strength: 0.2, rest: CGPoint(x: 0.1, y: 0.86), radius: 0.55,
+        IconLight(color: Brand.iconGreen, strength: 0.16, rest: CGPoint(x: 0.1, y: 0.86), radius: 0.55,
                   reach: CGSize(width: 0.32, height: -0.12), figureEight: false, loop: 14, breath: 5.3, pulse: 4.6),
-        IconLight(color: Brand.iconSky, strength: 0.1, rest: CGPoint(x: 0.88, y: 0.9), radius: 0.42,
+        IconLight(color: Brand.iconSky, strength: 0.08, rest: CGPoint(x: 0.88, y: 0.9), radius: 0.42,
                   reach: CGSize(width: -0.1, height: -0.3), figureEight: true, loop: 11, breath: 4.1, pulse: 3.7),
-        IconLight(color: Brand.iconCoral, strength: 0.2, rest: CGPoint(x: 0.9, y: 0.06), radius: 0.5,
+        IconLight(color: Brand.iconCoral, strength: 0.16, rest: CGPoint(x: 0.9, y: 0.06), radius: 0.5,
                   reach: CGSize(width: -0.17, height: 0.1), figureEight: false, loop: 16, breath: 6.7, pulse: 5.5),
-        IconLight(color: Brand.iconDeepGreen, strength: 0.3, rest: CGPoint(x: 0.1, y: 0.12), radius: 0.6,
+        IconLight(color: Brand.iconDeepGreen, strength: 0.24, rest: CGPoint(x: 0.1, y: 0.12), radius: 0.6,
                   reach: CGSize(width: 0.14, height: 0.22), figureEight: true, loop: 12.5, breath: 5.9, pulse: 4.9),
     ]
     private let iconLights = BrandSurface.iconLighting.map { _ in CAGradientLayer() }
