@@ -591,6 +591,15 @@ class FloatingPanelView: NSView {
         !prefersGlass && ownGlassTint == nil && seeThrough > 0.005 && Brand.Theme.for(self).clearGlass
     }
 
+    /// The color the panel's glass or frosting is washed with: its space's panel color, in the space's Tint where the
+    /// page shows through it (`GlassTint`).
+    private var washColor: NSColor {
+        let theme = Brand.Theme.for(self)
+        let color = panelColor ?? theme.panel
+        guard seeThrough > 0.005, !prefersGlass, ownGlassTint == nil else { return color }
+        return GlassTint.tinted(color, by: theme.glassTint, hue: theme.surfaceHue)
+    }
+
     /// Liquid Glass whatever the space's See-through (toasts).
     var prefersGlass: Bool { false }
     /// The clear kind of glass, which shows what's behind it, in place of the regular kind.
@@ -635,7 +644,7 @@ class FloatingPanelView: NSView {
         // them sharp under the panel's own.
         let style: NSGlassEffectView.Style = prefersClearGlass ? .clear : .regular
         if view.style != style { view.style = style }
-        view.tintColor = ownGlassTint ?? (clear ? nil : (panelColor ?? Brand.Theme.for(self).panel).withAlphaComponent(cover(solid: glassTintAmount)))
+        view.tintColor = ownGlassTint ?? (clear ? nil : washColor.withAlphaComponent(cover(solid: glassTintAmount)))
     }
 
     var onLayout: (() -> Void)?
@@ -865,7 +874,7 @@ class FloatingPanelView: NSView {
             } else {
                 // The Mac's popover material with the space's panel color thinly over it: native, calm, and opaque
                 // enough that text never fights the page behind. Solid with Reduce Transparency or Increase Contrast.
-                let color = panelColor ?? Brand.Theme.for(self).panel
+                let color = washColor
                 let wash = glassy && isClearChoice
                     ? ClearGlass.cover(of: color, over: ClearGlass.page(under: self), ink: Tokens.Color.textPrimary,
                                        least: ClearGlass.leastCover(seeThrough: seeThrough), in: effectiveAppearance)

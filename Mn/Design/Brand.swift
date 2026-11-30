@@ -132,6 +132,8 @@ enum Brand {
         /// The space's See-through and Glass, which floating panels follow: none keeps them solid.
         var seeThrough: Double = 0
         var clearGlass = true
+        /// The space's Tint: how much of its color that glass takes (`GlassTint`).
+        var glassTint: Double? = nil
 
         /// A row's title on the frame: a deep ink of the space's hue by day, a pale one at night (on the curated
         /// colors at least 11.7:1 by day and 7.5:1 at night, under the hover and card washes too).
@@ -238,6 +240,7 @@ enum Brand {
             if let space {
                 theme.seeThrough = max(space.seeThrough, space.asShown.seeThrough)
                 theme.clearGlass = space.usesClearGlass
+                theme.glassTint = space.glassTint
                 // Whole: see-through, the frame's color is a thin wash over the desktop, and what takes it (a panel,
                 // the back arrow's fill) lays it as thick as it means to.
                 theme.frame = space.asShown.frameColor.withAlphaComponent(1)

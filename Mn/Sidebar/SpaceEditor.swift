@@ -547,7 +547,7 @@ final class LookSwatch: InteractiveView {
 /// Shade runs light to dark in the space's own color; see-through runs from solid to clear over a checkerboard;
 /// grain builds texture from smooth on the left.
 final class LookSlider: NSView {
-    enum Kind { case shade, seeThrough, grain }
+    enum Kind { case shade, seeThrough, tint, grain }
     let kind: Kind
     var value: Double = 0 { didSet { needsLayout = true } }
     /// The colors along the track: light to dark for shade; the space's one or two colors otherwise.
@@ -599,10 +599,15 @@ final class LookSlider: NSView {
         setAccessibilityRole(.slider)
         setAccessibilityLabel(kind == .shade ? String(localized: "Shade", comment: "A slider in the space editor: how light or deep the color is.")
                               : kind == .seeThrough ? String(localized: "See-through", comment: "A slider in the space editor: how much of the page shows through the glass over it (the sidebar slid out over it, panels).")
+                              : kind == .tint ? Self.tintName
                               : String(localized: "Grain", comment: "A slider in the space editor: how much film grain the color has."))
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    static var tintName: String {
+        String(localized: "Tint", comment: "A slider in the space editor, under See-through: how much of the space's color the glass over the page takes (the sidebar slid out over it, panels), as see-through either way.")
+    }
 
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
@@ -622,7 +627,8 @@ final class LookSlider: NSView {
                 case .shade: track.colors = colors.map(\.cgColor)
                 // Solid on the left, and as thin as the frame gets on the right.
                 case .seeThrough: track.colors = [first.withAlphaComponent(1).cgColor, first.withAlphaComponent(0.2).cgColor]
-                case .grain: track.colors = [first.cgColor, (colors.last ?? first).cgColor]
+                // Grain and Tint: from the plain color on the left to the full effect on the right.
+                case .grain, .tint: track.colors = [first.cgColor, (colors.last ?? first).cgColor]
                 }
                 track.borderColor = Tokens.Color.panelEdge.cgColor
                 knob.shadowColor = NSColor.black.withAlphaComponent(0.25).cgColor
@@ -654,6 +660,7 @@ final class LookSlider: NSView {
         case .shade: setAccessibilityValue(value < 0.01 ? String(localized: "Lightest", comment: "VoiceOver, the Shade slider's value at its lightest.") : value > 0.99 ? String(localized: "Darkest", comment: "VoiceOver, the Shade slider's value at its deepest.")
                                            : String(localized: "\(amount) percent dark", comment: "VoiceOver, the Shade slider's value, like “40 percent dark”."))
         case .seeThrough: setAccessibilityValue(value < 0.01 ? String(localized: "Solid", comment: "VoiceOver, the See-through slider's value when nothing shows through.") : percent)
+        case .tint: setAccessibilityValue(value < 0.01 ? String(localized: "Neutral", comment: "VoiceOver, the Tint slider's value when the glass takes none of the space's color.") : percent)
         case .grain: setAccessibilityValue(value < 0.01 ? String(localized: "Smooth", comment: "VoiceOver, the Grain slider's value with no grain.") : percent)
         }
     }
@@ -1226,6 +1233,11 @@ final class SpaceLookEditor: NSView {
     private let shadeSlider = LookSlider(.shade)
     private let clearLabel = SpaceLookEditor.rowLabel(String(localized: "See-through", comment: "A slider in the space editor: how much of the page shows through the glass over it (the sidebar slid out over it, panels)."))
     private let clearSlider = LookSlider(.seeThrough)
+    /// How much of the space's color its glass takes, for a see-through space.
+    private let tintLabel = SpaceLookEditor.rowLabel(LookSlider.tintName)
+    private let tintSlider = LookSlider(.tint)
+    /// Whether the Tint row is out (a see-through space with Effects open).
+    private var showsTint = false
     /// Frosted or clear glass, for a see-through space.
     private let glassLabel = SpaceLookEditor.rowLabel(String(localized: "Glass", comment: "A row in the space editor's Effects, for a see-through space: clear or frosted glass."))
     private let glassSwitch = SlidingSwitch([.text(String(localized: "glass.clear", defaultValue: "Clear", comment: "In the space editor, for a see-through space: clear glass, the desktop sharp behind it. Not the sidebar's Clear button.")),
@@ -1261,7 +1273,7 @@ final class SpaceLookEditor: NSView {
         defaultSwatch = LookSwatch(look: .curated(defaultColor), name: String(localized: "Use Default Colors", comment: "Item in a space's context menu, and tooltip of the first swatch in the space editor: puts back the colors the space had when it was made."))
         super.init(frame: .zero)
         if draft.brightness == nil { draft.brightness = Self.startingDepth(space, dark: dark) }
-        let views: [NSView] = [wheel, colorsLabel, addSlot, dial, shadeLabel, shadeSlider, clearLabel, clearSlider, glassLabel, glassSwitch, grainLabel, grainSlider, effects]
+        let views: [NSView] = [wheel, colorsLabel, addSlot, dial, shadeLabel, shadeSlider, clearLabel, clearSlider, tintLabel, tintSlider, glassLabel, glassSwitch, grainLabel, grainSlider, effects]
         showsEffects = space.hue2 != nil || space.isSeeThrough || (space.grain ?? 0) > 0.01
         (tiles + views + chips).forEach { addSubview($0) }
 
@@ -1317,6 +1329,12 @@ final class SpaceLookEditor: NSView {
             guard let self else { return }
             // Zero kept as zero: none would be see-through by default.
             self.draft.translucency = value > 0.005 ? value : 0
+            self.changed(final: final, animated: false)
+        }
+        tintSlider.onChange = { [weak self] value, final in
+            guard let self else { return }
+            // The middle is no choice at all: the glass as it always was.
+            self.draft.glassTint = abs(value - GlassTint.standard) < 0.005 ? nil : value
             self.changed(final: final, animated: false)
         }
         glassSwitch.onChange = { [weak self] index in
@@ -1488,6 +1506,9 @@ final class SpaceLookEditor: NSView {
         shadeSlider.colors = stride(from: 0.0, through: 1, by: 0.2).map { SpaceColor.paint(hue: spot.hue, depth: $0, tint: spot.amount) }
         clearSlider.value = space.seeThrough
         clearSlider.colors = colors
+        tintSlider.value = space.glassTint ?? GlassTint.standard
+        let tintHue = shown.isNeutral ? nil : shown.baseHue
+        tintSlider.colors = [GlassTint.tinted(colors[0], by: 0, hue: tintHue), GlassTint.tinted(colors[0], by: 1, hue: tintHue)]
         // What you chose, even while battery saving shows frosted for now.
         glassSwitch.selectedIndex = space.clearGlass != false ? 0 : 1
         grainSlider.value = space.grain ?? 0
@@ -1502,7 +1523,10 @@ final class SpaceLookEditor: NSView {
         dial.colors = (colors[0], colors.last ?? colors[0])
         effects.isOpen = showsEffects
         for view in [colorsLabel, chips[0], clearLabel, clearSlider, grainLabel, grainSlider] as [NSView] { view.isHidden = !showsEffects }
-        // Frosted or clear only matters once the space is see-through.
+        // Tint, and frosted or clear, only matter once the space is see-through.
+        let tintShown = showsEffects && space.isSeeThrough
+        for view in [tintLabel, tintSlider] as [NSView] { view.isHidden = !tintShown }
+        if tintShown != showsTint { showsTint = tintShown; onResize?() }
         let glassShown = showsEffects && space.isSeeThrough && SpaceInfo.hasClearGlass
         for view in [glassLabel, glassSwitch] as [NSView] { view.isHidden = !glassShown }
         if glassShown != showsGlass { showsGlass = glassShown; onResize?() }
@@ -1548,13 +1572,14 @@ final class SpaceLookEditor: NSView {
         var h = swatchSize + Tokens.Space.x1 + disclosureHeight
         if showsCustom { h += customHeight }
         if showsEffects { h += Tokens.Space.x2 + dialSize + Tokens.Space.x3 + (sliderHeight + Tokens.Space.x3) * 2 - Tokens.Space.x3 }
+        if showsTint { h += sliderHeight + Tokens.Space.x3 }
         if showsGlass { h += sliderHeight + Tokens.Space.x3 }
         return h
     }
 
     /// Wide enough for the longest name, so every control starts at the same line.
     var labelWidth: CGFloat {
-        let widest = [colorsLabel, shadeLabel, clearLabel, glassLabel, grainLabel].map { ceil($0.intrinsicContentSize.width) }.max() ?? 0
+        let widest = [colorsLabel, shadeLabel, clearLabel, tintLabel, glassLabel, grainLabel].map { ceil($0.intrinsicContentSize.width) }.max() ?? 0
         return max(72, widest + Tokens.Space.x3)
     }
 
@@ -1595,6 +1620,10 @@ final class SpaceLookEditor: NSView {
         y += dialSize + Tokens.Space.x3
         row(clearLabel, clearSlider, y: y, height: sliderHeight)
         y += sliderHeight + Tokens.Space.x3
+        if showsTint {
+            row(tintLabel, tintSlider, y: y, height: sliderHeight)
+            y += sliderHeight + Tokens.Space.x3
+        }
         if showsGlass {
             row(glassLabel, glassSwitch, y: y, height: sliderHeight)
             y += sliderHeight + Tokens.Space.x3

@@ -3198,6 +3198,11 @@ enum DebugBridge {
             look.intensity2 = look.hue2 == nil ? nil : 0.6
             look.translucency = Double(f[2])
             Library.shared.setLook(look)
+        case "spacetint":
+            // spacetint <0-1> | default: the current space's Tint.
+            guard var look = Library.shared.space(controller.tabManager.currentSpaceID) else { break }
+            look.glassTint = Double(arg)
+            Library.shared.setLook(look)
         case "spaceclear":
             // spaceclear <0-1> [frosted]: the current space's See-through and its Glass.
             guard var look = Library.shared.space(controller.tabManager.currentSpaceID) else { break }

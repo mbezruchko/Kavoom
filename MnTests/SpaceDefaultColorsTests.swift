@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Testing
 @testable import Mn
 
@@ -36,6 +36,7 @@ struct SpaceDefaultColorsTests {
         space.angle = 90
         space.translucency = 0.5
         space.clearGlass = false
+        space.glassTint = 0.9
         space.grain = 0.3
         space.appearance = "dark"
         #expect(!space.hasDefaultColors(.sage))
@@ -68,9 +69,18 @@ struct SpaceDefaultColorsTests {
         // The see-through every space has unless chosen otherwise is the default, set or not.
         space.translucency = SpaceInfo.defaultSeeThrough
         #expect(space.hasDefaultColors(.sky))
-        // Its glass shows, so frosted glass in place of clear is a change.
+        // Its glass shows, so frosted glass in place of clear is a change, and so is its Tint.
+        var tinted = space
+        tinted.glassTint = 0.2
+        #expect(!tinted.hasDefaultColors(.sky))
         space.clearGlass = false
         #expect(!space.hasDefaultColors(.sky))
+        // A solid space shows no glass, so no Tint either.
+        var solid = SpaceInfo(name: "B", color: .sky, defaultColor: .sky)
+        solid.translucency = 0
+        var solidTinted = solid
+        solidTinted.glassTint = 0.2
+        #expect(solidTinted.hasDefaultColors(.sky) == solid.hasDefaultColors(.sky))
     }
 
     @Test func whiteGrayOrBlackDefaultMatchesAsSaved() {
@@ -135,5 +145,53 @@ struct SpaceDefaultColorsTests {
         let mine = SpaceLookEditor(space: chosen, defaultColor: .sky, dark: true)
         mine.follow(dark: false)
         #expect(abs(mine.shownDepth - 0.8) < 0.001)
+    }
+}
+
+/// Tint (`GlassTint`): how much of its space's color the glass takes, its lightness and alpha kept.
+struct GlassTintTests {
+    private func lch(_ color: NSColor) -> (l: Double, c: Double) {
+        let c = color.usingColorSpace(.sRGB)!
+        let lab = OKLab.lab(r: OKLab.decode(c.redComponent), g: OKLab.decode(c.greenComponent), b: OKLab.decode(c.blueComponent))
+        return (lab.l, (lab.a * lab.a + lab.b * lab.b).squareRoot())
+    }
+    private let sage = NSColor(srgbRed: 0.24, green: 0.3, blue: 0.26, alpha: 0.7)
+
+    @Test func theMiddleIsTheColorAsItIs() {
+        #expect(GlassTint.tinted(sage, by: nil) === sage)
+        #expect(GlassTint.tinted(sage, by: GlassTint.standard) === sage)
+    }
+
+    @Test func noneIsGrayAndAllIsMoreColorAtTheSameLightness() {
+        let base = lch(sage)
+        let none = GlassTint.shifted(sage, to: 0, hue: nil)
+        let all = GlassTint.shifted(sage, to: 1, hue: nil)
+        #expect(lch(none).c < 0.002)
+        #expect(lch(all).c > base.c + 0.02)
+        for color in [none, all] {
+            #expect(abs(lch(color).l - base.l) < 0.01)
+            #expect(abs(color.alphaComponent - 0.7) < 0.001)
+        }
+    }
+
+    @Test func aGrayTakesColorOnlyWithItsSpacesHue() {
+        let gray = NSColor(srgbRed: 0.2, green: 0.2, blue: 0.2, alpha: 1)
+        #expect(lch(GlassTint.shifted(gray, to: 1, hue: nil)).c < 0.002)
+        #expect(lch(GlassTint.shifted(gray, to: 1, hue: 0.33)).c > 0.02)
+    }
+
+    @Test func aSpaceFromBeforeTintOpensAndOneWithItKeepsIt() throws {
+        let older = try JSONDecoder().decode(SpaceInfo.self, from: Data(#"{"id":"\#(UUID().uuidString)","name":"A","color":"sage","bookmarks":[],"translucency":0.5}"#.utf8))
+        #expect(older.glassTint == nil)
+        var tinted = older
+        tinted.glassTint = 0.8
+        let read = try JSONDecoder().decode(SpaceInfo.self, from: JSONEncoder().encode(tinted))
+        #expect(read.glassTint == 0.8)
+    }
+
+    @Test func defaultColorsPutTheTintBack() {
+        var space = SpaceInfo(name: "A", color: .sage, defaultColor: .sage)
+        space.glassTint = 0.9
+        #expect(space.withDefaultColors(.sage).glassTint == nil)
     }
 }

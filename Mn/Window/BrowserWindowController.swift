@@ -753,6 +753,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         let t = Double(min(share, 1))
         root.sidebarContainer.grain = (space.grain ?? 0) * (1 - t) + (next.grain ?? 0) * t
         root.sidebarContainer.seeThrough = Self.sidebarSeeThrough(space) * (1 - t) + Self.sidebarSeeThrough(next) * t
+        root.sidebarContainer.glassTint = (space.glassTint ?? GlassTint.standard) * (1 - t) + (next.glassTint ?? GlassTint.standard) * t
         root.showEmptyPage(of: space, toward: next, share: share)
         // A new tab's page and the bar on it too, the whole way.
         root.card.setNewTabGround(SpaceInfo.mix(EmptyPage.ground(for: space, isPrivate: false), EmptyPage.ground(for: next, isPrivate: false), by: share), animated: false)
@@ -782,6 +783,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         root.sidebarContainer.windowGlass = root.windowGlass
         root.sidebarContainer.seeThrough = tabManager.isPrivate ? 0 : Self.sidebarSeeThrough(space)
         root.sidebarContainer.prefersClearGlass = space.usesClearGlass
+        root.sidebarContainer.glassTint = tabManager.isPrivate ? nil : space.glassTint
+        root.sidebarContainer.tintHue = space.isNeutral ? nil : space.baseHue
         root.showEmptyPage(of: space, isPrivate: tabManager.isPrivate, animated: animated)
         root.card.setNewTabGround(EmptyPage.ground(for: space, isPrivate: tabManager.isPrivate), animated: animated)
         paintTopBar()

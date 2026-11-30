@@ -19,6 +19,9 @@ final class SidebarContainer: NSView {
     var seeThrough: Double = 0 { didSet { if seeThrough != oldValue { refresh() } } }
     /// The space's Glass: clear (Liquid Glass) or frosted, while the window's own glass doesn't decide it.
     var prefersClearGlass = true { didSet { if prefersClearGlass != oldValue { refresh() } } }
+    /// The space's Tint: how much of its color the glass takes, and the hue it goes toward (`GlassTint`).
+    var glassTint: Double? { didSet { if glassTint != oldValue { refresh() } } }
+    var tintHue: Double? { didSet { if tintHue != oldValue { refresh() } } }
     private let gradientLayer = CAGradientLayer()
     private let grainLayer = CALayer()
     /// Floating, the page under it is frosted, so it shows as soft color and never reads through the sidebar's own
@@ -214,8 +217,9 @@ final class SidebarContainer: NSView {
     /// see-through space's thinner wash lies over the desktop; slid out it lies over the page, mostly darker and
     /// grayer than the desktop, and as thin there it read as a grayed version of the space.
     private func overGlass(_ color: NSColor) -> CGColor {
+        guard isGlass else { return cgColor(color) }
+        let color = GlassTint.tinted(color, by: glassTint, hue: tintHue)
         let solid = cgColor(color)
-        guard isGlass else { return solid }
         let cover = isClearGlass
             ? ClearGlass.cover(of: color, over: ClearGlass.page(under: self), ink: Tokens.Color.textPrimary,
                                least: ClearGlass.leastCover(seeThrough: seeThrough), in: effectiveAppearance)

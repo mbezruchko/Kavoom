@@ -214,3 +214,44 @@ enum OKLab {
     static func encode(_ x: Double) -> Double { x <= 0.0031308 ? 12.92 * x : 1.055 * pow(x, 1 / 2.4) - 0.055 }
     static func decode(_ x: CGFloat) -> Double { let x = Double(x); return x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4) }
 }
+
+/// How much of its space's color the glass over the page takes (Tint in the space editor): the chroma of the color it's
+/// washed with, in OKLCH, its lightness and alpha kept, so the glass is no more or less see-through for it.
+enum GlassTint {
+    /// The middle of the slider: the color as it is, as glass was before Tint.
+    static let standard = 0.5
+    /// The chroma the far end reaches, where the color's lightness can show that much.
+    nonisolated(unsafe) static var vivid = 0.13
+
+    /// `color` at `tint`: 0 neutral, `standard` (or nil) as it is, 1 vivid. `hue` (a wheel hue) gives the way to go
+    /// for a color with too little of its own to tell.
+    static func tinted(_ color: NSColor, by tint: Double?, hue: Double? = nil) -> NSColor {
+        let t = min(max(tint ?? standard, 0), 1)
+        guard abs(t - standard) > 0.001 else { return color }
+        return NSColor(name: nil) { appearance in
+            var result = color
+            appearance.performAsCurrentDrawingAppearance {
+                guard let resolved = color.usingColorSpace(.sRGB) else { return }
+                result = shifted(resolved, to: t, hue: hue)
+            }
+            return result
+        }
+    }
+
+    /// A resolved sRGB color with its chroma moved for `t`.
+    static func shifted(_ color: NSColor, to t: Double, hue: Double?) -> NSColor {
+        let lab = OKLab.lab(r: OKLab.decode(color.redComponent), g: OKLab.decode(color.greenComponent), b: OKLab.decode(color.blueComponent))
+        let chroma = (lab.a * lab.a + lab.b * lab.b).squareRoot()
+        let own = chroma > 0.004 ? atan2(lab.b, lab.a) : nil
+        // A gray with no hue to go toward stays gray.
+        guard let angle = own ?? hue.map(SpaceColor.okHue) ?? (t < standard ? 0 : nil) else { return color }
+        var c = t < standard ? chroma * t / standard : chroma + (max(chroma, vivid) - chroma) * (t - standard) / (1 - standard)
+        var rgb = OKLab.rgb(l: lab.l, a: c * cos(angle), b: c * sin(angle))
+        while !OKLab.inGamut(rgb), c > 0.002 {
+            c *= 0.94
+            rgb = OKLab.rgb(l: lab.l, a: c * cos(angle), b: c * sin(angle))
+        }
+        let e = rgb.map { OKLab.encode(min(max($0, 0), 1)) }
+        return NSColor(srgbRed: e[0], green: e[1], blue: e[2], alpha: color.alphaComponent)
+    }
+}

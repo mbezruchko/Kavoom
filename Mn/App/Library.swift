@@ -217,6 +217,9 @@ struct SpaceInfo: Codable, Identifiable, Equatable {
     static var hasClearGlass: Bool { if #available(macOS 26.0, *) { true } else { false } }
     /// Clear glass, the default where the Mac has it; frosted when chosen, or before macOS 26.
     var usesClearGlass: Bool { Self.hasClearGlass && clearGlass != false && !PowerSaving.isOn }
+    /// How much of its color the glass over the page takes (Tint), from 0 (none) to 1 (vivid), its see-through the
+    /// same either way. Nil: the middle (`GlassTint.standard`).
+    var glassTint: Double? = nil
     /// How much of its color the frame gives up, for the window's own glass. Only ever set on `asShown`, never saved.
     var dulled: Double? = nil
     /// How far the solid color stands in for glass, toward the gray frosted glass reads as. Only set on `asShown`.
@@ -448,6 +451,7 @@ struct SpaceInfo: Codable, Identifiable, Equatable {
         space.tint2 = nil
         space.translucency = nil
         space.clearGlass = nil
+        space.glassTint = nil
         space.grain = nil
         space.appearance = nil
         return space.upgraded
@@ -461,7 +465,7 @@ struct SpaceInfo: Codable, Identifiable, Equatable {
             let two = s.hue2 != nil
             let values: [Any?] = [s.color.rawValue, s.hue, s.intensity, s.brightness, s.tint, s.seeThrough, s.grain, s.appearance,
                                   s.hue2, two ? s.intensity2 : nil, two ? s.brightness2 : nil, two ? s.tint2 : nil, two ? s.angle : nil,
-                                  s.isSeeThrough ? s.clearGlass : nil]
+                                  s.isSeeThrough ? s.clearGlass : nil, s.isSeeThrough ? s.glassTint : nil]
             return values.map { $0.map { "\($0)" } ?? "-" }
         }
         return look(self) == look(withDefaultColors(color))
@@ -844,6 +848,7 @@ final class Library {
         spaces[i].tint2 = look.tint2
         spaces[i].translucency = look.translucency
         spaces[i].clearGlass = look.clearGlass
+        spaces[i].glassTint = look.glassTint
         spaces[i].glass = nil
         spaces[i].grain = look.grain
         spaces[i].appearance = look.appearance
