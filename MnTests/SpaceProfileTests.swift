@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Testing
 @testable import Mn
 
@@ -92,5 +92,25 @@ struct SpaceProfileTests {
         #expect(!ProfileChoice.spaceNote.isEmpty)
         // New Profile asks nothing more, so no ellipsis.
         #expect(!ProfileChoice.newForSpace.hasSuffix("…"))
+    }
+
+    /// In the sidebar's top row the space's name stands alone beside the window's buttons; over the list it keeps its
+    /// profile at the line's end. The name doesn't move either way.
+    @Test func theTopRowsNameLeavesItsProfileOut() throws {
+        let header = SpaceHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: SpaceHeaderView.rowHeight))
+        header.name = "Swift"
+        header.profileName = "Personal"
+        header.layoutSubtreeIfNeeded()
+        let profile = try #require(header.subviews.compactMap { $0 as? Label }.first { $0.stringValue == "Personal" })
+        #expect(!profile.isHidden)
+        let named = header.label.frame
+        header.showsProfile = false
+        header.layoutSubtreeIfNeeded()
+        #expect(profile.isHidden)
+        #expect(header.label.frame == named)
+        #expect(header.accessibilityLabel() == "Swift")
+        header.showsProfile = true
+        header.layoutSubtreeIfNeeded()
+        #expect(!profile.isHidden)
     }
 }

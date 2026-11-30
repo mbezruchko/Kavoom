@@ -1268,8 +1268,9 @@ final class SpaceHeaderView: InteractiveView {
     private let chevron = NSImageView()
     private let iconView = NSImageView()
     /// The profile the space is on, quiet at the end of the line, once there's more than one profile to tell apart.
-    /// It gives way to the name: where the two don't both fit, it isn't shown.
+    /// It gives way to the name: where the two don't both fit, it isn't shown, nor in the top row (`showsProfile`).
     private let profileLabel = Label("", font: Tokens.Font.sidebarLabel(), color: Tokens.Color.textTertiary)
+    var showsProfile = true { didSet { if showsProfile != oldValue { needsLayout = true } } }
     var profileName: String? {
         didSet {
             guard profileName != oldValue else { return }
@@ -1348,7 +1349,7 @@ final class SpaceHeaderView: InteractiveView {
         // It has what the name and its chevron leave, and under a few letters' room it isn't there at all.
         let room = end - SidebarRowView.inset - (chevron.frame.maxX + Tokens.Space.x2)
         let width = min(ceil(profileLabel.textWidth), room)
-        profileLabel.isHidden = profileName == nil || room < Self.profileRoom
+        profileLabel.isHidden = !showsProfile || profileName == nil || room < Self.profileRoom
         let small = profileLabel.font ?? Tokens.Font.sidebarLabel()
         let lh = profileLabel.lineHeight
         let labelY = isFlipped ? baseline - (lh + small.ascender + small.descender) / 2 : baseline - (lh - small.ascender - small.descender) / 2
