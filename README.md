@@ -27,7 +27,7 @@ with macOS updates.
 | **Import** | Reads each browser's own files: Arc's `StorableSidebar.json`, Chromium's bookmarks and SQLite history, Safari's `Bookmarks.plist`, Firefox's `places.sqlite`, Orion's `favourites.plist` and `history`. Chromium passwords are decrypted with the key from that browser's Keychain item, after macOS asks you. |
 | **Your data** | Spaces, pins and favorites in `Library.json`, profiles in `Profiles.json`, open tabs in `Session.json`, history in SQLite (one file per profile), all under `~/Library/Application Support/Mn`. Writes are debounced and atomic, and a file that can't be read is set aside, never overwritten. |
 | **Reader** | Mozilla's Readability, run in the page, shown in Kavoom's own typography. |
-| **Web apps** | A site installed as an app is a small app of its own in `~/Applications/Mn Apps` that hands every launch to Kavoom, so the page runs in Kavoom with your sign-ins, extensions and blocking. |
+| **Web apps** | A site installed as an app is a small app of its own in `~/Applications/Kavoom Apps` that hands every launch to Kavoom, so the page runs in Kavoom with your sign-ins, extensions and blocking. |
 | **Updates** | Sparkle 2 is built in but off: Kavoom has no update feed or signing key yet. |
 
 The source is organized by feature: `Sidebar`, `Tabs`, `Web`, `Extensions`, `Passwords`, `Import`, `Profiles`,
