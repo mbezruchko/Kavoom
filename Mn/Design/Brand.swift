@@ -64,6 +64,18 @@ enum Brand {
     /// The ribbon on ordinary surfaces: navy in light, the pale ribbon in dark.
     static let mark = Tokens.Color.dynamic(light: navy, dark: ribbon)
 
+    /// The icon's own colors: its deep green tile lit by green, coral and a breath of sky, and the pale mint of its
+    /// dome's band for what's drawn on it. The welcome wears them; everything else keeps navy and its spaces' colors.
+    static let iconHue: Double = 150.0 / 360
+    static let iconGreen = Tokens.Color.hex(0x3FD08A)
+    static let iconCoral = Tokens.Color.hex(0xF0384F)
+    static let iconSky = Tokens.Color.hex(0x9BE7FF)
+    /// The tile, from its lit top left to its deep bottom right.
+    static let iconTile = [Tokens.Color.hex(0x2B6B4D), Tokens.Color.hex(0x163D2B), Tokens.Color.hex(0x07170F)]
+    static let mint = Tokens.Color.hex(0xE2F3D6)
+    /// Deep green, for words on the mint.
+    static let mintInk = Tokens.Color.hex(0x0F2A1D)
+
     // MARK: Theme
 
     /// Brand moments take the color of the space you're in: a deep shade of its hue for banners, and a pale one
@@ -243,6 +255,8 @@ enum Brand {
 
         /// Mn's own blue, for windows that belong to the app rather than a space (see `Tokens.Color.accent`).
         static let brand = Theme(hue: Brand.navyHue)
+        /// The icon's green, for the welcome.
+        static let icon = Theme(hue: Brand.iconHue)
 
         /// A space's theme as last worked out (many color sums, asked for by every row and panel as it draws, every
         /// row of a space switched to among them), kept while nothing it's worked out from has changed: the space's
@@ -691,6 +705,16 @@ final class BrandSurface: NSView {
     var cornerRadius: CGFloat = 18 { didSet { layer?.cornerRadius = cornerRadius } }
     /// One mark per screen: off where the cell already shows.
     var showsWatermark = true { didSet { watermark.isHidden = !showsWatermark } }
+    /// Lit as the icon is instead of by the theme's accent: green from the top left, coral from the bottom right and a
+    /// breath of sky at the top right.
+    var litLikeIcon = false { didSet { applyTheme(); needsLayout = true } }
+    private let iconLights = [CAGradientLayer(), CAGradientLayer(), CAGradientLayer()]
+    /// Each light's color and strength, its corner (y up) and its radius against the surface's longer side.
+    private static let iconLighting: [(color: NSColor, strength: CGFloat, corner: CGPoint, radius: CGFloat)] = [
+        (Brand.iconGreen, 0.26, CGPoint(x: 0, y: 1), 0.9),
+        (Brand.iconCoral, 0.17, CGPoint(x: 1, y: 0), 0.85),
+        (Brand.iconSky, 0.1, CGPoint(x: 1, y: 1), 0.55),
+    ]
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -709,6 +733,14 @@ final class BrandSurface: NSView {
         grain.compositingFilter = "overlayBlendMode"
         layer?.addSublayer(base)
         layer?.addSublayer(glow)
+        for light in iconLights {
+            light.type = .radial
+            light.startPoint = CGPoint(x: 0.5, y: 0.5)
+            light.endPoint = CGPoint(x: 1, y: 1)
+            light.locations = [0, 0.4, 1]
+            light.isHidden = true
+            layer?.addSublayer(light)
+        }
         addSubview(watermark)
         layer?.addSublayer(grain)
         themeToken = Brand.themeChanged.observe { [weak self] in self?.applyTheme() }
@@ -749,9 +781,15 @@ final class BrandSurface: NSView {
             let lit = deep.blended(withFraction: 0.12, of: .white) ?? deep
             let shade = deep.blended(withFraction: 0.28, of: .black) ?? deep
             Tokens.Motion.withoutAnimation {
-                base.colors = [lit.cgColor, deep.cgColor, shade.cgColor]
+                base.colors = litLikeIcon ? Brand.iconTile.map(\.cgColor) : [lit.cgColor, deep.cgColor, shade.cgColor]
                 base.locations = [0, 0.45, 1]
                 glow.colors = [theme.accent.withAlphaComponent(0.42).cgColor, theme.accent.withAlphaComponent(0).cgColor]
+                glow.isHidden = litLikeIcon
+                for (light, lit) in zip(iconLights, Self.iconLighting) {
+                    light.isHidden = !litLikeIcon
+                    light.colors = [lit.color.withAlphaComponent(lit.strength), lit.color.withAlphaComponent(lit.strength * 0.45),
+                                    lit.color.withAlphaComponent(0)].map(\.cgColor)
+                }
                 layer?.borderColor = NSColor.white.withAlphaComponent(0.09).cgColor
             }
         }
@@ -771,6 +809,11 @@ final class BrandSurface: NSView {
             // The light comes from the top right, beyond the edge.
             let g = max(bounds.width, bounds.height) * 1.1
             glow.frame = CGRect(x: bounds.maxX - g * 0.62, y: bounds.maxY - g * 0.6, width: g, height: g)
+            let longer = max(bounds.width, bounds.height)
+            for (light, lit) in zip(iconLights, Self.iconLighting) {
+                let r = longer * lit.radius
+                light.frame = CGRect(x: bounds.width * lit.corner.x - r, y: bounds.height * lit.corner.y - r, width: r * 2, height: r * 2)
+            }
         }
         // One big cell at the right, a sliver of it past the edge. On a tall surface it's sized by the width and
         // sits in the lower part, clear of the text above.

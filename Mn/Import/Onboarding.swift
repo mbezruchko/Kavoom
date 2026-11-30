@@ -1,6 +1,6 @@
 import AppKit
 
-/// First launch: a hello, then a few short steps on the brand's blue. Each has a title and one line, the thing to
+/// First launch: a hello, then a few short steps on the icon's green. Each has a title and one line, the thing to
 /// do in the middle, and the same bottom row: Back, Skip, Next.
 final class OnboardingView: NSView {
     var onFinish: (() -> Void)?
@@ -29,6 +29,8 @@ final class OnboardingView: NSView {
         surface.cornerRadius = 0
         surface.layer?.borderWidth = 0
         surface.showsWatermark = false
+        surface.fixedTheme = Brand.Theme.icon
+        surface.litLikeIcon = true
         addSubview(surface)
         SitesPicker.preload()
         PageShots.shared.start()
@@ -205,7 +207,7 @@ class StepContent: NSView {
     func commit(_ done: @escaping () -> Void) { done() }
     /// How tall the step's choice wants to be on the card at this width; the card shrinks or scrolls past that.
     func preferredHeight(for width: CGFloat) -> CGFloat { 300 }
-    /// A yes-or-no step: two answers on the blue, without the card; Continue goes with the one picked.
+    /// A yes-or-no step: two answers on the green, without the card; Continue goes with the one picked.
     var isQuestion: Bool { false }
     /// Called by a question once it's answered.
     var onAnswer: (() -> Void)?
@@ -213,11 +215,11 @@ class StepContent: NSView {
 }
 
 /// Every step the same way: on the left, progress, a title and one line, the choice, and Back · Skip · Continue;
-/// on the right, on the brand's blue, a Mn window showing what your choice does, so it explains itself.
+/// on the right, on the icon's green, a Mn window showing what your choice does, so it explains itself.
 private final class StepPage: NSView {
     var onBack: (() -> Void)?
     var onNext: (() -> Void)?
-    /// The white card the choice sits on, floating on the blue. It stays from step to step and reshapes to fit.
+    /// The white card the choice sits on, floating on the green. It stays from step to step and reshapes to fit.
     private let card = ColorView(color: Onboard.paper)
     private var dots: [ColorView] = []
     private var title = Onboard.title("")
@@ -258,7 +260,7 @@ private final class StepPage: NSView {
     override var isFlipped: Bool { true }
 
     private static func dot() -> ColorView {
-        let dot = ColorView(color: Brand.ribbon)
+        let dot = ColorView(color: Brand.mint)
         dot.wantsLayer = true
         dot.layer?.cornerRadius = Tokens.Welcome.dot / 2
         return dot
@@ -300,7 +302,7 @@ private final class StepPage: NSView {
         card.addSubview(newContent)
         newContent.onChange = { [weak self] in self?.refresh() }
         newContent.onAnswer = { [weak self] in self?.onNext?() }
-        // A question answers itself: its buttons sit on the blue, without the card or Continue.
+        // A question answers itself: its buttons sit on the green, without the card or Continue.
         let question = newContent.isQuestion
         card.color = question ? .clear : Onboard.paper
         card.layer?.shadowOpacity = question ? 0 : 1
@@ -353,8 +355,8 @@ private final class StepPage: NSView {
         for (i, dot) in dots.enumerated() {
             let w: CGFloat = i == index ? 22 : 6
             dot.frame = NSRect(x: dx, y: dotY, width: w, height: 6)
-            // The step you're on is a short pill, as the sidebar marks the space you're in; all in the ribbon's color.
-            dot.color = Brand.ribbon
+            // The step you're on is a short pill, as the sidebar marks the space you're in; all in the mint.
+            dot.color = Brand.mint
             dot.alphaValue = i == index ? 1 : i < index ? 0.55 : 0.28
             dx += w + 6
         }
@@ -432,15 +434,15 @@ private extension CALayer {
     }
 }
 
-/// Colors and controls for the steps (dark on the light left side) and the welcome (light on blue).
+/// Colors and controls for the steps (dark on the light left side) and the welcome (light on green).
 private enum Onboard {
-    static let paper = Tokens.Color.dynamic(light: .white, dark: Tokens.Color.hex(0x1C1F25))
+    static let paper = Tokens.Color.dynamic(light: .white, dark: Tokens.Color.hex(0x1A211D))
     static let ink = Tokens.Color.textPrimary
-    static let accent = Brand.Theme.brand.accent
+    static let accent = Brand.Theme.icon.accent
     /// A tick or text on the accent: white on the deep light-mode accent, dark on the light dark-mode one.
-    static let onAccent = Brand.Theme.brand.onAccent
+    static let onAccent = Brand.Theme.icon.onAccent
     /// Fills and outlines on the light side, used with alpha.
-    static let tint = Tokens.Color.dynamic(light: Tokens.Color.hex(0x1E3A5F), dark: Tokens.Color.hex(0xDAE5F2))
+    static let tint = Tokens.Color.dynamic(light: Tokens.Color.hex(0x245A41), dark: Brand.mint)
     static func dim(_ alpha: CGFloat = 0.72) -> NSColor { Tokens.Color.textPrimary.withAlphaComponent(alpha * 0.85) }
     /// Every checkbox in the welcome: checked, all accent, with no darker ring around it; unchecked, a soft outline.
     static func tintCheckbox(_ box: NSView, on: Bool) {
@@ -448,22 +450,22 @@ private enum Onboard {
         box.layer?.borderColor = box.cgColor(on ? accent : tint.withAlphaComponent(0.45))
     }
 
-    /// A step's title, on the blue: large and light, set a little tight, as the space's name is.
+    /// A step's title, on the green: large and light, set a little tight, as the space's name is.
     static func title(_ text: String) -> NSTextField {
         let field = NSTextField(wrappingLabelWithString: "")
         field.isSelectable = false
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
-        field.attributedStringValue = Tokens.Font.voiceText(text, size: Tokens.Welcome.titleSize, color: Brand.ribbon, paragraph: paragraph)
+        field.attributedStringValue = Tokens.Font.voiceText(text, size: Tokens.Welcome.titleSize, color: Brand.mint, paragraph: paragraph)
         return field
     }
 
-    /// The line under a step's title, on the blue.
+    /// The line under a step's title, on the green.
     static func subtitle(_ text: String) -> NSTextField {
         let field = NSTextField(wrappingLabelWithString: text)
         field.isSelectable = false
         field.font = Tokens.Font.body()
-        field.textColor = Brand.ribbon.withAlphaComponent(0.72)
+        field.textColor = Brand.mint.withAlphaComponent(0.72)
         field.alignment = .center
         return field
     }
@@ -477,11 +479,11 @@ private enum Onboard {
         return field
     }
 
-    /// The second answer to a question: an outline on the blue.
+    /// The second answer to a question: an outline on the green.
     static func outline(_ title: String) -> PrimaryButton {
         let button = PrimaryButton(title: title)
-        button.customFill = Brand.ribbon.withAlphaComponent(0.12)
-        button.customInk = Brand.ribbon
+        button.customFill = Brand.mint.withAlphaComponent(0.12)
+        button.customInk = Brand.mint
         return button
     }
 
@@ -489,15 +491,15 @@ private enum Onboard {
 
     /// The picked answer is outlined and lit; the other stays quiet. Neither looks like Continue, which is solid.
     static func mark(chosen: PrimaryButton, other: PrimaryButton) {
-        // The answer you're on is plainly picked: solid, in the ribbon's pale with deep ink. The other is just its
+        // The answer you're on is plainly picked: solid, in the mint with deep ink. The other is just its
         // outline, so there's no doubt which Continue goes with.
-        chosen.customFill = Brand.ribbon
-        chosen.customInk = Brand.navy
+        chosen.customFill = Brand.mint
+        chosen.customInk = Brand.mintInk
         chosen.layer?.borderWidth = 0
         other.customFill = .clear
-        other.customInk = Brand.ribbon.withAlphaComponent(0.85)
+        other.customInk = Brand.mint.withAlphaComponent(0.85)
         other.layer?.borderWidth = 1
-        other.layer?.borderColor = Brand.ribbon.withAlphaComponent(0.45).cgColor
+        other.layer?.borderColor = Brand.mint.withAlphaComponent(0.45).cgColor
     }
 
     /// A question's answers, side by side in the middle, the same width.
@@ -510,25 +512,26 @@ private enum Onboard {
         }
     }
 
-    /// Back and Skip, quiet on the blue.
+    /// Back and Skip, quiet on the green.
     static func quietLight(_ title: String) -> TextButton {
         let button = TextButton(title: title, font: Tokens.Font.body(.medium))
-        button.textColor = Brand.ribbon.withAlphaComponent(0.75)
+        button.textColor = Brand.mint.withAlphaComponent(0.75)
         return button
     }
 
-    /// The main action on a step: the brand's blue.
+    /// The main action on a step: the icon's green.
     static func primary(_ title: String) -> PrimaryButton {
         let button = PrimaryButton(title: title)
-        button.fixedTheme = Brand.Theme.brand
+        button.customFill = accent
+        button.customInk = onAccent
         return button
     }
 
-    /// The welcome's one button: light on the blue.
+    /// The welcome's one button: light on the green.
     static func light(_ title: String) -> PrimaryButton {
         let button = PrimaryButton(title: title)
-        button.customFill = Brand.ribbon
-        button.customInk = Brand.navy
+        button.customFill = Brand.mint
+        button.customInk = Brand.mintInk
         return button
     }
 
@@ -544,10 +547,10 @@ private enum Onboard {
 /// "Welcome to", then the wordmark writing itself in, then one button. Nothing else on the screen moves.
 private final class HelloPage: NSView {
     var onStart: (() -> Void)?
-    private let welcome = Label(String(localized: "Welcome to", comment: "First words of the welcome window, above the Kavoom mark."), font: Tokens.Font.title(.light), color: Brand.ribbon.withAlphaComponent(0.78))
+    private let welcome = Label(String(localized: "Welcome to", comment: "First words of the welcome window, above the Kavoom mark."), font: Tokens.Font.title(.light), color: Brand.mint.withAlphaComponent(0.78))
     private let wordmark = WordmarkView()
-    private let name = Label(Brand.name, font: Brand.displayFont(44), color: Brand.ribbon)
-    private let slogan = Label(Brand.slogan, font: Tokens.Font.body(), color: Brand.ribbon.withAlphaComponent(0.6))
+    private let name = Label(Brand.name, font: Brand.displayFont(44), color: Brand.mint)
+    private let slogan = Label(Brand.slogan, font: Tokens.Font.body(), color: Brand.mint.withAlphaComponent(0.6))
     private let start = Onboard.light(String(localized: "Get Started", comment: "Button on the first screen of the welcome window."))
     private var drewIn = false
 
@@ -556,7 +559,7 @@ private final class HelloPage: NSView {
         welcome.alignment = .center
         name.alignment = .center
         slogan.alignment = .center
-        wordmark.color = Brand.ribbon
+        wordmark.color = Brand.mint
         // The mark and the name say it once to VoiceOver: "Kavoom".
         wordmark.setAccessibilityElement(false)
         start.onClick = { [weak self] _ in self?.onStart?() }
@@ -613,7 +616,7 @@ private final class HelloPage: NSView {
     }
 }
 
-/// One kind of data to bring (passwords, bookmarks…): a check and a word, light on the blue.
+/// One kind of data to bring (passwords, bookmarks…): a check and a word, light on the green.
 private final class DataToggle: InteractiveView {
     var isOn = true { didSet { refresh() } }
     override func accessibilityValue() -> Any? { isOn ? 1 : 0 }
@@ -1421,7 +1424,7 @@ final class IntoMn: NSView {
     private let mn = NSImageView()
     private var dots: [CALayer] = []
     private let badge = NSImageView()
-    private let caption = Label("", font: Tokens.Font.title(.semibold), color: Brand.ribbon)
+    private let caption = Label("", font: Tokens.Font.title(.semibold), color: Brand.mint)
     private var state = State.idle
 
     override init(frame: NSRect) {
@@ -1440,7 +1443,7 @@ final class IntoMn: NSView {
         [mn, badge, caption].forEach { addSubview($0) }
         for _ in 0..<3 {
             let dot = CALayer()
-            dot.backgroundColor = Brand.ribbon.withAlphaComponent(0.6).cgColor
+            dot.backgroundColor = Brand.mint.withAlphaComponent(0.6).cgColor
             dot.cornerRadius = 4
             layer?.addSublayer(dot)
             dots.append(dot)
@@ -1593,7 +1596,7 @@ final class IntoMn: NSView {
                 .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: Tokens.TypeSize.title, weight: .semibold).applying(.init(paletteColors: [.white, Tokens.Color.success])))
             check.image = symbol
             let text = NSMutableAttributedString(attachment: check)
-            text.append(NSAttributedString(string: "  " + String(localized: "All in Kavoom", comment: "Welcome window’s import step, once everything came over."), attributes: [.font: Tokens.Font.title(.semibold), .foregroundColor: Brand.ribbon]))
+            text.append(NSAttributedString(string: "  " + String(localized: "All in Kavoom", comment: "Welcome window’s import step, once everything came over."), attributes: [.font: Tokens.Font.title(.semibold), .foregroundColor: Brand.mint]))
             let style = NSMutableParagraphStyle(); style.alignment = .center
             text.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: text.length))
             caption.attributedStringValue = text
@@ -1603,7 +1606,7 @@ final class IntoMn: NSView {
 
 // MARK: - Tiles
 
-/// A square you tap to pick: an icon over a name, and a check when it's picked. Light on the blue.
+/// A square you tap to pick: an icon over a name, and a check when it's picked. Light on the green.
 private final class PickTile: InteractiveView {
     var isPicked = false { didSet { refresh() } }
     override func accessibilityValue() -> Any? { isPicked ? 1 : 0 }
@@ -1937,7 +1940,7 @@ final class LiveBrowser: NSView {
     private var angle: Double = 90
     private var grain: Double = 0
     private var glass = false
-    private var accent: NSColor = Brand.Theme.brand.accent
+    private var accent: NSColor = Brand.Theme.icon.accent
     private var isDark = false
 
     override init(frame: NSRect) {
@@ -1974,7 +1977,7 @@ final class LiveBrowser: NSView {
             self.background2 = space?.frameColor2.map { $0.usingColorSpace(.sRGB) ?? $0 }
             self.angle = space?.gradientAngle ?? 90
             self.grain = space?.grain ?? 0
-            self.accent = Brand.Theme.of(space).accent.usingColorSpace(.sRGB) ?? Brand.Theme.brand.accent
+            self.accent = Brand.Theme.of(space).accent.usingColorSpace(.sRGB) ?? Brand.Theme.icon.accent
         }
         needsDisplay = true
     }
