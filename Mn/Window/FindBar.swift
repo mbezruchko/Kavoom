@@ -586,7 +586,7 @@ class FloatingPanelView: NSView {
     }
 
     /// The space is see-through with Clear glass, and the panel has no glass of its own: the space's color over the
-    /// glass only as thick as the page under it needs (`ClearGlass`), and the panel light or dark with that page.
+    /// glass only as thick as the page under it needs (`ClearGlass`).
     private var isClearChoice: Bool {
         !prefersGlass && ownGlassTint == nil && seeThrough > 0.005 && Brand.Theme.for(self).clearGlass
     }
@@ -845,27 +845,7 @@ class FloatingPanelView: NSView {
     /// What the panel sits over (the sidebar's tabs): faded back while it's open, so nothing peeks around it.
     var recedes: [NSView] = []
 
-    /// The appearance clear glass took from the page under it, nil while it follows the window.
-    private var pageAppearance: NSAppearance.Name?
-
-    /// Clear glass over a light page turns light with dark words, as the Mac's own glass does over light content, and
-    /// dark over a dark page: either way the page shows through and the words read. Otherwise the window's.
-    private func matchPage() {
-        var wanted: NSAppearance.Name?
-        if usesGlass, isClearChoice, let page = ClearGlass.page(under: self) {
-            var light = false
-            (window?.effectiveAppearance ?? NSApp.effectiveAppearance).performAsCurrentDrawingAppearance {
-                if let color = page.usingColorSpace(.sRGB), color.alphaComponent > 0.5 { light = Brand.relativeLuminance(color) > 0.4 }
-            }
-            wanted = light ? .aqua : .darkAqua
-        }
-        guard wanted != pageAppearance else { return }
-        pageAppearance = wanted
-        appearance = wanted.flatMap { NSAppearance(named: $0) }
-    }
-
     private func refreshColors() {
-        matchPage()
         Tokens.Motion.withoutAnimation {
             let glassy = usesGlass
             material.isHidden = liftedFrom != nil || surfaceTint != nil || glassy
