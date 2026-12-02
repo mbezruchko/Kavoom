@@ -174,14 +174,21 @@ enum ArcImporter {
     /// own profile.
     @discardableResult
     static func importSidebar(into profile: UUID = Profile.defaultID, parts: Parts = .all) -> (result: Result, firstSpace: UUID?) {
-        var result = Result()
-        let sidebar: Sidebar
         do {
-            sidebar = try readSidebar()
+            return importSidebar(try readSidebar(), into: profile, parts: parts)
         } catch {
-            result.problems.append(problem(reading: .sidebar, error))
-            sidebar = Sidebar()
+            var (result, first) = importSidebar(Sidebar(), into: profile, parts: parts)
+            result.problems.insert(problem(reading: .sidebar, error), at: 0)
+            return (result, first)
         }
+    }
+
+    /// Imports the chosen `parts` of a sidebar read already: Arc's, or one like it (Dia's export, `DiaExport`). `from`
+    /// names whose, for the log.
+    @discardableResult
+    static func importSidebar(_ sidebar: Sidebar, into profile: UUID = Profile.defaultID, parts: Parts = .all,
+                              from: String = "Arc") -> (result: Result, firstSpace: UUID?) {
+        var result = Result()
         // Only create profiles for spaces or favorites, not open tabs alone.
         let targets = profiles(for: sidebar, create: parts.contains(.spaces) || parts.contains(.favorites))
         result.profiles = targets
@@ -244,7 +251,7 @@ enum ArcImporter {
             for bookmark in newSpaces.flatMap(\.bookmarks) { FaviconStore.shared.prefetch(for: bookmark.url) }
         }
         result.tabs = openInWindow(plan.openTabs)
-        log.notice("Arc import: \(result.spaces) spaces, \(result.bookmarks) bookmarks, \(result.tabs) open tabs, \(result.problems.count) problems")
+        log.notice("\(from, privacy: .public) import: \(result.spaces) spaces, \(result.bookmarks) bookmarks, \(result.tabs) open tabs, \(result.problems.count) problems")
         return (result, newSpaces.first?.id)
     }
 

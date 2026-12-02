@@ -1340,13 +1340,13 @@ private final class BringPicker: StepContent {
         }
     }
 
-    /// A CSV from a password manager (1Password, Bitwarden…) or Safari's export.
+    /// A CSV from a password manager (1Password, Bitwarden…), Safari's export, or Dia's.
     private func pickFile() {
         guard let window, !isImporting else { return }
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.commaSeparatedText, .zip, .html]
-        panel.message = String(localized: "Choose a password export (a .csv file), a bookmarks export (an .html file) or Safari’s exported browsing data (a .zip file).",
-                               comment: "Message of the open panel from the welcome window’s Import a password file… link.")
+        panel.allowedContentTypes = ImportCoordinator.fileTypes
+        panel.message = String(localized: "Choose a password export (a .csv file), a bookmarks export (an .html file), Safari’s exported browsing data (a .zip file) or Dia’s exported data (an .md file).",
+                               comment: "Message of the open panel from the welcome window’s Import a password file… link. Dia is a browser's name.")
         panel.prompt = String(localized: "Import", comment: "Main button in the Import window.")
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url, let self else { return }

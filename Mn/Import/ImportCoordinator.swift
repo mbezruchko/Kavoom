@@ -11,7 +11,7 @@ enum ImportCoordinator {
         case firefox(FirefoxImporter.Browser)
         case safari
         case orion(OrionImporter.Browser)
-        /// A CSV, bookmarks HTML or Safari export zip.
+        /// A CSV, bookmarks HTML, Safari export zip or Dia's export (`DiaExport`).
         case file(URL)
     }
 
@@ -45,6 +45,8 @@ enum ImportCoordinator {
             // Orion's passwords are in its own Keychain (a note says how to export them); its sign-ins, like
             // Safari's, aren't in a file Mn reads. Its Chrome Web Store extensions come from the same store.
             case .orion: [.passwords, .bookmarks, .history, .extensions]
+            // Dia's export holds only its spaces' pinned tabs and Favorites, which are its bookmarks.
+            case .file(let url) where DiaExport.reads(url): [.bookmarks]
             case .file: [.passwords, .bookmarks, .history]
             }
         }
@@ -345,6 +347,10 @@ enum ImportCoordinator {
             return summary
         }
         defer { Profiles.shared.done(profile.id) }
+        if case .file(let url) = source.kind, DiaExport.reads(url) {
+            await importDia(url, choice, into: profile, &summary)
+            return summary
+        }
         let reading = choice.reading
         let isArc: Bool = { if case .chromium(let b) = source.kind { return b.name == "Arc" } else { return false } }()
 
@@ -457,6 +463,27 @@ enum ImportCoordinator {
         }
         return summary
     }
+
+    /// Dia's export: with Bookmarks chosen, its spaces with their pinned tabs, and its Favorites, as Arc's sidebar comes
+    /// over.
+    private static func importDia(_ url: URL, _ choice: Choice, into profile: Profile, _ summary: inout Summary) async {
+        guard choice.contains(.bookmarks) else { return }
+        guard let export = await Task.detached(priority: .userInitiated, operation: { DiaExport.read(url) }).value else {
+            summary.problems.append(ImportProblem(message: String(localized: "Kavoom found no pages in \(url.lastPathComponent). Choose the .md file Dia exported.",
+                                                                  comment: "Problem in the Import window, when a chosen Markdown file lists no pages. The placeholder is the file's name; Dia is a browser's name."),
+                                                  fix: .none))
+            return
+        }
+        let sidebar = DiaExport.sidebar(export, colors: Library.shared.spaces.map(\.color))
+        let result = ArcImporter.importSidebar(sidebar, into: profile.id, parts: [.spaces, .favorites], from: "Dia").result
+        summary.spaces += result.spaces
+        summary.bookmarks += result.bookmarks
+        summary.problems += result.problems
+    }
+
+    /// The kinds of file Choose File… takes: password CSVs, bookmarks HTML, Safari's zip and Dia's Markdown.
+    static let fileTypes: [UTType] = [.commaSeparatedText, .zip, .html]
+        + [UTType("net.daringfireball.markdown"), UTType(filenameExtension: "md"), UTType(filenameExtension: "markdown")].compactMap { $0 }
 
     /// Imported sign-ins per target profile: folders in `apart` to their own, the rest to `into`, which comes first.
     static func cookieGroups(_ batch: ImportBatch, apart: [String: UUID], into: UUID) -> [(profile: UUID, cookies: [SignInImporter.Cookie])] {

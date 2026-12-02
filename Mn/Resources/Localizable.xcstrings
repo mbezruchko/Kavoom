@@ -4012,6 +4012,17 @@
         }
       }
     },
+    "Kavoom found no pages in %@. Choose the .md file Dia exported." : {
+      "comment" : "Problem in the Import window, when a chosen Markdown file lists no pages. The placeholder is the file's name; Dia is a browser's name.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kavoom 在 %@ 中没有找到任何网页。请选取 Dia 导出的 .md 文件。"
+          }
+        }
+      }
+    },
     "Kavoom loads the page of a link to the same site while the pointer rests on it, and of an address you’ve been to as you type it, so they open at once. Links to other sites and links that do something are left alone; a page that sends you on to another site loads that one too." : {
       "comment" : "Explanation under “Load pages ahead” in Settings › Privacy.",
       "localizations" : {
@@ -5070,24 +5081,24 @@
         }
       }
     },
-    "Choose a password export (a .csv file), a bookmarks export (an .html file) or Safari’s browsing data export (a .zip file)." : {
-      "comment" : "Message of the open panel from the Import window's Choose File… button.",
+    "Choose a password export (a .csv file), a bookmarks export (an .html file), Safari’s browsing data export (a .zip file) or Dia’s data export (an .md file)." : {
+      "comment" : "Message of the open panel from the Import window's Choose File… button. Dia is a browser's name.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "选取一个密码导出文件（.csv 文件）、书签导出文件（.html 文件）或 Safari 的浏览数据导出文件（.zip 文件）。"
+            "value" : "选取一个密码导出文件（.csv 文件）、书签导出文件（.html 文件）、Safari 的浏览数据导出文件（.zip 文件）或 Dia 的数据导出文件（.md 文件）。"
           }
         }
       }
     },
-    "Choose a password export (a .csv file), a bookmarks export (an .html file) or Safari’s exported browsing data (a .zip file)." : {
-      "comment" : "Message of the open panel from the welcome window’s Import a password file… link.",
+    "Choose a password export (a .csv file), a bookmarks export (an .html file), Safari’s exported browsing data (a .zip file) or Dia’s exported data (an .md file)." : {
+      "comment" : "Message of the open panel from the welcome window’s Import a password file… link. Dia is a browser's name.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "选取一个密码导出文件（.csv 文件）、书签导出文件（.html 文件）或 Safari 导出的浏览数据（.zip 文件）。"
+            "value" : "选取一个密码导出文件（.csv 文件）、书签导出文件（.html 文件）、Safari 导出的浏览数据（.zip 文件）或 Dia 导出的数据（.md 文件）。"
           }
         }
       }
@@ -22251,13 +22262,13 @@
         }
       }
     },
-    "You can still bring passwords from an exported .csv file, bookmarks from an exported .html file, or bookmarks and history from Safari’s export (a .zip file)." : {
-      "comment" : "Import window, under “No other browsers found on this Mac”: what can still come over from a file.",
+    "You can still bring passwords from an exported .csv file, bookmarks from an exported .html file, bookmarks and history from Safari’s export (a .zip file), or spaces and pinned tabs from Dia’s export (an .md file)." : {
+      "comment" : "Import window, under “No other browsers found on this Mac”: what can still come over from a file. Dia is a browser's name.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你仍然可以从导出的 .csv 文件导入密码，从导出的 .html 文件导入书签，或从 Safari 导出的 .zip 文件导入书签和历史记录。"
+            "value" : "你仍然可以从导出的 .csv 文件导入密码，从导出的 .html 文件导入书签，从 Safari 导出的 .zip 文件导入书签和历史记录，或从 Dia 导出的 .md 文件导入空间和固定标签页。"
           }
         }
       }

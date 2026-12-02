@@ -489,6 +489,12 @@ final class ImportView: NSView {
 
     func debugImport() { primaryAction() }
     func debugNotNow() { secondaryAction() }
+    /// The browser list's frame, where it's scrolled to, and its rows' frames, with the one that has keyboard focus.
+    var debugListLayout: String {
+        let focus = window?.firstResponder as? NSView
+        let rows = rowList.subviews.filter { !$0.isHidden }.map { "\(NSStringFromRect($0.frame))\($0 === focus ? " focused" : "")" }
+        return "list \(NSStringFromRect(rowScroll.frame)) scrolled \(NSStringFromPoint(rowScroll.contentView.bounds.origin)) rows \(rows.joined(separator: ", "))"
+    }
     #endif
 
     private func fix(_ fix: ImportProblem.Fix, for row: SourceRow, data: ImportCoordinator.Choice, primaryPassword: String) {
@@ -528,11 +534,12 @@ final class ImportView: NSView {
         }
     }
 
-    /// A password CSV, a bookmarks HTML file, or Safari's browsing data zip.
+    /// A password CSV, a bookmarks HTML file, Safari's browsing data zip, or Dia's Markdown export.
     private func pickFile() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.commaSeparatedText, .zip, .html]
-        panel.message = String(localized: "Choose a password export (a .csv file), a bookmarks export (an .html file) or Safari’s browsing data export (a .zip file).", comment: "Message of the open panel from the Import window's Choose File… button.")
+        panel.allowedContentTypes = ImportCoordinator.fileTypes
+        panel.message = String(localized: "Choose a password export (a .csv file), a bookmarks export (an .html file), Safari’s browsing data export (a .zip file) or Dia’s data export (an .md file).",
+                               comment: "Message of the open panel from the Import window's Choose File… button. Dia is a browser's name.")
         panel.prompt = String(localized: "Import", comment: "Main button in the Import window.")
         let handle: (NSApplication.ModalResponse) -> Void = { [weak self] response in
             guard response == .OK, let url = panel.url, let self else { return }
@@ -573,15 +580,20 @@ final class ImportView: NSView {
         let showsInto = stage == .choose && Library.shared.hasManyProfiles
         let emptyHeight: CGFloat = choosesFileFirst ? emptyState.preferredHeight(for: width) + Tokens.Space.x4 : 0
         let titleHeight = ceil(title.intrinsicContentSize.height)
-        var ry: CGFloat = 0
+        // The list reaches as far past its rows on every side as a row's keyboard focus ring does
+        // (`InteractiveView.updateFocusRing`), so the ring isn't cut at the list's edges: the first row's top, the sides.
+        let ring = Self.focusRingReach
+        var ry: CGFloat = ring
         for (row, height) in zip(visibleRows, rowHeights) {
-            row.frame = NSRect(x: 0, y: ry, width: width, height: height)
+            row.frame = NSRect(x: ring, y: ry, width: width, height: height)
             ry += height + Tokens.Space.x2
         }
-        rowList.frame = NSRect(x: 0, y: 0, width: width, height: rowsHeight)
+        rowList.frame = NSRect(x: 0, y: 0, width: width + ring * 2, height: rowsHeight + ring * 2)
         // Lays out the body with this list height and returns the body height.
+        // The body starts the ring's reach above its first view, so a focus ring there shows whole: the browser list's,
+        // when it's first. It's laid out that much lower in a body that much taller, so nothing moves.
         func layBody(listHeight: CGFloat) -> CGFloat {
-            y = 0
+            y = ring
             if hero.superview != nil {
                 hero.frame = NSRect(x: x, y: y, width: width, height: ImportHero.height)
                 y = hero.frame.maxY + Tokens.Space.x6
@@ -596,7 +608,11 @@ final class ImportView: NSView {
             emptyState.isHidden = emptyHeight == 0
             if emptyHeight > 0 { place(emptyState, height: emptyHeight - Tokens.Space.x4, gap: Tokens.Space.x4) }
             rowScroll.isHidden = visibleRows.isEmpty
-            if !visibleRows.isEmpty { place(rowScroll, height: listHeight, gap: Tokens.Space.x2) }
+            if !visibleRows.isEmpty {
+                // Its rows where they'd be without the ring's room around them.
+                rowScroll.frame = NSRect(x: x - ring, y: y - ring, width: width + ring * 2, height: listHeight + ring * 2)
+                y += listHeight + Tokens.Space.x2
+            }
             if showsChoices {
                 y += Tokens.Space.x4
                 place(choiceLabel, height: choiceLabel.lineHeight, gap: Tokens.Space.x2)
@@ -640,24 +656,24 @@ final class ImportView: NSView {
             banner.contentInset = x
             top = banner.isHidden ? Tokens.Space.x12 : banner.frame.maxY + Tokens.Space.x6
         } else {
-            top = max(Tokens.Space.x16, round((bounds.height - contentHeight - tail) / 2))
+            top = max(Tokens.Space.x16, round((bounds.height - (contentHeight - ring) - tail) / 2))
         }
-        naturalHeight = top + fullHeight + tail
+        naturalHeight = top + fullHeight - ring + tail
         // Too tall: the browser list shrinks first, down to two and a half rows (the half row hints at more), keeping
         // the choices visible.
-        let room = bounds.height - top - tail
+        let room = bounds.height - top - tail + ring
         if fullHeight > room, !visibleRows.isEmpty {
             let shortest = min(rowsHeight, (rowHeights.first ?? 0) * 2.5 + Tokens.Space.x2 * 2)
             contentHeight = layBody(listHeight: max(shortest, rowsHeight - (fullHeight - room)))
         }
         // Flash the scroller when the list starts scrolling.
-        let rowsScroll = rowScroll.frame.height < rowsHeight
+        let rowsScroll = rowScroll.frame.height < rowList.frame.height
         if rowsScroll, !rowsScrolled { rowScroll.flashScrollers() }
         rowsScrolled = rowsScroll
         Self.keepInRange(rowScroll)
         // The body gets what's left after the heading and buttons; the rest scrolls.
-        let viewport = max(0, min(contentHeight, bounds.height - top - tail))
-        bodyScroll.frame = NSRect(x: 0, y: top, width: bounds.width, height: viewport)
+        let viewport = max(0, min(contentHeight, bounds.height - top - tail + ring))
+        bodyScroll.frame = NSRect(x: 0, y: top - ring, width: bounds.width, height: viewport)
         body.frame = NSRect(x: 0, y: 0, width: bounds.width, height: contentHeight)
         Self.keepInRange(bodyScroll)
         let by = bodyScroll.frame.maxY + Tokens.Space.x8
@@ -675,6 +691,9 @@ final class ImportView: NSView {
             chooseFile.frame = NSRect(x: x - Tokens.Space.x2, y: by, width: chooseFile.fittingWidth, height: buttonHeight)
         }
     }
+
+    /// How far a row's keyboard focus ring reaches outside it.
+    static let focusRingReach = Tokens.Metric.focusGap + Tokens.Metric.focusRing
 
     /// Clamps the scroll position after content shrinks.
     private static func keepInRange(_ scroll: NSScrollView) {
@@ -1111,8 +1130,8 @@ private final class ImportHero: NSView {
 /// come over from a file.
 final class ImportEmptyState: NSView {
     private let heading = NSTextField(wrappingLabelWithString: String(localized: "No other browsers found on this Mac", comment: "Import window, when no other browser was found."))
-    private let note = NSTextField(wrappingLabelWithString: String(localized: "You can still bring passwords from an exported .csv file, bookmarks from an exported .html file, or bookmarks and history from Safari’s export (a .zip file).",
-                                                                   comment: "Import window, under “No other browsers found on this Mac”: what can still come over from a file."))
+    private let note = NSTextField(wrappingLabelWithString: String(localized: "You can still bring passwords from an exported .csv file, bookmarks from an exported .html file, bookmarks and history from Safari’s export (a .zip file), or spaces and pinned tabs from Dia’s export (an .md file).",
+                                                                   comment: "Import window, under “No other browsers found on this Mac”: what can still come over from a file. Dia is a browser's name."))
 
     override init(frame: NSRect) {
         super.init(frame: frame)

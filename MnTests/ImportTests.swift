@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import Testing
 import SQLite3
+import UniformTypeIdentifiers
 @testable import Mn
 
 /// Known answers made outside Mn (Python's PBKDF2 and openssl), so these check Chromium's real scheme,
@@ -415,6 +416,25 @@ struct ImportLayoutTests {
         #expect(view.naturalHeight > 520)
     }
 
+    /// A row's keyboard focus ring reaches outside it: the list leaves it that room on every side, so the ring isn't
+    /// cut at the list's edges (the first row's top, the sides), and the rows stay as wide as the rest of the column.
+    @Test func theListLeavesARowsFocusRingRoom() throws {
+        let view = ImportView(presentation: .window, detect: { Self.files(3) })
+        _ = Self.laidOut(view)
+        let scroll = try #require(view.subviews.first { $0 is NSScrollView } as? NSScrollView)
+        let body = try #require(scroll.documentView)
+        let list = try #require(body.subviews.first { $0 is NSScrollView } as? NSScrollView)
+        let rows = try #require(list.documentView).subviews.filter { !$0.isHidden }
+        #expect(rows.count >= 3)
+        let ring = ImportView.focusRingReach
+        for row in rows {
+            // Neither the list nor the body around it, which the list can start, cuts it.
+            #expect(list.bounds.contains(list.convert(row.bounds.insetBy(dx: -ring, dy: -ring), from: row)))
+            #expect(scroll.bounds.contains(scroll.convert(row.bounds.insetBy(dx: -ring, dy: -ring), from: row)))
+            #expect(row.frame.width == list.frame.width - ring * 2)
+        }
+    }
+
     @Test func noBrowsersShowsTheEmptyStateAndNoChoices() {
         let view = ImportView(presentation: .window, detect: { [] })
         let shown = Self.laidOut(view)
@@ -505,5 +525,99 @@ struct BrowserTableTests {
         guard case .failure(.missing) = ChromiumImporter.safeStorageKey(comet) else { Issue.record("asked the Keychain for Comet"); return }
         let chrome = try #require(Self.chromium.first { $0.name == "Chrome" })
         #expect(ImportCoordinator.Source(kind: .chromium(chrome), name: chrome.name, bundleID: chrome.bundleID).offers.contains(.passwords))
+    }
+}
+
+/// Dia's Markdown export: its spaces, their Favorites and pinned tabs in folders.
+@MainActor
+struct DiaExportTests {
+    static let sample = """
+    # Work
+
+    ## Favorites
+    - https://mail.example.com/mail/u/0/#inbox
+    - [Calendar](https://calendar.example.com/)
+
+    ## Tabs
+    - https://example.com/loose
+
+    ### Reading
+    - https://news.example.org/story?id=1
+    #### Later
+    - Long read — https://blog.example.net/post
+    ### Empty
+
+    ### Tools ###
+    1. <https://tools.example.com/>
+    - chrome://settings
+    - not a link
+
+    # Home
+    ## Tabs
+    - https://recipes.example.com/
+    """
+
+    @Test func readsSpacesFavoritesAndFolders() throws {
+        let export = try #require(DiaExport.parse(Self.sample, name: "Export"))
+        #expect(export.spaces.map(\.name) == ["Work", "Home"])
+        #expect(export.favorites.map(\.url.absoluteString) == ["https://mail.example.com/mail/u/0/#inbox", "https://calendar.example.com/"])
+        #expect(export.favorites.map(\.title) == ["mail.example.com", "Calendar"])
+        let work = export.spaces[0]
+        #expect(work.folders.map(\.name) == ["Reading", "Later", "Empty", "Tools"])
+        // Later is inside Reading; the rest sit among the pinned tabs.
+        #expect(work.folders.map(\.parent) == [nil, 0, nil, nil])
+        #expect(work.pages.map(\.url.absoluteString) == ["https://example.com/loose", "https://news.example.org/story?id=1",
+                                                        "https://blog.example.net/post", "https://tools.example.com/"])
+        #expect(work.pages.map(\.folder) == [nil, 0, 1, 3])
+        #expect(work.pages[2].title == "Long read")
+        #expect(export.spaces[1].pages.map { $0.url.host() } == ["recipes.example.com"])
+    }
+
+    @Test func pagesBeforeAnySpaceGoInOneNamedForTheFile() throws {
+        let export = try #require(DiaExport.parse("Saved:\n- https://example.com/\n* https://example.org/", name: "Links"))
+        #expect(export.spaces.map(\.name) == ["Links"])
+        #expect(export.spaces[0].pages.count == 2)
+    }
+
+    @Test func aFileWithNoPagesIsNotAnExport() {
+        #expect(DiaExport.parse("# Notes\n\nNothing here but words, and chrome://flags.", name: "Notes") == nil)
+        #expect(DiaExport.parse("", name: "Empty") == nil)
+    }
+
+    @Test func headingsAndLinks() {
+        #expect(DiaExport.heading("## Tabs")! == (2, "Tabs"))
+        #expect(DiaExport.heading("### C#")! == (3, "C#"))
+        #expect(DiaExport.heading("#hashtag") == nil)
+        #expect(DiaExport.link("- https://example.com/a b")?.0.absoluteString == "https://example.com/a")
+        #expect(DiaExport.link("- [Docs](https://docs.example.com/ \"Docs\")")?.1 == "Docs")
+        #expect(DiaExport.link("- ftp://example.com/") == nil)
+    }
+
+    /// Each space gets a color not used yet, its pages are pinned in their folders, and a folder with no pages doesn't
+    /// come over.
+    @Test func becomesASidebarToImport() throws {
+        let export = try #require(DiaExport.parse(Self.sample, name: "Export"))
+        let taken = SpaceColor.next(unused: [])
+        let sidebar = DiaExport.sidebar(export, colors: [taken])
+        #expect(sidebar.spaces.map(\.name) == ["Work", "Home"])
+        #expect(!sidebar.spaces.map(\.color).contains(taken))
+        #expect(Set(sidebar.spaces.map(\.color)).count == 2)
+        #expect(sidebar.favorites.count == 2)
+        let work = sidebar.spaces[0]
+        let folders = try #require(work.folders)
+        #expect(folders.map(\.name) == ["Reading", "Later", "Tools"])
+        #expect(folders[1].parentID == folders[0].id)
+        #expect(work.bookmarks.count == 4)
+        #expect(folders[2].bookmarkIDs == [work.bookmarks[3].id])
+        #expect(sidebar.spaces[1].folders == nil)
+    }
+
+    /// A picked Markdown file is read as Dia's export and offers its bookmarks; Choose File… takes one.
+    @Test func aMarkdownFileIsOffered() {
+        let file = ImportCoordinator.fileSource(URL(fileURLWithPath: "/tmp/Dia Data Export.md"))
+        #expect(file.offers == [.bookmarks])
+        #expect(ImportCoordinator.fileSource(URL(fileURLWithPath: "/tmp/passwords.csv")).offers.contains(.passwords))
+        let md = UTType(filenameExtension: "md")
+        #expect(ImportCoordinator.fileTypes.contains { md?.conforms(to: $0) == true })
     }
 }

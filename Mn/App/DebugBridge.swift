@@ -2027,6 +2027,14 @@ enum DebugBridge {
                 let opened = await SystemAutoFillPanel.open(in: webView, frame: nil, origin: origin, inFront: Autofill.isInFront)
                 debugLog("sysautofill => available=\(SystemAutoFillPanel.isAvailable) active=\(NSApp.isActive) opened=\(opened)")
             }
+        case "diaprobe":
+            // diaprobe <path>: what Dia's export at that path would bring, counted per space; imports nothing.
+            let url = URL(fileURLWithPath: arg)
+            Task {
+                guard let export = await Task.detached(operation: { DiaExport.read(url) }).value else { debugLog("diaprobe: no pages"); return }
+                let spaces = export.spaces.map { "\($0.name): \($0.pages.count) pages, \($0.pages.filter { $0.folder != nil }.count) in \($0.folders.count) folders" }
+                debugLog("diaprobe \(export.spaces.count) spaces, \(export.favorites.count) favorites (\(Set(export.favorites.map(\.url)).count) different); \(spaces.joined(separator: "; "))")
+            }
         case "importprobe":
             // Lists the browsers found and how many bookmarks and history pages each has; imports nothing.
             Task {
@@ -2345,6 +2353,7 @@ enum DebugBridge {
         case "importrescan": (ImportWindowController.shared?.window?.contentView as? ImportView)?.reloadSources()
         // The Import window's Not Now, or Don't Add while it asks about extensions.
         case "importnotnow": (ImportWindowController.shared?.window?.contentView as? ImportView)?.debugNotNow()
+        case "importlayout": debugLog("importlayout \((ImportWindowController.shared?.window?.contentView as? ImportView)?.debugListLayout ?? "no import window")")
         case "onboardgo": (WelcomeWindowController.shared?.window?.contentView as? OnboardingView)?.debugNext()
         // onboardskip, onboardback: the step's Skip and Back; onboardstate: the step, the steps left and the dots.
         case "onboardskip": (WelcomeWindowController.shared?.window?.contentView as? OnboardingView)?.debugSkip()
