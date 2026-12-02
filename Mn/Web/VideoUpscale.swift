@@ -1,6 +1,6 @@
 import WebKit
 
-/// Settings › Tabs › Upscale videos: a page's video, shown larger than it was made, is drawn again over itself through
+/// Settings › AI Features › Upscale videos: a page's video, shown larger than it was made, is drawn again over itself through
 /// AMD FidelityFX Super Resolution 1 (`video-upscale.js`), in every frame and in a world of its own. Pages open now
 /// follow the setting at once.
 @MainActor

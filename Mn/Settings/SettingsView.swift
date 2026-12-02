@@ -831,7 +831,9 @@ final class SpaceSettingsRow: InteractiveView, SettingsSearchable {
 /// its name in the page's address (mn://settings/privacy), which a tab keeps with the session: a pane can be
 /// added anywhere in the column, but a name never changes.
 enum SettingsPane: String, CaseIterable {
-    case general, downloads, appearance, tabs, spaces, profiles, search, mini, translation, passwords, privacy
+    case general, downloads, appearance, tabs, spaces, profiles, search, mini, translation
+    case aiFeatures = "ai"
+    case passwords, privacy
     case websiteData = "website-data"
     case extensions, shortcuts, automation, developer
 
@@ -848,6 +850,7 @@ enum SettingsPane: String, CaseIterable {
         case .passwords: String(localized: "Passwords", comment: "A section of Settings.")
         case .privacy: String(localized: "Privacy", comment: "A section of Settings.")
         case .translation: String(localized: "Translation", comment: "A section of Settings: translating web pages.")
+        case .aiFeatures: String(localized: "AI Features", comment: "A section of Settings: what Kavoom does with AI and on this Mac's graphics, like searching history by meaning and upscaling videos.")
         case .extensions: String(localized: "Extensions", comment: "A section of Settings.")
         case .websiteData: String(localized: "Website Data", comment: "A section of Settings, there with more than one profile: what websites keep on this Mac in the profile chosen, and clearing it.")
         case .shortcuts: String(localized: "Shortcuts", comment: "A section of Settings: keyboard shortcuts.")
@@ -860,6 +863,7 @@ enum SettingsPane: String, CaseIterable {
     var keywords: String {
         switch self {
         case .downloads: String(localized: "aria2 motrix torrent rtorrent yt-dlp mpv iina rule handoff script download", comment: "Words that find Settings › Downloads with Find a setting, separated by spaces. Add your language's words for them. Not shown.")
+        case .aiFeatures: String(localized: "ai artificial intelligence machine learning ml neural model smart enhance", comment: "Words that find Settings › AI Features with Find a setting, separated by spaces. Add your language's words for them. Not shown.")
         case .automation: String(localized: "mcp ai agent automation api", comment: "Words that find Settings › Automation with Find a setting, separated by spaces. Add your language's words for them. Not shown.")
         case .developer: String(localized: "devtools web development localhost", comment: "Words that find Settings › Developer with Find a setting, separated by spaces. Add your language's words for them. Not shown.")
         default: ""
@@ -879,6 +883,7 @@ enum SettingsPane: String, CaseIterable {
         case .passwords: "key"
         case .privacy: "hand.raised"
         case .translation: "translate"
+        case .aiFeatures: "sparkles"
         case .extensions: "puzzlepiece.extension"
         case .websiteData: "internaldrive"
         case .shortcuts: "command"
@@ -898,7 +903,7 @@ enum SettingsPane: String, CaseIterable {
     /// finding and reading, what's kept safe, and adding to Mn. With more than one profile, the sections about
     /// the profile chosen there follow under their own heading.
     static func columnGroups(manyProfiles: Bool) -> (shared: [[SettingsPane]], profile: [SettingsPane]) {
-        let groups: [[SettingsPane]] = [[.general, .downloads, .appearance, .tabs, .spaces, .profiles], [.search, .mini, .translation],
+        let groups: [[SettingsPane]] = [[.general, .downloads, .appearance, .tabs, .spaces, .profiles], [.search, .mini, .translation, .aiFeatures],
                                         [.passwords, .privacy], [.extensions, .shortcuts, .automation, .developer]]
         guard manyProfiles else { return (groups, []) }
         return (groups.map { $0.filter { !perProfile.contains($0) } }.filter { !$0.isEmpty }, perProfile)
@@ -920,7 +925,7 @@ enum SettingsPane: String, CaseIterable {
     static func groupTitle(startingAt pane: SettingsPane) -> String? {
         switch pane {
         case .general: String(localized: "Browser", comment: "A heading in the column of Settings, over General, Appearance, Tabs, Spaces and Profiles.")
-        case .search: String(localized: "Tools", comment: "A heading in the column of Settings, over Search, Kavoom Mini and Translation.")
+        case .search: String(localized: "Tools", comment: "A heading in the column of Settings, over Search, Kavoom Mini, Translation and AI Features.")
         case .passwords: String(localized: "Privacy & Security", comment: "A heading in the column of Settings, over Passwords and Privacy.")
         case .extensions, .shortcuts: String(localized: "Advanced", comment: "A heading in the column of Settings, over Extensions, Shortcuts, Automation and Developer.")
         default: nil
@@ -1098,6 +1103,8 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private var sitesReset: PillButton?
     private var alwaysReset: PillButton?
     private let translationGroup = FormGroup()
+    /// Settings › AI Features: what's done with models and the graphics chip, and whatever AI work comes to the browser.
+    private let aiFeaturesGroup = FormGroup()
     private let alwaysGroup = FormGroup()
     private let extensionsGroup = FormGroup()
     /// Extensions that come inside apps on this Mac (#194), each with Install. Looked for when the page opens.
@@ -1697,13 +1704,6 @@ final class SettingsView: NSView, NSTextFieldDelegate {
                                     control: fullScreenFill)
         fullScreenRow.keywords = String(localized: "full screen fullscreen window tab pane video youtube in window", comment: "Words that find the Full screen videos fill setting with Find a setting in Settings. Not shown.")
         tabsGroup.add(fullScreenRow)
-        upscaleToggle.onChange = { on in VideoUpscale.isOn = on }
-        let upscaleRow = FormRow(title: String(localized: "Upscale videos", comment: "A setting in Settings › Tabs: a video shown larger than its resolution is drawn sharper with AMD FidelityFX Super Resolution."),
-                                 detail: String(localized: "A video shown larger than it was made gets crisper edges and text, with AMD FidelityFX Super Resolution. Uses more graphics power while it plays.",
-                                                comment: "Explanation under “Upscale videos” in Settings › Tabs. AMD FidelityFX Super Resolution is a product name, keep it as is."),
-                                 control: upscaleToggle)
-        upscaleRow.keywords = String(localized: "upscale upscaling super resolution fsr sharpen sharper crisp video quality youtube enhance resolution", comment: "Words that find the Upscale videos setting with Find a setting in Settings. Not shown.")
-        tabsGroup.add(upscaleRow)
         swipeToggle.onChange = { on in SwipeNavigator.isOn = on }
         tabsGroup.add(FormRow(title: String(localized: "Swipe to go back and forward", comment: "A setting in Settings › Tabs: two fingers sideways on the trackpad go back or forward."),
                               detail: String(localized: "Two fingers sideways on the trackpad. When off, websites get every swipe.", comment: "Explanation under “Swipe to go back and forward” in Settings › Tabs."),
@@ -1764,14 +1764,23 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         searchGroup.add(FormRow(title: String(localized: "Search suggestions", comment: "A setting in Settings › Search."),
                                 detail: String(localized: "What you type in the address bar is sent to your search engine for suggestions.", comment: "Explanation under “Search suggestions” in Settings › Search."),
                                 control: suggestionsToggle))
+
+        // AI Features: searching history by meaning, then upscaling videos.
         meaningToggle.onChange = { on in MeaningSearch.isOn = on }
-        let meaningRow = FormRow(title: String(localized: "Search history by meaning", comment: "A setting in Settings › Search: the address bar finds pages you visited by what they were about, not only by words in their title or address."),
+        let meaningRow = FormRow(title: String(localized: "Search history by meaning", comment: "A setting in Settings › AI Features: the address bar finds pages you visited by what they were about, not only by words in their title or address."),
                                  detail: Self.meaningDetail, control: meaningToggle)
         meaningRow.keywords = String(localized: "meaning semantic history search find page smart understand language ai", comment: "Words that find the Search history by meaning setting with Find a setting in Settings. Not shown.")
         meaningRow.isAvailable = MeaningSearch.isAvailable
-        searchGroup.add(meaningRow)
+        aiFeaturesGroup.add(meaningRow)
         self.meaningRow = meaningRow
         meaningToken = MeaningSearch.changed.observe { [weak self] in self?.refreshMeaning() }
+        upscaleToggle.onChange = { on in VideoUpscale.isOn = on }
+        let upscaleRow = FormRow(title: String(localized: "Upscale videos", comment: "A setting in Settings › AI Features: a video shown larger than its resolution is drawn sharper with AMD FidelityFX Super Resolution."),
+                                 detail: String(localized: "A video shown larger than it was made gets crisper edges and text, with AMD FidelityFX Super Resolution. Uses more graphics power while it plays.",
+                                                comment: "Explanation under “Upscale videos” in Settings › AI Features. AMD FidelityFX Super Resolution is a product name, keep it as is."),
+                                 control: upscaleToggle)
+        upscaleRow.keywords = String(localized: "upscale upscaling super resolution fsr sharpen sharper crisp video quality youtube enhance resolution", comment: "Words that find the Upscale videos setting with Find a setting in Settings. Not shown.")
+        aiFeaturesGroup.add(upscaleRow)
 
         // Mn Mini: what it is and how to open it, then where links from other apps go.
         miniGroup.add(FormRow(title: String(localized: "New Kavoom Mini", comment: "A row in Settings › Kavoom Mini, showing its keyboard shortcut. Kavoom Mini is a name, kept in Latin letters."),
@@ -3130,6 +3139,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         case .privacy: [(nil, blockingGroup), (Self.sitesHeading, sitesGroup)] + (SettingsPane.websiteData(manyProfiles: hasManyProfiles) == .privacy ? websiteDataGroups : [])
         case .websiteData: SettingsPane.websiteData(manyProfiles: hasManyProfiles) == .websiteData ? websiteDataGroups : []
         case .translation: [(nil, translationGroup), (Self.alwaysTranslateHeading, alwaysGroup)]
+        case .aiFeatures: [(nil, aiFeaturesGroup)]
         case .extensions: [(installedHeading, extensionsGroup), (Self.appExtensionsHeading, appExtensionsGroup), (Self.otherProfilesHeading, otherProfilesGroup)]
         case .shortcuts: shortcutGroups.map { ($0.0, $0.1) }
         case .automation: [(nil, aiGroup), (Self.connectHeading, connectGroup), (Self.scriptsHeading, scriptsGroup)]
@@ -3280,7 +3290,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
             section(Self.downloadTypesHeading, downloadTypesGroup, accessory: addFileTypeButton)
             section(Self.downloadRulesHeading, downloadRulesGroup, accessory: addDownloadRuleButton)
             section(Self.downloadTestHeading, downloadTestGroup)
-        case .general, .appearance, .tabs, .search, .mini, .automation:
+        case .general, .appearance, .tabs, .search, .mini, .aiFeatures, .automation:
             for (title, group) in groups(of: pane) { section(title, group) }
         case .spaces:
             section(nil, newSpacesGroup)
@@ -3782,7 +3792,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         needsLayout = true
     }
 
-    private static let meaningDetail = String(localized: "Finds a page you visited by what it was about, in any language. Pages are read on this Mac and never leave it.", comment: "Explanation under “Search history by meaning” in Settings › Search.")
+    private static let meaningDetail = String(localized: "Finds a page you visited by what it was about, in any language. Pages are read on this Mac and never leave it.", comment: "Explanation under “Search history by meaning” in Settings › AI Features.")
 
     /// The line under Search history by meaning, with how far it's got: the model coming, or the pages read.
     private func refreshMeaning() {

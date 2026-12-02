@@ -4,7 +4,7 @@ import Foundation
 import IOKit.ps
 import WebKit
 
-/// Settings › Search › Search history by meaning: the command bar finds a page you visited by what it was about, in
+/// Settings › AI Features › Search history by meaning: the command bar finds a page you visited by what it was about, in
 /// any language, not only by words in its title or address ("статья про акторы в Swift" finds an English article on
 /// Swift actors). Each page you stay on is read where it's shown (`MeaningPages`), cut into pieces, and turned into
 /// vectors by EmbeddingGemma 2 on llama.cpp (`MeaningWorker`), on this Mac only; the vectors go in the profile's
@@ -150,12 +150,12 @@ enum MeaningSearch {
         case .unknown, .looking: return ""
         case .downloading(let fraction):
             let done = fraction.formatted(.percent.precision(.fractionLength(0)))
-            return String(localized: "Downloading the model (250 MB): \(done)", comment: "Under “Search history by meaning” in Settings › Search, while its model downloads. The value is how much is done, like 42%.")
+            return String(localized: "Downloading the model (250 MB): \(done)", comment: "Under “Search history by meaning” in Settings › AI Features, while its model downloads. The value is how much is done, like 42%.")
         case .failed:
-            return String(localized: "The model couldn’t be downloaded. Kavoom tries again when you next open it.", comment: "Under “Search history by meaning” in Settings › Search, when its model failed to download.")
+            return String(localized: "The model couldn’t be downloaded. Kavoom tries again when you next open it.", comment: "Under “Search history by meaning” in Settings › AI Features, when its model failed to download.")
         case .ready:
             let count = index(of: profile).pageCount()
-            return String(localized: "Pages read: \(count)", comment: "Under “Search history by meaning” in Settings › Search: how many pages it has read so far.")
+            return String(localized: "Pages read: \(count)", comment: "Under “Search history by meaning” in Settings › AI Features: how many pages it has read so far.")
         }
     }
 }

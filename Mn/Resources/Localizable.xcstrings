@@ -2181,7 +2181,7 @@
       }
     },
     "A video shown larger than it was made gets crisper edges and text, with AMD FidelityFX Super Resolution. Uses more graphics power while it plays." : {
-      "comment" : "Explanation under “Upscale videos” in Settings › Tabs. AMD FidelityFX Super Resolution is a product name, keep it as is.",
+      "comment" : "Explanation under “Upscale videos” in Settings › AI Features. AMD FidelityFX Super Resolution is a product name, keep it as is.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -2231,6 +2231,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "广告"
+          }
+        }
+      }
+    },
+    "AI Features" : {
+      "comment" : "A section of Settings: what Kavoom does with AI and on this Mac's graphics, like searching history by meaning and upscaling videos.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI 功能"
           }
         }
       }
@@ -3914,7 +3925,7 @@
       }
     },
     "Downloading the model (250 MB): %@" : {
-      "comment" : "Under “Search history by meaning” in Settings › Search, while its model downloads. The value is how much is done, like 42%.",
+      "comment" : "Under “Search history by meaning” in Settings › AI Features, while its model downloads. The value is how much is done, like 42%.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -3958,7 +3969,7 @@
       }
     },
     "Finds a page you visited by what it was about, in any language. Pages are read on this Mac and never leave it." : {
-      "comment" : "Explanation under “Search history by meaning” in Settings › Search.",
+      "comment" : "Explanation under “Search history by meaning” in Settings › AI Features.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -4046,7 +4057,7 @@
       }
     },
     "Pages read: %lld" : {
-      "comment" : "Under “Search history by meaning” in Settings › Search: how many pages it has read so far.",
+      "comment" : "Under “Search history by meaning” in Settings › AI Features: how many pages it has read so far.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -4123,7 +4134,7 @@
       }
     },
     "Search history by meaning" : {
-      "comment" : "A setting in Settings › Search: the address bar finds pages you visited by what they were about, not only by words in their title or address.",
+      "comment" : "A setting in Settings › AI Features: the address bar finds pages you visited by what they were about, not only by words in their title or address.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -4178,7 +4189,7 @@
       }
     },
     "The model couldn’t be downloaded. Kavoom tries again when you next open it." : {
-      "comment" : "Under “Search history by meaning” in Settings › Search, when its model failed to download.",
+      "comment" : "Under “Search history by meaning” in Settings › AI Features, when its model failed to download.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -4211,7 +4222,7 @@
       }
     },
     "Upscale videos" : {
-      "comment" : "A setting in Settings › Tabs: a video shown larger than its resolution is drawn sharper with AMD FidelityFX Super Resolution.",
+      "comment" : "A setting in Settings › AI Features: a video shown larger than its resolution is drawn sharper with AMD FidelityFX Super Resolution.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -20413,7 +20424,7 @@
       }
     },
     "Tools" : {
-      "comment" : "A heading in the column of Settings, over Search, Kavoom Mini and Translation.",
+      "comment" : "A heading in the column of Settings, over Search, Kavoom Mini, Translation and AI Features.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -23021,6 +23032,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "地址"
+          }
+        }
+      }
+    },
+    "ai artificial intelligence machine learning ml neural model smart enhance" : {
+      "comment" : "Words that find Settings › AI Features with Find a setting, separated by spaces. Add your language's words for them. Not shown.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ai artificial intelligence machine learning ml neural model smart enhance 人工智能 机器学习 模型 智能 增强"
           }
         }
       }
