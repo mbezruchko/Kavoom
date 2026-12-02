@@ -575,9 +575,8 @@ final class BrowserRootView: SpaceFrameView {
     /// next space's are laid out: the panes on screen go as one, as they look now, each card's page live in its place
     /// on its ground and in its shape, its strip on it (`PageCardView.leaving`), over the cards, which take the next
     /// space's pages under it at once, at the size they'll stay. It fades off them as a page alone does in a switch
-    /// (`PageCardView.leavingFade`): from `opacity` (where a swipe's look had got to, `peekPanes`), over what's left of
-    /// `whole`, longer between pages far apart in lightness (`toward`: the colors of the pages coming).
-    func leavePanes(whole: TimeInterval, toward grounds: [NSColor], from opacity: Float = 1) {
+    /// (`PageCardView.leavingFade`): from `opacity` (where a swipe's look had got to, `peekPanes`), over what's left of it.
+    func leavePanes(whole: TimeInterval, from opacity: Float = 1) {
         retireLeavingPanes()
         let shown = subviews.compactMap { view in paneCards.first { $0 === view } }
         let views = shown.compactMap { $0.leaving() }
@@ -588,17 +587,14 @@ final class BrowserRootView: SpaceFrameView {
         piece.wantsLayer = true
         views.forEach(piece.addSubview)
         addSubview(piece, positioned: .above, relativeTo: top)
-        let gap = views.compactMap { $0.layer?.backgroundColor }.flatMap { old in
-            grounds.map { PageCardView.SpacePeek.lightGap(old, $0.cgColor) }
-        }.max() ?? 0
         let p = Double(1 - min(max(opacity, 0), 1))
-        let length = Tokens.Motion.reduceMotion ? Tokens.Motion.crossfade : PageCardView.leavingFade(whole: whole, gap: gap) * (1 - p)
+        let length = Tokens.Motion.reduceMotion ? Tokens.Motion.crossfade : PageCardView.leavingFade(whole: whole) * (1 - p)
         if let layer = piece.layer {
             let going = CABasicAnimation(keyPath: "opacity")
             going.fromValue = opacity
             going.toValue = 0
             going.duration = max(length, 0.001)
-            going.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            going.timingFunction = Tokens.Motion.drawer
             going.fillMode = .both
             going.isRemovedOnCompletion = false
             layer.add(going, forKey: "space.opacity")

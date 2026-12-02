@@ -935,14 +935,11 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     private func leavePanesWithSwitch() {
         guard let whole = panesLeave else { return }
         panesLeave = nil
-        let coming = tabManager.selectedTab.map { tabManager.panes(of: $0).compactMap(\.pageColor) } ?? []
         // Back before a switch's fade is done, these were only as strong as that had left them: they go on from there,
         // not from whole.
         let shown = min(root.panesPeekLeaving ?? 1, 1 - (panesStillLeaving ?? 0))
         panesStillLeaving = nil
-        root.leavePanes(whole: whole,
-                        toward: coming.isEmpty ? [EmptyPage.ground(for: tabManager.currentSpace, isPrivate: tabManager.isPrivate)] : coming,
-                        from: shown)
+        root.leavePanes(whole: whole, from: shown)
         root.paneCards.forEach { $0.comesWithSwitch = true }
         DispatchQueue.main.async { [weak self] in self?.root.paneCards.forEach { $0.comesWithSwitch = false } }
     }

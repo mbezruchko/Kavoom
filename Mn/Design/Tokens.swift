@@ -767,11 +767,9 @@ enum Tokens {
         static let spaceShade: CGFloat = 0
         /// When in the switch the shade starts to lift: as the last of the old page goes, so it's seen.
         static let spaceShadeLifts: Double = 0.3
-        /// Between a light page and a dark one, how long the page leaving takes to fade off the new one at the most
-        /// (black to white): longer than `large` the further apart their lightness is (`PageCardView.SpacePeek.lightGap`),
-        /// soft at both ends, so the change of light never strikes the eye. A change of light isn't motion, and may
-        /// outlast `large`; pages of a like lightness change in `large`.
-        static let spaceLightFade: TimeInterval = 0.45
+        /// How long the page leaving takes to fade off the new one in a switch, whatever their colors: short, so it only
+        /// softens the cut. Longer, between a dark page and a light one, the dark one hung over the new page as a shade.
+        static let spaceFade: TimeInterval = 0.2
         static let spaceLeaving: Double = 0.4
         static let spaceComing: Double = 0.3
         static let exitScale: CGFloat = 0.98

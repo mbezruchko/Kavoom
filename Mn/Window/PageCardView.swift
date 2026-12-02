@@ -826,13 +826,10 @@ final class PageCardView: NSView {
     /// The color under this card's page now: the page's own, or the plain card's.
     var shownGround: NSColor { ground }
 
-    /// How long the page leaving in a switch takes to go off the new one, from the whole switch's length: at least
-    /// `large`, soft at both ends (gone by half of the switch, after a swipe that lands in `state`, it left in a few
-    /// frames and the new page struck the eye); between pages `gap` apart in lightness, longer, up to
-    /// `spaceLightFade` from black to white, so a light page never flashes in over a dark one or out from under it.
-    static func leavingFade(whole: TimeInterval, gap: CGFloat) -> TimeInterval {
-        let least = max(whole, Tokens.Motion.large * Tokens.Motion.debugSlowdown)
-        return least + max(Tokens.Motion.spaceLightFade * Tokens.Motion.debugSlowdown - least, 0) * gap
+    /// How long the page leaving in a switch takes to go off the new one: `spaceFade`, or the whole switch if that's
+    /// shorter, eased out on the drawer's curve, so the cut is only softened.
+    static func leavingFade(whole: TimeInterval) -> TimeInterval {
+        min(whole, Tokens.Motion.spaceFade * Tokens.Motion.debugSlowdown)
     }
 
     /// This card as it looks now, to go with a switch between spaces that changes the panes (`BrowserRootView
@@ -994,15 +991,14 @@ final class PageCardView: NSView {
             layer.add(change, forKey: "space." + keyPath)
         }
         // The page leaving fades off the new one (`leavingFade`).
-        let gap = SpacePeek.lightGap(ground, cgColor(self.ground))
-        let fade = still ? Self.leavingFade(whole: whole, gap: gap) * (1 - p) : duration
+        let fade = still ? Self.leavingFade(whole: whole) * (1 - p) : duration
         if let layer = container.layer {
             let going = CABasicAnimation(keyPath: "opacity")
             going.fromValue = SpacePeek.look(at: progress, onward: onward).leaving.opacity
             going.toValue = 0
             going.beginTime = now
             going.duration = max(fade, 0.001)
-            going.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            going.timingFunction = Tokens.Motion.drawer
             going.fillMode = .both
             going.isRemovedOnCompletion = false
             layer.add(going, forKey: "space.opacity")
@@ -1404,20 +1400,6 @@ final class PageCardView: NSView {
         struct Look: Equatable { var opacity: Float; var scale: CGFloat }
         /// How much of the new page's own color shades it `progress` of the way (`Motion.spaceShade`): lifting as the
         /// fingers go, all of it by the end.
-        /// How far apart two pages' colors are in lightness, 0 (alike) to 1 (black and white): CIE L*, as the eye sees
-        /// it, not the colors' own numbers. Unknown either way, alike.
-        static func lightGap(_ a: CGColor?, _ b: CGColor?) -> CGFloat {
-            guard let a = a.flatMap(NSColor.init(cgColor:)), let b = b.flatMap(NSColor.init(cgColor:)) else { return 0 }
-            return min(abs(lightness(a) - lightness(b)), 1)
-        }
-
-        /// A color's lightness, CIE L* over 100.
-        static func lightness(_ color: NSColor) -> CGFloat {
-            let y = Brand.relativeLuminance(color)
-            let f = y > 216.0 / 24389.0 ? cbrt(y) : (24389.0 / 27.0 * y + 16) / 116
-            return CGFloat(116 * f - 16) / 100
-        }
-
         static func veil(at progress: CGFloat) -> Float {
             Float(Tokens.Motion.spaceShade * (1 - min(max(progress, 0), 1)))
         }
@@ -1583,9 +1565,8 @@ final class PageCardView: NSView {
         runAfterSwitch()
     }
 
-    /// A switch landing early, its page not yet gone between pages far apart in light (`Motion.spaceLightFade`): the
-    /// page's color stays over the card for the rest of its fade, going on as the page was, so the light carries on
-    /// rather than jumping as another switch starts.
+    /// A switch landing early, its page not yet gone (`Motion.spaceFade`): the page's color stays over the card for the
+    /// rest of its fade, going on as the page was, so the light carries on rather than jumping as another switch starts.
     private func carryLight(of container: NSView) {
         guard let layer = container.layer, let color = layer.backgroundColor, (layer.presentation()?.opacity ?? 0) > 0.01,
               let fade = layer.animation(forKey: "space.opacity")?.copy() as? CAAnimation else { return }

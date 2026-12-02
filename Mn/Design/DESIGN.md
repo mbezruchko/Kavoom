@@ -264,11 +264,10 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
 
 - Ease out for anything entering or answering, never ease in: it starts slow, right when you're looking.
 - Custom curves, not the system's ease: the built-in ones are too weak.
-- Under 300ms: `large` is the ceiling, and most things are shorter. One change outlasts it, because it's light, not
-  motion: switching spaces between a light page and a dark one, the page leaving fades off the new one longer the
-  further apart they are in lightness (CIE L*), up to `spaceLightFade` (450ms) from black to white, soft at both
-  ends, so the light never strikes the eye (`PageCardView.SpacePeek.lightGap`). Pages alike in light change in
-  `large`. A switch begun before the light has settled lets it finish rather than jump (`carryLight`).
+- Under 300ms: `large` is the ceiling, and most things are shorter. Switching spaces, the page leaving fades off the
+  new one in `spaceFade` (200ms), whatever their colors: it only softens the cut. Drawn out between a dark page and a
+  light one, the dark one hung over the new page as a shade. A switch begun before the fade is done lets it finish
+  rather than jump (`carryLight`).
 - Exits are quicker than entrances.
 - Animate from where it came from: a popover grows out of its control, never from its middle or from nothing.
 - What you do many times an hour, from the keyboard most of all, is instant or nearly so.

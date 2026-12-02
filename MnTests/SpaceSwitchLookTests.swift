@@ -194,23 +194,11 @@ struct SpaceSwitchLookTests {
         #expect([MiniPlayerModel.Step.show(id), .pause(id), .end(id), .hide(id)].allSatisfy { $0.tab == id })
     }
 
-    /// How far apart two pages are in lightness, as the eye sees it: black and white the whole way, a page and itself
-    /// none, and two dark grays hardly any, whatever their hue.
-    @Test func lightGapIsHowFarApartPagesLookInLightness() {
-        typealias Peek = PageCardView.SpacePeek
-        let black = NSColor.black.cgColor, white = NSColor.white.cgColor
-        #expect(abs(Peek.lightGap(black, white) - 1) < 0.01)
-        #expect(Peek.lightGap(white, white) == 0)
-        let darkBlue = NSColor(srgbRed: 0.08, green: 0.1, blue: 0.16, alpha: 1).cgColor
-        let darkGray = NSColor(srgbRed: 0.1, green: 0.1, blue: 0.1, alpha: 1).cgColor
-        #expect(Peek.lightGap(darkBlue, darkGray) < 0.08)
-        // Unknown: alike, so nothing waits on it.
-        #expect(Peek.lightGap(nil, white) == 0)
-    }
-
-    /// A change of light may outlast `large`, but not so long it lags behind what you did.
-    @Test func farApartInLightTheChangeTakesLongerThanTheMove() {
-        #expect(Tokens.Motion.spaceLightFade > Tokens.Motion.large)
-        #expect(Tokens.Motion.spaceLightFade <= 0.5)
+    /// The page leaving only softens the cut: it's gone well inside the switch, whatever the two pages' colors, so a dark
+    /// page never hangs over a light one as a shade.
+    @Test func thePageLeavingFadesQuickly() {
+        #expect(Tokens.Motion.spaceFade < Tokens.Motion.large)
+        #expect(PageCardView.leavingFade(whole: Tokens.Motion.large) == Tokens.Motion.spaceFade)
+        #expect(PageCardView.leavingFade(whole: 0.1) == 0.1)
     }
 }
