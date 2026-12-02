@@ -28,9 +28,9 @@ enum MeaningSearch {
         #endif
     }
 
-    /// On unless turned off.
+    /// Off until turned on in Settings › AI Features.
     static var isOn: Bool {
-        get { defaults.object(forKey: key) as? Bool ?? true }
+        get { defaults.object(forKey: key) as? Bool ?? false }
         set {
             defaults.set(newValue, forKey: key)
             refresh()

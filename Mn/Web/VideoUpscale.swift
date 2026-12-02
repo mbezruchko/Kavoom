@@ -8,9 +8,9 @@ enum VideoUpscale {
     static var defaults: UserDefaults = .standard
     private static let key = "UpscalesVideos"
 
-    /// On unless turned off.
+    /// Off until turned on in Settings › AI Features.
     static var isOn: Bool {
-        get { defaults.object(forKey: key) as? Bool ?? true }
+        get { defaults.object(forKey: key) as? Bool ?? false }
         set {
             defaults.set(newValue, forKey: key)
             refreshAll()

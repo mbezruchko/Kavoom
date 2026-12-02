@@ -1047,3 +1047,24 @@ struct VideoUpscaleTests {
         #expect(context.evaluateScript("typeof window.__mnUpscale").toString() == "undefined")
     }
 }
+
+/// Settings › AI Features: searching history by meaning and upscaling videos are both off until you turn them on.
+@MainActor
+struct AIFeaturesDefaultTests {
+    @Test func offUntilTurnedOn() throws {
+        let suite = "AIFeaturesDefaultTests.\(UUID().uuidString)"
+        let fresh = try #require(UserDefaults(suiteName: suite))
+        defer { fresh.removePersistentDomain(forName: suite) }
+        let saved = (VideoUpscale.defaults, MeaningSearch.defaults)
+        defer { VideoUpscale.defaults = saved.0; MeaningSearch.defaults = saved.1 }
+        VideoUpscale.defaults = fresh
+        MeaningSearch.defaults = fresh
+        #expect(!VideoUpscale.isOn)
+        #expect(!MeaningSearch.isOn)
+        // Turned on, they stay on.
+        fresh.set(true, forKey: "UpscalesVideos")
+        fresh.set(true, forKey: "MeaningSearch")
+        #expect(VideoUpscale.isOn)
+        #expect(MeaningSearch.isOn)
+    }
+}
