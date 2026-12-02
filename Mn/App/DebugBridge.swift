@@ -2212,6 +2212,29 @@ enum DebugBridge {
             // slowmo <factor>: every animation in the window runs that many times slower, to film and judge it.
             let factor = max(1, Float(arg) ?? 1)
             controller.window?.contentView?.layer?.speed = 1 / factor
+        case "switchlog":
+            // switchlog <path> [ms]: per frame (default 3000 ms), what lies on the page's card, bottom to top, and how
+            // strongly each shows (`PageCardView.debugFace`), with the card's own strength and the panes a switch left.
+            let f = arg.split(separator: " ").map(String.init)
+            guard let path = f.first else { break }
+            let root = controller.root, start = CACurrentMediaTime(), length = (f.count > 1 ? Double(f[1]) : nil) ?? 3000
+            var lines: [String] = []
+            switchLogTimer?.invalidate()
+            let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { _ in
+                MainActor.assumeIsolated {
+                    let ms = (CACurrentMediaTime() - start) * 1000
+                    let card = (root.card.layer?.presentation() ?? root.card.layer)?.opacity ?? 1
+                    let left = root.subviews.compactMap { $0 as? BrowserRootView.LeavingPanes }
+                        .map { String(format: "%.2f", ($0.layer?.presentation() ?? $0.layer)?.opacity ?? 1) + "[\($0.subviews.count)]" }
+                    lines.append(String(format: "%7.1f card@%.2f ", ms, card) + root.card.debugFace + (left.isEmpty ? "" : " leftpanes=" + left.joined(separator: ",")))
+                    guard ms >= length else { return }
+                    switchLogTimer?.invalidate()
+                    switchLogTimer = nil
+                    try? lines.joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
+                }
+            }
+            switchLogTimer = timer
+            RunLoop.main.add(timer, forMode: .common)
         case "motionlog":
             // motionlog <path> [ms]: logs each panel, sheet and scrim's on-screen opacity, scale and offset per frame
             // (default 3000 ms).
@@ -3534,6 +3557,7 @@ enum DebugBridge {
         RunLoop.main.add(timer, forMode: .common)
     }
     private static var motionTimer: Timer?
+    private static var switchLogTimer: Timer?
 
     @available(macOS 15.4, *)
     static func extensionTest(_ id: String, page: URL, in controller: BrowserWindowController) async {

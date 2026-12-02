@@ -214,4 +214,106 @@ struct SpaceSwitchLookTests {
         #expect(PageCardView.leavingFade(whole: Tokens.Motion.large) == Tokens.Motion.spaceFade)
         #expect(PageCardView.leavingFade(whole: 0.1) == 0.1)
     }
+
+    // MARK: The empty page in a switch
+
+    /// A card with the space's empty page under it, shown, in `ground`.
+    private func emptyCard(_ ground: NSColor) -> (card: PageCardView, empty: EmptyPageBackdrop) {
+        let card = PageCardView(frame: NSRect(x: 0, y: 0, width: 1000, height: 700))
+        let empty = EmptyPageBackdrop()
+        card.setBackdrop(empty)
+        empty.show(ground: ground, picture: nil, animated: false)
+        card.layoutSubtreeIfNeeded()
+        return (card, empty)
+    }
+
+    /// What lies over the empty page on the card's face, bottom to top.
+    private func above(_ empty: EmptyPageBackdrop) -> [NSView] {
+        Array(empty.superview?.subviews.drop { $0 !== empty }.dropFirst() ?? [])
+    }
+
+    /// A still of the empty page: a view with the wordmark's picture on it.
+    private func isStill(_ view: NSView) -> Bool {
+        view.subviews.contains { $0 is NSImageView && $0.frame.size == EmptySpaceMark.size }
+    }
+
+    /// The wordmark is part of the empty page, in the middle of what's below the bar, so the two come and go as one
+    /// page: on the window over the card, it faded on its own over the page a switch brought.
+    @Test func theWordmarkIsOnTheEmptyPage() {
+        let (card, empty) = emptyCard(.systemPink)
+        empty.top = 40
+        empty.layoutSubtreeIfNeeded()
+        #expect(empty.mark.superview === empty)
+        #expect(empty.mark.frame == EmptySpaceMark.frame(in: NSRect(x: 0, y: 40, width: 1000, height: 660), flipped: true))
+        _ = card
+    }
+
+    /// Leaving the empty page for a page, the empty page goes off it as a page you leave does: a still of it as it was
+    /// as the switch began (its color, its wordmark), fading over the page, while the live one is free to change.
+    @Test func theEmptyPageGoesOffThePageASwitchBrings() throws {
+        let (card, empty) = emptyCard(.systemPink)
+        card.spaceSwitch = PageCardView.SpaceSwitch(direction: 1, curve: Tokens.Motion.spaceSwitch)
+        card.emptyPageLeaves()
+        // The next space's look reaches the empty page, which the window then hides under the page.
+        empty.show(ground: .systemTeal, picture: nil, animated: false)
+        empty.alphaValue = 0
+        let tab = Tab(url: nil, spaceID: UUID())
+        defer { tab.close() }
+        card.show(tab.ensureWebView())
+        let going = try #require(above(empty).first { $0.subviews.contains(where: isStill) })
+        #expect(rgba(going.layer?.backgroundColor) == rgba(NSColor.systemPink.cgColor))
+        #expect(going.layer?.animation(forKey: "space.opacity") != nil)
+        card.landSwitch()
+        #expect(!above(empty).contains { $0.subviews.contains(where: isStill) })
+    }
+
+    /// Leaving a page for the empty page, the page goes off it as it would off another page, rather than at once:
+    /// the empty page is there whole under it from the start.
+    @Test func aPageGoesOffTheEmptyPageASwitchBrings() throws {
+        let (card, empty) = emptyCard(.systemPink)
+        let tab = Tab(url: nil, spaceID: UUID())
+        defer { tab.close() }
+        card.show(tab.ensureWebView())
+        let holder = try #require(tab.pageHolder)
+        card.spaceSwitch = PageCardView.SpaceSwitch(direction: -1, curve: Tokens.Motion.spaceSwitch)
+        card.show(nil)
+        let going = try #require(holder.superview)
+        #expect(above(empty).contains { $0 === going })
+        #expect(going.layer?.animation(forKey: "space.opacity") != nil)
+        card.landSwitch()
+        #expect(holder.superview == nil)
+    }
+
+    /// Mid-swipe from the empty page, it goes off the other space's page as far as the fingers have come, as a page
+    /// would; called off, it's itself again, nothing left over it.
+    @Test func aSwipeTakesTheEmptyPageOffAsAPage() throws {
+        let (card, empty) = emptyCard(.systemPink)
+        card.peekSpace(direction: 1, share: 0.25, picture: nil, ground: .systemTeal)
+        let still = try #require(above(empty).first(where: isStill))
+        #expect(still.layer?.opacity == PageCardView.SpacePeek.look(at: 0.25, onward: true).leaving.opacity)
+        // Over the other space's picture.
+        let peek = try #require(above(empty).firstIndex { $0 is PageCardView.PeekPicture })
+        #expect(above(empty).firstIndex(of: still).map { $0 > peek } == true)
+        card.endPeek(animated: false)
+        #expect(!above(empty).contains(where: isStill))
+    }
+
+    /// Mid-swipe toward a space with no page, its empty page comes with its wordmark on it, as it will be.
+    @Test func aSwipeTowardAnEmptySpaceShowsItsWordmark() throws {
+        let card = PageCardView(frame: NSRect(x: 0, y: 0, width: 1000, height: 700))
+        card.peekSpace(direction: 1, share: 0.25, picture: nil, ground: .systemTeal, comesEmpty: true)
+        let peek = try #require(card.firstSubview(of: PageCardView.PeekPicture.self))
+        #expect(peek.mark != nil)
+        card.endPeek(animated: false)
+    }
+}
+
+private extension NSView {
+    func firstSubview<T: NSView>(of type: T.Type) -> T? {
+        for view in subviews {
+            if let match = view as? T { return match }
+            if let match = view.firstSubview(of: type) { return match }
+        }
+        return nil
+    }
 }

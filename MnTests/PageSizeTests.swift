@@ -163,9 +163,8 @@ struct PageSizeTests {
 
     @Test func aSwipeLeavesTheEmptyPageInItsSpacesColor() {
         let card = PageCardView(frame: NSRect(x: 0, y: 0, width: 1000, height: 700))
-        let backdrop = NSView()
-        backdrop.wantsLayer = true
-        backdrop.layer?.backgroundColor = NSColor.systemPink.cgColor
+        let backdrop = EmptyPageBackdrop()
+        backdrop.show(ground: .systemPink, picture: nil, animated: false)
         card.setBackdrop(backdrop)
         card.peekSpace(direction: 1, share: 0.5, picture: nil, ground: .systemTeal)
         card.endPeek(animated: false)

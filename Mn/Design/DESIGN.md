@@ -659,7 +659,9 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   color a few steps lighter by day, deep and calm at night), with the wordmark engraved in its middle. White, grays,
   black and private windows keep the plain card. A picture chosen in the space's editor (Background) fills the card
   instead, aspect fill and centered, read only while the page is empty; on it the wordmark is laid on in white with
-  one soft shadow (`Color.markOnPicture`), since an engraving can't read over every picture.
+  one soft shadow (`Color.markOnPicture`), since an engraving can't read over every picture. Wash, picture and
+  wordmark are one page, and a switch between spaces treats it as one: it goes off the next space's page, or is
+  there whole under the page you leave, as a page is; the wordmark never shows on its own over another page.
 - **Built-in pages** (History, Settings, Passwords): one plain `Color.surface` (the column of places in Passwords in a
   light tint of their window's space, `Brand.Theme.for(view).wash`), `PageTitleView` (wordmark, hairline, title) at
   the top left, `PageHeader` with search and actions at the right, `ListItem` for a column of places, quiet rows.

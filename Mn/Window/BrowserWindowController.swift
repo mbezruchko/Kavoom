@@ -448,6 +448,9 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         let newIndex = spaces.firstIndex { $0.id == tabManager.currentSpaceID } ?? 0
         // Only a drag needs a picture of the list: otherwise the old list itself slides away.
         let snapshot = sidebar.list.isDragging ? sidebar.listSnapshot() : nil
+        // The empty page you leave for a page goes off it as a page does: kept as it looks now, before the next
+        // space's look reaches it (`applySpaceColor`).
+        if newIndex != oldIndex, old != nil, root.isEmpty, tabManager.selectedTab != nil { root.card.emptyPageLeaves() }
         #if DEBUG
         var marks: [(String, CFTimeInterval)] = [("start", CACurrentMediaTime())]
         func mark(_ name: String) { marks.append((name, CACurrentMediaTime())) }
@@ -862,7 +865,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
                 let panes = tab.map { tabManager.panes(of: $0) } ?? []
                 let pages = panes.isEmpty ? [(picture: NSImage?.none, ground: EmptyPage.ground(for: next, isPrivate: false))]
                     : panes.map { (picture: $0.snapshot, ground: $0.pageColor ?? Tokens.Color.cardBackground) }
-                root.peekPanes(toward: id, pages: pages, shape: panes.count == pair?.count ? pair?.shape : nil, share: share)
+                root.peekPanes(toward: id, pages: pages, shape: panes.count == pair?.count ? pair?.shape : nil, share: share,
+                               comesEmpty: panes.isEmpty)
                 root.topBar.peekPage(url: nil, share: 0)
                 miniPlayer.followSwipe(toward: nil, share: 0)
                 swipeLookShare = nil
@@ -874,7 +878,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
                     root.card.endPeek(animated: false)
                 } else {
                     root.card.peekSpace(direction: CGFloat(way.signum()), share: share, picture: tab?.snapshot,
-                                        ground: tab?.pageColor ?? EmptyPage.ground(for: next, isPrivate: false))
+                                        ground: tab?.pageColor ?? EmptyPage.ground(for: next, isPrivate: false), comesEmpty: tab == nil)
                 }
                 root.topBar.peekPage(url: tab?.url, share: share)
                 miniPlayer.followSwipe(toward: tab, share: share)
@@ -890,9 +894,11 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         root.sidebarContainer.seeThrough = Self.sidebarSeeThrough(space) * (1 - t) + Self.sidebarSeeThrough(next) * t
         root.sidebarContainer.glassTint = (space.glassTint ?? GlassTint.standard) * (1 - t) + (next.glassTint ?? GlassTint.standard) * t
         let pageHere = tabManager.selectedTab?.pageColor ?? EmptyPage.ground(for: space, isPrivate: false)
-        let pageThere = tabManager.selectedTab(in: id)?.pageColor ?? EmptyPage.ground(for: next, isPrivate: false)
+        let tabThere = tabManager.selectedTab(in: id)
+        let pageThere = tabThere?.pageColor ?? EmptyPage.ground(for: next, isPrivate: false)
         root.sidebarContainer.pageUnder = SpaceInfo.mix(pageHere, pageThere, by: share)
-        root.showEmptyPage(of: space, toward: next, share: share)
+        // Toward a page, the empty page here goes off it as a page would (`PageCardView.peekSpace`), in its own color.
+        root.showEmptyPage(of: space, toward: next, share: tabThere == nil ? share : 0)
         // A new tab's page and the bar on it too, the whole way.
         root.card.setNewTabGround(SpaceInfo.mix(EmptyPage.ground(for: space, isPrivate: false), EmptyPage.ground(for: next, isPrivate: false), by: share), animated: false)
         paintTopBar()

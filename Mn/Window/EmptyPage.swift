@@ -118,19 +118,23 @@ nonisolated enum SpaceBackground {
     }
 }
 
-/// Empty page background on the page card (`PageCardView.setBackdrop`): the space tint, or its picture centered to
-/// fill. The picture is decoded only while empty (`isActive`) and released when a page opens.
+/// The empty page on the page card (`PageCardView.setBackdrop`), under where a page would be: the space tint, or its
+/// picture centered to fill, with the wordmark (`EmptySpaceMark`) in the middle of the page, under the bar above it.
+/// One page, the three together: it comes and goes as a page does, never its wordmark over another page. The
+/// picture is decoded only while empty (`isActive`) and released when a page opens.
 final class EmptyPageBackdrop: NSView {
     private let picture = CALayer()
+    let mark = EmptySpaceMark()
     private(set) var ground: NSColor = Tokens.Color.cardBackground
     /// Stored picture name, shown while active.
     private(set) var pictureName: String?
     /// Decoded picture, kept only while empty.
     private var decoded: (name: String, image: CGImage)?
     private var loads = 0
-    /// Called when a picture appears or goes, so content adapts (`EmptySpaceMark.onPicture`).
-    var onPictureChange: ((Bool) -> Void)?
     var showsPicture: Bool { picture.contents != nil }
+    /// Where the page starts, under the card's band (the bar above the page): the wordmark is in the middle of what's
+    /// below.
+    var top: CGFloat = 0 { didSet { if top != oldValue { needsLayout = true } } }
 
     var isActive = false {
         didSet {
@@ -147,6 +151,7 @@ final class EmptyPageBackdrop: NSView {
         picture.masksToBounds = true
         picture.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
         layer?.addSublayer(picture)
+        addSubview(mark)
         setAccessibilityElement(false)
         paint()
     }
@@ -156,9 +161,46 @@ final class EmptyPageBackdrop: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); paint() }
 
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        needsLayout = true
+    }
+
     override func layout() {
         super.layout()
         Tokens.Motion.withoutAnimation { picture.frame = bounds }
+        let page = NSRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top))
+        let place = EmptySpaceMark.frame(in: page, flipped: isFlipped)
+        if mark.frame != place { mark.frame = place }
+    }
+
+    /// This page as it looks now, standing still: its ground, picture and wordmark, for a switch between spaces to take
+    /// off the next space's page as it does a page you leave, while this one is free to take the next space's look.
+    func still() -> NSView {
+        layoutSubtreeIfNeeded()
+        let view = FlippedView(frame: bounds)
+        view.wantsLayer = true
+        Tokens.Motion.withoutAnimation {
+            guard let layer = view.layer else { return }
+            layer.backgroundColor = (self.layer?.presentation() ?? self.layer)?.backgroundColor
+            layer.masksToBounds = true
+            if let contents = picture.contents {
+                let copy = CALayer()
+                copy.contents = contents
+                copy.contentsGravity = picture.contentsGravity
+                copy.contentsScale = picture.contentsScale
+                copy.masksToBounds = true
+                copy.frame = picture.frame
+                layer.addSublayer(copy)
+            }
+        }
+        if let image = mark.picture() {
+            let still = NSImageView(frame: mark.frame)
+            still.image = image
+            still.imageScaling = .scaleAxesIndependently
+            view.addSubview(still)
+        }
+        return view
     }
 
     /// Sets the background and picture, animated over `Motion.large` like the frame color when `animated`.
@@ -217,6 +259,6 @@ final class EmptyPageBackdrop: NSView {
             picture.add(fade, forKey: "picture")
         }
         picture.contents = image
-        if had != (image != nil) { onPictureChange?(image != nil) }
+        mark.onPicture = image != nil
     }
 }

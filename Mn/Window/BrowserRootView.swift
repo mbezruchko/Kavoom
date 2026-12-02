@@ -305,9 +305,9 @@ final class BrowserRootView: SpaceFrameView {
     let sidebarContainer: SidebarContainer
     let card = PageCardView()
     /// With no tab open, the page card stays, empty, its own color apart from the sidebar's, with the wordmark on
-    /// it (#210): the window still reads as a sidebar and a page, as it does with a page open.
-    let emptyHint = EmptySpaceMark()
-    /// Behind the wordmark: the space's tint or picture (`EmptyPage`). Only read while empty.
+    /// it (#210): the window still reads as a sidebar and a page, as it does with a page open. The space's tint or
+    /// picture and the wordmark are one page on the card (`EmptyPageBackdrop`), under where a page would be. Only
+    /// read while empty.
     let emptyBackdrop = EmptyPageBackdrop()
     /// Under the wordmark, the command bar's field at rest, as on a new tab's page (`NewTabPageView`): the window with
     /// no tab is that page too. A click anywhere on the page opens the bar there.
@@ -325,25 +325,30 @@ final class BrowserRootView: SpaceFrameView {
             needsLayout = true
             emptyBackdrop.isActive = isEmpty
             emptyField.isHidden = !isEmpty || !NewTabPageView.isOn
-            // Animate in-place changes; a new or restored window shows it immediately.
-            guard window?.isVisible == true else {
-                emptyHint.alphaValue = isEmpty ? 1 : 0
-                emptyBackdrop.alphaValue = isEmpty ? 1 : 0
+            // Animate in-place changes; a new or restored window shows it immediately. So does a switch between
+            // spaces: as with a page, the next space's empty page is there whole from the start and the page you
+            // leave goes off it, and the empty page you leave goes off the next page as a still of itself
+            // (`PageCardView.emptyPageLeaves`), never this one fading on its own under the page that came.
+            guard window?.isVisible == true, !card.isSwitchingSpaces else {
+                Tokens.Motion.withoutAnimation {
+                    emptyBackdrop.layer?.removeAnimation(forKey: "opacity")
+                    emptyBackdrop.alphaValue = isEmpty ? 1 : 0
+                }
                 return
             }
             Tokens.Motion.animate(Tokens.Motion.change) {
-                self.emptyHint.animator().alphaValue = self.isEmpty ? 1 : 0
                 self.emptyBackdrop.animator().alphaValue = self.isEmpty ? 1 : 0
             }
         }
     }
 
-    /// Shows `space`'s empty page tint and picture; none in a private window.
+    /// Shows `space`'s empty page tint and picture; none in a private window. Changes only on screen: one out of
+    /// sight (a page shows) simply takes the space's, to be there whole if a switch brings it.
     func showEmptyPage(of space: SpaceInfo, isPrivate: Bool, animated: Bool) {
         // Use the library's copy: one being edited is a snapshot from when the editor opened.
         let kept = Library.shared.space(space.id) ?? space
         emptyBackdrop.show(ground: EmptyPage.ground(for: space, isPrivate: isPrivate),
-                           picture: EmptyPage.picture(for: kept, isPrivate: isPrivate), animated: animated && window?.isVisible == true)
+                           picture: EmptyPage.picture(for: kept, isPrivate: isPrivate), animated: animated && isEmpty && window?.isVisible == true)
         if isEmpty { topBar.pageColor = paintsTopBar ? barColor : nil }
     }
 
@@ -669,8 +674,10 @@ final class BrowserRootView: SpaceFrameView {
     private var panesPeek: (space: UUID, view: NSView, cards: [PageCardView], leaving: Float)?
 
     /// The look `share` of the way to space `space`, its pages `pages` (each its picture and color) laid out as
-    /// `shape`. A share of nothing calls it off.
-    func peekPanes(toward space: UUID, pages: [(picture: NSImage?, ground: NSColor)], shape: TileShape?, share: CGFloat) {
+    /// `shape`. A share of nothing calls it off. `comesEmpty`: that space has no page, and its empty page comes, its
+    /// wordmark on it.
+    func peekPanes(toward space: UUID, pages: [(picture: NSImage?, ground: NSColor)], shape: TileShape?, share: CGFloat,
+                   comesEmpty: Bool = false) {
         guard share > 0, !Tokens.Motion.reduceMotion, leavingPanes == nil,
               let bottom = subviews.first(where: { view in paneCards.contains { $0 === view } }) else { endPanesPeek(animated: true); return }
         let view: NSView
@@ -687,6 +694,7 @@ final class BrowserRootView: SpaceFrameView {
                 let pane = PageCardView.PeekPicture(frame: place.card)
                 pane.top = place.top
                 pane.show(page.picture, colorSpace: colorSpace)
+                if comesEmpty { pane.mark = EmptySpaceMark.picture(in: effectiveAppearance) }
                 Tokens.Motion.withoutAnimation {
                     pane.layer?.backgroundColor = page.ground.cgColor
                     pane.layer?.cornerRadius = Tokens.Radius.card
@@ -890,12 +898,9 @@ final class BrowserRootView: SpaceFrameView {
         addSubview(card)
         sidePanel.isHidden = true
         addSubview(sidePanel)
-        emptyHint.alphaValue = 0
-        addSubview(emptyHint)
         addSubview(emptyField)
         emptyBackdrop.alphaValue = 0
         card.setBackdrop(emptyBackdrop)
-        emptyBackdrop.onPictureChange = { [weak self] shown in self?.emptyHint.onPicture = shown }
         for extra in extraCards {
             extra.isHidden = true
             addSubview(extra)
@@ -1198,17 +1203,6 @@ final class BrowserRootView: SpaceFrameView {
         return (left, right)
     }
 
-    /// The wordmark just above the middle of the page, where the command bar's field sits (as on a new tab's page).
-    private static func markFrame(in page: NSRect, flipped: Bool) -> NSRect {
-        let size = EmptySpaceMark.size
-        guard NewTabPageView.isOn else {
-            return NSRect(x: round(page.midX - size.width / 2), y: round(page.midY - size.height / 2), width: size.width, height: size.height)
-        }
-        let gap = Tokens.Metric.commandBarFieldHeight / 2 + Tokens.Space.x6 - EmptySpaceMark.margin
-        let y = flipped ? page.midY - gap - size.height : page.midY + gap
-        return NSRect(x: round(page.midX - size.width / 2), y: round(y), width: size.width, height: size.height)
-    }
-
     /// Every pane is a card of its own with all four corners at one radius, whichever window edge, gap, bar or other
     /// pane it meets, in every layout and in full screen, as a page alone is (DESIGN.md › Page): squaring the ones on
     /// the window's edge left a split's panes with corners that didn't match, square where the window doesn't round
@@ -1278,7 +1272,6 @@ final class BrowserRootView: SpaceFrameView {
 
     private func layoutCards() {
         let frames = tileFrames
-        emptyHint.frame = Self.markFrame(in: frames[0], flipped: isFlipped)
         emptyField.frame = frames[0]
         emptyField.placeField(in: NSRect(origin: .zero, size: frames[0].size))
         paneCards.forEach { $0.isEdgeToEdge = isEdgeToEdge }
@@ -1688,7 +1681,6 @@ final class BrowserRootView: SpaceFrameView {
         Tokens.Motion.animate(curve, evenFromKeyboard: true, moves: true, {
             if self.topBarSlideFrame == nil, self.showsTopBar { self.topBar.animator().frame = self.topBarFrame }
             if self.sidebarHeldUnder != nil { self.sidebarContainer.animator().alphaValue = visible ? 1 : 0 }
-            self.emptyHint.animator().frame = Self.markFrame(in: frames[0], flipped: self.isFlipped)
         }, completion: {
             self.leavesDocked = false
             // Not if another slide took over meanwhile: that one ends it.
@@ -1716,7 +1708,7 @@ final class BrowserRootView: SpaceFrameView {
         guard onRight != sidebarOnRight else { return }
         if sidebarRevealed { reveal(false) }
         let oldSidebar = sidebarContainer.frame
-        let oldCards = paneCards.map(\.frame), oldHint = emptyHint.frame
+        let oldCards = paneCards.map(\.frame)
         let oldBar = topBar.frame, oldControls = topBar.controlPositions
         topBarSlides += 1
         let slide = topBarSlides
@@ -1735,14 +1727,12 @@ final class BrowserRootView: SpaceFrameView {
             placeTopBar()
             topBar.slideControls(from: oldControls, curve: curve)
         }
-        let cards = paneCards, frames = cards.map(\.frame), hint = emptyHint.frame
+        let cards = paneCards, frames = cards.map(\.frame)
         Tokens.Motion.withoutAnimation {
             for (card, old) in zip(cards, oldCards) where !card.isHidden && !old.isEmpty { card.frame = old }
-            emptyHint.frame = oldHint
         }
         Tokens.Motion.animate(curve, evenFromKeyboard: true, moves: true, {
             for (card, frame) in zip(cards, frames) where !card.isHidden { card.animator().frame = frame }
-            self.emptyHint.animator().frame = hint
         }, completion: {
             if self.topBarSlideFrame != nil, self.topBarSlides == slide { self.topBarSlideFrame = nil }
             self.needsLayout = true
@@ -2394,6 +2384,33 @@ final class EmptySpaceMark: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
     override func layout() { super.layout(); needsDisplay = true }
+
+    /// Where the wordmark goes on a page with no tab, `page` in its view's terms: in the middle, or with a new tab's
+    /// page on, just above where the command bar's field sits there.
+    static func frame(in page: NSRect, flipped: Bool) -> NSRect {
+        guard NewTabPageView.isOn else {
+            return NSRect(x: round(page.midX - size.width / 2), y: round(page.midY - size.height / 2), width: size.width, height: size.height)
+        }
+        let gap = Tokens.Metric.commandBarFieldHeight / 2 + Tokens.Space.x6 - margin
+        let y = flipped ? page.midY - gap - size.height : page.midY + gap
+        return NSRect(x: round(page.midX - size.width / 2), y: round(y), width: size.width, height: size.height)
+    }
+
+    /// The wordmark as it's drawn now, as a picture, for a switch between spaces to take with the page it's on.
+    func picture() -> NSImage? {
+        guard bounds.width > 0, bounds.height > 0, let rep = bitmapImageRepForCachingDisplay(in: bounds) else { return nil }
+        cacheDisplay(in: bounds, to: rep)
+        let image = NSImage(size: bounds.size)
+        image.addRepresentation(rep)
+        return image
+    }
+
+    /// The engraved wordmark (not the one for a picture) in `appearance`, for another space's empty page mid-swipe.
+    static func picture(in appearance: NSAppearance) -> NSImage? {
+        let mark = EmptySpaceMark(frame: NSRect(origin: .zero, size: size))
+        mark.appearance = appearance
+        return mark.picture()
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }

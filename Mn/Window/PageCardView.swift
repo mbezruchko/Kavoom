@@ -371,6 +371,27 @@ final class PageCardView: NSView {
             surface.layer?.allowsEdgeAntialiasing = !off.contains("aa")
         }
     }
+
+    /// Debug (`switchlog`): what lies on the card's face now, bottom to top, each with how strongly it shows on screen
+    /// (`empty`: the space's empty page; `still`: a still of it; `peek`: a swipe's picture, `+mark` with a wordmark).
+    var debugFace: String {
+        func name(_ view: NSView) -> String {
+            if view === clip { return "clip" + (clip.layer?.backgroundColor.map { String(format: "(bg %.2f)", $0.alpha) } ?? "") }
+            if view === backdrop { return "empty" }
+            if view === peekVeil { return "veil" }
+            if let peek = view as? PeekPicture { return peek.mark != nil ? "peek+mark" : "peek" }
+            if view is PageHolder { return "page" }
+            if view.subviews.contains(where: { $0 is NSImageView && $0.frame.size == EmptySpaceMark.size }) { return "still" }
+            return String(describing: type(of: view))
+        }
+        func shown(_ view: NSView) -> String {
+            String(format: "%.2f", view.isHidden ? 0 : (view.layer?.presentation() ?? view.layer)?.opacity ?? 1)
+        }
+        return surface.subviews.map { view in
+            let inner = view === backdrop ? [] : view.subviews.filter { !($0 is WarmRoom || $0 is NSImageView) && !$0.isHidden }
+            return "\(name(view))@\(shown(view))" + (inner.isEmpty ? "" : "[" + inner.map { "\(name($0))@\(shown($0))" }.joined(separator: ",") + "]")
+        }.joined(separator: " ")
+    }
     #endif
 
     /// Squares the corners off (or rounds them back) over `duration`, in step with the sidebar sliding away or back.
@@ -597,15 +618,48 @@ final class PageCardView: NSView {
         }
     }
 
-    /// Empty page background (`EmptyPageBackdrop`), placed on the surface under the page so it shares the card's shape
-    /// and moves with it.
-    func setBackdrop(_ backdrop: NSView) {
+    /// The space's empty page (`EmptyPageBackdrop`), placed on the surface under the page so it shares the card's shape
+    /// and moves with it. Shown while the card has no page.
+    func setBackdrop(_ backdrop: EmptyPageBackdrop) {
+        self.backdrop = backdrop
         backdrop.frame = surface.bounds
         backdrop.autoresizingMask = [.width, .height]
         surface.addSubview(backdrop, positioned: .below, relativeTo: clip)
     }
 
     override var isFlipped: Bool { true }
+
+    private weak var backdrop: EmptyPageBackdrop?
+
+    /// The card shows the space's empty page: no page on it, and the empty page under where one would be.
+    private var showsEmptyPage: Bool {
+        guard webView == nil, let backdrop, backdrop.superview === surface else { return false }
+        return !backdrop.isHidden && backdrop.alphaValue > 0
+    }
+
+    /// The empty page this card showed as a switch between spaces began, as a still of itself (`EmptyPageBackdrop
+    /// .still`): it goes off the next space's page as a page you leave does (`show`, `leaving`), while the empty page
+    /// itself goes, or takes the next space's look, at once under it. For that switch only.
+    private var emptyLeaving: NSView?
+
+    /// A switch between spaces starts: the empty page on this card, if it shows one, is kept as it looks now to go
+    /// with it, before the next space's look reaches it.
+    func emptyPageLeaves() {
+        // A swipe has one already, on screen (`peekSpace`).
+        guard spacePeek?.empty == nil, let still = stillOfEmptyPage() else { return }
+        emptyLeaving = still
+        DispatchQueue.main.async { [weak self, weak still] in
+            if let self, self.emptyLeaving === still { self.emptyLeaving = nil }
+        }
+    }
+
+    /// The empty page this card shows, as a still of itself over the whole card; nil if it shows none.
+    private func stillOfEmptyPage() -> NSView? {
+        guard showsEmptyPage, let backdrop, backdrop.bounds.width > 0, backdrop.bounds.height > 0 else { return nil }
+        let still = backdrop.still()
+        still.frame = surface.bounds
+        return still
+    }
 
     /// Around the surface, for the length of a move: the corners turning square or round again (`turnCorners`).
     private let turning = FlippedView()
@@ -630,6 +684,7 @@ final class PageCardView: NSView {
             turning.frame = bounds
             surface.frame = bounds
             clip.frame = bounds
+            backdrop?.top = contentTop
             // The clip isn't flipped: the band and then the header are at its top edge, the page fills the rest below.
             if !liftsHeader {
                 let height = header.stripHeight
@@ -848,10 +903,14 @@ final class PageCardView: NSView {
     /// This card as it looks now, to go with a switch between spaces that changes the panes (`BrowserRootView
     /// .leavePanes`): its ground, shape and edge, its strip as a picture, and its page itself, live, where it is. The
     /// card is left without the page, for the one the switch brings; the page fills its place again wherever it's
-    /// shown next. Nil for a card not on screen. What covers a page here (a PDF, Reader, a new tab's page, a page
-    /// another window shows) isn't taken: the card leaves as its color.
+    /// shown next. With no page, the space's empty page as it was (`emptyPageLeaves`). Nil for a card not on screen.
+    /// What covers a page here (a PDF, Reader, a new tab's page, a page another window shows) isn't taken: the card
+    /// leaves as its color.
     func leaving() -> NSView? {
-        guard webView != nil, !isHidden, alphaValue > 0, superview != nil, bounds.width > 0, bounds.height > 0 else { return nil }
+        // With no page, the space's empty page goes as its still, as it was before the next space's look came.
+        let empty = webView == nil ? emptyLeaving ?? stillOfEmptyPage() : nil
+        emptyLeaving = nil
+        guard webView != nil || empty != nil, !isHidden, alphaValue > 0, superview != nil, bounds.width > 0, bounds.height > 0 else { return nil }
         landSwitch()
         endCover()
         let view = FlippedView(frame: frame)
@@ -865,6 +924,11 @@ final class PageCardView: NSView {
             layer.masksToBounds = true
             layer.borderWidth = edge.borderWidth
             layer.borderColor = edge.borderColor
+        }
+        if let empty {
+            empty.frame = view.bounds
+            empty.autoresizingMask = [.width, .height]
+            view.addSubview(empty)
         }
         if let holder, holder.superview === clip, document == nil, overlay == nil, elsewhere == nil, !showsNewTabPage,
            cover == nil {
@@ -935,14 +999,30 @@ final class PageCardView: NSView {
     ///
     /// After a swipe that already took it `progress` of the way (`peekSpace`), it carries on from there: what's left of
     /// it, from where the page and the picture of the new one had got to, the live page in the picture's place.
+    ///
+    /// The space's empty page goes the same way, as a still of itself (`empty`), and comes the same way: there whole
+    /// under the page you leave (`old`, with no page to come), which goes off it.
     @discardableResult
     private func slideSpaces(from old: PageHolder?, _ slide: SpaceSwitch, progress: CGFloat = 0,
-                             ground: CGColor? = nil, leavingWebView: WKWebView? = nil) -> (NSView) -> Void {
+                             ground: CGColor? = nil, leavingWebView: WKWebView? = nil, empty: NSView? = nil) -> (NSView) -> Void {
         // The whole card, the band under the bar too, in the old page's color: the bar goes with the page. A page
         // already taken elsewhere (its tab shown in another window) leaves its color to go alone.
         let container = FlippedView(frame: surface.bounds)
         container.wantsLayer = true
         container.layer?.backgroundColor = ground
+        if let empty {
+            // Its ground is the color the switch carries on with if another one lands it early (`carryLight`): on
+            // the container alone, not twice over where the window's glass shows through it.
+            Tokens.Motion.withoutAnimation {
+                empty.layer?.removeAllAnimations()
+                empty.layer?.opacity = 1
+                container.layer?.backgroundColor = empty.layer?.backgroundColor
+                empty.layer?.backgroundColor = nil
+            }
+            empty.frame = container.bounds
+            empty.autoresizingMask = [.width, .height]
+            container.addSubview(empty)
+        }
         if let page = old {
             let place = surface.convert(page.frame, from: clip)
             page.removeFromSuperview()
@@ -1316,7 +1396,8 @@ final class PageCardView: NSView {
     /// window's color do: the page lifts (going on) and goes, and a picture of the other space's page comes in
     /// its place, all `share` of the way through the switch's own change. Letting go there, the switch carries on from
     /// it (`slideSpaces`); called off, the page comes back.
-    private var spacePeek: (direction: CGFloat, share: CGFloat, picture: PeekPicture)?
+    /// `empty`: going from the space's empty page, a still of it, going off the picture as a page does.
+    private var spacePeek: (direction: CGFloat, share: CGFloat, picture: PeekPicture, empty: NSView?)?
     /// The new page's color between the two meanwhile, for the dip in the switch's middle (`SpacePeek.veil`).
     private var peekVeil: NSView?
     /// The card's ground meanwhile: the other page's color, so the page fades into the color of the one coming, never
@@ -1334,6 +1415,23 @@ final class PageCardView: NSView {
         private weak var shown: NSImage?
         /// Where the page starts, under the card's band.
         var top: CGFloat = 0 { didSet { if top != oldValue { needsLayout = true } } }
+        /// Another space's empty page coming: its wordmark (`EmptySpaceMark.picture`), where it will be on it.
+        var mark: NSImage? {
+            didSet {
+                guard mark !== oldValue else { return }
+                Tokens.Motion.withoutAnimation {
+                    markLayer.contents = mark
+                    markLayer.contentsScale = window?.backingScaleFactor ?? 2
+                    if mark == nil { markLayer.removeFromSuperlayer() } else if markLayer.superlayer == nil { layer?.addSublayer(markLayer) }
+                }
+                needsLayout = true
+            }
+        }
+        private let markLayer: CALayer = {
+            let layer = CALayer()
+            layer.contentsGravity = .resize
+            return layer
+        }()
 
         override init(frame: NSRect) {
             super.init(frame: frame)
@@ -1387,6 +1485,10 @@ final class PageCardView: NSView {
         override func layout() {
             super.layout()
             Tokens.Motion.withoutAnimation {
+                if mark != nil {
+                    let page = NSRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top))
+                    markLayer.frame = EmptySpaceMark.frame(in: page, flipped: isFlipped)
+                }
                 guard let image = shown, image.size.width > 0 else { picture.frame = .zero; return }
                 picture.frame = NSRect(x: 0, y: top, width: bounds.width, height: round(bounds.width * image.size.height / image.size.width))
             }
@@ -1437,22 +1539,30 @@ final class PageCardView: NSView {
     }
 
     /// Shows the swipe `share` of the way to the space on that side (1: the next, -1: back), its page as `picture` on
-    /// its own color. A share of nothing calls it off.
-    func peekSpace(direction: CGFloat, share: CGFloat, picture: NSImage?, ground: NSColor) {
+    /// its own color. A share of nothing calls it off. `comesEmpty`: that space has no page, and its empty page comes,
+    /// its wordmark on it.
+    ///
+    /// The space's empty page here goes as a page does: a still of it (`EmptyPageBackdrop.still`) over the picture,
+    /// fading as the page would, for the switch to carry on with (`slideSpaces`).
+    func peekSpace(direction: CGFloat, share: CGFloat, picture: NSImage?, ground: NSColor, comesEmpty: Bool = false) {
         guard share > 0, direction != 0, !Tokens.Motion.reduceMotion, spaceSlide == nil else { endPeek(animated: true); return }
         let view: PeekPicture
+        let empty: NSView?
         if let peek = spacePeek, peek.direction == direction {
             view = peek.picture
+            empty = peek.empty
         } else {
             endPeek(animated: false)
             view = PeekPicture()
             surface.addSubview(view, positioned: .below, relativeTo: clip)
+            view.mark = comesEmpty ? EmptySpaceMark.picture(in: effectiveAppearance) : nil
+            empty = stillOfEmptyPage()
         }
         // The whole card, the band under the bar too, in the other page's color, its picture under the band.
         if view.frame != surface.bounds { view.frame = surface.bounds }
         view.top = contentTop
         view.show(picture, colorSpace: window?.colorSpace?.cgColorSpace)
-        spacePeek = (direction, share, view)
+        spacePeek = (direction, share, view, empty)
         let veil = peekVeil ?? {
             let veil = NSView()
             veil.wantsLayer = true
@@ -1461,6 +1571,11 @@ final class PageCardView: NSView {
         }()
         if veil.superview !== surface { surface.addSubview(veil, positioned: .below, relativeTo: clip) }
         if veil.frame != surface.bounds { veil.frame = surface.bounds }
+        // The empty page you're on, over both: it goes off them as the page would.
+        if let empty {
+            if empty.superview !== surface { surface.addSubview(empty, positioned: .below, relativeTo: clip) }
+            if empty.frame != surface.bounds { empty.frame = surface.bounds }
+        }
         let look = SpacePeek.look(at: share, onward: direction > 0)
         peekGround = ground
         peekInk = SpaceInfo.mix(showsNewTabPage ? newTabGround : self.ground, ground, by: min(max(share, 0), 1))
@@ -1473,6 +1588,7 @@ final class PageCardView: NSView {
             view.layer?.transform = scaledAboutMiddle(view, look.coming.scale)
             veil.layer?.backgroundColor = cgColor(ground)
             veil.layer?.opacity = SpacePeek.veil(at: share)
+            empty?.layer?.opacity = look.leaving.opacity
         }
     }
 
@@ -1490,6 +1606,7 @@ final class PageCardView: NSView {
         refreshGround()
         guard animated else {
             peek.picture.removeFromSuperview()
+            peek.empty?.removeFromSuperview()
             peekVeil?.removeFromSuperview()
             peekVeil = nil
             return
@@ -1519,16 +1636,27 @@ final class PageCardView: NSView {
             out.timingFunction = curve.timing
             veil.layer?.add(out, forKey: "peek.opacity")
         }
+        // The empty page you're on comes back as the page would, its still over itself until then.
+        if let empty = peek.empty, let shown = empty.layer?.opacity {
+            Tokens.Motion.withoutAnimation { empty.layer?.opacity = 1 }
+            let back = CABasicAnimation(keyPath: "opacity")
+            back.fromValue = shown
+            back.duration = length
+            back.timingFunction = curve.timing
+            empty.layer?.add(back, forKey: "peek.opacity")
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + length) {
             peek.picture.removeFromSuperview()
+            peek.empty?.removeFromSuperview()
             veil?.removeFromSuperview()
         }
     }
 
     /// The swipe let go on the other space: how far it had taken the switch, and its picture, for the switch to keep
-    /// under the live page until that has drawn.
-    private func takePeek(direction: CGFloat) -> (share: CGFloat, picture: PeekPicture?) {
-        guard let peek = spacePeek else { return (0, nil) }
+    /// under the live page until that has drawn; and the still of the empty page you were on, for it to go on taking
+    /// off.
+    private func takePeek(direction: CGFloat) -> (share: CGFloat, picture: PeekPicture?, empty: NSView?) {
+        guard let peek = spacePeek else { return (0, nil, nil) }
         spacePeek = nil
         peekGround = nil
         peekInk = nil
@@ -1540,8 +1668,12 @@ final class PageCardView: NSView {
             clip.layer?.opacity = 1
             holder?.layer?.transform = CATransform3DIdentity
         }
-        guard peek.direction == direction else { peek.picture.removeFromSuperview(); return (0, nil) }
-        return (peek.share, peek.picture)
+        guard peek.direction == direction else {
+            peek.picture.removeFromSuperview()
+            peek.empty?.removeFromSuperview()
+            return (0, nil, nil)
+        }
+        return (peek.share, peek.picture, peek.empty)
     }
 
     /// `view` at `scale` about its middle (its layer turns about its corner).
@@ -1602,6 +1734,8 @@ final class PageCardView: NSView {
         // A page again: remove the shown-elsewhere placeholder.
         if newWebView != nil, elsewhere != nil { showElsewhere(nil) }
         let slide = spaceSwitch
+        let emptyKept = emptyLeaving
+        emptyLeaving = nil
         spaceSwitch = nil
         endCover()
         // The old page's own color, behind it to the card's top, for it to go with in a switch.
@@ -1611,7 +1745,11 @@ final class PageCardView: NSView {
         let taken = slide.map { takePeek(direction: $0.direction) }
         let progress = taken?.share ?? 0
         if slide == nil { endPeek(animated: false) }
-        guard newWebView !== webView else { taken?.picture?.removeFromSuperview(); return }
+        guard newWebView !== webView else {
+            taken?.picture?.removeFromSuperview()
+            taken?.empty?.removeFromSuperview()
+            return
+        }
         // A switch still on screen lands before this one starts.
         landSpaceSlide(early: true)
         let old = webView, oldHolder = holder
@@ -1622,9 +1760,13 @@ final class PageCardView: NSView {
         let newHolder = owner?.pageHolder
         // Live in the swipe's picture already (`hostVideo`), drawn whole: it simply takes its place.
         let hosted = newHolder != nil && videoHost.map { newHolder?.superview === $0 } == true
+        // The space's empty page you were on goes with the switch as a page does: the swipe's still of it, or the one
+        // kept as the switch began (`emptyPageLeaves`).
+        let emptyGoing = slide != nil && old == nil && oldHolder == nil && newHolder != nil ? taken?.empty ?? emptyKept : nil
+        if let still = taken?.empty, still !== emptyGoing { still.removeFromSuperview() }
         // The page you were on goes with the switch, here still or already taken elsewhere (its tab shown in another
         // window). Its video going into the mini player waits for the switch to land (`afterSwitch`), so it goes live.
-        let switching = slide != nil && oldHolder != nil && oldHolder !== newHolder
+        let switching = slide != nil && (oldHolder != nil || emptyGoing != nil) && oldHolder !== newHolder
         let content = NSRect(x: 0, y: 0, width: clip.bounds.width, height: clip.bounds.height - contentTop)
         // Back from the panes a switch was still taking off (`BrowserRootView.leavePanes`), at this size: on screen
         // and drawn as it is, so it shows at once, not as a picture of a moment ago until it has drawn again.
@@ -1695,13 +1837,14 @@ final class PageCardView: NSView {
                     // WebKit puts the page back as its full screen finishes: looked at once it has.
                     DispatchQueue.main.async { MainActor.assumeIsolated { self?.pageLeftFullScreen(page) } }
                 }
-            } else if let slide, newHolder != nil {
+            } else if let slide, newHolder != nil || showsEmptyPage {
+                // To another page, or to the next space's empty page, there whole under it already.
                 comingMove = slideSpaces(from: oldHolder, slide, progress: progress, ground: groundBefore, leavingWebView: old)
             } else if oldHolder !== keepsOld {
                 oldHolder.removeFromSuperview()
             }
         } else if switching, let slide, newHolder != nil {
-            comingMove = slideSpaces(from: nil, slide, progress: progress, ground: groundBefore)
+            comingMove = slideSpaces(from: nil, slide, progress: progress, ground: groundBefore, empty: emptyGoing)
         }
         var keptPeek: PeekPicture?
         if let covers, let newWebView {
