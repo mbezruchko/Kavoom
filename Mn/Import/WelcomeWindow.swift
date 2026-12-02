@@ -56,12 +56,12 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
 }
 
 /// What the welcome stands on, every page of it: the icon's green with its roaming lights and grain
-/// (`BrandSurface`), and where the Mac has Liquid Glass, the clear kind of glass under the green, so the desktop shows
-/// through it as itself and the green lies over it as a wash. Solid as before glass with Reduce Transparency, Increase
-/// Contrast or Low Power Mode, and before macOS 26.
+/// (`BrandSurface`), over frosted glass, the slid-out sidebar's own frosting, so the desktop shows through it soft and
+/// blurred and the green lies over it as a wash. Solid as before glass with Reduce Transparency, Increase Contrast or
+/// Low Power Mode.
 final class WelcomeBackdrop: NSView {
     let surface = BrandSurface()
-    /// The clear glass under the green, made the first time the welcome can show it.
+    /// The frosted glass under the green, made the first time the welcome can show it.
     private(set) var glass: NSView?
     /// Whether the window shows the desktop through the glass now.
     private(set) var showsGlass = false
@@ -95,19 +95,18 @@ final class WelcomeBackdrop: NSView {
 
     isolated deinit { powerToken.map(NotificationCenter.default.removeObserver) }
 
-    /// Glass where the Mac has Liquid Glass and nothing asks for solid: Reduce Transparency or Increase Contrast
-    /// (`Tokens.Contrast.isOpaque`), or Low Power Mode, which the slid-out sidebar gives its glass up for too.
-    static func wantsGlass(hasGlass: Bool = SpaceInfo.hasClearGlass, isOpaque: Bool = Tokens.Contrast.isOpaque,
-                           lowPower: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled) -> Bool {
-        hasGlass && !isOpaque && !lowPower
+    /// Glass unless something asks for solid: Reduce Transparency or Increase Contrast (`Tokens.Contrast.isOpaque`), or
+    /// Low Power Mode, which the slid-out sidebar gives its glass up for too.
+    static func wantsGlass(isOpaque: Bool = Tokens.Contrast.isOpaque, lowPower: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled) -> Bool {
+        !isOpaque && !lowPower
     }
 
     /// How thick the green lies over the glass. The desktop behind can be anything, so it's set for the worst, a white
     /// one: there the mint words, in the middle of the green where they sit, still read at the app's 5:1
     /// (`ClearGlass`), and the quietest line, the slogan at 60%, at 3:1. That takes a little under four fifths of the
     /// green (0.78); any thinner and the words wash out over a light desktop. A fifth of the desktop still comes
-    /// through, its colors and shapes, so the welcome reads as glass; over a dark desktop it looks almost as it did
-    /// solid.
+    /// through, its colors softened by the frost, so the welcome reads as glass; over a dark desktop it looks almost as
+    /// it did solid.
     static func cover(in appearance: NSAppearance) -> CGFloat {
         ClearGlass.cover(of: Brand.iconTile[1], over: nil, ink: Brand.mint, least: ClearGlass.least, in: appearance)
     }
@@ -116,13 +115,15 @@ final class WelcomeBackdrop: NSView {
     private func refresh() {
         let on = glassAllowed()
         showsGlass = on
-        if #available(macOS 26.0, *), on {
-            let view = glass as? NSGlassEffectView ?? {
-                let made = NSGlassEffectView()
-                // The clear kind: the desktop shows through sharp, as itself, and the green over it does the rest.
-                made.style = .clear
-                // The window rounds its own corners.
-                made.cornerRadius = 0
+        if on {
+            let view = glass ?? {
+                // The slid-out sidebar's frosting (`SidebarContainer`), of the desktop behind the window: it shows
+                // through blurred, as soft color, and the green over it does the rest. Always frosted, as the window
+                // is the welcome's while it's up. The window rounds its own corners.
+                let made = NSVisualEffectView()
+                made.material = .sidebar
+                made.blendingMode = .behindWindow
+                made.state = .active
                 addSubview(made, positioned: .below, relativeTo: surface)
                 glass = made
                 return made

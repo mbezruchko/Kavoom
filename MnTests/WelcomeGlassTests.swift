@@ -2,8 +2,8 @@ import AppKit
 import Testing
 @testable import Mn
 
-/// The welcome window is clear Liquid Glass where the Mac has it and its settings let it show, with the icon's green,
-/// its roaming lights and its grain laid over the glass as before; solid otherwise, exactly as it was.
+/// The welcome window is frosted glass, as the slid-out sidebar is, where the Mac's settings let it show, with the icon's
+/// green, its roaming lights and its grain laid over the glass as before; solid otherwise, exactly as it was.
 @MainActor
 struct WelcomeGlassTests {
     /// The welcome's own window with only the backdrop in it, laid out at the welcome's size.
@@ -18,11 +18,10 @@ struct WelcomeGlassTests {
     }
 
     @Test func glassOnlyWhereTheMacLetsItShow() {
-        #expect(WelcomeBackdrop.wantsGlass(hasGlass: true, isOpaque: false, lowPower: false))
-        // Before macOS 26, with Reduce Transparency or Increase Contrast, and in Low Power Mode: solid.
-        #expect(!WelcomeBackdrop.wantsGlass(hasGlass: false, isOpaque: false, lowPower: false))
-        #expect(!WelcomeBackdrop.wantsGlass(hasGlass: true, isOpaque: true, lowPower: false))
-        #expect(!WelcomeBackdrop.wantsGlass(hasGlass: true, isOpaque: false, lowPower: true))
+        #expect(WelcomeBackdrop.wantsGlass(isOpaque: false, lowPower: false))
+        // With Reduce Transparency or Increase Contrast, and in Low Power Mode: solid.
+        #expect(!WelcomeBackdrop.wantsGlass(isOpaque: true, lowPower: false))
+        #expect(!WelcomeBackdrop.wantsGlass(isOpaque: false, lowPower: true))
     }
 
     @Test func increaseContrastKeepsItSolid() {
@@ -37,14 +36,14 @@ struct WelcomeGlassTests {
         #expect(WelcomeBackdrop().showsGlass == WelcomeBackdrop.wantsGlass())
     }
 
-    @Test func clearGlassUnderTheGreen() throws {
-        guard #available(macOS 26.0, *) else { return }
+    /// The sidebar's frosting, of the desktop behind the window, never Liquid Glass's clear kind.
+    @Test func frostedGlassUnderTheGreen() throws {
         let backdrop = WelcomeBackdrop(glassAllowed: { true })
         let window = window(with: backdrop)
         defer { window.close() }
         #expect(backdrop.showsGlass)
-        let glass = try #require(backdrop.glass as? NSGlassEffectView)
-        #expect(glass.style == .clear)
+        let glass = try #require(backdrop.glass as? NSVisualEffectView)
+        #expect(glass.material == .sidebar && glass.blendingMode == .behindWindow && glass.state == .active)
         #expect(!glass.isHidden)
         #expect(glass.frame == backdrop.bounds)
         // Under the green, which lies over it.
@@ -74,7 +73,6 @@ struct WelcomeGlassTests {
     /// Reduce Transparency, Increase Contrast or Low Power Mode turned on while the welcome is up: solid at once, the
     /// window opaque again; turned off, the glass comes back.
     @Test func followsASettingChangedWhileOpen() throws {
-        guard #available(macOS 26.0, *) else { return }
         var allowed = true
         let backdrop = WelcomeBackdrop(glassAllowed: { allowed })
         let window = window(with: backdrop)
@@ -95,7 +93,6 @@ struct WelcomeGlassTests {
     /// Over glass the green keeps its gradient, only thinner: thick enough that the mint words still read at 5:1 over
     /// a white desktop, thin enough that the desktop comes through.
     @Test func theGreenLiesOverTheGlassAsAWash() throws {
-        guard #available(macOS 26.0, *) else { return }
         let backdrop = WelcomeBackdrop(glassAllowed: { true })
         let window = window(with: backdrop)
         defer { window.close() }
@@ -126,7 +123,7 @@ struct WelcomeGlassTests {
 
     /// The lights still roam, breathe and pulse, and the gradient still sways, with the glass under them.
     @Test func theLightsStillMoveOverTheGlass() {
-        guard #available(macOS 26.0, *), !Tokens.Motion.reduceMotion else { return }
+        guard !Tokens.Motion.reduceMotion else { return }
         let backdrop = WelcomeBackdrop(glassAllowed: { true })
         let window = window(with: backdrop)
         defer { window.close() }

@@ -14,7 +14,7 @@ final class OnboardingView: NSView {
     /// The steps after the hello, as they go now.
     var steps: [Step] { Step.allCases.filter { $0 != .hello && !($0 == .sites && importBroughtSites) } }
 
-    /// The icon's green under every page, over clear glass where the Mac has it.
+    /// The icon's green under every page, over frosted glass, as the slid-out sidebar is.
     private let backdrop = WelcomeBackdrop()
     private var page: NSView?
 
