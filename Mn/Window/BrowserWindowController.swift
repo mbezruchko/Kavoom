@@ -37,6 +37,10 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     var settingsKept: SettingsView?
     /// Esc while Settings show, wherever the keyboard is in the window (`showSettings`).
     var settingsKeyMonitor: Any?
+    /// History while the window shows it over the pages (`showHistory`), and kept to be shown again quickly.
+    var historyView: HistoryView?
+    var historyKept: HistoryView?
+    var historyKeyMonitor: Any?
     private var fadeTimer: Timer?
     var onClose: ((BrowserWindowController) -> Void)?
     var onStateChange: (() -> Void)?
@@ -117,8 +121,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             SitePanel.isOpen(in: self?.window) || DownloadsPanel.isOpen(in: self?.window) || IconPickerPanel.isOpen(in: self?.window)
                 || GuidedTour.holdsSidebar(in: self?.window)
                 || self?.popupHoldsSidebar == true
-                // Settings' sections are in it: out over the page, it stays out while they show.
-                || self?.showsSettings == true
+                // Settings' sections or History's days are in it: out over the page, it stays out while they show.
+                || self?.showsCover == true
         }
         // One floating thing at a time, the sidebar that slides out included: while the command bar is up, or a panel
         // opened from the bar above the page, the pointer at the window's edge leaves it hidden. It would slide in
@@ -138,7 +142,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         sidebar.delegate = self
         sidebar.onEditSpace = { [weak self] id in self?.openSpaceEditor(id, anchor: self?.sidebar.dot(for: id)) }
 
-        sidebar.onCloseSettings = { [weak self] in self?.closeSettings() }
+        // From the sidebar itself (its back arrow, a swipe back over it): it stays, and the rows come back in it.
+        sidebar.onCloseSettings = { [weak self] in self?.closeCover(fromSidebar: true) }
         sidebar.onOpenSettings = { [weak self] in self.map { SettingsPage.open(in: $0) } }
         sidebar.onSwipeSpace = { [weak self] offset in
             guard let self else { return false }
@@ -842,7 +847,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         }
         // The page changes with the lists too, as far as they've come: a picture of the other space's page in, made
         // ahead (`prepareSwipePictures`), so following the fingers costs no frames.
-        if !desk.isVisible, !showsSettings {
+        if !desk.isVisible, !showsCover {
             let spaces = Library.shared.spaces
             let way = (spaces.firstIndex { $0.id == id } ?? 0) - (spaces.firstIndex { $0.id == space.id } ?? 0)
             let tab = tabManager.selectedTab(in: id)
@@ -954,8 +959,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         let cameForward = tab !== shownTab
         if tab !== shownTab {
             // Another page coming forward (a tab chosen from the keyboard, ⌘T, a link from another app, another
-            // space) comes out from under Settings, rather than changing out of sight behind them.
-            closeSettings()
+            // space) comes out from under Settings or History, rather than changing out of sight behind them.
+            closeCover()
             // The page left behind gets its picture as it goes: the next swipe's, made ahead once it has.
             prepareSwipePictures()
             // A peek is a look from the page you were on: going to another tab or space puts it away.
@@ -1687,6 +1692,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     /// it changes as the page does.
     func showBarAddress(of tab: Tab?) {
         if showsSettings { root.topBar.showPage(url: SettingsPage.url, notSecure: false); return }
+        if showsHistory { root.topBar.showPage(url: HistoryPage.url, notSecure: false); return }
         let change = addressSwitch.map { switching in
             (from: switching.from, duration: switching.curve.duration * Double(1 - min(max(switching.from, 0), 1)), timing: switching.curve.timing)
         }
@@ -1699,7 +1705,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         // the top of the card it's on.
         if let reader, readerCard === root.card { return root.paintTopBar(reader.paper) }
         // The card's own word on its color: the page's, or the ground a page at a size of its own stands on.
-        root.paintTopBar(showsSettings ? nil : root.card.barColor)
+        root.paintTopBar(showsCover ? nil : root.card.barColor)
     }
 
     /// Where popovers that belong to the address bar (extension popups) open from: the address bar while the sidebar
@@ -1808,7 +1814,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     private var pointerMayFocusPane: Bool {
         guard let window, window.isKeyWindow, NSApp.isActive, root.tiles != nil, !paneZoom.isZoomed,
               NSEvent.pressedMouseButtons == 0, !(window.firstResponder is NSText) else { return false }
-        if commandBar.isVisible || findBar.isVisible || peek.isVisible || desk.isVisible || showsSettings { return false }
+        if commandBar.isVisible || findBar.isVisible || peek.isVisible || desk.isVisible || showsCover { return false }
         if switcher.isActive || spaceSwitcher.isActive || sidebar.list.isDragging || popupHoldsSidebar { return false }
         if MenuPanel.current?.window === window || SpaceEditorPanel.current?.window === window { return false }
         return !SitePanel.isOpen(in: window) && !DownloadsPanel.isOpen(in: window) && !IconPickerPanel.isOpen(in: window)
@@ -2879,7 +2885,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         Autofill.shared.forget(windowOf: window)
         // The peeked page isn't one of the window's tabs: it goes with the window, not whenever this is freed.
         peek.close()
-        closeSettings(animated: false)
+        closeCover(animated: false)
         // The mini player floats in a panel of its own: it goes with the window too.
         miniPlayer.windowClosing()
         // So is a folder's icon picker, and the event monitor it holds.
@@ -2909,8 +2915,10 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
               httpFallback: Bool = false) {
         // Settings' addresses open them in the sidebar; they're never a page.
         if SettingsPage.isSettings(url) { SettingsPage.open(SettingsPage.pane(for: url), in: self); return }
-        // A page that comes to the front, or this one going somewhere, comes out from under Settings.
-        if disposition == .foregroundTab || disposition == .currentTab { closeSettings() }
+        // History's too: it shows over the pages.
+        if HistoryPage.isHistory(url) { HistoryPage.open(in: self); return }
+        // A page that comes to the front, or this one going somewhere, comes out from under Settings or History.
+        if disposition == .foregroundTab || disposition == .currentTab { closeCover() }
         // A page that comes to the front, say a link from Mail, isn't left under the command bar the empty window opened with.
         if disposition == .foregroundTab || disposition == .currentTab, commandBar.isVisible { commandBar.dismiss(restoringFocus: false) }
         if allowSwitch, disposition == .foregroundTab, let existing = tabManager.existingTab(for: url) {

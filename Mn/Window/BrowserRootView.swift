@@ -367,7 +367,8 @@ final class BrowserRootView: SpaceFrameView {
             refreshGlassOcclusion()
         }
     }
-    /// Settings, while the window shows them (`BrowserWindowController.showSettings`): one card over the whole page
+    /// Settings or History, while the window shows them (`BrowserWindowController.showSettings`, `showHistory`): one
+    /// card over the whole page
     /// area, whatever pages and panes are under it, joined to the bar above the page as a page's card is, the bar
     /// naming them. In split view, whose panes have their strips up in the bar, it covers the bar too.
     let settingsCard = PageCardView()
@@ -386,6 +387,9 @@ final class BrowserRootView: SpaceFrameView {
         settingsShowing += 1
         let showing = settingsShowing
         let entering = view != nil
+        // Settings taking History's place on it, or History Settings': the card is there already, and only what's on it
+        // changes.
+        let swapping = entering && !settingsCard.isHidden && settingsCard.cover != nil && settingsCard.cover !== view
         let content = view ?? settingsCard.cover
         let moving = [settingsCard, content].compactMap { $0 }
         for layer in moving.compactMap(\.layer) {
@@ -439,7 +443,7 @@ final class BrowserRootView: SpaceFrameView {
         }
         let near = 1 + Tokens.Motion.spaceDepth
         if entering {
-            animate(settingsCard, "opacity", from: 0, to: 1, delay: 0, length: leaving, timing: Tokens.Motion.easeOut)
+            if !swapping { animate(settingsCard, "opacity", from: 0, to: 1, delay: 0, length: leaving, timing: Tokens.Motion.easeOut) }
             animate(content, "opacity", from: 0, to: 1, delay: coming, length: duration - coming, timing: Tokens.Motion.easeOut)
             if still { animate(content, "transform", from: scaled(content, near), to: CATransform3DIdentity, delay: coming, length: duration - coming, timing: curve.timing) }
         } else {
@@ -1314,7 +1318,7 @@ final class BrowserRootView: SpaceFrameView {
                 let sidebar = sidebarFrame
                 if sidebarOnRight { beside.trailing = max(0, frame.maxX - sidebar.minX) } else { beside.leading = max(0, sidebar.maxX - frame.minX) }
             }
-            (settingsCard.cover as? SettingsView)?.sideInsets = beside
+            (settingsCard.cover as? CoverContent)?.sideInsets = beside
         }
         if showsSidePanel {
             let frame = sidePanelFrame

@@ -1,8 +1,9 @@
 import AppKit
 import WebKit
 
-/// History as a page in a tab, as in Chrome: mn://history. Served by Mn itself (never the network), in the
-/// space's own accent, light or dark with the window. The page asks for its rows through a message only it can send.
+/// History's page, mn://history, shown in the window over the pages as Settings are (`HistoryView`), never a tab.
+/// Served by Mn itself (never the network), in the space's own accent, light or dark with the window. The page asks for
+/// its rows through a message only it can send.
 @MainActor
 enum HistoryPage {
     static let url = URL(string: "mn://history")!
@@ -20,14 +21,10 @@ enum HistoryPage {
         configuration.userContentController.addScriptMessageHandler(ArchivePage.Bridge.shared, contentWorld: .page, name: "mnArchive")
     }
 
-    /// ⌘Y: the History tab you already have in this space, or a new one.
+    /// ⌘Y, the menu, the command bar and History's address: History in this window, over the pages as Settings are
+    /// (`BrowserWindowController.showHistory`), never a tab.
     static func open(in controller: BrowserWindowController) {
-        if let existing = controller.tabManager.currentTabs.first(where: { isHistory($0.url) }) {
-            controller.tabManager.select(existing)
-            existing.reload()
-        } else {
-            controller.open(url, disposition: .foregroundTab)
-        }
+        controller.showHistory()
         controller.window?.makeKeyAndOrderFront(nil)
     }
 
@@ -159,6 +156,14 @@ enum HistoryPage {
                     history.remove(urls)
                 }
                 replyHandler(true, nil)
+            case "day":
+                // In the window: the day at the top of the list, lit in the sidebar; its name is the page's title.
+                let time = (body["time"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) }
+                guard let view = HistoryPage.controller(for: message.webView)?.historyView, view.webView === message.webView else {
+                    replyHandler(nil, nil)
+                    return
+                }
+                replyHandler(view.dayShown(time), nil)
             case "clear":
                 HistoryPage.confirmClear(body["range"] as? String ?? "all", from: message.webView, reply: replyHandler)
             case "forget":
@@ -285,6 +290,8 @@ enum HistoryPage {
         for tab in WindowManager.shared.controllers.flatMap(\.tabManager.allTabs) where isHistory(tab.url) {
             tab.webView?.evaluateJavaScript("window.mnRefresh && window.mnRefresh()")
         }
+        // History shown in a window, or kept for when it's shown next.
+        for view in WindowManager.shared.controllers.compactMap(\.historyKept) { view.refresh() }
     }
 
     // MARK: The page
@@ -425,6 +432,9 @@ main { max-width: calc(var(--max) + 2 * var(--gutter)); margin: 0 auto; }
 .empty { text-align: center; padding: 96px 0; color: var(--muted); }
 .empty svg { width: var(--empty-mark); height: auto; color: var(--text); opacity: var(--empty-mark-opacity); display: block; margin: 0 auto var(--empty-gap); }
 #more { height: 1px; }
+/* In the window (`HistoryView`), over the pages as Settings are: the bar above names History, so the title names the
+   day in view, as Settings' header names the section. */
+.in-window .page-title h1 { font-variant-numeric: tabular-nums; }
 </style>
 </head>
 <body>
@@ -454,11 +464,16 @@ const words = %WORDS%;
 const fill = (text, values) => text.replace(/\{(\w+)\}/g, (m, k) => (k in values ? String(values[k]) : m));
 const pages = (n) => fill(n === 1 ? words.page : words.pages, { n });
 const list = document.getElementById('list');
+// Shown in the window over the pages (`HistoryView`), its days in the sidebar, rather than in a tab of its own.
+const inWindow = new URLSearchParams(location.search).has('window');
+if (inWindow) document.documentElement.classList.add('in-window');
 const empty = document.getElementById('empty');
 const query = document.getElementById('query');
 const bar = document.getElementById('bar');
 // Sessions, newest first, each holding clusters of pages on one site: { title, clusters: [{ host, items, open }] }.
 let sessions = [], done = false, loading = false, searching = '';
+// Where the list starts: now, or the end of a day chosen in the sidebar (`mnJump`), in ms.
+let startBefore = null;
 const batch = 100;
 
 const timeOf = (ms) => new Date(ms).toLocaleTimeString(words.locale, { hour: 'numeric', minute: '2-digit' });
@@ -596,6 +611,23 @@ async function forget(urls, session) {
   showEmpty();
 }
 
+// In the window, the day of the session at the top of the list goes to the sidebar, which lights it and answers with
+// its name for the title. Each change once.
+let shownDay = null;
+const title = document.querySelector('.page-title h1');
+function reportDay() {
+  if (!inWindow) return;
+  const top = (bar.offsetHeight || 0) + 1;
+  const session = sessions.find((s) => s.el && s.el.getBoundingClientRect().bottom > top) || sessions.find((s) => s.el);
+  const time = session ? session.clusters[0].items[0].time : null;
+  const day = time == null ? null : new Date(time).toDateString();
+  if (day === shownDay) return;
+  shownDay = day;
+  ask({ action: 'day', time }).then((name) => { if (shownDay === day && name) title.textContent = name; });
+}
+let dayFrame = 0;
+addEventListener('scroll', () => { if (!dayFrame) dayFrame = requestAnimationFrame(() => { dayFrame = 0; reportDay(); }); }, { passive: true });
+
 // Each reload or search starts a new generation; an answer that comes back for an older one is dropped, so a slow
 // search or page never lands on top of what you asked for since.
 let generation = 0;
@@ -605,7 +637,7 @@ async function loadMore() {
   loading = true;
   const mine = generation;
   const last = sessions[sessions.length - 1];
-  const before = last ? last.clusters[last.clusters.length - 1].items.slice(-1)[0].time : null;
+  const before = last ? last.clusters[last.clusters.length - 1].items.slice(-1)[0].time : startBefore;
   const more = await ask({ action: 'page', before });
   loading = false;
   if (mine !== generation) { if (!searching) loadMore(); return; }
@@ -614,11 +646,19 @@ async function loadMore() {
   // Batches end where a session ends, so each one only adds.
   for (const s of more) { sessions.push(s); redraw(s); }
   showEmpty();
+  reportDay();
   // Collapsed clusters take little room, so one batch may not fill a tall window: keep going until it does.
   requestAnimationFrame(() => { if (document.getElementById('more').getBoundingClientRect().top < innerHeight + 600) loadMore(); });
 }
 
-async function reload() { generation++; sessions = []; done = false; list.textContent = ''; await loadMore(); }
+async function reload() { generation++; sessions = []; done = false; list.textContent = ''; shownDay = undefined; await loadMore(); reportDay(); }
+// A day chosen in the sidebar: the list starts at its end, older days below it; null starts it at now. The search goes.
+window.mnJump = (ms) => {
+  selectAll(false); clearTimeout(timer); timer = null;
+  query.value = ''; searching = ''; startBefore = ms;
+  scrollTo(0, 0);
+  return reload();
+};
 // The browser asks after History changed (a clear, or ⌘Z bringing pages back): shown again as it is now, the search
 // kept.
 window.mnRefresh = () => { selectAll(false); return query.value.trim() ? search() : reload(); };
@@ -635,7 +675,7 @@ async function search() {
     const found = JSON.parse(answer);
     // Clusters that hold a match open by themselves.
     found.forEach((s) => s.clusters.forEach((c) => c.open = true));
-    sessions = found; done = true; render();
+    sessions = found; done = true; render(); shownDay = undefined; reportDay();
   } else { await reload(); }
 }
 query.addEventListener('input', () => {
@@ -667,6 +707,15 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowDown') rows[Math.min(at + 1, rows.length - 1)].focus();
   else if (at === 0) query.focus(); else rows[at - 1].focus();
 });
+
+// Esc in the window, which the browser takes first: what's open here lets go (the Clear menu, everything selected, a
+// search), and only when nothing was does History close. True: something let go.
+window.mnEscape = () => {
+  if (menu.classList.contains('open')) { setMenu(false); clearButton.focus(); return true; }
+  if (allSelected) { selectAll(false); return true; }
+  if (query.value) { query.value = ''; query.dispatchEvent(new Event('input')); return true; }
+  return false;
+};
 
 // ⌘A selects every row, as in Safari, and Delete then clears them, after asking: all of History, or while searching,
 // just what it found. Esc, a click or typing lets go. In the search field with something typed, ⌘A selects that text.

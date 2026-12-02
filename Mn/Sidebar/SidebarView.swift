@@ -2437,11 +2437,12 @@ final class SidebarView: NSView {
 
     // MARK: Settings
 
-    /// Settings' sections, in the space's rows' place while the window shows Settings (`BrowserWindowController
-    /// .showSettings`). Esc, the back arrow in Downloads' place or a swipe back puts the space's rows back.
+    /// Settings' sections, or History's days, in the space's rows' place while the window shows them
+    /// (`BrowserWindowController.showSettings`, `showHistory`). Esc, the back arrow in Downloads' place or a swipe back
+    /// puts the space's rows back.
     private(set) var settingsColumn: NSView?
     var showsSettings: Bool { settingsColumn != nil }
-    /// "Settings" over them, where the space's name is: on the top row's line, or in the address's place.
+    /// "Settings" or "History" over them, where the space's name is: on the top row's line, or in the address's place.
     private let settingsTitle = SpaceHeaderView()
     private var nameStyleToken: NSObjectProtocol?
     /// Back to the tabs, in Downloads' place, drawn as Downloads' circle is.
@@ -2479,8 +2480,11 @@ final class SidebarView: NSView {
     /// out the same way; the title and the back arrow fade in for the space's name and Downloads. With Reduce Motion
     /// they only fade. From the keyboard too it moves: the sidebar changing what it holds is the window's layout
     /// changing, as a split is.
-    func showSettings(_ column: NSView?, animated: Bool) {
+    func showSettings(_ column: NSView?, named title: String? = nil, animated: Bool) {
         guard column !== settingsColumn else { return }
+        if column != nil {
+            settingsTitle.name = title ?? String(localized: "Settings", comment: "Over Settings' sections in the sidebar, where the space's name is.")
+        }
         let old = settingsColumn
         // A swipe back has the sections partway out already: the close carries on from there.
         let carried = settingsSwipeOffset
@@ -2489,12 +2493,12 @@ final class SidebarView: NSView {
         let entering = column != nil
         if let column {
             // Sections still going from Settings closed a moment ago go now, rather than linger unseen over the rows.
-            subviews.filter { $0 is SettingsSidebarColumn && $0 !== column }.forEach { $0.removeFromSuperview() }
+            subviews.filter { $0 is SidebarModeColumn && $0 !== column }.forEach { $0.removeFromSuperview() }
             if column.superview !== self { addSubview(column) }
-            (column as? SettingsSidebarColumn)?.isLeaving = false
+            (column as? SidebarModeColumn)?.isLeaving = false
         }
         // Going, they take no more clicks: the rows coming back under them do.
-        (old as? SettingsSidebarColumn)?.isLeaving = true
+        (old as? SidebarModeColumn)?.isLeaving = true
         settingsTitle.isHidden = false
         settingsBackButton.isHidden = false
         settingsTitle.refreshInk()
@@ -2591,7 +2595,7 @@ final class SidebarView: NSView {
 
     /// Settings' title and sections where the space's name and rows are, and the back arrow on Downloads' place.
     private func layoutSettings() {
-        guard let column = settingsColumn ?? (settingsTitle.isHidden ? nil : subviews.first { $0 is SettingsSidebarColumn }) else { return }
+        guard let column = settingsColumn ?? (settingsTitle.isHidden ? nil : subviews.first { $0 is SidebarModeColumn }) else { return }
         let pad = Tokens.Sidebar.edge
         let top: CGFloat
         if list.headerInTopRow {
@@ -3489,4 +3493,52 @@ enum SpaceReorder {
         let to = slot > from ? slot - 1 : slot
         return to == from ? nil : to
     }
+}
+
+/// What takes the space's rows' place in the sidebar while the window shows Settings or History
+/// (`SidebarView.showSettings`): their sections or days, fading at the foot while more run on below, as the rows do.
+/// Subclasses lay out what's in it (`layoutContent`).
+class SidebarModeColumn: NSView {
+    /// On its way out of the sidebar: the pointer goes to what's under it.
+    var isLeaving = false
+    private let fade = CAGradientLayer()
+    private var scrollToken: NSObjectProtocol?
+
+    init() {
+        super.init(frame: .zero)
+        // Its own layer from the start: it slides in the moment it's put in the sidebar, before AppKit would make one.
+        wantsLayer = true
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    isolated deinit { scrollToken.map(NotificationCenter.default.removeObserver) }
+
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { isLeaving ? nil : super.hitTest(point) }
+
+    override func didAddSubview(_ subview: NSView) {
+        super.didAddSubview(subview)
+        guard let scroll = subview as? NSScrollView else { return }
+        scroll.wantsLayer = true
+        scroll.layer?.mask = fade
+        scroll.contentView.postsBoundsChangedNotifications = true
+        scrollToken = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshFade() }
+        }
+    }
+
+    func refreshFade() {
+        guard let scroll = subviews.first(where: { $0 is NSScrollView }) as? NSScrollView, let content = scroll.documentView else { return }
+        SidebarView.fade(fade, for: scroll, list: content)
+    }
+
+    override func layout() {
+        super.layout()
+        layoutContent(in: bounds.size)
+        refreshFade()
+    }
+
+    /// Lays out what's in it for the room the sidebar gives it.
+    func layoutContent(in size: NSSize) {}
 }

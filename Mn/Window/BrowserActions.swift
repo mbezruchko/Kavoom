@@ -42,8 +42,8 @@ extension BrowserWindowController: NSMenuItemValidation {
         if (window as? BrowserWindow)?.selectAllInSidebar() != true { NSSound.beep() }
     }
     @objc func closeTab(_ sender: Any?) {
-        // Settings close as their tab once did, and a key held down closes nothing more after them.
-        if showsSettings, !commandBar.isVisible { if !Self.isKeyRepeat { closeSettings() }; return }
+        // Settings and History close as their tabs once did, and a key held down closes nothing more after them.
+        if showsCover, !commandBar.isVisible { if !Self.isKeyRepeat { closeCover() }; return }
         // Held down, ⌘W closes tab after tab, but stops at the space's last.
         if Self.isKeyRepeat, tabManager.tabs(in: tabManager.currentSpaceID).count <= 1 { return }
         // The bar in a new tab's page is that page's own: ⌘W closes the tab with it, as in Chrome.
@@ -265,8 +265,15 @@ extension BrowserWindowController: NSMenuItemValidation {
         BrowserRootView.sidebarOnRight.toggle()
     }
 
-    @objc func reloadPage(_ sender: Any?) { if !showsSettings { selectedTab?.reload() } }
-    @objc func reloadPageFromOrigin(_ sender: Any?) { if !showsSettings { selectedTab?.reloadFromOrigin() } }
+    @objc func reloadPage(_ sender: Any?) {
+        // Over the pages, History shows itself again; Settings have nothing to reload.
+        if let history = historyView { history.refresh(); return }
+        if !showsSettings { selectedTab?.reload() }
+    }
+    @objc func reloadPageFromOrigin(_ sender: Any?) {
+        if let history = historyView { history.refresh(); return }
+        if !showsSettings { selectedTab?.reloadFromOrigin() }
+    }
     @objc func stopLoading(_ sender: Any?) { selectedTab?.stopLoading() }
 
     @objc func zoomIn(_ sender: Any?) {
@@ -475,14 +482,14 @@ extension BrowserWindowController: NSMenuItemValidation {
 
     @objc func goBack(_ sender: Any?) {
         if let peek = peekController, peek.isVisible { peek.goBack(); return }
-        // Back from Settings is to the tabs, as their back arrow is; the page under them stays where it is.
-        if showsSettings { closeSettings(); return }
+        // Back from Settings or History is to the tabs, as their back arrow is; the page under them stays where it is.
+        if showsCover { closeCover(); return }
         selectedTab?.goBack()
     }
     @objc func goForward(_ sender: Any?) {
         if let peek = peekController, peek.isVisible { peek.goForward(); return }
-        // Settings have no pages to go on to, and the page under them isn't to move out of sight.
-        if showsSettings { return }
+        // Settings and History have no pages to go on to, and the page under them isn't to move out of sight.
+        if showsCover { return }
         selectedTab?.goForward()
     }
 

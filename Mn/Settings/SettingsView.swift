@@ -4990,48 +4990,15 @@ enum AppLanguage {
 
 /// Settings' sections in the window's sidebar (`SettingsView.columnForSidebar`): laid out by Settings for whatever
 /// room the sidebar gives them.
-final class SettingsSidebarColumn: NSView {
+final class SettingsSidebarColumn: SidebarModeColumn {
     private weak var owner: SettingsView?
-    /// On its way out of the sidebar: the pointer goes to what's under it.
-    var isLeaving = false
-    /// The sections fade at the foot while more run on below, as the sidebar's rows do.
-    private let fade = CAGradientLayer()
-    private var scrollToken: NSObjectProtocol?
-
-    override func hitTest(_ point: NSPoint) -> NSView? { isLeaving ? nil : super.hitTest(point) }
-
-    isolated deinit { scrollToken.map(NotificationCenter.default.removeObserver) }
-
-    override func didAddSubview(_ subview: NSView) {
-        super.didAddSubview(subview)
-        guard let scroll = subview as? NSScrollView else { return }
-        scroll.wantsLayer = true
-        scroll.layer?.mask = fade
-        scroll.contentView.postsBoundsChangedNotifications = true
-        scrollToken = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refreshFade() }
-        }
-    }
-
-    private func refreshFade() {
-        guard let scroll = subviews.first(where: { $0 is NSScrollView }) as? NSScrollView, let sections = scroll.documentView else { return }
-        SidebarView.fade(fade, for: scroll, list: sections)
-    }
 
     init(owner: SettingsView) {
         self.owner = owner
-        super.init(frame: .zero)
-        // Its own layer from the start: it slides in the moment it's put in the sidebar, before AppKit would make one.
-        wantsLayer = true
+        super.init()
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var isFlipped: Bool { true }
-
-    override func layout() {
-        super.layout()
-        owner?.layoutSidebarColumn(in: bounds.size)
-        refreshFade()
-    }
+    override func layoutContent(in size: NSSize) { owner?.layoutSidebarColumn(in: size) }
 }

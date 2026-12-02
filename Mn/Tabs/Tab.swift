@@ -1268,7 +1268,7 @@ final class Tab: NSObject {
     /// `httpFallback`: `url` is https chosen for a scheme-less address; retry once over http if unreachable
     /// (`CommandRanker.Destination`).
     func load(_ url: URL, by sender: LoadSender = .mn, httpFallback: Bool = false) {
-        if SettingsPage.isSettings(url) { openSettingsInstead(of: url, closing: isBlank || self.url == nil); return }
+        if SettingsPage.isSettings(url) || HistoryPage.isHistory(url) { openSettingsInstead(of: url, closing: isBlank || self.url == nil); return }
         leavePage(for: url)
         // Extension pages and websites need differently set up web views; crossing over swaps it.
         if let webView, Self.isExtensionPage(url) != showsExtensionPage {
@@ -3113,24 +3113,25 @@ extension Tab {
 // MARK: - Settings
 
 extension Tab {
-    /// Settings aren't a page: their address, reached in a tab (a link, or a tab from before they had their place in
-    /// the sidebar), opens them in the tab's window, and the tab goes back to the page it was on, or goes.
+    /// Settings and History aren't pages: their address, reached in a tab (a link, or a tab from before they had their
+    /// place over the pages), opens them in the tab's window, and the tab goes back to the page it was on, or goes.
     fileprivate func refreshSettingsPage() {
-        guard let webView, SettingsPage.isSettings(url) else { return }
-        let committed = webView.url.map(SettingsPage.isSettings) == true
+        guard let webView, SettingsPage.isSettings(url) || HistoryPage.isHistory(url) else { return }
+        let committed = webView.url.map { SettingsPage.isSettings($0) || HistoryPage.isHistory($0) } == true
         if committed, webView.canGoBack { webView.goBack() }
         openSettingsInstead(of: url, closing: !(committed && webView.canGoBack))
     }
 
-    /// Opens Settings at `url`'s section in this tab's window, once what this tab is doing has settled; `closing`
-    /// closes the tab first, as one opened only for them is left with nothing. A pinned page or a favorite is
-    /// yours to keep: it stays.
+    /// Opens Settings at `url`'s section, or History, in this tab's window, once what this tab is doing has settled;
+    /// `closing` closes the tab first, as one opened only for them is left with nothing. A pinned page or a favorite
+    /// is yours to keep: it stays.
     fileprivate func openSettingsInstead(of url: URL?, closing: Bool) {
         guard let controller = WindowManager.shared.controllers.first(where: { $0.tabManager.allTabs.contains { $0 === self } }) else { return }
+        let history = HistoryPage.isHistory(url)
         let pane = SettingsPage.pane(for: url)
         DispatchQueue.main.async { [weak self] in
             if closing, let self, self.bookmarkID == nil, !self.isClosed { controller.tabManager.close(self) }
-            SettingsPage.open(pane, in: controller)
+            if history { HistoryPage.open(in: controller) } else { SettingsPage.open(pane, in: controller) }
         }
     }
 }

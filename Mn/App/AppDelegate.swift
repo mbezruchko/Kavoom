@@ -426,7 +426,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func reopenClosedTab(_ sender: Any?) {
         if WindowManager.shared.controllers.isEmpty { WindowManager.shared.reopenClosedWindow() } else { frontBrowserWindow()?.tabManager.reopenClosedTab() }
     }
-    @objc func showHistory(_ sender: Any?) { frontBrowserWindow().map(HistoryPage.open) }
+    /// History over the front window's pages; with it open there already, ⌘Y closes it again, as ⌘, does Settings.
+    @objc func showHistory(_ sender: Any?) {
+        guard let controller = frontBrowserWindow() else { return }
+        if controller.showsHistory, controller.window?.isKeyWindow == true, Tokens.Motion.isFromKey {
+            controller.closeHistory()
+        } else {
+            HistoryPage.open(in: controller)
+        }
+    }
     @objc func showArchive(_ sender: Any?) { frontBrowserWindow().map(ArchivePage.open) }
     /// From Mn Mini or with no window open too: in the browser window, which comes forward.
     @objc func showWhatsNew(_ sender: Any?) { frontBrowserWindow().map { WhatsNew.show(in: $0) } }

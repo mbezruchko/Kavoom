@@ -192,6 +192,28 @@ final class HistoryStore {
         }
     }
 
+    /// The days with pages in History, newest first, each as its first moment in this Mac's time zone: History's days
+    /// in the sidebar while the window shows it (`HistorySidebarColumn`).
+    func days(limit: Int = 400) -> [Date] {
+        let days: [String] = database.sync { db in
+            var statement: OpaquePointer?
+            let sql = "SELECT DISTINCT date(last_visit, 'unixepoch', 'localtime') AS day FROM visits ORDER BY day DESC LIMIT \(limit)"
+            guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK, let statement else { return [] }
+            defer { sqlite3_finalize(statement) }
+            var found: [String] = []
+            while sqlite3_step(statement) == SQLITE_ROW {
+                if let text = sqlite3_column_text(statement, 0) { found.append(String(cString: text)) }
+            }
+            return found
+        }
+        let calendar = Calendar.current
+        return days.compactMap { day in
+            let parts = day.split(separator: "-").compactMap { Int($0) }
+            guard parts.count == 3 else { return nil }
+            return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+        }
+    }
+
     /// A visit's History title: the page title; for local files and web PDFs (which have none), the file name; else
     /// the site.
     nonisolated static func shownTitle(_ title: String, url: URL) -> String {

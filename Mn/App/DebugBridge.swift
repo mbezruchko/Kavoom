@@ -2197,6 +2197,20 @@ enum DebugBridge {
             NSApp.terminate(nil)
         case "materials": MaterialsShowcase.debug(arg)
         case "history": HistoryPage.open(in: controller)
+        case "historyjs":
+            // historyjs <expr>: runs in History shown over the pages, its result in the debug log.
+            controller.historyView?.webView.evaluateJavaScript(arg) { result, error in
+                debugLog("historyjs => \(result.map { "\($0)" } ?? "nil") \(error.map { "error \($0)" } ?? "")")
+            }
+        case "historyday":
+            // historyday <n>: the nth of History's days in the sidebar chosen, as a click does.
+            if let view = controller.historyView, let n = Int(arg), view.column.days.indices.contains(n) { view.jump(to: view.column.days[n]) }
+        case "goback":
+            // goback: ⌘[ as the menu sends it (out of Settings or History first).
+            controller.goBack(nil)
+        case "historystate":
+            let view = controller.historyView
+            debugLog("historystate shown=\(view != nil) days=\(view?.column.days.count ?? 0) selected=\(view?.column.selected.map { "\($0)" } ?? "none") sidebarRows=\(controller.sidebar.showsSettings) floating=\(controller.root.isSidebarFloatingVisible) docked=\(controller.root.sidebarVisible) tab=\(controller.tabManager.selectedTab?.url?.absoluteString ?? "nil") tabs=\(controller.tabManager.currentTabs.count)")
         case "archive": ArchivePage.open(in: controller)
         case "seedarchive":
             // seedarchive [n]: adds n archived tabs (default 6) across spaces and recent days, without opening them.

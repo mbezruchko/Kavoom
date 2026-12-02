@@ -20,6 +20,8 @@ extension BrowserWindowController {
         // What a page offered (to translate it, say), and Find in it, are about a page Settings now cover.
         if Toast.owner(in: self) is Tab { Toast.hide(in: self) }
         if findBar.isVisible { findBar.hide() }
+        // History gives way: its card takes Settings, and its days give way to their sections.
+        if showsHistory { endHistoryMode() }
         // The window's own Settings, made once and kept: making them takes about a tenth of a second, and shown again
         // they read afresh whatever changed meanwhile (`SettingsView.viewDidMoveToWindow`).
         let view: SettingsView
@@ -61,8 +63,8 @@ extension BrowserWindowController {
         }
     }
 
-    /// A question is up over Settings (`ConfirmSheet`): it has the keyboard, and Esc answers it.
-    private var keyboardIsInSheet: Bool {
+    /// A question is up over Settings or History (`ConfirmSheet`): it has the keyboard, and Esc answers it.
+    var keyboardIsInSheet: Bool {
         var view = window?.firstResponder as? NSView
         while let shown = view {
             if shown is ConfirmSheet { return true }
@@ -71,17 +73,22 @@ extension BrowserWindowController {
         return false
     }
 
-    /// Back to the tabs and the page.
-    func closeSettings(animated: Bool = true) {
+    /// Back to the tabs and the page. `fromSidebar`: asked for in the sidebar (`bringBackSidebarRows`).
+    func closeSettings(animated: Bool = true, fromSidebar: Bool = false) {
         guard let view = settingsView else { return }
-        settingsView = nil
-        if let monitor = settingsKeyMonitor { NSEvent.removeMonitor(monitor) }
-        settingsKeyMonitor = nil
+        endSettingsMode()
         let hadKeyboard = (window?.firstResponder as? NSView)?.isDescendant(of: view) == true
-        sidebar.showSettings(nil, animated: animated)
+        bringBackSidebarRows(animated: animated, tucking: !fromSidebar)
         root.showSettings(nil, animated: animated)
         showBarAddress(of: selectedTab)
         paintTopBar()
         if hadKeyboard { window?.makeFirstResponder(selectedWebView) }
+    }
+
+    /// Settings stop being shown, the card and the sidebar left to whatever comes in their place.
+    func endSettingsMode() {
+        settingsView = nil
+        if let monitor = settingsKeyMonitor { NSEvent.removeMonitor(monitor) }
+        settingsKeyMonitor = nil
     }
 }
