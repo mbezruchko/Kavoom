@@ -1,21 +1,21 @@
 {
   "lists": {
-    "easylist": "202612021001",
-    "easylistchina": "202612021003",
-    "ruadlist": "202612021003",
+    "easylist": "202612021044",
+    "easylistchina": "202612021042",
+    "ruadlist": "202612021042",
     "easylistgermany": "202612020602",
-    "listefr": "202612021003",
-    "easylistitaly": "202612021003",
-    "easylistspanish": "202612021003",
-    "easylistdutch": "202612021003",
-    "listear": "202612021003",
-    "indianlist": "202612021003",
+    "listefr": "202612021042",
+    "easylistitaly": "202612021042",
+    "easylistspanish": "202612021042",
+    "easylistdutch": "202612021042",
+    "listear": "202612021042",
+    "indianlist": "202612021042",
     "easylisthebrew": "27 Nov 2026 12:56 UTC",
     "easylistczechslovak": "sha256:6aad46340efdbdfc",
-    "easyprivacy": "202612021005",
+    "easyprivacy": "202612021044",
     "ruadlistcounters": "Sun, 29 Nov 2026 09:54:33 +0000"
   },
-  "rules": { "ads": 130136, "privacy": 58103 },
+  "rules": { "ads": 130143, "privacy": 58103 },
   "safari": "18.4",
   "converter": "SafariConverterLib v4.3.2"
 }
