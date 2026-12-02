@@ -1842,20 +1842,41 @@ final class SidebarView: NSView {
         let frames = bottomFrames()
         var list = scrollView.frame
         list.size.height = max(0, frames.listBottom - list.minY)
-        let edgesShown = !open
+        // Closing, the edges wait in their places, unseen, and only show once the cards have gone in behind the front
+        // one: moved inside the slide, they flew in from wherever they last were, a stray card falling in.
+        if !open {
+            Tokens.Motion.withoutAnimation {
+                for (index, edge) in nowPlayingEdges.enumerated() {
+                    let frame = index < frames.edges.count ? frames.edges[index] : .zero
+                    edge.alphaValue = 0
+                    edge.frame = frame
+                    edge.isHidden = frame.isEmpty
+                    edge.layoutSubtreeIfNeeded()
+                }
+            }
+        }
+        // Closing, the cards going in are gone in the first half of the way, before they reach the front one: its fill is
+        // see-through, and their names showed through it.
+        if !open {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = Tokens.Motion.isFromKey ? 0 : Tokens.Motion.snappy.duration * Tokens.Motion.debugSlowdown / 2
+                context.timingFunction = Tokens.Motion.easeOut
+                for card in behind where !card.isLeaving { card.animator().alphaValue = 0 }
+            }
+        }
         Tokens.Motion.animate(Tokens.Motion.snappy, moves: true, {
             for (card, frame) in zip(self.nowPlayingCards, frames.nowPlaying) { card.animator().frame = frame }
-            for card in behind where !card.isLeaving { card.animator().alphaValue = open ? 1 : 0 }
-            for (index, edge) in self.nowPlayingEdges.enumerated() {
-                let frame = index < frames.edges.count ? frames.edges[index] : (edgesShown ? .zero : edge.frame)
-                edge.isHidden = frame.isEmpty
-                edge.frame = frame
-                edge.animator().alphaValue = edgesShown && !frame.isEmpty ? 1 : 0
-            }
+            if open { for card in behind where !card.isLeaving { card.animator().alphaValue = 1 } }
+            // Opening, the edges go where they are as the cards come out from behind.
+            if open { for edge in self.nowPlayingEdges { edge.animator().alphaValue = 0 } }
             self.scrollView.animator().frame = list
         }, completion: { [weak self] in
             guard let self, self.nowPlayingExpanded == open else { return }
             self.nowPlayingSettling = false
+            if !open {
+                let shown = self.nowPlayingEdges.filter { !$0.isHidden }
+                Tokens.Motion.animate(Tokens.Motion.change) { shown.forEach { $0.animator().alphaValue = 1 } }
+            }
             self.needsLayout = true
         })
         needsLayout = true
