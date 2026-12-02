@@ -26,6 +26,12 @@ enum PageTranslator {
         set { UserDefaults.standard.set(newValue, forKey: "TranslateOffers") }
     }
 
+    /// A Translate button beside text you select in another language (`SelectionTranslator`). On by default.
+    static var translatesSelection: Bool {
+        get { UserDefaults.standard.object(forKey: "TranslateSelection") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "TranslateSelection") }
+    }
+
     /// Languages translated without asking, by language code ("zh", "ja").
     static var alwaysLanguages: Set<String> {
         get { Set(UserDefaults.standard.stringArray(forKey: "TranslateAlways") ?? []) }
@@ -105,6 +111,18 @@ enum PageTranslator {
             if quick != .unsupported { return (quick, true) }
         }
         return (await LanguageAvailability().status(from: source, to: target), false)
+    }
+
+    /// For a few words you selected: whichever model the Mac has already, the quick one first, so a click never asks to
+    /// download what it can translate now (the default model takes a few seconds for a paragraph, not minutes). With
+    /// neither, as for a page.
+    static func routeInstalledFirst(from source: Locale.Language, to target: Locale.Language) async -> (status: LanguageAvailability.Status, quick: Bool) {
+        guard #available(macOS 26.4, *) else { return (await LanguageAvailability().status(from: source, to: target), false) }
+        let quick = await LanguageAvailability(preferredStrategy: .lowLatency).status(from: source, to: target)
+        if quick == .installed { return (quick, true) }
+        let standard = await LanguageAvailability().status(from: source, to: target)
+        if standard == .installed { return (standard, false) }
+        return quick != .unsupported ? (quick, true) : (standard, false)
     }
 
     static func configuration(from source: Locale.Language, to target: Locale.Language, quick: Bool) -> TranslationSession.Configuration {
@@ -374,6 +392,32 @@ enum PageTranslator {
             if script(of: alone) != "Latn", !contradicts(alone, others) { return alone }
         }
         return page
+    }
+
+    /// The language of text you selected, to translate it from. A few words in the page's letters are in the page's
+    /// language ("Haus" on a German page, "東京" on a Japanese one): too little to tell by itself. Enough words are told
+    /// from their own, and a few in other letters by what the letters suggest ("Haus" on a Russian page). Nil with no
+    /// letters, or nothing to go on.
+    nonisolated static func selectionLanguage(_ text: String, page: Locale.Language?) -> Locale.Language? {
+        let letters = Array(text.unicodeScalars.filter { $0.properties.isAlphabetic })
+        guard !letters.isEmpty else { return nil }
+        if !measure(text).long, let page, fits(page, letters) { return page }
+        if let told = surely(text) { return told }
+        if let page, fits(page, letters) { return page }
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(String(text.prefix(600)))
+        guard let (code, _) = recognizer.languageHypotheses(withMaximum: 1).first, code != .undetermined else { return nil }
+        let guess = Locale.Language(identifier: code.rawValue)
+        // Letters the guess isn't written in ("Haus" taken for Chinese) are no guess at all.
+        return fits(guess, letters) ? guess : nil
+    }
+
+    /// Whether a language is written in these letters: Latin ones for a language in Latin script, the others (with
+    /// Latin names among them) for one in theirs.
+    nonisolated static func fits(_ language: Locale.Language, _ letters: [Unicode.Scalar]) -> Bool {
+        let others = letters.filter { !isLatin($0) }
+        if others.isEmpty { return script(of: language) == "Latn" }
+        return mostlyOtherScript(letters) && writes(language, others)
     }
 
     /// Detected confidently from enough text and, for mostly non-Latin text, a language written in that script.

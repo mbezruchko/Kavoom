@@ -3880,6 +3880,17 @@
         }
       }
     },
+    "Couldn’t translate this. Try again in a moment." : {
+      "comment" : "In the card of text selected on a page, when its translation failed.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未能翻译这段文字。请稍后再试。"
+          }
+        }
+      }
+    },
     "Custom DevTools theme" : {
       "comment" : "A setting in Settings › Developer: the Web Inspector in Kavoom's own colors and type.",
       "localizations" : {
@@ -4045,6 +4056,17 @@
         }
       }
     },
+    "Shows a Translate button beside text you select in another language." : {
+      "comment" : "Explanation under “Translate selected text” in Settings › Translation.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选中其他语言的文本时，在旁边显示“翻译”按钮。"
+          }
+        }
+      }
+    },
     "Tint" : {
       "comment" : "A slider in the space editor, under See-through: how much of the space's color the glass over the page takes (the sidebar slid out over it, panels), as see-through either way.",
       "localizations" : {
@@ -4162,6 +4184,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法下载模型。下次打开 Kavoom 时会再试一次。"
+          }
+        }
+      }
+    },
+    "Translate selected text" : {
+      "comment" : "A setting in Settings › Translation.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "翻译所选文本"
+          }
+        }
+      }
+    },
+    "Translating…" : {
+      "comment" : "In the card of text selected on a page, while its translation is on its way.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在翻译…"
           }
         }
       }

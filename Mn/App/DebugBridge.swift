@@ -1286,6 +1286,19 @@ enum DebugBridge {
         case "pageshot": if let webView = controller.selectedWebView { PageScreenshot.debugCapture(webView, to: URL(fileURLWithPath: arg)) }
         case "reader": controller.toggleReader()
         case "translate": controller.translatePage()
+        case "seltranslate":
+            // seltranslate read|toggle|moved|magnify <x>|state: the Translate button beside the shown page's selection,
+            // read as letting go of the mouse reads it; its card opened or closed as a click on it does; stepping aside
+            // as for a scroll; the page pinched to a magnification; or where they are, logged.
+            guard let webView = controller.selectedWebView as? BrowserWebView else { break }
+            switch arg {
+            case "read": webView.selectionTranslator.read(after: 0)
+            case "toggle": webView.selectionTranslator.debugToggle()
+            case "moved": webView.selectionTranslator.moved()
+            case _ where arg.hasPrefix("magnify "):
+                if let x = Double(arg.dropFirst("magnify ".count)) { webView.magnification = x }
+            default: debugLog("seltranslate: \(webView.selectionTranslator.debugState)")
+            }
         case "split":
             // Splits the shown tab with the one at this sidebar position.
             let list = controller.tabManager.navigableTabs

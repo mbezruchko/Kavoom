@@ -1256,6 +1256,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private let fillToggle = Toggle()
     private let cardToggle = Toggle()
     private let translateOffer = Toggle()
+    private let translateSelection = Toggle()
     private let translateInto = DropdownButton()
     private var languages: [(id: String, name: String)] = []
     private let addSpaceButton = PillButton(title: String(localized: "New Space", comment: "Button beside Your Spaces in Settings › Spaces."))
@@ -1825,6 +1826,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
 
         // Translation
         translateOffer.onChange = { on in PageTranslator.offers = on }
+        translateSelection.onChange = { on in PageTranslator.translatesSelection = on }
         translateInto.onSelect = { [weak self] index in
             guard let self else { return }
             PageTranslator.chosenLanguage = index == 0 ? nil : self.languages[index - 1].id
@@ -2841,12 +2843,16 @@ final class SettingsView: NSView, NSTextFieldDelegate {
             + languages.map { DropdownButton.Option(title: $0.name, image: nil) }
         translateInto.selectedIndex = PageTranslator.chosenLanguage.flatMap { chosen in languages.firstIndex { $0.id == chosen }.map { $0 + 1 } } ?? 0
         translateOffer.isOn = PageTranslator.offers
+        translateSelection.isOn = PageTranslator.translatesSelection
         translationGroup.add(FormRow(title: String(localized: "Translate pages into", comment: "A setting in Settings › Translation."),
                                      detail: String(localized: "The language you read.", comment: "Explanation under “Translate pages into” in Settings › Translation."),
                                      control: translateInto))
         translationGroup.add(FormRow(title: String(localized: "Offer to translate", comment: "A setting in Settings › Translation."),
                                      detail: String(localized: "When a page is in another language, Kavoom asks once per site.", comment: "Explanation under “Offer to translate” in Settings › Translation."),
                                      control: translateOffer))
+        translationGroup.add(FormRow(title: String(localized: "Translate selected text", comment: "A setting in Settings › Translation."),
+                                     detail: String(localized: "Shows a Translate button beside text you select in another language.", comment: "Explanation under “Translate selected text” in Settings › Translation."),
+                                     control: translateSelection))
         let always = PageTranslator.alwaysLanguages.map { PageTranslator.name(of: Locale.Language(identifier: $0)) }.sorted()
         // Laid out like Sites in Privacy: a heading, Reset All beside it only when there's something to reset.
         let reset = PillButton(title: String(localized: "Reset All", comment: "Button beside Always Translate in Settings › Translation."))
@@ -3852,6 +3858,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         saveToggle.isOn = PasswordCapture.offersToSave(in: profile)
         fillToggle.isOn = Autofill.isOn(in: profile)
         translateOffer.isOn = PageTranslator.offers
+        translateSelection.isOn = PageTranslator.translatesSelection
         generalGroup.rows.forEach { $0.needsLayout = true }
     }
 

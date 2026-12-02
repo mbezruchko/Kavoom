@@ -15,6 +15,15 @@ final class BrowserWebView: WKWebView {
     /// The reload a pull asked for has its page.
     func pageCommitted() { pullRefresh?.pageCommitted() }
 
+    /// The Translate button beside text you select in another language, made on the page's first click.
+    private var madeSelectionTranslator: SelectionTranslator?
+    var selectionTranslator: SelectionTranslator {
+        if let madeSelectionTranslator { return madeSelectionTranslator }
+        let made = SelectionTranslator(webView: self)
+        madeSelectionTranslator = made
+        return made
+    }
+
     /// A swipe over something covering the page (the PDF viewer) goes back or forward like one over the page,
     /// unless it can still scroll that way (`room`).
     func handleSwipe(_ event: NSEvent, room: (left: Bool, right: Bool)) -> Bool { swipe.handle(event, room: room) }
@@ -50,6 +59,14 @@ final class BrowserWebView: WKWebView {
         if window == nil { pullRefresh?.cancel() }
         // Its tab went to the back mid-swipe: the swipe can't finish here any more.
         if window == nil { swipe.leftWindow() }
+        if window == nil { madeSelectionTranslator?.leftWindow() }
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        let resized = newSize != frame.size
+        super.setFrameSize(newSize)
+        // The text moved under the Translate button beside a selection.
+        if resized { madeSelectionTranslator?.moved() }
     }
 
     /// Edit › Select All (⌘A) on the History page selects every row, as in Safari, rather than the page's text. The
@@ -97,6 +114,7 @@ final class BrowserWebView: WKWebView {
         if swipe.handle(event) { return }
         if pullToRefresh.handle(event) { return }
         owner?.scrolledSinceSave = true
+        madeSelectionTranslator?.moved()
         super.scrollWheel(with: event)
     }
 
@@ -106,13 +124,15 @@ final class BrowserWebView: WKWebView {
     // Keys (space, arrows, Page Down) and clicks (the scroll bar, a link to a heading) move the page too: the next
     // session save encodes where it is now (WindowManager).
     override func keyDown(with event: NSEvent) {
+        // Escape closes the card of a selection's translation before the page hears it.
+        if madeSelectionTranslator?.keyDown(event) == true { return }
         owner?.scrolledSinceSave = true
         super.keyDown(with: event)
     }
 
     override func mouseDown(with event: NSEvent) {
         owner?.scrolledSinceSave = true
-        if event.modifierFlags.contains(.control) { readSelectionForMenu() }
+        if event.modifierFlags.contains(.control) { readSelectionForMenu() } else { selectionTranslator.pressed(event) }
         super.mouseDown(with: event)
     }
 
@@ -156,6 +176,7 @@ final class BrowserWebView: WKWebView {
     override func mouseUp(with event: NSEvent) {
         lastClickUp = ProcessInfo.processInfo.systemUptime
         super.mouseUp(with: event)
+        madeSelectionTranslator?.released(event)
     }
 
     /// Three-finger swipes, for Macs set to swipe between pages that way: these come as swipe events, not scrolls.
