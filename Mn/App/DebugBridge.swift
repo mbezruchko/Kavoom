@@ -1983,6 +1983,10 @@ enum DebugBridge {
             let cards = controller.sidebar.nowPlayingCards.filter { !$0.isLeaving }
             switch arg {
             case "hover", "off": cards.first?.isHovered = arg == "hover"
+            case "fake":
+                // nowplaying fake: three of the space's tabs as if playing, for the deck's look (till the next real change).
+                let tabs = controller.tabManager.currentTabs.filter { $0 !== controller.tabManager.selectedTab }.prefix(3)
+                controller.sidebar.setNowPlaying(tabs.map { (tab: $0, paused: false) })
             case "hide": if let tab = cards.first?.tab { controller.hideNowPlaying(tab) }
             default: debugLog("nowplaying \(cards.isEmpty ? "hidden" : cards.map { $0.tab?.displayTitle ?? "-" }.joined(separator: " | "))")
             }

@@ -150,8 +150,9 @@ struct NowPlayingChoice {
         pausedFromCard || (inMiniPlayer && !playing)
     }
 
-    /// Max cards, so the tab list keeps its room.
-    static let limit = 3
+    /// Max cards: they lie in one deck, opened under the pointer (`SidebarView.nowPlayingCards`), so the tab list keeps
+    /// its room however many play.
+    static let limit = 8
 
     /// Each hidden tab, with the page it was hidden on.
     private(set) var hidden: [UUID: String] = [:]

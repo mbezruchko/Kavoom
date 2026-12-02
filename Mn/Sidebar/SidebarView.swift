@@ -883,7 +883,7 @@ final class SidebarView: NSView {
     /// different view after one: look it up each time, never keep it.
     private(set) var list = SidebarListView()
     /// The list's scroll view: like the list, a pane's after a switch (`trade`).
-    private var scrollView = NSScrollView()
+    private(set) var scrollView = NSScrollView()
     /// Tabs running on below the bottom of the list fade out there, rather than being sliced off by the footer.
     private let bottomFade = CAGradientLayer()
     /// The spaces either side, each in a list of its own: the one a swipe pulls in beside the current list, and the
@@ -895,8 +895,18 @@ final class SidebarView: NSView {
     /// The dots, between Settings and +. Too many to fit at a size you can click, they scroll sideways, keeping
     /// the space you're in in view, with their ends faded.
     private let dotStrip = DotStrip()
-    /// Now Playing cards top to bottom, one per background tab playing (`NowPlayingChoice`), including fading ones.
+    /// Now Playing cards, newest first, one per background tab playing (`NowPlayingChoice`), including fading ones.
+    /// Several make one deck: the newest in front, nearest the dots, the rest behind it with their edges showing above
+    /// it (`nowPlayingEdges`). Under the pointer the deck opens upward, a card for each, the tabs' list giving them room,
+    /// and closes again a moment after the pointer leaves (`nowPlayingExpanded`).
     private(set) var nowPlayingCards: [NowPlayingView] = []
+    /// The deck open, every card showing.
+    private(set) var nowPlayingExpanded = false
+    /// Closing, or a new card coming to the front: the cards behind still show until it's done.
+    private var nowPlayingSettling = false
+    private var nowPlayingCollapse: DispatchWorkItem?
+    /// The edges of the cards behind the front one while the deck is closed, the nearer first.
+    private let nowPlayingEdges = [NowPlayingEdge(depth: 1), NowPlayingEdge(depth: 2)]
     /// Card title, play button or Play, and close or Hide; with the card's tab.
     var onNowPlayingShow: ((Tab) -> Void)?
     var onNowPlayingToggle: ((Tab) -> Void)?
@@ -1051,6 +1061,11 @@ final class SidebarView: NSView {
 
         updateCard.isHidden = true
         addSubview(updateCard)
+        for edge in nowPlayingEdges {
+            addSubview(edge, positioned: .below, relativeTo: updateCard)
+            edge.hoverChanged = { [weak self] _ in self?.nowPlayingHoverChanged() }
+            edge.onClick = { [weak self] _ in self?.setNowPlayingExpanded(true) }
+        }
 
         bottomBar.addSubview(dotStrip)
         bottomBar.addSubview(settingsButton)
@@ -1245,7 +1260,7 @@ final class SidebarView: NSView {
         favorites.frame = NSRect(x: pad + swipeOffset, y: topEdge, width: width - pad * 2, height: favoritesHeight)
         let listTop = listTop(belowFavorites: favoritesHeight)
         let frames = bottomFrames()
-        for (card, frame) in zip(nowPlayingCards, frames.nowPlaying) { card.frame = frame }
+        placeNowPlaying(frames)
         updateCard.frame = frames.update
         let listBottom = frames.listBottom
         scrollView.frame = NSRect(x: pad + swipeOffset, y: listTop, width: width - pad * 2, height: listBottom - listTop)
@@ -1761,21 +1776,118 @@ final class SidebarView: NSView {
     var newSpaceAnchor: NSView { newSpaceButton }
     var onEditSpace: ((UUID) -> Void)?
 
-    /// Bottom stack: the update card right above the dots, then Now Playing cards above it, newest nearest the dots.
-    private func bottomFrames() -> (nowPlaying: [NSRect], update: NSRect, listBottom: CGFloat) {
-        let pad = Tokens.Sidebar.edge
+    /// Bottom stack: the update card right above the dots, then the Now Playing deck above it, newest nearest the dots:
+    /// closed, every card in the front one's place and the edges of those behind above it; open, each in its own place
+    /// going up.
+    private func bottomFrames() -> (nowPlaying: [NSRect], edges: [NSRect], update: NSRect, listBottom: CGFloat) {
+        let pad = Tokens.Sidebar.edge, gap = Tokens.Space.x1
         var bottom = bottomBar.frame.minY
         let updateHeight = UpdateCard.height(for: updateCard.state)
         let update = NSRect(x: pad, y: bottom - (updateCard.isHidden ? 0 : updateHeight), width: bounds.width - pad * 2, height: updateHeight)
-        if !updateCard.isHidden { bottom = update.minY - Tokens.Space.x1 }
+        if !updateCard.isHidden { bottom = update.minY - gap }
         let playingHeight = Tokens.Sidebar.nowPlayingHeight
-        var playing: [NSRect] = []
-        for _ in nowPlayingCards {
-            let card = NSRect(x: pad, y: bottom - playingHeight, width: bounds.width - pad * 2, height: playingHeight)
-            playing.insert(card, at: 0)
-            bottom = card.minY - Tokens.Space.x1
+        guard !nowPlayingCards.isEmpty else { return ([], [], update, bottom) }
+        let front = NSRect(x: pad, y: bottom - playingHeight, width: bounds.width - pad * 2, height: playingHeight)
+        if nowPlayingExpanded {
+            let playing = nowPlayingCards.indices.map { front.offsetBy(dx: 0, dy: -CGFloat($0) * (playingHeight + gap)) }
+            return (playing, [], update, (playing.last?.minY ?? front.minY) - gap)
         }
-        return (playing, update, bottom)
+        let behind = min(nowPlayingCards.dropFirst().filter { !$0.isLeaving }.count, nowPlayingEdges.count)
+        let edges = (0..<behind).map { NowPlayingEdge.frame(depth: $0 + 1, over: front) }
+        return (nowPlayingCards.map { _ in front }, edges, update, (edges.last?.minY ?? front.minY) - gap)
+    }
+
+    // MARK: The Now Playing deck
+
+    /// Under the pointer, the deck opens; a moment after the pointer has left it (across the gaps between its cards
+    /// too), it closes, unless a menu from one of them is open.
+    private func nowPlayingHoverChanged() {
+        let hovered = nowPlayingCards.contains { $0.isHovered && !$0.isHidden } || nowPlayingEdges.contains { $0.isHovered && !$0.isHidden }
+        if hovered {
+            nowPlayingCollapse?.cancel()
+            nowPlayingCollapse = nil
+            setNowPlayingExpanded(true)
+            return
+        }
+        guard nowPlayingExpanded, nowPlayingCollapse == nil else { return }
+        scheduleNowPlayingCollapse()
+    }
+
+    private func scheduleNowPlayingCollapse() {
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.nowPlayingCollapse = nil
+            // A card's menu open: it stays open under it, and closes once the menu has and the pointer is elsewhere.
+            if MenuPanel.current?.window === self.window, MenuPanel.current != nil { self.scheduleNowPlayingCollapse(); return }
+            guard !self.nowPlayingCards.contains(where: { $0.isHovered }) else { return }
+            self.setNowPlayingExpanded(false)
+        }
+        nowPlayingCollapse = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
+    }
+
+    /// Opens the deck, each card gliding up from behind the front one to its place and the tabs' list giving way, or
+    /// closes it the same way back. Only with more than one card.
+    func setNowPlayingExpanded(_ open: Bool) {
+        guard open != nowPlayingExpanded, !open || nowPlayingCards.filter({ !$0.isLeaving }).count > 1 else { return }
+        nowPlayingExpanded = open
+        nowPlayingSettling = true
+        let behind = Array(nowPlayingCards.dropFirst())
+        if open {
+            for card in behind where card.isHidden {
+                card.alphaValue = 0
+                card.isHidden = false
+            }
+        }
+        let frames = bottomFrames()
+        var list = scrollView.frame
+        list.size.height = max(0, frames.listBottom - list.minY)
+        let edgesShown = !open
+        Tokens.Motion.animate(Tokens.Motion.snappy, moves: true, {
+            for (card, frame) in zip(self.nowPlayingCards, frames.nowPlaying) { card.animator().frame = frame }
+            for card in behind where !card.isLeaving { card.animator().alphaValue = open ? 1 : 0 }
+            for (index, edge) in self.nowPlayingEdges.enumerated() {
+                let frame = index < frames.edges.count ? frames.edges[index] : (edgesShown ? .zero : edge.frame)
+                edge.isHidden = frame.isEmpty
+                edge.frame = frame
+                edge.animator().alphaValue = edgesShown && !frame.isEmpty ? 1 : 0
+            }
+            self.scrollView.animator().frame = list
+        }, completion: { [weak self] in
+            guard let self, self.nowPlayingExpanded == open else { return }
+            self.nowPlayingSettling = false
+            self.needsLayout = true
+        })
+        needsLayout = true
+    }
+
+    /// Where each card and edge is now, which cards show, and the order they lie in: the front card over the rest.
+    private func placeNowPlaying(_ frames: (nowPlaying: [NSRect], edges: [NSRect], update: NSRect, listBottom: CGFloat)) {
+        for (index, (card, frame)) in zip(nowPlayingCards, frames.nowPlaying).enumerated() {
+            card.frame = frame
+            // Closed, only the front card shows; the rest wait behind it.
+            let shows = index == 0 || nowPlayingExpanded || nowPlayingSettling
+            if card.isHidden == shows { card.isHidden = !shows }
+            if index > 0, !shows { card.alphaValue = 0 }
+            if index > 0, nowPlayingExpanded, !nowPlayingSettling, !card.isLeaving { card.alphaValue = 1 }
+            // Come to the front from behind (the one before it went): it fades in where that one was.
+            if index == 0, !card.isLeaving, card.alphaValue < 1 {
+                Tokens.Motion.animate(Tokens.Motion.change) { card.animator().alphaValue = 1 }
+            }
+        }
+        for (index, edge) in nowPlayingEdges.enumerated() {
+            let frame = index < frames.edges.count ? frames.edges[index] : .zero
+            edge.frame = frame
+            if !nowPlayingSettling {
+                edge.isHidden = frame.isEmpty
+                edge.alphaValue = frame.isEmpty ? 0 : 1
+            }
+        }
+        // The front card on top of the others, so it's the one drawn and clicked where they lie together.
+        let order = nowPlayingCards.compactMap { subviews.firstIndex(of: $0) }
+        if order != order.sorted(by: >) {
+            for card in nowPlayingCards.reversed() { addSubview(card, positioned: .below, relativeTo: updateCard) }
+        }
     }
 
     /// Shows the update card or hides it (nil); `hiding`: closed by you, so it animates out like a Now Playing card.
@@ -1843,12 +1955,24 @@ final class SidebarView: NSView {
             cards.insert(card, at: min(index, cards.count))
             if !card.isLeaving { dismissNowPlaying(card, hiding: hiding != nil && card.tab?.id == hiding) }
         }
+        // A card coming to the front: the one it covers stays drawn until it has faded in.
+        if let front = cards.first, front !== nowPlayingCards.first, nowPlayingCards.count > 0, !nowPlayingExpanded {
+            nowPlayingSettling = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + Tokens.Motion.change.duration) { [weak self] in
+                guard let self, !self.nowPlayingExpanded else { return }
+                self.nowPlayingSettling = false
+                self.needsLayout = true
+            }
+        }
         nowPlayingCards = cards
+        // One left playing: the deck has nothing to open.
+        if nowPlayingExpanded, cards.filter({ !$0.isLeaving }).count < 2 { nowPlayingExpanded = false }
         needsLayout = true
     }
 
     private func makeNowPlayingCard() -> NowPlayingView {
         let card = NowPlayingView()
+        card.hoverChanged = { [weak self] _ in self?.nowPlayingHoverChanged() }
         card.onClick = { [weak self, weak card] _ in
             if let tab = card?.tab { self?.onNowPlayingShow?(tab) }
         }
@@ -2465,7 +2589,7 @@ final class SidebarView: NSView {
     }
 
     /// What moves aside for Settings' sections: the space's pages.
-    private var spaceContent: [NSView] { [favorites, scrollView, updateCard] + nowPlayingCards }
+    private var spaceContent: [NSView] { [favorites, scrollView, updateCard] + nowPlayingCards + nowPlayingEdges }
     /// What fades for Settings' title and back arrow: the space's name, the address, Downloads, Settings, the spaces
     /// and +.
     private var spaceChrome: [NSView] {
@@ -3541,4 +3665,44 @@ class SidebarModeColumn: NSView {
 
     /// Lays out what's in it for the room the sidebar gives it.
     func layoutContent(in size: NSSize) {}
+}
+
+/// The edge of a Now Playing card behind the front one, above it while the deck is closed (`SidebarView
+/// .nowPlayingCards`): the card's top, rounded as the card is, the rest of it out of sight behind. The deeper, the
+/// narrower and fainter, as a deck's cards lie. Under the pointer, or clicked, the deck opens.
+final class NowPlayingEdge: InteractiveView {
+    let depth: Int
+    private let card = ColorView(color: Tokens.Chrome.field)
+    /// How much of each card behind shows above the one in front of it, and how much narrower it is at each side.
+    static let peek: CGFloat = 4
+    static let inset: CGFloat = 6
+
+    /// The edge `depth` cards behind the one at `front`.
+    static func frame(depth: Int, over front: NSRect) -> NSRect {
+        let d = CGFloat(depth)
+        return NSRect(x: front.minX + inset * d, y: front.minY - peek * d, width: max(0, front.width - inset * d * 2), height: peek)
+    }
+
+    init(depth: Int) {
+        self.depth = depth
+        super.init(frame: .zero)
+        layer?.masksToBounds = true
+        card.layer?.cornerRadius = Tokens.Sidebar.rowRadius
+        card.layer?.cornerCurve = .continuous
+        card.alphaValue = depth == 1 ? 0.8 : 0.5
+        addSubview(card)
+        isHidden = true
+        alphaValue = 0
+        setAccessibilityElement(false)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+
+    override func layout() {
+        super.layout()
+        // The card's whole height from the edge's top: only its top shows.
+        card.frame = NSRect(x: 0, y: 0, width: bounds.width, height: Tokens.Sidebar.nowPlayingHeight)
+    }
 }

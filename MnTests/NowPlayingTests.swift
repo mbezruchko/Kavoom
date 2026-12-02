@@ -38,16 +38,22 @@ struct NowPlayingTests {
         #expect(choice.pick(from: [tab(e, sounding: false, selected: true), tab(a), tab(b), tab(c)]) == [a, b, c])
     }
 
-    @Test func atMostThreeTheMostRecent() {
-        #expect(NowPlayingChoice.limit == 3)
+    /// They lie in one deck, so every tab playing has its card, up to a limit no one reaches; past it, the most recent.
+    @Test func everyTabPlayingHasACardUpToTheLimit() {
+        #expect(NowPlayingChoice.limit == 8)
         var choice = NowPlayingChoice()
         let on = tab(e, sounding: false, selected: true)
         _ = choice.pick(from: [on, tab(a)])
         _ = choice.pick(from: [on, tab(b), tab(a)])
         _ = choice.pick(from: [on, tab(c), tab(b), tab(a)])
-        #expect(choice.pick(from: [on, tab(d), tab(c), tab(b), tab(a)]) == [d, c, b])
-        // The newest goes quiet: the one it pushed out returns.
+        #expect(choice.pick(from: [on, tab(d), tab(c), tab(b), tab(a)]) == [d, c, b, a])
+        // The newest goes quiet: the others stay.
         #expect(choice.pick(from: [on, tab(d, sounding: false), tab(c), tab(b), tab(a)]) == [c, b, a])
+        // Past the limit, the most recent.
+        let many = (0..<10).map { _ in UUID() }
+        var lots = NowPlayingChoice()
+        for count in 1...many.count { _ = lots.pick(from: [on] + many.prefix(count).reversed().map { tab($0) }) }
+        #expect(lots.pick(from: [on] + many.reversed().map { tab($0) }) == Array(many.reversed().prefix(NowPlayingChoice.limit)))
     }
 
     @Test func goingToATabTakesOnlyItsCardAndItComesBackInItsPlace() {
@@ -66,7 +72,7 @@ struct NowPlayingTests {
         #expect(choice.pick(from: [on, tab(b), tab(a)]) == [b, a])
         choice.hide(b, page: "https://video.example/watch?v=1")
         #expect(choice.pick(from: [on, tab(b), tab(a)]) == [a])
-        // Hidden past the limit, the next most recent takes its place.
+        // The others go on as they were.
         _ = choice.pick(from: [on, tab(c), tab(b), tab(a)])
         #expect(choice.pick(from: [on, tab(d), tab(c), tab(b), tab(a)]) == [d, c, a])
     }
@@ -185,6 +191,52 @@ struct NowPlayingTests {
         #expect(view.hideButton.accessibilityLabel() == "Hide")
     }
 
+    /// One deck: the newest card in front, nearest the dots, the others behind it, out of sight but for their edges
+    /// above it. Opened, each has its place going up, a small gap apart, the newest still nearest the dots, and the tabs'
+    /// list ends above them; closed again, as it was.
+    @Test func severalCardsLieInADeckThatOpens() {
+        let tabs = ["One", "Two", "Three"].map { Tab(url: URL(string: "https://\($0.lowercased()).example/"), title: $0, spaceID: UUID()) }
+        let sidebar = SidebarView(frame: NSRect(x: 0, y: 0, width: 260, height: 700))
+        sidebar.setNowPlaying(tabs.map { (tab: $0, paused: false) })
+        sidebar.layoutSubtreeIfNeeded()
+        let cards = sidebar.nowPlayingCards
+        let front = cards[0].frame
+        #expect(!cards[0].isHidden && cards.dropFirst().allSatisfy { $0.isHidden })
+        #expect(cards.allSatisfy { $0.frame == front })
+        let edges = sidebar.subviews.compactMap { $0 as? NowPlayingEdge }.filter { !$0.isHidden }
+        #expect(edges.count == 2)
+        #expect(edges.allSatisfy { $0.frame.maxY <= front.minY && $0.frame.height == NowPlayingEdge.peek })
+        let closedList = sidebar.scrollView.frame.maxY
+        #expect(closedList < (edges.map(\.frame.minY).min() ?? front.minY))
+
+        sidebar.setNowPlayingExpanded(true)
+        sidebar.layoutSubtreeIfNeeded()
+        #expect(sidebar.nowPlayingExpanded)
+        #expect(cards[0].frame == front)
+        for (lower, upper) in zip(cards, cards.dropFirst()) {
+            #expect(upper.frame.maxY + Tokens.Space.x1 == lower.frame.minY)
+            #expect(upper.frame.size == lower.frame.size)
+        }
+        #expect(cards.allSatisfy { !$0.isHidden })
+        #expect(sidebar.scrollView.frame.maxY < cards[2].frame.minY)
+
+        sidebar.setNowPlayingExpanded(false)
+        sidebar.layoutSubtreeIfNeeded()
+        #expect(cards.allSatisfy { $0.frame == front })
+        #expect(sidebar.scrollView.frame.maxY == closedList)
+    }
+
+    /// One card alone has no deck: nothing behind it, nothing to open.
+    @Test func oneCardAloneDoesntOpen() {
+        let tab = Tab(url: URL(string: "https://one.example/"), title: "One", spaceID: UUID())
+        let sidebar = SidebarView(frame: NSRect(x: 0, y: 0, width: 260, height: 700))
+        sidebar.setNowPlaying([(tab: tab, paused: false)])
+        sidebar.layoutSubtreeIfNeeded()
+        sidebar.setNowPlayingExpanded(true)
+        #expect(!sidebar.nowPlayingExpanded)
+        #expect(sidebar.subviews.compactMap { $0 as? NowPlayingEdge }.allSatisfy { $0.isHidden })
+    }
+
     @Test func theSidebarStacksACardForEachTabAndEachHidesItsOwn() {
         let was = Tokens.Sidebar.size
         defer { Tokens.Sidebar.size = was }
@@ -195,11 +247,12 @@ struct NowPlayingTests {
             var hidden: [UUID] = []
             sidebar.onNowPlayingHide = { hidden.append($0.id) }
             sidebar.setNowPlaying(tabs.map { (tab: $0, paused: false) })
+            sidebar.setNowPlayingExpanded(true)
             sidebar.layoutSubtreeIfNeeded()
             let cards = sidebar.nowPlayingCards
             #expect(cards.map { $0.tab?.id } == tabs.map(\.id))
-            // Top to bottom: row height each, small gaps, same width.
-            for (upper, lower) in zip(cards, cards.dropFirst()) {
+            // Opened, bottom to top: row height each, small gaps, same width.
+            for (lower, upper) in zip(cards, cards.dropFirst()) {
                 #expect(lower.frame.minY == upper.frame.maxY + Tokens.Space.x1)
                 #expect(lower.frame.width == upper.frame.width)
             }
