@@ -565,8 +565,16 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   controls in a quick fade over a 38% dim, deeper at the top and bottom, so white reads over any picture, words in
   it too: the arrow and the site's name at the top left (one button back to the tab), minimize and close at the top
   right, back 15 seconds, play or pause and forward 15 seconds in the middle (36pt, semibold 20 to 24pt white glyphs
-  on a soft shadow), a thin time line to press or drag along the bottom (no skipping or time line for a live
-  stream). They go 2.5 seconds after the pointer stops. Drag it anywhere on screen, 4pt in from the edges of its usable
+  on a soft shadow), and along the bottom, as far in as the top row, Repeat at the left, the speaker at the right and
+  a thin time line between them to press or drag (no skipping, time line or Repeat for a live stream). Repeat is the
+  video's own loop, on with a white plate under it (`Color.mediaOn`); turned on once the video has ended, it plays
+  again from the start. The speaker mutes the tab, as its speaker in the sidebar does, and brings the sound back,
+  the video's own too, turned back up to where it was last heard if it was all the way down; its waves fill with the
+  volume (one symbol with a variable value, so it never shifts) and it's struck through when nothing is heard.
+  Pointed at, it opens upward into a pill (`Motion.snappy`, the hover's wash) with the volume's line rising in it,
+  72pt or as tall as there's room for under the top row, to press or drag, heard as it goes; it closes 0.4 seconds
+  after the pointer leaves it (`MiniPlayerVolume`). With the card's keyboard, the arrows up and down step it by 10%
+  and open it to show where it is, and M mutes. They go 2.5 seconds after the pointer stops. Drag it anywhere on screen, 4pt in from the edges of its usable
   part (clear of the menu bar and the Dock); let go over its window, it glides (`Motion.snappy`) into the page area's
   nearest corner, 12pt in, and keeps to that corner as the window moves and changes; let go anywhere else, into the
   screen's nearest corner, 12pt in, as the Mac's Picture in Picture does, and stays there whatever the window does.
@@ -581,12 +589,20 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   speed, within `large`, never a spring's kick from that speed to far faster); the panel isn't a layer the render
   server can move, so it's moved a frame at a time on the display's own clock, and taking hold of it again (pointer,
   fingers or a pinch) takes it from where it is on screen. Let go on the move, it carries on a step and stops in
-  `state`; thrown (faster than 1000pt a second), it flies on into a corner of the screen, 12pt in, the way it went on
+  `state`; thrown, the fingers still going as they lift (450pt a second or faster, or 250 after carrying it 120pt or
+  more that way, however short or long the swipe: placing it, they slow almost to a stop first;
+  `MiniPlayerLayout.isThrow`), it flies on into a corner of the screen, 12pt in, the way it went on
   each axis it went along (mostly sideways, it keeps to its top or bottom), and keeps to that corner, while the
   momentum the trackpad sends after the lift lands on that catcher rather than scrolling what the card uncovered.
   Going away from where it lands (pushed down past the screen's bottom, its corner above), it starts from still
   rather than carrying on off the screen. A pinch resizes it about the point under the pointer, giving way past its smallest and largest
-  and coming back to them as it's let go, its size kept as an edge's resize is. Let go a quarter of its width or more
+  and coming back to them as it's let go, its size kept as an edge's resize is. AppKit sends a pinch only to the key
+  window of the app in front, so every pinch Mn gets is looked at first and one on the card is the card's, key or
+  not; with Mn behind another app none reaches Mn at all, and two fingers spreading or closing over the card are read
+  off the trackpad itself (MultitouchSupport, `TrackpadTouches`), only while it shows and Mn isn't in front. All the
+  scrolls its panel gets are the card's (`MiniPlayerPanel.sendEvent`): macOS sends the rest of a two-finger move at
+  where the pointer was before the card carried it on, off the card by then, where AppKit dropped the fingers' lift;
+  the momentum after a lift counts as one too, and a quarter second without a word from the fingers. Let go a quarter of its width or more
   past a side of the screen with no screen beyond and no Dock, counting where a sideways flick would carry it in a
   quarter of a second (so a light flick at the side it's beside will do), it tucks away there as an iPhone's Picture
   in Picture does: only the tab stays, a handle of Liquid Glass over its edge of the video (`NSGlassEffectView`, its

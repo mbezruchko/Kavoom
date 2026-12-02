@@ -671,7 +671,8 @@ final class IconButton: InteractiveView {
 
     /// Over a playing video (the mini player): a white glyph on a soft shadow, a round target, and white washes for
     /// hover and press (`Color.mediaHover`, `mediaPressed`) that show over any picture. The glyph's shadow goes
-    /// while the wash is under it, so the wash isn't ringed by it.
+    /// while the wash is under it, so the wash isn't ringed by it. Selected, it's a switch that's on: its plate stays
+    /// (`Color.mediaOn`).
     var isOverMedia = false {
         didSet {
             guard isOverMedia != oldValue else { return }
@@ -688,7 +689,9 @@ final class IconButton: InteractiveView {
 
     override func stateDidChange(animated: Bool) {
         if isOverMedia {
-            let fill: NSColor? = !isEnabled ? nil : isPressed ? Tokens.Color.mediaPressed : isHovered ? Tokens.Color.mediaHover : nil
+            let fill: NSColor? = !isEnabled ? nil
+                : isSelected ? (isPressed ? Tokens.Color.mediaOnPressed : isHovered ? Tokens.Color.mediaOnHover : Tokens.Color.mediaOn)
+                : isPressed ? Tokens.Color.mediaPressed : isHovered ? Tokens.Color.mediaHover : nil
             layer?.set(backgroundColor: fill?.cgColor, animated: animated && !isHovered)
             Tokens.Motion.withoutAnimation { layer?.shadowOpacity = fill == nil ? 0.6 : 0 }
             imageView.contentTintColor = image == nil ? tint : nil

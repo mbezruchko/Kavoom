@@ -532,7 +532,7 @@ struct MiniPlayerTests {
         #expect(MiniPlayerLayout.thrownCorner(of: bottomRight, velocity: CGVector(dx: -3000, dy: 200), in: window) == .bottomLeft)
         #expect(MiniPlayerLayout.thrownCorner(of: bottomRight, velocity: CGVector(dx: -2000, dy: -2000), in: window) == .topLeft)
         // Too slow to be a throw: it stays where it was let go.
-        #expect(MiniPlayerLayout.thrownCorner(of: bottomRight, velocity: CGVector(dx: -600, dy: -600), in: window) == nil)
+        #expect(MiniPlayerLayout.thrownCorner(of: bottomRight, velocity: CGVector(dx: -250, dy: -250), in: window) == nil)
     }
 
     @Test func aLittlePullOrFlickInBringsATuckedCardOut() {
@@ -559,12 +559,38 @@ struct MiniPlayerTests {
         // Tucked, a nudge too small stays tucked.
         #expect(letGo(2526, -50, 0, moved: -6, from: .right) == .tucks(.right))
         // Let go slowly near the side: it stays.
-        #expect(letGo(2240, 176, 555) == .stays)
-        #expect(letGo(2226, -600, 0) == .stays)
+        #expect(letGo(2240, 100, 280) == .stays)
+        #expect(letGo(2226, -360, 0) == .stays)
         // Thrown up and out from the side: the corner, not the tab.
         #expect(letGo(2226, 1500, -1500) == .thrown(.topRight))
         // Thrown sideways from far off: the corner on that side.
         #expect(letGo(1100, 3000, 40) == .thrown(.bottomRight))
+    }
+
+    /// Swiped toward a corner, short or long, it goes there; placed, the fingers slowing to a stop, it stays. Speeds
+    /// and reaches as real swipes on a trackpad left them.
+    @Test func swipedTowardACornerItGoesThere() {
+        let area = MiniPlayerLayout.movableArea(onScreen: CGRect(x: 0, y: 30, width: 2560, height: 1410))
+        let card = CGRect(x: 2200, y: 1250, width: 330, height: 186)
+        func letGo(_ vx: CGFloat, _ vy: CGFloat, moved: CGSize = .zero) -> MiniPlayerLayout.LetGo {
+            MiniPlayerLayout.letGo(card, velocity: CGVector(dx: vx, dy: vy), moved: moved, fromTucked: nil, in: area, open: [])
+        }
+        // Short flicks whose few steps read slow, which used to leave it where it was.
+        #expect(letGo(-640, -40, moved: CGSize(width: -26, height: -2)) == .thrown(.bottomLeft))
+        #expect(letGo(-870, -250, moved: CGSize(width: -37, height: -10)) == .thrown(.bottomLeft))
+        // A longer swipe up, still going as the fingers lift.
+        #expect(letGo(-100, -803, moved: CGSize(width: -13, height: -122)) == .thrown(.topRight))
+        // A long one slowing as they lift, still going the way it went.
+        #expect(letGo(-300, -40, moved: CGSize(width: -400, height: -30)) == .thrown(.bottomLeft))
+        // Placed: the fingers all but stopped, or fiddled with it a little way.
+        #expect(letGo(-127, 0, moved: CGSize(width: -35, height: 0)) == .stays)
+        #expect(letGo(-360, 0, moved: CGSize(width: -33, height: 0)) == .stays)
+        #expect(letGo(0, 0, moved: CGSize(width: -500, height: 0)) == .stays)
+        // Turned back at the end of a long move: placed, not thrown.
+        #expect(letGo(300, 0, moved: CGSize(width: -400, height: 0)) == .stays)
+        #expect(MiniPlayerLayout.isThrow(velocity: CGVector(dx: 450, dy: 0), moved: .zero))
+        #expect(!MiniPlayerLayout.isThrow(velocity: CGVector(dx: 300, dy: 0), moved: CGSize(width: 100, height: 0)))
+        #expect(MiniPlayerLayout.isThrow(velocity: CGVector(dx: 300, dy: 0), moved: CGSize(width: 130, height: 0)))
     }
 
     // MARK: Minimized

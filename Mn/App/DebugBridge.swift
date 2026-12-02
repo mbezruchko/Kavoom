@@ -556,7 +556,7 @@ enum DebugBridge {
     }
 
     /// The mini player, without bringing the window forward: mpstate <path> (JSON), mphover on|off (its controls, as
-    /// the pointer brings them), mppress back|site|double|minimize|close|play|rewind|forward, mpdrag <dx> <dy> (dragged that far and
+    /// the pointer brings them), mppress back|site|double|minimize|close|play|rewind|forward|mute|repeat|volup|voldown, mpdrag <dx> <dy> (dragged that far and
     /// let go), mpselect <index> (as `select`), mpwindow <path> (window number and process), mpeval <index> <path> <script>
     /// (the script's result in that tab's page, which it may await, written to the file).
     private static func runMiniPlayer(_ name: String, _ arg: String, in controller: BrowserWindowController) {
@@ -567,13 +567,15 @@ enum DebugBridge {
         case "mphover": player.card?.debugHover(arg != "off")
         // mpoff: Turn Off Mini Player, from its menu.
         case "mpoff": player.turnOff()
-        // mpbutton <site|minimize|close|rewind|play|forward> <hover|press|off>: one of the card's controls as the pointer has it.
+        // mpbutton <site|minimize|close|rewind|play|forward|repeat|speaker> <hover|press|off>: one of the card's controls as the pointer has it.
         case "mpbutton":
             let f = arg.split(separator: " ").map(String.init)
             if f.count == 2 { player.card?.debugButton(f[0], f[1]) }
         // mppointer on|off: the pointer counts as on the card (for the sidebar's hover previews).
         case "mppointer": player.debugPointerOnCard = arg != "off"
         case "mppress": player.card?.debugPress(arg)
+        // mpvolume on|off|<0…1>: the volume opened or closed as the pointer does it, or its line dragged to that level.
+        case "mpvolume": player.card?.debugVolume(arg)
         case "mpdrag":
             let n = arg.split(separator: " ").compactMap { Double($0) }
             if n.count >= 2 { player.card?.debugDrag(dx: n[0], dy: n[1]) }
@@ -585,11 +587,13 @@ enum DebugBridge {
         case "mppan":
             let n = arg.split(separator: " ").compactMap { Double($0) }
             if n.count >= 2 { player.card?.debugPan(dx: n[0], dy: n[1], steps: n.count > 2 ? Int(n[2]) : 20) }
-        // mpfling <vx> <vy> [dx dy]: two fingers moving it that far (none by default), lifted going that fast (points a second).
+        // mpfling <vx> <vy> [dx dy] [seconds]: two fingers moving it that far (none by default), lifted going that fast (points a
+        // second), having had it that long (not known by default).
         case "mpfling":
             let n = arg.split(separator: " ").compactMap { Double($0) }
             if n.count >= 2 {
-                player.card?.debugPan(dx: n.count >= 4 ? n[2] : 0, dy: n.count >= 4 ? n[3] : 0, steps: 5, velocity: CGVector(dx: n[0], dy: n[1]))
+                player.card?.debugPan(dx: n.count >= 4 ? n[2] : 0, dy: n.count >= 4 ? n[3] : 0, steps: 5, velocity: CGVector(dx: n[0], dy: n[1]),
+                                      duration: n.count >= 5 ? n[4] : nil)
             }
         // mppinch <scale> [x y] [steps]: a pinch to that scale about that point on the card (0 to 1, the middle by default).
         case "mppinch":

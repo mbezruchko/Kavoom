@@ -1452,6 +1452,11 @@ enum Tokens {
         /// to show over the dimmed picture, whatever its colors.
         static let mediaHover = NSColor.white.withAlphaComponent(0.22)
         static let mediaPressed = NSColor.white.withAlphaComponent(0.32)
+        /// A switch over the video that's on (the mini player's Repeat): a plate a step stronger than a hover's, there
+        /// at rest, and stronger again under the pointer and pressed.
+        static let mediaOn = NSColor.white.withAlphaComponent(0.34)
+        static let mediaOnHover = NSColor.white.withAlphaComponent(0.42)
+        static let mediaOnPressed = NSColor.white.withAlphaComponent(0.5)
         /// A chosen row on a panel or a page: a clear neutral fill with a 1px edge (`selectedEdge`) and a shadow-sm
         /// (`liftShadow`). The sidebar's own rows sit on the frame and use `Tokens.Chrome` instead.
         static let selectedFill = dynamic(light: hex(0x000000, alpha: 0.09), dark: hex(0xFFFFFF, alpha: 0.11),

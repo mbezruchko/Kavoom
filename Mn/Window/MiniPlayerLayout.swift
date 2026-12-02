@@ -14,6 +14,8 @@ nonisolated struct PageVideo: Equatable, Sendable {
     var hasEnded = false
     /// Muted, or its volume all the way down.
     var isMuted = false
+    /// Its own volume, 0 to 1, muted or not.
+    var volume: Double = 1
     var loops = false
     var autoplays = false
     var hasControls = false
@@ -29,7 +31,7 @@ nonisolated struct PageVideo: Equatable, Sendable {
     /// Nil for a live stream, or before the page knows.
     var duration: Double?
 
-    init(index: Int, rect: CGRect, natural: CGSize, isPlaying: Bool, hasEnded: Bool = false, isMuted: Bool = false, loops: Bool = false,
+    init(index: Int, rect: CGRect, natural: CGSize, isPlaying: Bool, hasEnded: Bool = false, isMuted: Bool = false, volume: Double = 1, loops: Bool = false,
          autoplays: Bool = false, hasControls: Bool = false, isStartedByUser: Bool = false, isInLink: Bool = false, blocksPictureInPicture: Bool = false, fit: String = "contain",
          time: Double = 0, duration: Double? = nil) {
         self.index = index
@@ -38,6 +40,7 @@ nonisolated struct PageVideo: Equatable, Sendable {
         self.isPlaying = isPlaying
         self.hasEnded = hasEnded
         self.isMuted = isMuted
+        self.volume = volume
         self.loops = loops
         self.autoplays = autoplays
         self.hasControls = hasControls
@@ -57,7 +60,7 @@ nonisolated struct PageVideo: Equatable, Sendable {
         let duration = number("d")
         self.init(index: index, rect: CGRect(x: number("x"), y: number("y"), width: number("w"), height: number("h")),
                   natural: CGSize(width: number("vw"), height: number("vh")), isPlaying: flag("playing"), hasEnded: flag("ended"),
-                  isMuted: flag("muted"), loops: flag("loop"), autoplays: flag("autoplay"), hasControls: flag("controls"),
+                  isMuted: flag("muted"), volume: o["vol"] == nil ? 1 : min(max(number("vol"), 0), 1), loops: flag("loop"), autoplays: flag("autoplay"), hasControls: flag("controls"),
                   isStartedByUser: flag("user"), isInLink: flag("link"), blocksPictureInPicture: flag("nopip"), fit: o["fit"] as? String ?? "contain", time: number("t"), duration: duration > 0 ? duration : nil)
     }
 
@@ -575,17 +578,34 @@ nonisolated enum MiniPlayerLayout {
 
     // MARK: Thrown
 
-    /// Let go of faster than this (points a second), a swipe throws the card into a corner of the screen.
-    static let throwSpeed: CGFloat = 1000
+    /// A swipe throws the card into the corner of the screen it went toward when the fingers are still going as they
+    /// lift, however short or long it was; placing it, they slow almost to a stop first. On a real trackpad, moves to
+    /// place it were let go at up to 370 points a second, swipes meant to throw it at 615 and up (a short flick covers
+    /// only a few steps, so its speed reads low).
+    static let throwSpeed: CGFloat = 450
+    /// A long swipe slowing as the fingers lift is still a throw: still going this fast, having carried the card this
+    /// far, that way.
+    static let longThrowSpeed: CGFloat = 250
+    static let longThrowReach: CGFloat = 120
+
+    /// Whether a card let go going at `velocity`, having been carried by `moved`, was thrown.
+    static func isThrow(velocity: CGVector, moved: CGSize) -> Bool {
+        let speed = hypot(velocity.dx, velocity.dy)
+        if speed >= throwSpeed { return true }
+        let reach = hypot(moved.width, moved.height)
+        guard speed >= longThrowSpeed, reach >= longThrowReach else { return false }
+        // Still going the way it was carried, not turned back or aside at the end.
+        return (velocity.dx * moved.width + velocity.dy * moved.height) / (speed * reach) >= 0.8
+    }
     /// A tucked card comes back out with this little: pulled this far in, or flicked in this fast.
     static let pullOut: CGFloat = 12
     static let pullOutSpeed: CGFloat = 200
 
     /// The corner of the screen a card let go of at `velocity` (points a second, y running down) is thrown into, if
     /// it was thrown: on each axis the way it went along it, or, thrown mostly along the other, the side it's on.
-    static func thrownCorner(of frame: CGRect, velocity: CGVector, in area: CGRect) -> Corner? {
+    static func thrownCorner(of frame: CGRect, velocity: CGVector, in area: CGRect, moved: CGSize = .zero) -> Corner? {
         let speed = hypot(velocity.dx, velocity.dy)
-        guard speed >= throwSpeed else { return nil }
+        guard isThrow(velocity: velocity, moved: moved) else { return nil }
         let right = abs(velocity.dx) >= speed * 0.4 ? velocity.dx > 0 : frame.midX > area.midX
         let bottom = abs(velocity.dy) >= speed * 0.4 ? velocity.dy > 0 : frame.midY > area.midY
         switch (right, bottom) {
@@ -618,14 +638,15 @@ nonisolated enum MiniPlayerLayout {
 
     /// What a card let go at `frame` does, going at `velocity` (points a second, y running down), having moved by
     /// `moved`, tucked past `fromTucked` as it began: brought back in at all, it comes out; carried a quarter past an
-    /// open side by a sideways flick or a drag, it tucks away there; thrown, into a corner; otherwise it stays.
+    /// open side by a sideways flick or a drag, it tucks away there; thrown (`isThrow`), into a corner; otherwise it
+    /// stays.
     static func letGo(_ frame: CGRect, velocity: CGVector, moved: CGSize, fromTucked: Side?, in area: CGRect, open: Set<Side>) -> LetGo {
         let past = tuckSide(of: frame, in: area, open: open)
         if let side = fromTucked, past == side, pulledOut(from: side, moved: moved, velocity: velocity) { return .comesOut(side) }
         let sideways = abs(velocity.dx) >= abs(velocity.dy) * 2
         let carried = frame.offsetBy(dx: sideways ? velocity.dx * carry : 0, dy: 0)
         if let side = tuckSide(of: carried, in: area, open: open) { return .tucks(side) }
-        if let corner = thrownCorner(of: frame, velocity: velocity, in: area) { return .thrown(corner) }
+        if let corner = thrownCorner(of: frame, velocity: velocity, in: area, moved: moved) { return .thrown(corner) }
         return .stays
     }
 

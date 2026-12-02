@@ -89,6 +89,33 @@ struct MiniPlayerPageTests {
 
     /// A homepage's video card plays its preview inside the link to the video's page; a video the page plays by
     /// itself, with no press or key from you, isn't one you started (#156).
+    /// The card's sound and Repeat reach the video itself: its volume (heard again above none), its mute lifted with its
+    /// volume brought back up from none, its loop.
+    @Test func theCardsSoundAndRepeatReachTheVideo() async throws {
+        let webView = await load(Self.page)
+        try await script("return window.__mnVideos.report()", in: webView)
+        func state() async throws -> [Double] {
+            try await script("const v = document.querySelector('video'); return [v.volume, v.muted ? 1 : 0, v.loop ? 1 : 0]", in: webView) as? [Double] ?? []
+        }
+        func near(_ a: [Double], _ b: [Double]) -> Bool { a.count == b.count && zip(a, b).allSatisfy { abs($0 - $1) < 0.001 } }
+        try await script("return window.__mnVideos.volume(0, 0.3)", in: webView)
+        #expect(near(try await state(), [0.3, 0, 0]))
+        try await script("document.querySelector('video').muted = true; return window.__mnVideos.volume(0, 0.5)", in: webView)
+        #expect(near(try await state(), [0.5, 0, 0]))
+        // Turned all the way down, it stays muted that way until it's turned up.
+        try await script("return window.__mnVideos.volume(0, 0)", in: webView)
+        #expect(near(try await state(), [0, 0, 0]))
+        try await script("const v = document.querySelector('video'); v.muted = true; return window.__mnVideos.unmute(0, 0.7)", in: webView)
+        #expect(near(try await state(), [0.7, 0, 0]))
+        try await script("return window.__mnVideos.loop(0, true)", in: webView)
+        #expect(near(try await state(), [0.7, 0, 1]))
+        try await script("return window.__mnVideos.loop(0, false)", in: webView)
+        #expect(near(try await state(), [0.7, 0, 0]))
+        // What the page says of it.
+        let said = try await script("return window.__mnVideos.report() && document.querySelector('video').volume", in: webView) as? Double
+        #expect(said.map { abs($0 - 0.7) < 0.001 } == true)
+    }
+
     @Test func aLinksPreviewAndAVideoNoOneStartedAreToldApart() async throws {
         let html = """
         <html><body><a href="/video/1"><video id="preview" muted style="width:290px;height:163px"></video></a>

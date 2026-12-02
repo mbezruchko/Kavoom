@@ -4,7 +4,8 @@ import WebKit
 /// Every frame says which videos it has and how they're playing, in Mn's own script world (the page can't see
 /// it): as a video starts, stops or changes size, and as the page scrolls while one plays. A page with no video never
 /// says anything. While its tab is in the mini player, the frame with its video reports four times a second, so the
-/// card follows the video and its time. The mini player plays, pauses and seeks through the same script.
+/// card follows the video and its time. The mini player plays, pauses, seeks, sets the volume and repeats through the
+/// same script.
 final class PageVideos: NSObject, WKScriptMessageHandler {
     static let shared = PageVideos()
     static let messageName = "mnVideo"
@@ -35,7 +36,7 @@ final class PageVideos: NSObject, WKScriptMessageHandler {
         return list.map((v, i) => {
           const r = v.getBoundingClientRect();
           return { i, x: r.left, y: r.top, w: r.width, h: r.height, vw: v.videoWidth, vh: v.videoHeight,
-                   playing: !v.paused && !v.ended && v.readyState >= 2, ended: v.ended, muted: v.muted || v.volume === 0,
+                   playing: !v.paused && !v.ended && v.readyState >= 2, ended: v.ended, muted: v.muted || v.volume === 0, vol: v.volume,
                    loop: v.loop, autoplay: v.autoplay, controls: v.controls, user: started.has(v), link: !!v.closest('a[href]'), nopip: !!v.disablePictureInPicture, fit: getComputedStyle(v).objectFit || 'contain',
                    t: v.currentTime || 0, d: isFinite(v.duration) ? v.duration : -1 };
         });
@@ -64,6 +65,7 @@ final class PageVideos: NSObject, WKScriptMessageHandler {
       document.addEventListener('webkitfullscreenchange', soon);
       addEventListener('pagehide', () => { last = '[]'; post({ id, main, vw: innerWidth, vh: innerHeight, videos: [], gone: true }); });
       const finite = (v) => v && isFinite(v.duration);
+      const atEnd = (v) => finite(v) && v.duration > 0 && v.currentTime >= v.duration - 0.1;
       const mark = 'data-mn-mini';
       const css = `[${mark}="player"] :not([${mark}]), [${mark}="over"], [${mark}="over"] * { visibility: hidden !important; }
         [${mark}]::before, [${mark}]::after { visibility: hidden !important; }
@@ -146,12 +148,43 @@ final class PageVideos: NSObject, WKScriptMessageHandler {
         toggle: (i) => {
           const v = list[i];
           if (!v) return null;
-          if (v.paused || v.ended) { v.play().catch(() => {}); } else { v.pause(); }
+          if (v.paused || v.ended) {
+            // From its very end, it starts over. With loop on it never counts as ended, so play() alone would stay there.
+            if (atEnd(v)) v.currentTime = 0;
+            v.play().catch(() => {});
+          } else {
+            v.pause();
+          }
           return true;
         },
         pause: (i) => { if (list[i]) list[i].pause(); return true; },
         seek: (i, by) => { const v = list[i]; if (finite(v)) v.currentTime = Math.max(0, Math.min(v.duration, v.currentTime + by)); return true; },
         seekTo: (i, f) => { const v = list[i]; if (finite(v)) v.currentTime = Math.max(0, Math.min(1, f)) * v.duration; return true; },
+        // Its volume, 0 to 1; above none, heard again if it was muted.
+        volume: (i, f) => {
+          const v = list[i];
+          if (!v) return null;
+          v.volume = Math.max(0, Math.min(1, f));
+          if (v.volume > 0) v.muted = false;
+          return true;
+        },
+        // Heard again: unmuted, and turned all the way down, back up to `to`.
+        unmute: (i, to) => {
+          const v = list[i];
+          if (!v) return null;
+          v.muted = false;
+          if (v.volume === 0) v.volume = Math.max(0.05, Math.min(1, to));
+          return true;
+        },
+        // Repeat on or off. Turned on once it has ended, it plays again from the start.
+        loop: (i, on) => {
+          const v = list[i];
+          if (!v) return null;
+          const over = v.ended || (v.paused && atEnd(v));
+          v.loop = !!on;
+          if (on && over) { v.currentTime = 0; v.play().catch(() => {}); }
+          return true;
+        },
         // Into view if it's partly out of it (you scrolled on to the comments), where you were kept for coming back.
         reveal: (i) => {
           const v = list[i];

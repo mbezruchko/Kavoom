@@ -317,6 +317,17 @@ final class MiniPlayer {
                                        : String(localized: "Play", comment: "Tooltip of the mini player's play button while the video is paused.")) { [weak self] in
             self?.command("toggle")
         })
+        menu.addItem(SidebarMenus.Item(card.isSilent ? MiniPlayerVolume.unmuteName : MiniPlayerVolume.muteName) { [weak self] in
+            self?.toggleSound()
+        })
+        // A live stream has no end to start over from.
+        if let video, video.duration != nil {
+            let item = SidebarMenus.Item(MiniPlayerView.repeatName) { [weak self] in
+                self?.command("loop", [("on", !video.loops)])
+            }
+            item.state = video.loops ? .on : .off
+            menu.addItem(item)
+        }
         menu.addItem(.separator())
         menu.addItem(SidebarMenus.Item(String(localized: "Minimize", comment: "Tooltip of the mini player's button that hides it; the video keeps playing in its tab.")) { [weak self] in
             self?.minimize()
@@ -445,6 +456,11 @@ final class MiniPlayer {
         card.onToggle = { [weak self] in self?.command("toggle") }
         card.onSeek = { [weak self] by in self?.command("seek", [("by", by)]) }
         card.onSeekTo = { [weak self] fraction in self?.command("seekTo", [("f", fraction)]) }
+        card.onMute = { [weak self] in self?.toggleSound() }
+        card.onVolume = { [weak self] level, done in self?.setVolume(level, done: done) }
+        card.onRepeat = { [weak self] on in self?.command("loop", [("on", on)]) }
+        card.soundMuted = tab.isMuted
+        heardAt = video.volume >= Self.heardLeast ? video.volume : 1
         card.onMoved = { [weak self] release in self?.dropped(release) }
         card.onResize = { [weak self] in self?.place() }
         card.onResized = { [weak self] in self?.resized() }
@@ -473,6 +489,8 @@ final class MiniPlayer {
             tab.changed.observe { [weak self, weak tab] change in
                 guard let self, let tab else { return }
                 if change == .url { self.card?.siteName = Self.siteName(tab.url) }
+                // Muted or heard again from its row, Now Playing, the menu bar or the card.
+                if change == .audio { self.card?.soundMuted = tab.isMuted }
                 guard change == .webView || change == .url else { return }
                 if tab.webView !== self.webView { self.apply(self.model.lost(tab.id)) }
             },
@@ -760,6 +778,38 @@ final class MiniPlayer {
         }
     }
 
+    // MARK: Sound and repeat
+
+    /// The last volume the video was heard at, to bring its sound back at after it was turned all the way down.
+    private var heardAt: Double = 1
+    /// Quieter than this, a volume isn't one to come back to.
+    private static let heardLeast = 0.05
+
+    /// The card's speaker. Sound off is the tab muted, as its speaker in the sidebar does, so its row and Now Playing
+    /// say so too; back on, the tab heard again, and the video too if it was muted itself or turned all the way down
+    /// (back up to where it was heard last).
+    private func toggleSound() {
+        guard let tab, let video else { return }
+        guard tab.isMuted || video.isMuted else {
+            tab.setMuted(true)
+            return
+        }
+        if tab.isMuted { tab.setMuted(false) }
+        if video.isMuted { command("unmute", [("to", heardAt)]) }
+    }
+
+    /// The card's volume line: the video's own volume, the tab heard again if it was muted and the volume is turned
+    /// up. Dragged, each step is sent without waiting, so it's heard as it goes; let go, it's sent and reported.
+    private func setVolume(_ level: Double, done: Bool) {
+        guard let tab, let webView, let frame = currentFrame else { return }
+        if level > 0, tab.isMuted { tab.setMuted(false) }
+        if done {
+            command("volume", [("f", level)])
+        } else {
+            PageVideos.shared.send("volume", [("i", videoIndex), ("f", level)], in: frame, of: webView)
+        }
+    }
+
     /// `tab`'s video is in the card, playing or paused.
     func holds(_ tab: Tab) -> Bool { self.tab === tab && card != nil }
 
@@ -813,6 +863,8 @@ final class MiniPlayer {
         }
         lostWait?.cancel()
         lostWait = nil
+        // Heard at this volume: where its sound comes back to (not while its line is dragged down through it).
+        if found.volume >= Self.heardLeast, !found.isMuted, card?.isAdjustingVolume != true { heardAt = found.volume }
         videoIndex = found.index
         let wasPlaying = video?.isPlaying
         video = found
@@ -1013,7 +1065,7 @@ final class MiniPlayer {
         let area = Self.movableArea(at: middle)
         let outcome = MiniPlayerLayout.letGo(frame, velocity: release.velocity, moved: release.moved, fromTucked: release.fromTucked,
                                              in: area, open: Self.openSides(at: middle).intersection(release.tuckable))
-        debugLog("mini player let go \(outcome) from=\(release.fromTucked.map { "\($0)" } ?? "-") moved=\(Int(release.moved.width)),\(Int(release.moved.height)) at \(Int(release.velocity.dx)),\(Int(release.velocity.dy))/s")
+        debugLog("mini player let go \(outcome) after \(release.duration.map { "\(Int($0 * 1000)) ms" } ?? "-") from=\(release.fromTucked.map { "\($0)" } ?? "-") moved=\(Int(release.moved.width)),\(Int(release.moved.height)) at \(Int(release.velocity.dx)),\(Int(release.velocity.dy))/s")
         switch outcome {
         case .comesOut(let side):
             tucked = side
@@ -1076,7 +1128,8 @@ final class MiniPlayer {
                      "presenting": tab.webView.map { PageVideos.shared.isPresentingItself($0) } ?? false]
          } ?? [],
          "reporting": controller?.tabManager.allTabs.filter { $0.webView.map { !PageVideos.shared.frames(in: $0).isEmpty } ?? false }.map(\.displayTitle) ?? [],
-         "hovered": card?.showsControls ?? false, "webViewInCard": webView.map { $0.isDescendant(of: card ?? NSView()) } ?? false,
+         "hovered": card?.showsControls ?? false, "sound": ["volume": video?.volume ?? -1, "muted": video?.isMuted ?? false, "loops": video?.loops ?? false,
+                                                            "tabMuted": tab?.isMuted ?? false, "heardAt": heardAt, "card": card?.debugBottomRow ?? [:]] as [String: Any], "webViewInCard": webView.map { $0.isDescendant(of: card ?? NSView()) } ?? false,
          "parked": parked.compactMap { $0.tab?.displayTitle }, "parkedInWindow": parked.compactMap { $0.holder.map { $0.superview === parking && $0.window != nil } }]
     }
     #endif
@@ -1148,6 +1201,9 @@ final class MiniPlayerView: NSView {
     private let forwardButton = MiniPlayerView.overlayButton("goforward.15", side: MiniPlayerView.centerSide, glyph: MiniPlayerView.skipGlyph,
         tip: String(localized: "Forward 15 Seconds", comment: "Tooltip of the mini player's button that skips the video ahead 15 seconds."))
     private let progress = MiniPlayerProgress()
+    private let volume = MiniPlayerVolume()
+    private let repeatButton = MiniPlayerView.overlayButton("repeat", side: MiniPlayerView.topSide, glyph: MiniPlayerView.topGlyph,
+        tip: MiniPlayerView.repeatName)
     private weak var holder: PageHolder?
 
     var onBack: (() -> Void)?
@@ -1156,6 +1212,12 @@ final class MiniPlayerView: NSView {
     var onToggle: (() -> Void)?
     var onSeek: ((Double) -> Void)?
     var onSeekTo: ((Double) -> Void)?
+    /// The speaker: the sound off, or back on.
+    var onMute: (() -> Void)?
+    /// The volume, 0 to 1: as its line is dragged (`done` false), and as it's let go or stepped (true).
+    var onVolume: ((_ level: Double, _ done: Bool) -> Void)?
+    /// Repeat turned on or off.
+    var onRepeat: ((Bool) -> Void)?
     /// Let go after a drag or a swipe.
     var onMoved: ((Release) -> Void)?
     /// How a drag or a swipe let go: how fast (points a second, y running down; still, for the pointer), how far it
@@ -1166,6 +1228,8 @@ final class MiniPlayerView: NSView {
         var fromTucked: MiniPlayerLayout.Side?
         /// The sides it was against as it was taken hold of: the only ones it may tuck away past.
         var tuckable: Set<MiniPlayerLayout.Side> = []
+        /// How long two fingers had it, from touching it to lifting (for the log).
+        var duration: TimeInterval?
     }
     /// Resized by an edge or a corner: as it goes, and once let go.
     var onResize: (() -> Void)?
@@ -1236,6 +1300,12 @@ final class MiniPlayerView: NSView {
     static let controlsInset: CGFloat = Tokens.Space.x2
     /// The controls go this long after the pointer stops moving over the video.
     private static let idleHide: TimeInterval = 2.5
+    /// The volume stays open this long after the pointer leaves it, so a pointer slipping off it a moment doesn't
+    /// close it under you.
+    static let volumeLinger: TimeInterval = 0.4
+    /// How far the keyboard's arrows turn the volume up or down.
+    static let volumeStep: Double = 0.1
+    static let repeatName = String(localized: "Repeat", comment: "Tooltip of the mini player's button that plays the video over again each time it ends, and the item in its right-click menu.")
 
     /// A white glyph on the picture, a step bolder than the window's own, on a soft shadow so it reads on white too.
     static func overlayButton(_ symbol: String, side: CGFloat, glyph: CGFloat, tip: String) -> IconButton {
@@ -1284,7 +1354,9 @@ final class MiniPlayerView: NSView {
         controls.layer?.cornerCurve = .continuous
         controls.alphaValue = 0
         controls.addSubview(scrim)
-        for view in [backButton, minimizeButton, closeButton, rewindButton, playButton, forwardButton, progress] as [NSView] { controls.addSubview(view) }
+        for view in [backButton, minimizeButton, closeButton, rewindButton, playButton, forwardButton, progress, repeatButton, volume] as [NSView] {
+            controls.addSubview(view)
+        }
         addSubview(controls)
         showControls(animated: false)
 
@@ -1301,6 +1373,24 @@ final class MiniPlayerView: NSView {
         // Holding the bar keeps the controls up.
         progress.onScrub = { [weak self] _ in self?.keepControls() }
         progress.onStep = { [weak self] by in self?.onSeek?(by) }
+        volume.speaker.onClick = { [weak self] _ in self?.onMute?() }
+        volume.line.onScrub = { [weak self] level in
+            guard let self else { return }
+            self.keepControls()
+            self.volume.show(level: level, silent: level <= 0)
+            self.onVolume?(level, false)
+        }
+        volume.line.onSeek = { [weak self] level in
+            guard let self else { return }
+            self.volume.show(level: level, silent: level <= 0)
+            self.onVolume?(level, true)
+            // Let go off it: it closes as it would have.
+            if let window = self.window, let superview = self.superview {
+                self.followVolume(at: self.convert(superview.convert(window.mouseLocationOutsideOfEventStream, from: nil), from: superview))
+            }
+        }
+        volume.line.onStep = { [weak self] by in self?.stepVolume(by) }
+        repeatButton.onClick = { [weak self] _ in self?.toggleRepeat() }
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         refreshColors()
@@ -1380,10 +1470,7 @@ final class MiniPlayerView: NSView {
         minimizeButton.frame = NSRect(x: closeButton.frame.minX - Tokens.Space.x1 - top, y: pad, width: top, height: top)
         let room = max(top, minimizeButton.frame.minX - Tokens.Space.x2 - pad)
         backButton.frame = NSRect(x: pad, y: pad, width: min(backButton.fittingWidth, room), height: top)
-        // The time line: as far in from the sides and the bottom as the top row is from the top and sides.
-        let line = MiniPlayerProgress.line
-        progress.frame = NSRect(x: pad, y: bounds.height - pad - line / 2 - MiniPlayerProgress.height / 2,
-                                width: max(0, bounds.width - pad * 2), height: MiniPlayerProgress.height)
+        layoutBottomRow()
         // The three in the middle, on the card's own middle, the same distance apart, as a player's controls sit.
         let side = Self.centerSide
         let middle = NSPoint(x: bounds.midX, y: round(bounds.midY))
@@ -1391,6 +1478,20 @@ final class MiniPlayerView: NSView {
         for (button, dx) in [(rewindButton, -gap), (playButton, 0), (forwardButton, gap)] {
             button.frame = NSRect(x: round(middle.x + dx - side / 2), y: round(middle.y - side / 2), width: side, height: side)
         }
+    }
+
+    /// The bottom row, as the top row: Repeat in the left corner, the speaker in the right, as far in, and the time
+    /// line between them along their middle. The volume rises out of the speaker as it opens, as tall as it has room
+    /// for under the top row (`MiniPlayerVolume`); its view is that tall already, the speaker at its foot.
+    private func layoutBottomRow() {
+        let pad = Self.controlsInset, side = Self.topSide
+        let y = bounds.height - pad - side
+        repeatButton.frame = NSRect(x: pad, y: y, width: side, height: side)
+        let room = y + side - (pad + side + Tokens.Space.x2)
+        let height = max(side, min(MiniPlayerVolume.openHeight, room))
+        volume.frame = NSRect(x: bounds.width - pad - side, y: y + side - height, width: side, height: height)
+        let start = repeatButton.frame.maxX + Tokens.Space.x1, end = volume.frame.minX - Tokens.Space.x1
+        progress.frame = NSRect(x: start, y: round(y + side / 2 - MiniPlayerProgress.height / 2), width: max(0, end - start), height: MiniPlayerProgress.height)
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -1424,7 +1525,72 @@ final class MiniPlayerView: NSView {
         rewindButton.isHidden = !seekable
         forwardButton.isHidden = !seekable
         progress.isHidden = !seekable
+        // A live stream has no end to start over from.
+        repeatButton.isHidden = !seekable
+        if !repeatButton.isPressed { repeatButton.isSelected = video.loops }
         if let duration = video.duration, duration > 0 { progress.setFraction(video.time / duration) }
+        videoSound = (video.volume, video.isMuted)
+        refreshSound()
+    }
+
+    /// The tab is muted (its speaker in the sidebar, or the card's own): the card's speaker shows no sound.
+    var soundMuted = false {
+        didSet { if soundMuted != oldValue { refreshSound() } }
+    }
+    /// The video's own volume, and whether it's muted or turned all the way down.
+    private var videoSound: (volume: Double, muted: Bool) = (1, false)
+
+    /// Nothing heard: the tab or the video muted, or the video turned all the way down.
+    var isSilent: Bool { volume.isSilent }
+
+    private func refreshSound() {
+        // Held, its line stays where the pointer has it.
+        guard !volume.line.isScrubbing else { return }
+        volume.show(level: videoSound.volume, silent: soundMuted || videoSound.muted)
+    }
+
+    /// Repeat on or off: shown at once, the page told.
+    private func toggleRepeat() {
+        repeatButton.isSelected.toggle()
+        onRepeat?(repeatButton.isSelected)
+    }
+
+    /// The volume a step up or down (the keyboard's arrows, VoiceOver's increment): it opens to show where it is.
+    private func stepVolume(_ by: Double) {
+        let level = min(max(volume.level + by, 0), 1)
+        keepControls()
+        setVolumeOpen(true)
+        volume.show(level: level, silent: level <= 0)
+        onVolume?(level, true)
+    }
+
+    // MARK: The volume
+
+    private var volumeClose: DispatchWorkItem?
+    /// The volume open or closed: the pill rising out of the speaker, its line showing.
+    func setVolumeOpen(_ open: Bool, animated: Bool = true) {
+        volumeClose?.cancel()
+        volumeClose = nil
+        volume.setOpen(open, animated: animated)
+    }
+    var isVolumeOpen: Bool { volume.isOpen }
+    /// Its volume line is held.
+    var isAdjustingVolume: Bool { volume.line.isScrubbing }
+
+    /// The pointer on the speaker opens the volume; off it a moment, it closes again, unless its line is held.
+    private func followVolume(at local: NSPoint) {
+        guard showsControls, tuckedSide == nil, !isGoing else { return }
+        if volume.shownRect.offsetBy(dx: volume.frame.minX, dy: volume.frame.minY).insetBy(dx: -Tokens.Space.x1, dy: -Tokens.Space.x1).contains(local) {
+            setVolumeOpen(true)
+        } else if volume.isOpen, volumeClose == nil, !volume.line.isScrubbing {
+            let close = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.volumeClose = nil
+                if !self.volume.line.isScrubbing { self.setVolumeOpen(false) }
+            }
+            volumeClose = close
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.volumeLinger * Tokens.Motion.debugSlowdown, execute: close)
+        }
     }
 
     // MARK: Showing up and going
@@ -1519,12 +1685,14 @@ final class MiniPlayerView: NSView {
     }
     override func mouseMoved(with event: NSEvent) {
         keepControls()
-        showResizeCursor(at: convert(event.locationInWindow, from: nil))
+        let local = convert(event.locationInWindow, from: nil)
+        showResizeCursor(at: local)
+        followVolume(at: local)
     }
     override func mouseExited(with event: NSEvent) {
         tuckTab.isHovered = false
         if !isDragging { NSCursor.arrow.set() }
-        guard !isDragging, !progress.isScrubbing else { return }
+        guard !isDragging, !progress.isScrubbing, !volume.line.isScrubbing else { return }
         giveKeyboardBack()
         hideTimer?.invalidate()
         setControls(false, animated: true)
@@ -1557,14 +1725,18 @@ final class MiniPlayerView: NSView {
         }
     }
 
-    /// Clicked, it takes the keyboard, as a player window does: Space plays or pauses, Esc and ⌘W close it. The
-    /// page you were on gets it back when you click there, or as the card goes.
+    /// Clicked, it takes the keyboard, as a player window does: Space plays or pauses, the arrows up and down turn it
+    /// up and down, M mutes it, Esc and ⌘W close it. The page you were on gets it back when you click there, or as
+    /// the card goes.
     override var acceptsFirstResponder: Bool { true }
 
     override func keyDown(with event: NSEvent) {
         let plain = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.capsLock, .numericPad, .function]).isEmpty
         if plain, event.keyCode == 49 { onToggle?(); return }
         if plain, event.keyCode == 53 { onClose?(); return }
+        // The arrows up and down turn it up and down, M mutes it, as a player's keys do.
+        if plain, event.keyCode == 126 || event.keyCode == 125 { stepVolume(event.keyCode == 126 ? Self.volumeStep : -Self.volumeStep); return }
+        if plain, event.charactersIgnoringModifiers?.lowercased() == "m" { onMute?(); return }
         super.keyDown(with: event)
     }
 
@@ -1599,7 +1771,7 @@ final class MiniPlayerView: NSView {
         hideTimer?.invalidate()
         hideTimer = Timer.scheduledTimer(withTimeInterval: Self.idleHide, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, !self.isDragging, !self.progress.isScrubbing else { return }
+                guard let self, !self.isDragging, !self.progress.isScrubbing, !self.volume.line.isScrubbing else { return }
                 // Over a button, they stay.
                 if let window = self.window, let hit = self.hitTest(self.superview?.convert(window.mouseLocationOutsideOfEventStream, from: nil) ?? .zero),
                    hit !== self { return }
@@ -1613,14 +1785,18 @@ final class MiniPlayerView: NSView {
         guard on != showsControls else { return }
         showsControls = on
         showControls(animated: animated)
-        if !on { [backButton, minimizeButton, closeButton, rewindButton, playButton, forwardButton].forEach { $0.isHovered = false } }
+        if !on {
+            [backButton, minimizeButton, closeButton, rewindButton, playButton, forwardButton, repeatButton, volume.speaker].forEach { $0.isHovered = false }
+            // Going with them: it's closed the next time they come.
+            setVolumeOpen(false, animated: animated)
+        }
     }
 
     /// When paused, the play button stays visible without hover; other controls show only on hover.
     private func showControls(animated: Bool) {
         let all: CGFloat = showsControls ? 1 : 0
         let play: CGFloat = (showsControls || !isPlaying) && tuckedSide == nil ? 1 : 0
-        let rest: [NSView] = [scrim, backButton, minimizeButton, closeButton, rewindButton, forwardButton, progress]
+        let rest: [NSView] = [scrim, backButton, minimizeButton, closeButton, rewindButton, forwardButton, progress, repeatButton, volume]
         let apply = {
             self.controls.animator().alphaValue = play
             rest.forEach { $0.animator().alphaValue = all }
@@ -1880,10 +2056,19 @@ final class MiniPlayerView: NSView {
     /// Two fingers on a trackpad move it as a drag does, going where they go; a mouse's wheel does nothing here.
     /// Thrown, it flies on into a corner of the screen.
     override func scrollWheel(with event: NSEvent) {
+        // The momentum the trackpad sends once the fingers lift: lifted, if their own end went astray.
+        if !event.momentumPhase.isEmpty, isPanning, let last = panMoves.last?.time {
+            liftWait?.cancel()
+            liftWait = nil
+            debugLog("mini player heard the lift by its momentum")
+            endPan(velocity: releaseVelocity(at: last), live: true, duration: panBeganAt.map { last - $0 })
+            return
+        }
         guard event.hasPreciseScrollingDeltas, event.momentumPhase.isEmpty, !isPinching else { return }
         let phase = event.phase
         if phase.contains(.began) || (phase.contains(.changed) && !isPanning) {
             beginPan()
+            panBeganAt = event.timestamp
             // The fingers move the card, not the pointer: the rest of the gesture comes by way of a catcher left under
             // the pointer, wherever the card goes.
             GestureCatcher.start(at: NSEvent.mouseLocation, for: self)
@@ -1896,9 +2081,35 @@ final class MiniPlayerView: NSView {
             panMoves.append((event.timestamp, delta))
             panMoves.removeAll { event.timestamp - $0.time > Self.releaseWindow }
             pan(by: delta, live: true)
+            waitForLift(after: event.timestamp)
         }
-        if phase.contains(.ended) || phase.contains(.cancelled) { endPan(velocity: releaseVelocity(at: event.timestamp), live: true) }
+        if phase.contains(.ended) || phase.contains(.cancelled) {
+            liftWait?.cancel()
+            liftWait = nil
+            endPan(velocity: releaseVelocity(at: event.timestamp), live: true, duration: panBeganAt.map { event.timestamp - $0 })
+        }
     }
+
+    /// Should the fingers' lift still go astray (`MiniPlayerPanel.sendEvent` has every scroll the panel gets come to the
+    /// card), nothing heard from them for `liftAfter` is taken as lifted, going as fast as they last were, so it's
+    /// still thrown. Fingers held still on it that long are let go the same way, placing it there; moving again, they
+    /// take hold of it afresh.
+    private var liftWait: DispatchWorkItem?
+    static let liftAfter: TimeInterval = 0.25
+
+    private func waitForLift(after time: TimeInterval) {
+        liftWait?.cancel()
+        let wait = DispatchWorkItem { [weak self] in
+            guard let self, self.isPanning, !self.isPinching else { return }
+            self.liftWait = nil
+            debugLog("mini player heard no lift: let go as last moved")
+            self.endPan(velocity: self.releaseVelocity(at: time), live: true, duration: self.panBeganAt.map { time - $0 })
+        }
+        liftWait = wait
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.liftAfter, execute: wait)
+    }
+    /// When the fingers took hold of it, by the events' clock.
+    private var panBeganAt: TimeInterval?
 
     private func beginPan() {
         stopGliding()
@@ -1947,13 +2158,14 @@ final class MiniPlayerView: NSView {
     }
 
     /// `live`: real fingers lifted, whose catcher goes with them.
-    private func endPan(velocity: CGVector, live: Bool) {
+    private func endPan(velocity: CGVector, live: Bool, duration: TimeInterval? = nil) {
         guard isPanning else { return }
         isPanning = false
         isDragging = false
-        debugLog("mini player panned \(panSteps) steps to \(globalFrame) at \(Int(velocity.dx)),\(Int(velocity.dy))/s")
+        panBeganAt = nil
+        debugLog("mini player panned \(panSteps) steps in \(duration.map { "\(Int($0 * 1000)) ms" } ?? "-") to \(globalFrame) at \(Int(velocity.dx)),\(Int(velocity.dy))/s")
         onMoved?(Release(velocity: velocity, moved: CGSize(width: panOrigin.x - panStart.x, height: panOrigin.y - panStart.y),
-                         fromTucked: tuckedAtPan, tuckable: tuckable))
+                         fromTucked: tuckedAtPan, tuckable: tuckable, duration: duration))
         // Gone from under the pointer, the catcher stays for the momentum the trackpad sends after the lift, which would
         // scroll whatever the card uncovered; still under it, the card takes the momentum itself.
         if live { GestureCatcher.lift(staying: !(settlingTo ?? globalFrame).contains(Self.pointer)) }
@@ -1966,18 +2178,20 @@ final class MiniPlayerView: NSView {
 
     /// Pinched on a trackpad, it grows or shrinks about the point under the pointer, which stays under it, so the rest
     /// of the pinch still comes to the card. Let go, its size is kept, as a resize's is.
-    override func magnify(with event: NSEvent) {
+    override func magnify(with event: NSEvent) { pinched(event, via: "card") }
+
+    /// A pinch on the card, however it came (`via`, for the log).
+    private func pinched(_ event: NSEvent, via: String) {
         // Two fingers that started as a move and turned into a pinch: the move is let go where it is, and the catcher
         // (if the pinch comes by way of it) stays on until the pinch ends.
-        debugLog("TEMP card magnify phase=\(event.phase.rawValue) panning=\(isPanning) pinching=\(isPinching) tucked=\(tuckedSide != nil)")
         if isPanning { endPan(velocity: .zero, live: false) }
         guard tuckedSide == nil else { return }
-        if event.phase.contains(.began) || !isPinching { beginPinch() }
+        if event.phase.contains(.began) || !isPinching { beginPinch(via: via) }
         pinch(by: event.magnification)
         if event.phase.contains(.ended) || event.phase.contains(.cancelled) { endPinch() }
     }
 
-    private func beginPinch() {
+    private func beginPinch(via: String = "script") {
         stopGliding()
         resizedTo = nil
         isPinching = true
@@ -1985,13 +2199,118 @@ final class MiniPlayerView: NSView {
         pinchFrame = globalFrame
         pinchPoint = Self.pointer
         pinchScale = 1
-        debugLog("mini player pinch began at \(pinchFrame)")
+        debugLog("mini player pinch began at \(pinchFrame) via \(via), key=\(window?.isKeyWindow == true) active=\(NSApp.isActive)")
         onPointer?()
     }
 
+    // MARK: Pinches wherever the keyboard is
+
+    /// AppKit hands a trackpad's pinch only to the key or main window of the app in front, where two fingers moving
+    /// (a scroll) go to whatever window is under the pointer. So a pinch on the card went to whatever had the keyboard
+    /// whenever its panel wasn't key (the card come or glided under a pointer that hadn't moved, the keyboard handed
+    /// back to another window); it moved under two fingers but never grew. Every pinch Mn is sent is looked at here
+    /// first instead: one on the card (its panel the window under the pointer, or the catcher carrying it) is the
+    /// card's, wherever it was sent, and is kept from going on to what had the keyboard. With Mn behind another app no
+    /// pinch reaches Mn at all, not even an event monitor for other apps': the trackpad is read then (`watchTrackpad`).
+    private var pinchWatch: [Any] = []
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        watchPinches(window != nil)
+    }
+
+    private func watchPinches(_ on: Bool) {
+        pinchWatch.forEach(NSEvent.removeMonitor)
+        pinchWatch = []
+        appWatch.forEach(NotificationCenter.default.removeObserver)
+        appWatch = []
+        defer { watchTrackpad() }
+        guard on else { return }
+        // Mn going behind another app, or coming back in front: the trackpad read for pinches meanwhile, or no longer.
+        appWatch = [NSApplication.didResignActiveNotification, NSApplication.didBecomeActiveNotification].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.watchTrackpad() }
+            }
+        }
+        if let mine = NSEvent.addLocalMonitorForEvents(matching: .magnify, handler: { [weak self] event in
+            guard let self, self.takesPinch(event) else { return event }
+            self.pinched(event, via: "Mn")
+            return nil
+        }) { pinchWatch.append(mine) }
+    }
+
+    // MARK: Pinches with Mn behind another app
+
+    /// Even an event monitor never sees a pinch while Mn is behind another app: then the trackpad itself is read
+    /// (`TrackpadTouches`), and two fingers spreading or closing over the card are its pinch (`TrackpadPinch`). Only
+    /// while the card shows and Mn isn't in front; in front, AppKit's own pinch comes as ever.
+    private var appWatch: [NSObjectProtocol] = []
+    private var trackpadWatch: TrackpadTouches.Watch?
+    private var trackpadPinch = TrackpadPinch()
+
+    private func watchTrackpad() {
+        let wanted = window != nil && superview != nil && !NSApp.isActive
+        guard wanted != (trackpadWatch != nil) else { return }
+        if wanted {
+            trackpadWatch = TrackpadTouches.shared.watch { [weak self] frame in self?.trackpadRead(frame) }
+        } else {
+            trackpadWatch = nil
+            if trackpadPinch.isPinching { endPinch() }
+            trackpadPinch = TrackpadPinch()
+        }
+    }
+
+    private func trackpadRead(_ frame: TrackpadTouches.Frame) {
+        let may = !NSApp.isActive && tuckedSide == nil && !isGoing && !isPinching && pointerOnCard
+        guard let step = trackpadPinch.read(frame, may: may) else { return }
+        switch step {
+        case .began(let scale):
+            // Two fingers that started as a move: the move is let go where it is.
+            if isPanning { endPan(velocity: .zero, live: false) }
+            beginPinch(via: "trackpad")
+            pinch(toScale: scale)
+        case .changed(let scale):
+            if isPinching { pinch(toScale: scale) }
+        case .ended:
+            endPinch()
+        }
+    }
+
+    /// The card is the window under the pointer, or the catcher carrying it.
+    private var pointerOnCard: Bool {
+        guard let panel = window, panel.isVisible else { return false }
+        let under = NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0)
+        return under == panel.windowNumber || under == GestureCatcher.number(carrying: self)
+    }
+
+    /// Whether a pinch is the card's (`takesPinch(phase:…)`), from where the pointer is now. A new pinch elsewhere
+    /// while the card still counts itself in one (its end went elsewhere) lets that one go.
+    private func takesPinch(_ event: NSEvent) -> Bool {
+        guard let panel = window, panel.isVisible, !isGoing, superview != nil else { return false }
+        let under = NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0)
+        let takes = Self.takesPinch(phase: event.phase, pinching: isPinching, under: under, panel: panel.windowNumber,
+                                    catcher: GestureCatcher.number(carrying: self))
+        if !takes, isPinching, event.phase.contains(.began) { endPinch() }
+        return takes
+    }
+
+    /// Whose pinch this is. One the card is in stays its own to the end, wherever the pointer goes; one beginning (or
+    /// arriving already under way) is its own when the window under the pointer is its panel, or the catcher carrying
+    /// it on to the card (`GestureCatcher`). The end of a pinch that was elsewhere is no one's.
+    nonisolated static func takesPinch(phase: NSEvent.Phase, pinching: Bool, under: Int, panel: Int, catcher: Int?) -> Bool {
+        if pinching, !phase.contains(.began) { return true }
+        if phase.contains(.ended) || phase.contains(.cancelled) { return false }
+        return under == panel || (catcher != nil && under == catcher)
+    }
+
     private func pinch(by magnification: CGFloat) {
-        guard magnification != 0, pinchFrame.width > 0 else { return }
-        pinchScale *= 1 + magnification
+        guard magnification != 0 else { return }
+        pinch(toScale: pinchScale * (1 + magnification))
+    }
+
+    private func pinch(toScale scale: CGFloat) {
+        guard pinchFrame.width > 0, scale > 0, scale.isFinite else { return }
+        pinchScale = scale
         let target = MiniPlayerLayout.pinched(pinchFrame, scale: pinchScale, about: pinchPoint, in: dragArea(pinchPoint), giving: true)
         guard target != globalFrame else { return }
         globalFrame = target
@@ -2020,7 +2339,8 @@ final class MiniPlayerView: NSView {
     /// One control as if the pointer were on it (`hover`), pressing it (`press`), or neither (`off`).
     func debugButton(_ name: String, _ state: String) {
         let all: [String: InteractiveView] = ["site": backButton, "minimize": minimizeButton, "close": closeButton,
-                                              "rewind": rewindButton, "play": playButton, "forward": forwardButton]
+                                              "rewind": rewindButton, "play": playButton, "forward": forwardButton,
+                                              "repeat": repeatButton, "speaker": volume.speaker]
         guard let button = all[name] else { return }
         button.isHovered = state != "off"
         button.isPressed = state == "press"
@@ -2033,10 +2353,32 @@ final class MiniPlayerView: NSView {
         case "play": onToggle?()
         case "rewind": onSeek?(-15)
         case "forward": onSeek?(15)
+        case "mute": onMute?()
+        case "repeat": toggleRepeat()
+        case "volup": stepVolume(Self.volumeStep)
+        case "voldown": stepVolume(-Self.volumeStep)
         case "double": onBack?()
         case "untuck": onUntuck?()
         default: break
         }
+    }
+    /// The volume opened (`on`) or closed as the pointer does it, or its line dragged to a level and let go there.
+    func debugVolume(_ arg: String) {
+        switch arg {
+        case "on", "off":
+            keepControls()
+            setVolumeOpen(arg == "on")
+        default:
+            guard let level = Double(arg) else { return }
+            volume.line.onScrub?(level)
+            volume.line.onSeek?(level)
+        }
+    }
+    /// What the bottom row shows, for scripted checks.
+    var debugBottomRow: [String: Any] {
+        ["volumeOpen": volume.isOpen, "volume": volume.level, "silent": volume.isSilent, "speaker": volume.speaker.toolTip ?? "",
+         "repeat": repeatButton.isSelected, "repeatShown": !repeatButton.isHidden,
+         "volumeFrame": NSStringFromRect(volume.frame), "lineFrame": NSStringFromRect(progress.frame), "repeatFrame": NSStringFromRect(repeatButton.frame)]
     }
     /// A drag of these edges (l, r, t, b; "tl" a corner) by this much, let go where it ends.
     func debugResize(_ edges: String, dx: CGFloat, dy: CGFloat) {
@@ -2060,11 +2402,11 @@ final class MiniPlayerView: NSView {
         onMoved?(Release(moved: CGSize(width: dx, height: dy), tuckable: tuckable))
     }
     /// Two fingers moving it this far, in this many steps, then lifted going this fast; the pointer left where it is.
-    func debugPan(dx: CGFloat, dy: CGFloat, steps: Int, velocity: CGVector = .zero) {
+    func debugPan(dx: CGFloat, dy: CGFloat, steps: Int, velocity: CGVector = .zero, duration: TimeInterval? = nil) {
         beginPan()
         let n = CGFloat(max(steps, 1))
         for _ in 0..<max(steps, 1) { pan(by: CGSize(width: dx / n, height: dy / n), live: false) }
-        endPan(velocity: velocity, live: false)
+        endPan(velocity: velocity, live: false, duration: duration)
     }
     /// A pinch to this scale, about this point on the card (0 to 1 from its top left), in this many steps.
     func debugPinch(scale: CGFloat, at point: CGPoint, steps: Int) {
@@ -2146,6 +2488,107 @@ final class MiniPlayerSiteButton: InteractiveView {
 
 extension MiniPlayerView {
     static var topSideRadius: CGFloat { topSide / 2 }
+}
+
+/// The card's sound, in its bottom right: a speaker that mutes the video and brings its sound back, opening under the
+/// pointer into a pill rising out of it with the volume up along it, as a Mac's volume slider stands. The speaker shows
+/// how loud it is: its waves fill as the volume goes up, and it's struck through when nothing is heard. The view is as
+/// tall as the open pill (the card gives it what room there is under its top row), the speaker at its foot; only the
+/// pill grows and shrinks in it, so the speaker never moves.
+final class MiniPlayerVolume: NSView {
+    /// The volume's line in the open pill, the room under it above the speaker's circle, and over it to the pill's
+    /// round end.
+    static let lineLength: CGFloat = 72
+    private static let lead: CGFloat = 4
+    private static let trail: CGFloat = 12
+    static var openHeight: CGFloat { MiniPlayerView.topSide + lead + lineLength + trail }
+    static let muteName = String(localized: "Mute", comment: "Tooltip of the mini player's speaker, and the item in its right-click menu: silences the video.")
+    static let unmuteName = String(localized: "Unmute", comment: "Tooltip of the mini player's speaker while the video is muted, and the item in its right-click menu: the video is heard again.")
+
+    let speaker = MiniPlayerView.overlayButton("speaker.wave.3.fill", side: MiniPlayerView.topSide, glyph: MiniPlayerView.topGlyph,
+                                                tip: MiniPlayerVolume.muteName)
+    let line = MiniPlayerProgress(label: String(localized: "Volume", comment: "VoiceOver's name for the mini player's volume slider."))
+    /// The pill: the speaker's circle closed, all of the view open, its line inside it uncovered as it rises. Its y runs
+    /// up, so the line stays put over the speaker as it does.
+    private let plate = NSView()
+    private(set) var isOpen = false
+    /// What's heard, 0 to 1: none when muted.
+    private(set) var level: Double = 1
+    private(set) var isSilent = false
+    /// How many of the speaker's waves show (none struck through: -1), for drawing it again only when that changes.
+    private var waves: Int?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        plate.wantsLayer = true
+        plate.clipsToBounds = true
+        plate.layer?.masksToBounds = true
+        plate.layer?.cornerRadius = MiniPlayerView.topSideRadius
+        plate.layer?.cornerCurve = .continuous
+        addSubview(plate)
+        line.isVertical = true
+        line.step = MiniPlayerView.volumeStep
+        line.lineInsets = (Self.lead, Self.trail)
+        line.alphaValue = 0
+        plate.addSubview(line)
+        addSubview(speaker)
+        show(level: 1, silent: false)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+
+    /// What shows of it, in its own terms: the speaker's circle closed, the whole pill open.
+    var shownRect: NSRect {
+        let side = MiniPlayerView.topSide
+        return isOpen ? bounds : NSRect(x: 0, y: bounds.height - side, width: side, height: side)
+    }
+
+    /// Opened, the pill rises out of the speaker with the hover's wash and its line shows; closed, it sinks back into
+    /// the speaker.
+    func setOpen(_ open: Bool, animated: Bool) {
+        guard open != isOpen else { return }
+        isOpen = open
+        let apply = {
+            self.plate.layer?.set(backgroundColor: open ? Tokens.Color.mediaHover.cgColor : nil, animated: animated,
+                                  duration: Tokens.Motion.snappy.duration * Tokens.Motion.debugSlowdown)
+            self.line.alphaValue = open ? 1 : 0
+            self.plate.frame = self.shownRect
+        }
+        if animated { Tokens.Motion.animate(Tokens.Motion.snappy, evenFromKeyboard: true, moves: true, apply) } else { Tokens.Motion.withoutAnimation(apply) }
+    }
+
+    /// What the video's sound is now: the line at its volume (none when silent), the speaker showing as much.
+    func show(level: Double, silent: Bool) {
+        let level = min(max(level.isFinite ? level : 0, 0), 1)
+        isSilent = silent || level <= 0
+        self.level = isSilent ? 0 : level
+        line.setFraction(self.level)
+        let waves = isSilent ? -1 : self.level > 2.0 / 3 ? 3 : self.level > 1.0 / 3 ? 2 : 1
+        guard waves != self.waves else { return }
+        self.waves = waves
+        // One speaker whose waves fill as it's turned up, so it doesn't shift as they come and go; struck through
+        // when nothing is heard.
+        let symbol = isSilent ? "speaker.slash.fill" : "speaker.wave.3.fill"
+        let image = NSImage(systemSymbolName: symbol, variableValue: isSilent ? 1 : Double(waves) / 3, accessibilityDescription: nil)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: MiniPlayerView.topGlyph, weight: .semibold)) ?? NSImage()
+        speaker.symbol = symbol
+        speaker.glyph = image
+        speaker.glyphInk = Tokens.Symbol.inkOffset(of: MiniPlayerView.overlayGlyph(symbol, size: MiniPlayerView.topGlyph), key: "overlay \(symbol) \(MiniPlayerView.topGlyph)")
+        speaker.toolTip = isSilent ? Self.unmuteName : Self.muteName
+    }
+
+    override func layout() {
+        super.layout()
+        let side = MiniPlayerView.topSide
+        speaker.frame = NSRect(x: 0, y: bounds.height - side, width: side, height: side)
+        plate.frame = shownRect
+        // Over the speaker, all the way up the open pill, as wide as it, so a press anywhere there is on the line. The
+        // pill's y runs up: the line keeps to its foot as it rises.
+        line.frame = NSRect(x: 0, y: side, width: side, height: max(0, bounds.height - side))
+    }
 }
 
 /// The dim under the card's controls: even over the whole picture, deeper toward the top and bottom edges.
@@ -2300,21 +2743,28 @@ private final class MiniPlayerPage: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
-/// The video's time as a thin line along the card's bottom; press or drag on it to go to a point.
+/// The video's time as a thin line along the card's bottom; press or drag on it to go to a point. The volume's line
+/// in its pill too (`MiniPlayerVolume`).
 final class MiniPlayerProgress: NSView {
     static let height: CGFloat = 16
     static let line: CGFloat = 3
     private let track = CALayer()
     private let fill = CALayer()
-    private var fraction: Double = 0
+    private(set) var fraction: Double = 0
     var onSeek: ((Double) -> Void)?
     var onScrub: ((Double) -> Void)?
-    /// VoiceOver's increment and decrement: 15 seconds on or back, as the card's buttons go.
+    /// VoiceOver's increment and decrement, by `step` on or back: 15 seconds, as the card's buttons go.
     var onStep: ((Double) -> Void)?
+    var step: Double = 15
+    /// How far in from its ends the line is drawn (its left or, upright, its foot first); a press there is at the
+    /// line's end.
+    var lineInsets: (start: CGFloat, end: CGFloat) = (0, 0) { didSet { needsLayout = true } }
+    /// Upright, filling from its foot up (the volume's).
+    var isVertical = false { didSet { needsLayout = true } }
     private(set) var isScrubbing = false
 
-    override init(frame: NSRect) {
-        super.init(frame: frame)
+    init(label: String = String(localized: "Time", comment: "VoiceOver's name for the mini player's progress bar.")) {
+        super.init(frame: .zero)
         wantsLayer = true
         track.backgroundColor = NSColor.white.withAlphaComponent(0.3).cgColor
         fill.backgroundColor = NSColor.white.cgColor
@@ -2324,36 +2774,51 @@ final class MiniPlayerProgress: NSView {
         }
         setAccessibilityElement(true)
         setAccessibilityRole(.slider)
-        setAccessibilityLabel(String(localized: "Time", comment: "VoiceOver's name for the mini player's progress bar."))
+        setAccessibilityLabel(label)
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
     func setFraction(_ value: Double) {
         guard !isScrubbing else { return }
-        fraction = min(max(value.isFinite ? value : 0, 0), 1)
+        let value = min(max(value.isFinite ? value : 0, 0), 1)
+        guard value != fraction else { return }
+        fraction = value
         needsLayout = true
     }
 
+    private var lineLength: CGFloat { max(0, (isVertical ? bounds.height : bounds.width) - lineInsets.start - lineInsets.end) }
+
     override func layout() {
         super.layout()
-        Tokens.Motion.withoutAnimation {
-            let y = (bounds.height - Self.line) / 2
-            track.frame = CGRect(x: 0, y: y, width: bounds.width, height: Self.line)
-            fill.frame = CGRect(x: 0, y: y, width: bounds.width * fraction, height: Self.line)
+        let place = {
+            let start = self.lineInsets.start, length = self.lineLength, filled = length * self.fraction
+            if self.isVertical {
+                // Its layer's y runs up, as the view's does.
+                let x = (self.bounds.width - Self.line) / 2
+                self.track.frame = CGRect(x: x, y: start, width: Self.line, height: length)
+                self.fill.frame = CGRect(x: x, y: start, width: Self.line, height: filled)
+            } else {
+                let y = (self.bounds.height - Self.line) / 2
+                self.track.frame = CGRect(x: start, y: y, width: length, height: Self.line)
+                self.fill.frame = CGRect(x: start, y: y, width: filled, height: Self.line)
+            }
         }
+        // Laid out in an animation (the volume opening beside it), the line goes along; otherwise at once.
+        if NSAnimationContext.current.allowsImplicitAnimation { place() } else { Tokens.Motion.withoutAnimation(place) }
         setAccessibilityValue(fraction)
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
 
-    override func accessibilityPerformIncrement() -> Bool { onStep?(15); return true }
-    override func accessibilityPerformDecrement() -> Bool { onStep?(-15); return true }
+    override func accessibilityPerformIncrement() -> Bool { onStep?(step); return true }
+    override func accessibilityPerformDecrement() -> Bool { onStep?(-step); return true }
 
     private func scrub(_ event: NSEvent) {
-        let x = convert(event.locationInWindow, from: nil).x
-        fraction = Double(min(max(x / max(bounds.width, 1), 0), 1))
+        let point = convert(event.locationInWindow, from: nil)
+        let along = (isVertical ? point.y : point.x) - lineInsets.start
+        fraction = Double(min(max(along / max(lineLength, 1), 0), 1))
         needsLayout = true
         onScrub?(fraction)
     }
@@ -2376,7 +2841,10 @@ final class MiniPlayerProgress: NSView {
 /// the app in front, floats over other apps' windows, on every space and beside full screen windows, as the Mac's
 /// Picture in Picture does, and stays when Mn isn't in front. Its shadow is the window's, in the card's shape.
 final class MiniPlayerPanel: NSPanel {
+    private weak var card: MiniPlayerView?
+
     init(card: MiniPlayerView) {
+        self.card = card
         super.init(contentRect: NSRect(x: 0, y: 0, width: 320, height: 180), styleMask: [.borderless, .nonactivatingPanel],
                    backing: .buffered, defer: false)
         isFloatingPanel = true
@@ -2400,6 +2868,18 @@ final class MiniPlayerPanel: NSPanel {
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+    /// Every scroll the panel gets is the card's. Two fingers carry the card and the pointer along, and macOS goes on
+    /// sending the rest of their gesture here at where the pointer was: off the card by then (taken by its bottom
+    /// edge and swiped up, the fingers' lift landed below it), AppKit found no view there and dropped it, so the card
+    /// never heard the lift, stopped where the fingers left it, and wasn't thrown.
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .scrollWheel, let card, card.superview != nil {
+            card.scrollWheel(with: event)
+            return
+        }
+        super.sendEvent(event)
+    }
 }
 
 /// The panel's view, running down as the card's places on screen do.
@@ -2451,6 +2931,12 @@ private final class GestureCatcher: NSPanel {
         DispatchQueue.main.asyncAfter(deadline: .now() + longest) { [weak catcher] in catcher?.close() }
     }
 
+    /// The catcher's window while it carries `card`'s gesture on to it.
+    static func number(carrying card: MiniPlayerView) -> Int? {
+        guard let current, current.card === card, current.isVisible else { return nil }
+        return current.windowNumber
+    }
+
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
@@ -2469,10 +2955,7 @@ private final class GestureCatcherView: NSView {
         let momentum = event.momentumPhase
         if momentum.contains(.ended) || momentum.contains(.cancelled) || momentum.isEmpty { window?.close() }
     }
-    override func magnify(with event: NSEvent) {
-        debugLog("TEMP catcher magnify phase=\(event.phase.rawValue) card=\(catcher?.card != nil)")
-        catcher?.card?.magnify(with: event)
-    }
+    override func magnify(with event: NSEvent) { catcher?.card?.magnify(with: event) }
     override func mouseDown(with event: NSEvent) { window?.close() }
     override func rightMouseDown(with event: NSEvent) { window?.close() }
     override func isAccessibilityElement() -> Bool { false }
