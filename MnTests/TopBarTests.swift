@@ -571,6 +571,20 @@ struct TopBarTests {
         #expect(root.paneTargets.right == root.paneFrames.right)
     }
 
+    /// Stacked, the bottom pane's strip on its card is the bar's size, as the top one's up in the bar is: one height,
+    /// one field, one size of button. Without the bar, it's a pane's again.
+    @Test func stackedTheBottomStripIsTheBarsSize() {
+        let (root, _) = splitRoot(vertical: true)
+        root.layoutSubtreeIfNeeded()
+        let bottom = root.secondCard.header, top = root.card.header
+        #expect(bottom.frame.height == TopBarView.height && bottom.frame.height == top.frame.height)
+        #expect(bottom.address.frame.height == top.address.frame.height)
+        #expect(bottom.back.frame.size == top.back.frame.size)
+        root.showsTopBar = false
+        root.layoutSubtreeIfNeeded()
+        #expect(root.secondCard.header.frame.height == PaneHeaderView.height)
+    }
+
     @Test func stackedTheZoomedTopPaneLeavesTheBarsControlsAside() {
         let (root, sidebar) = splitRoot(vertical: true)
         root.setZoomedPane(0, animated: false)

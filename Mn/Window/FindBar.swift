@@ -94,7 +94,7 @@ protocol FindBarHost: AnyObject {
 }
 
 extension BrowserWindowController: FindBarHost {
-    var findBarHeaderHeight: CGFloat { root.card.showsHeader ? PaneHeaderView.height : 0 }
+    var findBarHeaderHeight: CGFloat { root.card.showsHeader ? PaneHeaderView.height(matchingBar: root.showsTopBar) : 0 }
     var findBarOverlay: NSView { root.overlay }
     var findBarIsCovered: Bool { commandBar.isVisible || peek.isVisible }
     var findablePDF: PDFViewerView? { selectedTab?.pdfViewer }

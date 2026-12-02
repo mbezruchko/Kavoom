@@ -7,7 +7,8 @@ import AppKit
 /// Every strip, up in the bar or on its card, looks as the bar does over a single page (`TopBarView`), so a split
 /// reads as that bar cut in pieces: the bar's glyphs in its ink, and the page's name as the bar has it, plain text at
 /// the leading end that turns a field under the pointer, Site Controls showing only then. Up in the bar its buttons
-/// and field are the bar's size too; on a card, a pane's.
+/// and field are the bar's size too, and so they are on a card under the bar (a stacked split's lower panes,
+/// `matchesBar`), so every strip in the window is one height; on a card in a window without the bar, a pane's.
 ///
 /// Everything in it belongs to its own pane's page (`show(_:)`), never the selected tab: its buttons act on that page,
 /// and its address and loading state are that page's.
@@ -45,7 +46,17 @@ final class PaneHeaderView: NSView {
     let windowGuard = TitleBandGuard()
     private(set) weak var tab: Tab?
     private var token: SignalToken?
+    /// A strip's height on its card in a window without the bar above the page.
     static let height = Tokens.Pane.height
+    /// On its card in a window with the bar above the page: the bar's size, as the strips up in the bar are, so a
+    /// stacked split's lower panes have the strip the top one has (`BrowserRootView.showsTopBar`).
+    var matchesBar = false { didSet { if matchesBar != oldValue { needsLayout = true } } }
+    /// The bar's height with the bar above the page, a pane's without it.
+    static func height(matchingBar: Bool) -> CGFloat { matchingBar ? TopBarView.height : height }
+    /// Its height now: up in the bar or matching it, the bar's.
+    var stripHeight: CGFloat { Self.height(matchingBar: barSized) }
+    /// Up in the bar or matching it: the bar's buttons and field.
+    private var barSized: Bool { isInBar || matchesBar }
     static let siteControlsTitle = String(localized: "Site Controls", comment: "Name of the button by the address that opens the site panel: its tooltip and VoiceOver name.")
     /// Clicked the address: edit this pane's page's address (the window focuses the pane first).
     var onEditAddress: ((Tab) -> Void)?
@@ -76,8 +87,8 @@ final class PaneHeaderView: NSView {
 
     private var buttons: [IconButton] { [back, forward, reload, zoom, swap, orientation, close, more, closeTab] }
 
-    /// The side of the strip's buttons: the bar's in the bar.
-    private var buttonSide: CGFloat { isInBar ? Tokens.Sidebar.button : Tokens.Pane.button }
+    /// The side of the strip's buttons: the bar's in the bar, or matching it.
+    private var buttonSide: CGFloat { barSized ? Tokens.Sidebar.button : Tokens.Pane.button }
     /// How far in from the strip's ends its first and last buttons keep (`layout`).
     var edge: CGFloat { !overCard ? 0 : isInBar ? Tokens.Sidebar.edge : Tokens.Radius.card }
 
@@ -311,9 +322,9 @@ final class PaneHeaderView: NSView {
         }
         buttons.forEach { $0.radius = Tokens.Radius.control }
         // As the bar's own field over a single page: the whole room between the buttons, as far from them at both ends
-        // as the bar's is from its last button (`TopBarView.fieldInset`), its text at the leading end. On a card, a
-        // pane's height.
-        let h = isInBar ? TopBarView.fieldHeight : Tokens.Pane.addressHeight, inset = TopBarView.fieldInset
+        // as the bar's is from its last button (`TopBarView.fieldInset`), its text at the leading end. On a card in a
+        // window without the bar, a pane's height.
+        let h = barSized ? TopBarView.fieldHeight : Tokens.Pane.addressHeight, inset = TopBarView.fieldInset
         address.frame = NSRect(x: x + inset, y: round(y + b / 2 - h / 2), width: max(0, trailing - inset - x - inset), height: h)
         address.isHidden = address.text.isEmpty || !Self.pillFits(address.frame)
         line.frame = NSRect(x: 0, y: bounds.height - Tokens.Metric.hairline, width: bounds.width, height: Tokens.Metric.hairline)

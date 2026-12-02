@@ -298,7 +298,7 @@ final class PageCardView: NSView {
     }
 
     /// How far down the card the page starts: under the bar's band and a split pane's header.
-    private var contentTop: CGFloat { band + (headerOnCard ? PaneHeaderView.height : 0) }
+    private var contentTop: CGFloat { band + (headerOnCard ? header.stripHeight : 0) }
     /// The page's own area as the card last laid it out, without what's docked beside it; whoever says the page's
     /// size hears when it changes.
     private(set) var pageArea = NSSize.zero { didSet { if pageArea != oldValue { onPageArea?(pageArea) } } }
@@ -517,7 +517,7 @@ final class PageCardView: NSView {
     /// Reader takes the card but the header on it, the bar's band too, so the bar above the page lies on its paper as
     /// on a page's own color; it keeps what it shows under the band (`CardOverlay.barInset`).
     private func placeOverlay(_ view: NSView) {
-        let header = headerOnCard ? PaneHeaderView.height : 0
+        let header = headerOnCard ? self.header.stripHeight : 0
         // The clip isn't flipped: the band and the header are at its top edge.
         view.frame = NSRect(x: 0, y: 0, width: bounds.width, height: max(0, bounds.height - header - (headerOnCard ? band : 0)))
         (view as? CardOverlay)?.barInset = headerOnCard ? 0 : band
@@ -632,7 +632,8 @@ final class PageCardView: NSView {
             clip.frame = bounds
             // The clip isn't flipped: the band and then the header are at its top edge, the page fills the rest below.
             if !liftsHeader {
-                header.frame = NSRect(x: 0, y: bounds.height - band - PaneHeaderView.height, width: bounds.width, height: PaneHeaderView.height)
+                let height = header.stripHeight
+                header.frame = NSRect(x: 0, y: bounds.height - band - height, width: bounds.width, height: height)
             }
             // The holder is sized, not the page (it fills the holder beside a docked Web Inspector, and in full screen
             // WebKit sizes it), and only while it's in this card: the mini player or another window may have borrowed it.

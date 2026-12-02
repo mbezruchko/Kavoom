@@ -550,7 +550,7 @@ final class BrowserRootView: SpaceFrameView {
             // Along the top under the bar, a pane's strip goes up into the bar's row, and framed, its card with it.
             let lifted = showsTopBar && pane.minY <= area.minY + 0.5
             let card = lifted && topBarInset > 0 ? Self.joined(pane, barTop: topBarFrame.minY) : pane
-            return (card, card.height - pane.height + (lifted ? 0 : PaneHeaderView.height))
+            return (card, card.height - pane.height + (lifted ? 0 : PaneHeaderView.height(matchingBar: showsTopBar)))
         }
     }
 
@@ -819,6 +819,11 @@ final class BrowserRootView: SpaceFrameView {
         didSet {
             guard oldValue != showsTopBar else { return }
             topBar.isHidden = !showsTopBar
+            // The panes' strips on their cards take the bar's size with it, and a pane's without it.
+            for pane in paneCards {
+                pane.header.matchesBar = showsTopBar
+                pane.needsLayout = true
+            }
             needsLayout = true
             refreshGlassFrame()
             refreshGlassOcclusion()
@@ -2295,7 +2300,8 @@ final class SplitDropHint: NSView {
         // A few points in hand, as a field's text keeps before it cuts.
         let w = min(ceil(label.inkWidth) + Tokens.Space.x2 + inset * 2, max(0, zone.width - inset * 2))
         // Clear of a pane's strip at the top, so the pane's address still shows.
-        let top = zone.minY + Tokens.Pane.height + Tokens.Space.x3
+        let strip = PaneHeaderView.height(matchingBar: (superview as? BrowserRootView)?.showsTopBar ?? false)
+        let top = zone.minY + strip + Tokens.Space.x3
         let high = pointer.map { $0.y < zone.midY } ?? false
         let y = high ? max(top, zone.maxY - inset - h) : min(top, max(zone.minY, zone.maxY - inset - h))
         return CGRect(x: round(zone.midX - w / 2), y: round(y), width: w, height: h)
