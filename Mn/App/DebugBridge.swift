@@ -15,6 +15,53 @@ enum DebugBridge {
     private static var debugPaneDrag: PaneDrag?
     private static var debugPaneDragPoint: NSPoint?
 
+    /// Events `rowdrag` has yet to post, each at its time (system uptime). A timer in the common modes posts them: the
+    /// command runs in a block on the main queue, which takes no other block until the drag it starts is over.
+    private static var pendingPosts: [(at: TimeInterval, post: () -> Void)] = []
+    private static var postTimer: Timer?
+
+    private static func postInTime(_ steps: [(at: TimeInterval, post: () -> Void)]) {
+        pendingPosts = steps
+        postTimer?.invalidate()
+        let timer = Timer(timeInterval: 0.004, repeats: true) { timer in
+            let done = MainActor.assumeIsolated { () -> Bool in
+                let now = ProcessInfo.processInfo.systemUptime
+                while let next = pendingPosts.first, next.at <= now {
+                    pendingPosts.removeFirst()
+                    next.post()
+                }
+                guard pendingPosts.isEmpty else { return false }
+                postTimer = nil
+                return true
+            }
+            if done { timer.invalidate() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        postTimer = timer
+    }
+
+    /// `rowdrag`'s pick-up, made from a timer once the command's main-queue block is over rather than inside it, so what
+    /// the drag puts off on the main queue (a split offered after a moment's rest) runs during it, as for a real one.
+    private static var pendingPick: (() -> Void)?
+
+    private static func pickUpSoon(_ pick: @escaping () -> Void) {
+        pendingPick = pick
+        RunLoop.main.add(Timer(timeInterval: 0, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                let pick = pendingPick
+                pendingPick = nil
+                pick?()
+            }
+        }, forMode: .common)
+    }
+
+    /// A mouse event at a point in a window, posted to this app alone (`rowdrag`).
+    private static func postMouse(_ type: NSEvent.EventType, at point: NSPoint, option: Bool, window: Int) {
+        guard let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: option ? [.option] : [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: window, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1) else { return }
+        NSApp.postEvent(event, atStart: false)
+    }
+
     static func recordScroll(_ event: NSEvent) {
         scrollLog.append(String(format: "%.3f phase=%lu mom=%lu dx=%.1f dy=%.1f precise=%d swipeEnabled=%d",
                                 event.timestamp, event.phase.rawValue, event.momentumPhase.rawValue,
@@ -1266,6 +1313,63 @@ enum DebugBridge {
             } else {
                 controller.root.splitDropHint.show(nil)
             }
+        case "rowdrag":
+            // rowdrag <opt|cmd|plain>|<drop|esc>|<tab:|pin:|fav:><title>|<dx,dy>[:opt|:plain]|...: the tab's, pinned
+            // page's or favorite's row picked up by a press in its middle (a tab's in a row of several: on its own part)
+            // and carried by those offsets from there (points, right and down), a step every 16 ms and a pause at each,
+            // then let go (or Esc). ⌥ (or ⌘, for the press) is held as the first part says, and ⌥ from a waypoint on as
+            // its suffix says. Every event goes to this app alone: the pointer and other apps are left be. The log marks
+            // a tab in a split or tile group with ⧉.
+            let parts = arg.components(separatedBy: "|")
+            guard parts.count >= 4, let window = controller.window else { debugLog("rowdrag \(arg): bad arguments"); break }
+            let number = window.windowNumber, startOption = parts[0] == "opt", startCommand = parts[0] == "cmd", ends = parts[1]
+            var option = startOption
+            var waypoints: [(offset: NSPoint, option: Bool)] = []
+            for part in parts.dropFirst(3) {
+                let bits = part.components(separatedBy: ":")
+                if bits.count > 1 { option = bits[1] == "opt" }
+                let n = bits[0].split(separator: ",").compactMap { Double($0) }
+                if n.count == 2 { waypoints.append((NSPoint(x: n[0], y: n[1]), option)) }
+            }
+            let press: (NSPoint) -> NSEvent = { start in
+                var t = ProcessInfo.processInfo.systemUptime + 0.15, at = start
+                var steps: [(at: TimeInterval, post: () -> Void)] = []
+                for waypoint in waypoints {
+                    let to = NSPoint(x: start.x + waypoint.offset.x, y: start.y - waypoint.offset.y), from = at
+                    for i in 1...20 {
+                        let k = CGFloat(i) / 20, point = NSPoint(x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k)
+                        let held = waypoint.option
+                        steps.append((t, { postMouse(.leftMouseDragged, at: point, option: held, window: number) }))
+                        t += 0.016
+                    }
+                    at = to
+                    t += 0.35
+                }
+                let last = at, held = waypoints.last?.option ?? startOption
+                steps.append((t, {
+                    if ends == "esc", let esc = NSEvent.keyEvent(with: .keyDown, location: last, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                                   windowNumber: number, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
+                                                                   isARepeat: false, keyCode: 53) {
+                        NSApp.postEvent(esc, atStart: false)
+                    } else {
+                        postMouse(.leftMouseUp, at: last, option: held, window: number)
+                    }
+                }))
+                postInTime(steps)
+                return NSEvent.mouseEvent(with: .leftMouseDown, location: start, modifierFlags: startOption ? [.option] : startCommand ? [.command] : [],
+                                          timestamp: ProcessInfo.processInfo.systemUptime,
+                                          windowNumber: number, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+            }
+            let kind = parts[2].prefix(4), title = String(parts[2].dropFirst(4))
+            pickUpSoon {
+                let picked = kind == "fav:" ? controller.sidebar.favorites.debugDrag(title: title, event: press)
+                    : controller.sidebar.list.debugDrag(title: title, pinned: kind == "pin:", event: press)
+                let space = controller.tabManager.currentSpaceID
+                let tabs = controller.tabManager.tabs(in: space).map { $0.title + (controller.tabManager.split(for: $0) != nil ? " ⧉" : "") }
+                debugLog("rowdrag \(arg) => picked=\(picked) tabs=[\(tabs.joined(separator: " / "))] "
+                         + "pinned=[\(Library.shared.bookmarks(in: space).map(\.title).joined(separator: " / "))] "
+                         + "favorites=[\(Library.shared.favorites(in: controller.tabManager.profile.id).map(\.title).joined(separator: " / "))]")
+            }
         case "panedrag":
             // panedrag <pane> <x> <y>: the group's pane at that index picked up by its strip and carried to that point
             // (shares of the page area's width and height; below 0 is the sidebar), as a drag would (#160). Again moves
@@ -1381,6 +1485,19 @@ enum DebugBridge {
         // splitorient: side by side to stacked or back, as the split's own button does.
         case "splitorient": controller.toggleSplitOrientation(nil)
         case "closetab": controller.closeTab(nil)
+        // closeat <i>,<j>,...: the current space's tabs at those places in its list closed, as their × would (to tidy up
+        // after a test).
+        case "closeat":
+            let tabs = controller.tabManager.tabs(in: controller.tabManager.currentSpaceID)
+            let picked = arg.split(separator: ",").compactMap { Int($0) }.filter(tabs.indices.contains).map { tabs[$0] }
+            controller.tabManager.close(picked)
+        // forgetnamed <title>: the current space's pinned pages and its profile's favorites whose title has <title>
+        // removed (to tidy up after a test).
+        case "forgetnamed":
+            let space = controller.tabManager.currentSpaceID
+            let marks = (Library.shared.bookmarks(in: space) + Library.shared.favorites(in: controller.tabManager.profile.id)).filter { $0.title.contains(arg) }
+            for mark in marks { if let live = controller.tabManager.bookmarkTab(for: mark.id) { controller.tabManager.close(live) } }
+            Library.shared.removeBookmarks(marks.map(\.id))
         case "flydownload": controller.debugFlyDownload(arg.isEmpty ? "Shanghai Guide.pdf" : arg)
         case "readerjs":
             controller.debugReaderWebView?.evaluateJavaScript(arg) { result, error in

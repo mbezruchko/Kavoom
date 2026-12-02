@@ -1836,10 +1836,14 @@ final class TabManager {
     /// Whether `tab` may come into the group `current` is in (or beside `current` alone) by a drop on the page: a tab
     /// of its own with a page; into a group of three or four, only among ordinary tabs of one space. A pinned page's
     /// pair stays a pair.
-    func canTile(_ tab: Tab, beside current: Tab) -> Bool {
-        guard tab !== current, split(for: tab) == nil, tab.url != nil else { return false }
+    /// `leavingItsGroup`: as `tab` would be once out of its split or tile group (a page pulled out of its row on the
+    /// way to another): any other group will do, never its own.
+    func canTile(_ tab: Tab, beside current: Tab, leavingItsGroup: Bool = false) -> Bool {
+        let leaving = leavingItsGroup && tab.bookmarkID == nil
+        guard tab !== current, tab.url != nil, leaving ? split(for: current)?.contains(tab.id) != true : split(for: tab) == nil else { return false }
         guard let pair = split(for: current) else {
-            return canSplit(tab, with: current) && Self.canSplit(splitSide(of: tab), onto: splitSide(of: current))
+            let side = leaving ? SplitSide(kind: .tab, inSplit: false) : splitSide(of: tab)
+            return canSplit(tab, with: current) && Self.canSplit(side, onto: splitSide(of: current))
         }
         let panes = pair.ids.compactMap { self.tab(with: $0) }
         return tab.bookmarkID == nil && panes.count == pair.count && panes.allSatisfy { $0.bookmarkID == nil && $0.spaceID == current.spaceID }
@@ -1847,8 +1851,8 @@ final class TabManager {
 
     /// How `tab` joins `target`'s split when dropped on its sidebar row (`onRight`: right half); nil if not a split,
     /// full, or the page can't tile.
-    func joining(_ tab: Tab, onto target: Tab, onRight: Bool) -> TileDrop.Kind? {
-        guard let pair = split(for: target), canTile(tab, beside: target) else { return nil }
+    func joining(_ tab: Tab, onto target: Tab, onRight: Bool, leavingItsGroup: Bool = false) -> TileDrop.Kind? {
+        guard let pair = split(for: target), canTile(tab, beside: target, leavingItsGroup: leavingItsGroup) else { return nil }
         return TileShape.joining(pair.shape.regions, onRight: onRight)
     }
 

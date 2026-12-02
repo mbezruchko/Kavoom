@@ -43,8 +43,8 @@ import Testing
     }
 
     /// Up where a title bar would be, the window server starts moving the window on a press before the app sees it.
-    /// A strip on the page keeps its whole area out of that, after it moves too; a strip up in the bar, and the rest
-    /// of the band, still move the window (#160).
+    /// A strip on the page keeps its whole area out of that, after it moves too; so does a strip up in the bar, which
+    /// moves the window itself unless ⌘ picks its pane up; the rest of the band still moves the window (#160).
     @Test func aStripOnThePageNeverMovesTheWindow() {
         let window = BrowserWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 500))
         // Out of sight: unseen, and off every screen once it's in.
@@ -74,7 +74,8 @@ import Testing
         #expect(moves(700, top) == true)
 
         header.isInBar = true
-        #expect(moves(100, top) == true)
+        #expect(moves(100, top) == false)
+        #expect(moves(700, top) == true)
     }
 
     /// Up in the bar on the window's frame the strip keeps the bar's ink; over its card's top, its page's.

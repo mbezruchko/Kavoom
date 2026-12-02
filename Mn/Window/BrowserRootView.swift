@@ -1897,6 +1897,17 @@ final class BrowserRootView: SpaceFrameView {
         }
     }
 
+    /// Something carried in the window (a pane, `PaneDrag`) has come to the hidden sidebar's edge: out it comes, for
+    /// what's carried to go into its list, as the pointer meeting that edge brings it. Along the bar too: a pane
+    /// carried there isn't reaching for the traffic lights. Out, it stays while the button is held (`followPointer`).
+    func revealForCarry(at windowPoint: NSPoint) {
+        guard !sidebarVisible, !sidebarRevealed, blocksEdgeReveal?() != true else { return }
+        let out = Self.sidebarFrame(in: bounds, width: sidebarWidth, visible: false, revealed: true, onRight: sidebarOnRight)
+        let zone = SidebarEdgeZone(bounds: bounds, sidebar: out, onRight: sidebarOnRight, reservedTop: 0)
+        guard zone.opens(at: convert(windowPoint, from: nil)) else { return }
+        reveal(true)
+    }
+
     func reveal(_ show: Bool) {
         guard !sidebarVisible, show != sidebarRevealed else { return }
         if !show && isHeld { return }

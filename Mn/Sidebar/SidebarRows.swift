@@ -444,6 +444,27 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
     }
     /// Every page the row shows, its own first, in the group's order.
     var pages: [Tab] { ([tab, partner] + extraPages).compactMap { $0 } }
+
+    /// The part pulled out of the row with ⌘ (in `half(at:)`'s order), faint in its place while its page is carried
+    /// on its own; nil: none.
+    var pulledPart: Int? {
+        didSet { if oldValue != pulledPart { applyFreshness() } }
+    }
+
+    override func applyFreshness(animated: Bool = false) {
+        super.applyFreshness(animated: animated)
+        guard let part = pulledPart, renameField == nil, partViews.indices.contains(part) else { return }
+        for view in partViews[part] { view.alphaValue = CarriedCopy.faint }
+    }
+
+    /// A part's page as a row of its own would show it: its whole name and its icon, with where that icon sits across
+    /// this row.
+    func pulledLook(of part: Int) -> (title: String, icon: NSImage?, iconX: CGFloat)? {
+        let pages = [tab, partner] + extraPages
+        guard partViews.indices.contains(part), pages.indices.contains(part), let page = pages[part],
+              let icon = partViews[part].first as? FaviconView else { return nil }
+        return (page.displayTitle, icon.image, icon.frame.minX)
+    }
     /// A pinned group's third and fourth pages (#203), by their pinned names and icons, with their pages while open.
     private var pinnedExtras: [(title: String, icon: NSImage?, page: Tab?)] = []
     /// The third and fourth parts' pages, in order: nil for a pinned page that isn't open.

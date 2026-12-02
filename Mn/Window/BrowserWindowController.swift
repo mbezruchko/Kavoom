@@ -323,8 +323,13 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             self.sidebar.list.carryToEdge(at: other == nil ? point : nil)
             return over || other != nil
         }
-        sidebar.favorites.onDrop = { [weak self] favorite, point in
+        sidebar.favorites.onDrop = { [weak self] favorite, point, copying in
             guard let self, !self.tabManager.isPrivate, let window = self.window else { return (false, nil) }
+            // With ⌥: a copy among the pinned tabs or the tabs, right where it was let go; the favorite stays.
+            if copying {
+                guard self.copyLandsFromFavorites(at: point) else { return (false, nil) }
+                return (true, self.dropFavoriteCopy(favorite, at: point))
+            }
             if let other = self.otherWindowForFavorite(at: point) {
                 return (true, other.takeFavorite(favorite, from: self, at: point))
             }
@@ -348,6 +353,12 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             if cancelled, let origin = self.favoriteDragOrigin { self.tabManager.showSpaceKeepingPage(origin) }
             self.favoriteDragOrigin = nil
             self.listDropFinished()
+        }
+        sidebar.favorites.copyLands = { [weak self] point in self?.copyLandsFromFavorites(at: point) ?? false }
+        sidebar.favorites.onCopy = { [weak self] favorite, slot in
+            guard let self, let source = self.copySource(ofPinned: favorite.id),
+                  case .bookmark(let id) = self.copyWithUndo(source, to: .favorites(slot: slot)) else { return nil }
+            return id
         }
         sidebar.favorites.onJoin = { [weak self] favorite, targetID, onRight in
             guard let self, !self.tabManager.isPrivate else { return }
@@ -604,6 +615,25 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         unfavoriteWithUndo(favorite.id, to: landing.index)
         let tabs = tabManager.tabs(in: space)
         return tabs.indices.contains(landing.index) ? sidebar.list.row(for: tabs[landing.index]) : nil
+    }
+
+    /// Where a favorite carried with ⌥ leaves a copy outside the grid: this window's tab list (not a private one's).
+    func copyLandsFromFavorites(at screenPoint: NSPoint) -> Bool {
+        !tabManager.isPrivate && otherWindowForFavorite(at: screenPoint) == nil && isOverList(screenPoint)
+    }
+
+    /// A favorite let go with ⌥ over this window's list: a copy of it among the pinned tabs (in a folder, if it's let
+    /// go among a folder's pages) or the tabs, right where it was dropped. Returns the copy's row.
+    func dropFavoriteCopy(_ favorite: Bookmark, at screenPoint: NSPoint) -> NSView? {
+        let landing = sidebar.list.dropTarget(at: screenPoint, allowsPinned: true)
+        guard let source = copySource(ofPinned: favorite.id) else { return nil }
+        let place: SidebarListView.DropPlace = landing.section == .bookmarks ? .pinned(index: landing.index, folder: landing.folder)
+            : .tabs(index: landing.index, parent: nil, group: nil)
+        switch copyWithUndo(source, to: .list(place)) {
+        case .tab(let id): return tabManager.tab(with: id).flatMap { sidebar.list.row(for: $0) }
+        case .bookmark(let id): return sidebar.list.row(forBookmark: id)
+        default: return nil
+        }
     }
 
     /// A pinned page carried over from another window's list: its open pages come along (one already open here stays
@@ -3384,7 +3414,6 @@ extension BrowserWindowController: SidebarDelegate {
         moveWithUndo(tab, to: index, in: spaceID, nesting: nesting, grouping: grouping)
     }
     func listSetNestedTabsCollapsed(_ tab: Tab, _ collapsed: Bool) { tabManager.setNestedTabsCollapsed(tab, collapsed) }
-    func listDuplicate(_ tab: Tab) -> Tab? { duplicate(tab) }
     func listEditSpace(_ id: UUID, from anchor: NSView) {
         guard !tabManager.isPrivate else { return }
         openSpaceEditor(id, anchor: anchor)
@@ -3556,12 +3585,12 @@ extension BrowserWindowController: SidebarDelegate {
             return false
         }
         // An empty grid still takes drops in the band under the address, or under the top row with the address above
-        // the page.
+        // the page. It shows only while something is over it, and the band stays the same then, so the pointer at its
+        // edge doesn't make the grid come and go (and a drop there land on it after all).
         var zone = favorites.convert(favorites.bounds, to: nil)
-        if favorites.isHidden {
-            let above: NSView = sidebar.holdsAddress ? sidebar.address : favorites
-            let edge = above.convert(above.bounds, to: nil)
-            zone = NSRect(x: edge.minX, y: edge.minY - Tokens.Space.x10, width: edge.width, height: Tokens.Space.x10)
+        if favorites.isHidden || !favorites.hasTiles {
+            let top = sidebar.holdsAddress ? sidebar.address.convert(sidebar.address.bounds, to: nil).minY : zone.maxY
+            zone = NSRect(x: zone.minX, y: top - Tokens.Space.x10, width: zone.width, height: Tokens.Space.x10)
         }
         let over = !tabManager.isPrivate && zone.insetBy(dx: 0, dy: -Tokens.Space.x2).contains(windowPoint)
         favorites.isDropTarget = over

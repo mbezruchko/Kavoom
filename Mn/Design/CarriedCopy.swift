@@ -118,22 +118,39 @@ final class CarriedCopy {
     /// release. Returns the release, or nil when Esc called the drag off.
     static func track(in window: NSWindow, _ moved: (NSEvent) -> Void) -> NSEvent? {
         var result: NSEvent?
-        window.trackEvents(matching: [.leftMouseDragged, .leftMouseUp, .keyDown], timeout: .infinity, mode: .eventTracking) { event, stop in
+        var last: NSEvent?
+        window.trackEvents(matching: [.leftMouseDragged, .leftMouseUp, .keyDown, .flagsChanged], timeout: .infinity, mode: .eventTracking) { event, stop in
             guard let event else { return }
             switch event.type {
             case .keyDown:
                 // Esc: nothing changes. Other keys wait.
                 guard event.keyCode == 53 else { return }
                 stop.pointee = true
+            case .flagsChanged:
+                // ⌥ pressed or let go with the pointer still (a copy carried instead of the item, or back): the last
+                // move again, with the keys as they are now.
+                guard let at = last, let again = NSEvent.mouseEvent(with: .leftMouseDragged, location: at.locationInWindow, modifierFlags: event.modifierFlags,
+                                                                    timestamp: event.timestamp, windowNumber: at.windowNumber, context: nil,
+                                                                    eventNumber: at.eventNumber, clickCount: at.clickCount, pressure: at.pressure) else { return }
+                last = again
+                moved(again)
             case .leftMouseUp:
                 moved(event)
                 result = event
                 stop.pointee = true
             default:
+                last = event
                 moved(event)
             }
         }
         return result
+    }
+
+    /// The pointer while a copy is carried (⌥ held: the plus a copy shows in Finder), or back to the arrow. Only the
+    /// app in front sets it.
+    static func showCopyPointer(_ on: Bool) {
+        guard NSApp.isActive else { return }
+        (on ? NSCursor.dragCopy : NSCursor.arrow).set()
     }
 
     private func frame(alternate: Bool) -> NSRect {

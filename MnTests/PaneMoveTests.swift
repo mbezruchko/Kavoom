@@ -250,4 +250,78 @@ struct PaneMoveTests {
         #expect(PaneDrag.pictureSize(for: CGSize(width: 400, height: 1600)).height == 220)
         #expect(PaneDrag.pictureSize(for: CGSize(width: 1600, height: 200)).height == 110)
     }
+
+    /// Up in the bar the strip keeps a press from the window server, which would move the window before the app saw
+    /// it: the strip moves the window itself, and with ⌘ held picks its pane up instead.
+    @MainActor @Test func inTheBarTheStripTakesThePressItself() {
+        let header = PaneHeaderView()
+        header.isInBar = true
+        #expect(!header.windowGuard.isHidden)
+        #expect(!header.windowGuard.mouseDownCanMoveWindow)
+    }
+
+    /// A pane carried to the hidden sidebar's edge brings it out, for its list to take the pane, up along the bar too;
+    /// anywhere else on the page it stays hidden.
+    @MainActor @Test func carriedToTheHiddenSidebarsEdgeTheSidebarComesOut() {
+        let window = BrowserWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 800))
+        defer { window.close() }
+        let root = BrowserRootView(sidebar: SidebarView())
+        window.contentView = root
+        root.showsTopBar = true
+        root.setSidebarVisible(false, animated: false)
+        root.layoutSubtreeIfNeeded()
+        let edge = root.sidebarOnRight ? root.bounds.maxX - 2 : root.bounds.minX + 2
+        root.revealForCarry(at: root.convert(NSPoint(x: root.bounds.midX, y: root.bounds.midY), to: nil))
+        #expect(!root.isSidebarFloatingVisible)
+        root.revealForCarry(at: root.convert(NSPoint(x: edge, y: root.topBarFrame.midY), to: nil))
+        #expect(root.isSidebarFloatingVisible)
+        root.reveal(false)
+        #expect(!root.isSidebarFloatingVisible)
+        root.revealForCarry(at: root.convert(NSPoint(x: edge, y: root.bounds.midY), to: nil))
+        #expect(root.isSidebarFloatingVisible)
+        root.reveal(false)
+    }
+
+    /// A page pulled out of its group in the sidebar can go on another row's middle into any other split or tile group
+    /// with room for it, or open beside a page on its own, as it will be by then; never back into its own. A page still
+    /// in a group tiles nowhere else, as before.
+    @MainActor @Test func aPulledPageJoinsAnyGroupButItsOwn() {
+        let space = Library.shared.spaces[0].id
+        let manager = TabManager(spaceID: space)
+        defer { manager.invalidate() }
+        let tabs = (0..<6).map { _ in manager.newTab(url: URL(string: "https://example.com")!, spaceID: space, select: false) }
+        manager.makeGroup(Array(tabs[0..<3]), shape: three)
+        manager.makeSplit(tabs[3], with: tabs[4])
+        let page = tabs[1], lone = tabs[5]
+        #expect(!manager.canTile(page, beside: lone))
+        #expect(manager.canTile(page, beside: lone, leavingItsGroup: true))
+        #expect(!manager.canTile(page, beside: tabs[0], leavingItsGroup: true))
+        #expect(manager.joining(page, onto: tabs[3], onRight: true) == nil)
+        #expect(manager.joining(page, onto: tabs[3], onRight: true, leavingItsGroup: true) != nil)
+        #expect(manager.joining(page, onto: tabs[2], onRight: false, leavingItsGroup: true) == nil)
+    }
+
+    /// A page pulled out of a tile group's row in the sidebar with ⌘: that part alone goes faint in the row, the rest
+    /// staying as they are, and it's carried as the row it will be on its own, its whole name and all.
+    @MainActor @Test func aPartPulledOutOfItsRowGoesFaintAlone() {
+        let space = UUID()
+        let pages = ["Fast bowling", "Cricket ball", "Swing bowling"].map { Tab(url: URL(string: "https://example.com/\($0.count)")!, title: $0, spaceID: space) }
+        let row = TabRowView(frame: NSRect(x: 0, y: 0, width: 228, height: Tokens.Sidebar.rowHeight))
+        row.configure(tab: pages[0])
+        row.configure(partners: Array(pages.dropFirst()))
+        row.isSelected = true
+        row.layoutSubtreeIfNeeded()
+        let part = row.half(at: NSPoint(x: row.bounds.midX, y: row.bounds.midY))
+        #expect(row.page(at: NSPoint(x: row.bounds.midX, y: row.bounds.midY)) === pages[part])
+        let solid = row.fadingViews.map(\.alphaValue)
+        row.pulledPart = part
+        let faint = row.fadingViews.enumerated().filter { $0.element.alphaValue == CarriedCopy.faint }.map(\.offset)
+        #expect(faint == [part * 2, part * 2 + 1])
+        #expect(row.pulledLook(of: part)?.title == pages[part].displayTitle)
+        row.pulledPart = nil
+        #expect(row.fadingViews.map(\.alphaValue) == solid)
+        let look = row.pulledLook(of: part)
+        let picture = CarriedRow(titles: [look?.title ?? ""], icons: [look?.icon]).picture(size: row.bounds.size, appearance: row.effectiveAppearance)
+        #expect(picture?.size == row.bounds.size)
+    }
 }

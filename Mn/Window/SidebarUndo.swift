@@ -162,6 +162,88 @@ extension BrowserWindowController {
         }
     }
 
+    /// A page of a split's or tile group's row pulled out of it in the sidebar with ⌘: it leaves the group, the rest
+    /// closing up as when its pane is dragged out, for `place` among the tabs, the pinned pages or the favorites, as one
+    /// step to undo. The group on screen stays on screen, without it.
+    func listPullOut(_ page: Tab, to place: SidebarListView.DropPlace) {
+        guard page.bookmarkID == nil, tabManager.split(for: page) != nil else { return }
+        let space = tabManager.currentSpaceID
+        let name: String
+        var slot: Int?
+        switch place {
+        case .tabs:
+            name = Self.moveTabName
+        case .pinned:
+            // Pins are every window's: a private one adds none.
+            guard !tabManager.isPrivate else { return }
+            name = String(localized: "Pin Tab", comment: "Undo action name, shown in the Edit menu as Undo Pin Tab.")
+        case .favorites:
+            guard !tabManager.isPrivate else { return }
+            name = String(localized: "Add to Favorites", comment: "Undo action name, shown in the Edit menu as Undo Add to Favorites.")
+            // The room the tiles made goes at once: the page takes its place.
+            slot = sidebar.favorites.dropIndex
+            sidebar.favorites.takeDrop()
+        }
+        pageChange(name) { [tabManager] in
+            let shown = tabManager.selectedTab
+            let rest = tabManager.leaveGroup(page)
+            if shown === page, let rest { tabManager.select(rest) }
+            switch place {
+            case .tabs(let index, let parent, let group):
+                if page.spaceID != space {
+                    tabManager.move(page, to: index ?? Int.max, in: space)
+                } else if let index {
+                    tabManager.move(page, to: index, nesting: .under(parent), grouping: .into(group))
+                } else if let group {
+                    tabManager.setGroup(of: page, to: group)
+                }
+            case .pinned(let index, let folder):
+                tabManager.bookmarkTab(page, at: index, in: space, keepingGroup: false)
+                if let folder, let id = page.bookmarkID {
+                    if let index { Library.shared.moveBookmark(id, to: index, in: space, folder: .some(folder)) } else { Library.shared.setFolder(of: id, to: folder) }
+                }
+            case .favorites:
+                tabManager.favoriteTab(page, at: slot)
+            }
+        }
+    }
+
+    /// The same, let go on another row's middle: into that row's split or tile group, or beside its tab or pinned page
+    /// (pinning it as half of a pinned split), as a tab of its own dropped there goes; one step to undo.
+    func listPullOut(_ page: Tab, joining row: UUID, onRight: Bool) {
+        guard page.bookmarkID == nil, tabManager.split(for: page) != nil else { return }
+        let onto = tabManager.tab(with: row)
+        // Pins are every window's: a private one makes no pinned splits.
+        guard onto != nil || !tabManager.isPrivate else { return }
+        pageChange(String(localized: "Split View", comment: "Undo action name, shown in the Edit menu as Undo Split View.")) { [tabManager] in
+            let shown = tabManager.selectedTab
+            let rest = tabManager.leaveGroup(page)
+            if shown === page, let rest { tabManager.select(rest) }
+            guard let onto else {
+                tabManager.pinSplit(page, with: row, tabOnRight: onRight)
+                return
+            }
+            if tabManager.split(for: onto) == nil {
+                tabManager.makeSplit(onto, with: page, otherOnRight: onRight)
+            } else if let kind = tabManager.joining(page, onto: onto, onRight: onRight) {
+                tabManager.tile(page, beside: onto, kind)
+            }
+        }
+    }
+
+    /// The same, let go off this window's sidebar: into another window's list where its rows parted, or out of every
+    /// window into a new one, as its pane dragged there goes.
+    func listPullOut(_ page: Tab, toWindowAt screenPoint: NSPoint) -> Bool {
+        if let (owner, list) = SidebarListView.list(at: screenPoint), owner !== self {
+            guard canMovePane(page, toListOf: owner) else { return false }
+            movePaneToList(page, of: owner, at: list.dropIndex(at: screenPoint))
+            return true
+        }
+        guard SidebarListView.window(at: screenPoint) == nil, canMovePaneOut(page) else { return false }
+        movePaneToNewWindow(page, at: screenPoint)
+        return true
+    }
+
     /// A pane dragged by its strip out of every window: it leaves its group, which closes up here, into a new window
     /// where it was let go.
     func movePaneToNewWindow(_ tab: Tab, at screenPoint: NSPoint) {
@@ -217,6 +299,115 @@ extension BrowserWindowController {
     }
 
     static var changeIconName: String { String(localized: "Change Icon", comment: "Undo action name, shown in the Edit menu as Undo Change Icon.") }
+
+    // MARK: Copies
+
+    /// What a copy carried with ⌥ is of: the tab it came from (copied with its history when the copy is a tab), and the
+    /// page as it would be saved (nil for a tab with no page yet), with the split it's saved in.
+    struct CopySource {
+        var open: Tab?
+        var page: Bookmark?
+        var split: (pages: [Bookmark], layout: PinnedSplit)?
+    }
+
+    /// Where it goes: the tab list's or pinned pages' place a drop names (`SidebarListView.DropPlace`), or the
+    /// favorites at a tile's place.
+    enum CopyTarget {
+        case list(SidebarListView.DropPlace)
+        case favorites(slot: Int?)
+    }
+
+    /// ⌥ held as a tab or pinned page lands in the list or on the favorites: a copy goes there, the original staying
+    /// where it was.
+    func listCopy(_ item: SidebarItem, to place: SidebarListView.DropPlace) -> SidebarItem? {
+        let source: CopySource
+        switch item {
+        case .tab(let id):
+            guard let tab = tabManager.tab(with: id) else { return nil }
+            source = CopySource(open: tab, page: tab.url.map { Bookmark(url: $0, title: TabManager.bookmarkTitle(tab.displayTitle, url: $0), icon: tab.customIcon) })
+        case .bookmark(let id):
+            guard let pinned = copySource(ofPinned: id) else { return nil }
+            source = pinned
+        default:
+            return nil
+        }
+        guard place == .favorites else { return copyWithUndo(source, to: .list(place)) }
+        // The room the tiles made goes at once: the copy takes its place.
+        let slot = sidebar.favorites.dropIndex
+        sidebar.favorites.takeDrop()
+        return copyWithUndo(source, to: .favorites(slot: slot))
+    }
+
+    /// A pinned page or favorite to copy: as it's saved, with its open page, and the split (or tile group) it's in.
+    func copySource(ofPinned id: UUID) -> CopySource? {
+        guard let page = Library.shared.bookmark(id) else { return nil }
+        let layout = Library.shared.pinnedSplit(containing: id)
+        let pages = layout?.ids.compactMap(Library.shared.bookmark) ?? []
+        return CopySource(open: tabManager.bookmarkTab(for: id), page: page,
+                          split: layout.flatMap { pages.count == $0.ids.count ? (pages, $0) : nil })
+    }
+
+    /// A copy put at `target`, undoable in one step; returns its row (or tile). Among the tabs it's a tab: the page as
+    /// it is now, history and all, or a pinned page not open as it's saved. Among the pinned pages or favorites it's a
+    /// page saved there, not opened: a split's (or tile group's) copied whole, laid out as it is.
+    @discardableResult
+    func copyWithUndo(_ source: CopySource, to target: CopyTarget) -> SidebarItem? {
+        let space = tabManager.currentSpaceID
+        var made: SidebarItem?
+        switch target {
+        case .list(.tabs(let index, let parent, let group)):
+            guard source.open != nil || source.page != nil else { return nil }
+            pageChange(String(localized: "Duplicate Tab", comment: "Undo action name, shown in the Edit menu as Undo Duplicate Tab.")) { [weak self] in
+                guard let self else { return }
+                let copy: Tab
+                if let open = source.open {
+                    copy = duplicate(open)
+                } else if let page = source.page {
+                    copy = tabManager.newTab(url: page.url, title: page.title)
+                    copy.customIcon = page.icon
+                } else {
+                    return
+                }
+                if let index {
+                    tabManager.move(copy, to: index, nesting: .under(parent), grouping: .into(group))
+                } else if let group {
+                    tabManager.setGroup(of: copy, to: group)
+                }
+                made = .tab(copy.id)
+            }
+        case .list(.pinned(let index, let folder)):
+            // Pins are every window's: a private one doesn't add to them.
+            guard !tabManager.isPrivate, let page = source.page else { return nil }
+            pageChange(String(localized: "Duplicate Pinned Tab", comment: "Undo action name, shown in the Edit menu as Undo Duplicate Pinned Tab.")) {
+                let copies = Library.copies(of: source.split?.pages ?? [page], laidOutAs: source.split?.layout)
+                guard let first = copies.pages.first else { return }
+                if let layout = copies.layout {
+                    Library.shared.addPinnedSplit(copies.pages, as: layout, to: space, at: index)
+                } else {
+                    Library.shared.addBookmark(url: first.url, title: first.title, icon: first.icon, to: space, at: index, id: first.id)
+                }
+                if let folder {
+                    if let index { Library.shared.moveBookmark(first.id, to: index, in: space, folder: .some(folder)) } else { Library.shared.setFolder(of: first.id, to: folder) }
+                }
+                made = .bookmark(first.id)
+            }
+        case .list(.favorites), .favorites:
+            guard !tabManager.isPrivate, let page = source.page else { return nil }
+            let slot: Int? = if case .favorites(let slot) = target { slot } else { nil }
+            let profile = tabManager.profile.id
+            pageChange(String(localized: "Add to Favorites", comment: "Undo action name, shown in the Edit menu as Undo Add to Favorites.")) {
+                let copies = Library.copies(of: source.split?.pages ?? [page], laidOutAs: source.split?.layout)
+                guard let first = copies.pages.first else { return }
+                if let layout = copies.layout {
+                    Library.shared.addFavoriteSplit(copies.pages, as: layout, at: slot, in: profile)
+                } else {
+                    Library.shared.addFavorite(url: first.url, title: first.title, icon: first.icon, at: slot, id: first.id, in: profile)
+                }
+                made = .bookmark(first.id)
+            }
+        }
+        return made
+    }
 
     // MARK: Favorites
 

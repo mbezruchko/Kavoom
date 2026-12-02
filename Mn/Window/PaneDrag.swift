@@ -4,7 +4,8 @@ import AppKit
 /// stays in its place, faint; a small picture of its page follows the pointer; and the hint a tab dragged from the
 /// sidebar shows marks where it would land. Over another pane the two trade places; on the page's edges and corners it
 /// takes that half or quarter, the rest closing up as when a tab is dropped there. Onto a sidebar's tab list it leaves
-/// the group for that spot, the list's line showing where; out of every window, into a new one (with ⌥, Mn Mini).
+/// the group for that spot, the list's line showing where (a hidden sidebar comes out at its edge); out of every
+/// window, into a new one (with ⌥, Mn Mini). Up in the bar above the page, the strip is picked up with ⌘ held.
 /// Esc, or back where it was, changes nothing.
 @MainActor
 final class PaneDrag {
@@ -80,6 +81,10 @@ final class PaneDrag {
     func moved(to screenPoint: NSPoint) {
         copy.follow(screenPoint)
         guard let controller, let window = controller.window else { return }
+        // At the hidden sidebar's edge it comes out, its list a place to put the pane.
+        if controller.canMovePane(tab, toListOf: controller) {
+            controller.root.revealForCarry(at: window.convertPoint(fromScreen: screenPoint))
+        }
         var next = Target.none
         var move: PaneMove?
         var over: SidebarListView?

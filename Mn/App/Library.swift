@@ -1137,6 +1137,15 @@ final class Library {
     /// before the start or past the end (an extension can ask for any number).
     nonisolated static func place(_ index: Int?, among count: Int) -> Int { max(0, min(index ?? count, count)) }
 
+    /// New pages with the same address, name and icon as `pages` (one, or a split's in its order, laid out as
+    /// `layout`), laid out the same: a pinned page or favorite copied with ⌥. A layout that isn't these pages' is
+    /// left off, the copies on their own.
+    static func copies(of pages: [Bookmark], laidOutAs layout: PinnedSplit?) -> (pages: [Bookmark], layout: PinnedSplit?) {
+        let copies = pages.map { Bookmark(url: $0.url, title: $0.title, icon: $0.icon) }
+        guard let layout, layout.ids == pages.map(\.id), let pair = layout.pair(of: copies.map(\.id)) else { return (copies, nil) }
+        return (copies, PinnedSplit(copies.map(\.id), as: pair))
+    }
+
     @discardableResult
     func addBookmark(url: URL, title: String, icon: String? = nil, to spaceID: UUID, at index: Int? = nil, id: UUID = UUID()) -> Bookmark? {
         guard let s = self.index(of: spaceID) else { return nil }

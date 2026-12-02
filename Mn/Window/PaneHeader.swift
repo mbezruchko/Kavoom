@@ -49,12 +49,12 @@ final class PaneHeaderView: NSView {
     /// A split of two has swap and the layout; a tile group's pages keep the places they were dropped in (#160).
     var arrangesSplit = true { didSet { if arrangesSplit != oldValue { needsLayout = true } } }
     /// Up in the bar above the page (`TopBarView.strips`) instead of on the pane's card: the bar's height, on the
-    /// window's frame, no hairline, and like the bar it moves the window and zooms it on a double-click.
+    /// window's frame, no hairline, and like the bar it moves the window and zooms it on a double-click; pressed with
+    /// ⌘, it picks its pane up instead (`mouseDown`).
     var isInBar = false {
         didSet {
             guard isInBar != oldValue else { return }
             line.isHidden = isInBar
-            windowGuard.isHidden = isInBar
             refreshInk()
             needsLayout = true
         }
@@ -111,8 +111,10 @@ final class PaneHeaderView: NSView {
     static let dragThreshold: CGFloat = 4
 
     override func mouseDown(with event: NSEvent) {
-        // Up in the bar, the strip is the bar's: it moves the window, as the rest of the bar does.
-        if isInBar { window?.titleBarMouseDown(event); return }
+        // Up in the bar, the strip is the bar's: it moves the window, as the rest of the bar does. With ⌘ held it's the
+        // pane's, to carry it elsewhere in the group or out into the sidebar, as on its card. The press comes here
+        // first either way: the strip's guard keeps the window server from taking it (`TitleBandGuard`).
+        if isInBar, !event.modifierFlags.contains(.command) { window?.titleBarMouseDown(event); return }
         guard let window, let tab, let onDrag else { super.mouseDown(with: event); return }
         let start = event.locationInWindow
         var moved: NSEvent?

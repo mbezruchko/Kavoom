@@ -248,6 +248,42 @@ import Testing
         #expect(folder.name == "Old")
         #expect(folder.bookmarkIDs == [page])
     }
+
+    // MARK: Copies carried with ⌥
+
+    /// A pinned page or favorite copied with ⌥ is a new page with the same address, name and icon; a split's or tile
+    /// group's pages are copied together, laid out as they are, and the originals stay as they were.
+    @Test func copiesAreNewPagesLaidOutAsTheOriginals() throws {
+        var marks = pins(4)
+        marks[1].icon = "star"
+        for shape in Self.shapes {
+            let pages = Array(marks.prefix(shape.regions.count))
+            var pair = TabManager.SplitPair(left: pages[0].id, right: pages[1].id)
+            pair.ratio = 0.3
+            pair.vertical = shape.regions == [.top, .bottom]
+            pair.otherRatio = 0.7
+            if pages.count > 2 {
+                pair.more = pages.dropFirst(2).map(\.id)
+                pair.regions = shape.regions
+            }
+            let layout = try #require(PinnedSplit(pages.map(\.id), as: pair))
+            let copied = Library.copies(of: pages, laidOutAs: layout)
+            #expect(copied.pages.count == pages.count)
+            #expect(Set(copied.pages.map(\.id)).isDisjoint(with: pages.map(\.id)))
+            #expect(copied.pages.map(\.url) == pages.map(\.url))
+            #expect(copied.pages.map(\.title) == pages.map(\.title))
+            #expect(copied.pages.map(\.icon) == pages.map(\.icon))
+            let copy = try #require(copied.layout)
+            #expect(copy.ids == copied.pages.map(\.id))
+            #expect(copy.ratio == layout.ratio && copy.vertical == layout.vertical && copy.otherRatio == layout.otherRatio)
+            #expect(copy.regions == layout.regions)
+            #expect(layout.ids == pages.map(\.id))
+        }
+        // One page alone, or a layout that isn't these pages': copies on their own.
+        #expect(Library.copies(of: [marks[0]], laidOutAs: nil).layout == nil)
+        let other = PinnedSplit(left: UUID(), right: UUID())
+        #expect(Library.copies(of: Array(marks.prefix(2)), laidOutAs: other).layout == nil)
+    }
 }
 
 /// How a favorite group's tile shows its pages (#203): a small icon for each, placed as the pages share the window, and

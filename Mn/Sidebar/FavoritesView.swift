@@ -7,6 +7,8 @@ final class FavoritesView: NSView {
     /// The × on an open favorite: unloads its page, the favorite stays.
     var onClose: ((Bookmark) -> Void)?
     private var tiles: [FavoriteTile] = []
+    /// Whether there's a favorite to show (the grid also shows, empty, while something is carried over it).
+    var hasTiles: Bool { !tiles.isEmpty }
     /// Tiles of favorites that went (another profile's, as a pane goes from a space on one to a space on another), kept
     /// out of sight to come back as they were: making a tile takes milliseconds, and a pane in the sidebar goes back
     /// and forth between profiles as you switch spaces.
@@ -161,6 +163,34 @@ final class FavoritesView: NSView {
         showSplit(nil)
     }
 
+    /// The room made for a copy goes, the grid closing up (and the sidebar with it, if it took a row).
+    private func clearIncoming() {
+        guard incoming != nil else { return }
+        let before = preferredHeight
+        incoming = nil
+        dropTile.isHidden = true
+        relayout(gliding: true, from: before)
+    }
+
+    /// ⌥ pressed or let go on the way: the favorite comes back whole to its place and a copy is carried, the tiles
+    /// making room for it, faint, where it would go (`aim`); or the favorite itself is carried again.
+    private func showCopy(_ on: Bool, of tile: FavoriteTile, from: Int, picture: NSImage?) {
+        if on {
+            moving = nil
+            slot = nil
+            tile.alphaValue = 1
+            dropTile.standIn = picture
+        } else {
+            clearIncoming()
+            dropTile.standIn = nil
+            moving = tile
+            slot = from
+            tile.alphaValue = CarriedCopy.faint
+            CarriedCopy.showCopyPointer(false)
+        }
+        relayout(gliding: true)
+    }
+
     private func showSplit(_ target: (id: UUID, onRight: Bool)?) {
         splitTarget = target
         for tile in tiles { tile.splitSide = tile.bookmark?.id == target?.id ? (target?.onRight == true ? 1 : 0) : nil }
@@ -171,8 +201,13 @@ final class FavoritesView: NSView {
     /// A tile is being carried: where the pointer is, in screen points. Returns true while it's over the tab list,
     /// where it would become a tab again.
     var onDragMove: ((Bookmark, NSPoint) -> Bool)?
-    /// Dropped somewhere outside the grid: whether that did something, and the row it became, to land on.
-    var onDrop: ((Bookmark, NSPoint) -> (handled: Bool, landing: NSView?))?
+    /// Dropped somewhere outside the grid (`copying`: ⌥ held, a copy of it goes there): whether that did something, and
+    /// the row it became, to land on.
+    var onDrop: ((Bookmark, NSPoint, _ copying: Bool) -> (handled: Bool, landing: NSView?))?
+    /// ⌥ held as it lands among the tiles: a copy of it at that tile's place, the favorite staying. Returns the copy.
+    var onCopy: ((Bookmark, _ slot: Int) -> UUID?)?
+    /// Whether a copy carried with ⌥ would land at this point on screen outside the grid (this window's tab list).
+    var copyLands: ((NSPoint) -> Bool)?
     /// The drag is over, dropped or called off with Esc (true).
     var onDragEnd: ((Bool) -> Void)?
     var onReorder: ((Bookmark, Int) -> Void)?
@@ -335,27 +370,23 @@ final class FavoritesView: NSView {
     private func drag(_ tile: FavoriteTile, favorite: Bookmark, event: NSEvent) {
         guard let window, let from = tiles.firstIndex(where: { $0 === tile }) else { return }
         let start = window.convertPoint(toScreen: event.locationInWindow)
+        let picture = CarriedCopy.picture(of: tile)
         let row = CarriedRow(favorite, icon: tile.iconImage, partners: tile.partners, partnerIcons: tile.partnerIconImages)
         let rowSize = NSSize(width: bounds.width, height: Tokens.Sidebar.rowHeight)
         // As a row it's held just past its icon, as if it had been picked up there.
         let rowGrab = NSPoint(x: Tokens.Sidebar.rowInset + Tokens.Sidebar.favicon + Tokens.Space.x1, y: rowSize.height / 2)
-        let copy = CarriedCopy(of: tile, picture: CarriedCopy.picture(of: tile), grabbedAt: start, ground: Tokens.Color.panelBackground,
+        let copy = CarriedCopy(of: tile, picture: picture, grabbedAt: start, ground: Tokens.Color.panelBackground,
                                radius: Tokens.Sidebar.favoriteRadius, alternate: (row, rowSize, rowGrab, Tokens.Sidebar.rowRadius))
         tile.alphaValue = CarriedCopy.faint
         moving = tile
         slot = from
         // The row it would be in the tab list, drawn at the row's size (the copy's own row only takes it over the
         // list), for the room the list makes for it there.
-        let stand = CarriedRow(favorite, icon: tile.iconImage, partners: tile.partners, partnerIcons: tile.partnerIconImages)
-        stand.appearance = effectiveAppearance
-        stand.frame = NSRect(origin: .zero, size: rowSize)
-        stand.layoutSubtreeIfNeeded()
-        if let rep = stand.bitmapImageRepForCachingDisplay(in: stand.bounds) {
-            stand.cacheDisplay(in: stand.bounds, to: rep)
-            let image = NSImage(size: stand.bounds.size)
-            image.addRepresentation(rep)
-            carriedRowPicture = image
-        }
+        carriedRowPicture = CarriedRow(favorite, icon: tile.iconImage, partners: tile.partners, partnerIcons: tile.partnerIconImages)
+            .picture(size: rowSize, appearance: effectiveAppearance)
+        // ⌥ held from the start: a copy comes out, the favorite staying.
+        var copying = event.modifierFlags.contains(.option) && onCopy != nil
+        if copying { showCopy(true, of: tile, from: from, picture: picture) }
         copy.lift()
         let carried = TabManager.SplitSide(kind: .favorite, inSplit: !tile.partners.isEmpty)
         var last = start
@@ -365,18 +396,47 @@ final class FavoritesView: NSView {
             copy.follow(last)
             let local = self.convert(window.convertPoint(fromScreen: last), from: nil)
             inside = self.bounds.insetBy(dx: 0, dy: -Tokens.Space.x2).contains(local)
+            // ⌥ held over the grid or this window's tab list: a copy is carried, the favorite staying where it is.
+            // Anywhere else a drop does what it always does there, so the favorite itself is carried.
+            let copyHere = event.modifierFlags.contains(.option) && self.onCopy != nil && (inside || self.copyLands?(last) == true)
+            if copyHere != copying {
+                copying = copyHere
+                self.showCopy(copying, of: tile, from: from, picture: picture)
+            }
             if inside {
-                self.aimRoom(at: local, carried: carried, mover: tile)
+                // A copy goes in among the tiles, never onto one's middle to open beside it; over the favorite it's of,
+                // just after it, so that one never moves aside for it.
+                if copying, tile.frame.contains(local) {
+                    self.showSplit(nil)
+                    self.place(self.dropTile, at: from + 1)
+                    self.dropIndex = from + 1
+                } else if copying {
+                    self.aim(at: local, carried: nil)
+                } else {
+                    self.aimRoom(at: local, carried: carried, mover: tile)
+                }
             } else {
                 self.clearAim()
-                self.place(tile, at: from)
+                if copying { self.clearIncoming() } else { self.place(tile, at: from) }
             }
+            if copying { CarriedCopy.showCopyPointer(true) }
             copy.showsAlternate = self.onDragMove?(favorite, last) ?? false
         }
         let split = splitTarget, index = slot ?? from
         clearAim()
         var landing: NSView? = tile
+        if copying { CarriedCopy.showCopyPointer(false) }
         if released == nil {
+            copy.showsAlternate = false
+        } else if copying, inside {
+            // The copy takes the room made for it, at once.
+            let at = incoming ?? from
+            incoming = nil
+            dropTile.isHidden = true
+            if let made = onCopy?(favorite, at) {
+                layoutSubtreeIfNeeded()
+                landing = self.tile(for: made)
+            }
             copy.showsAlternate = false
         } else if inside {
             // Where its stand-in stands is where it goes: the reorder lays the grid out as it already is.
@@ -384,12 +444,16 @@ final class FavoritesView: NSView {
             copy.showsAlternate = false
             layoutSubtreeIfNeeded()
             landing = self.tile(for: favorite.id)
-        } else if let dropped = onDrop?(favorite, last), dropped.handled {
+        } else if let dropped = onDrop?(favorite, last, copying), dropped.handled {
             landing = dropped.landing
         } else {
             copy.showsAlternate = false
         }
         // Called off, or gone somewhere else: the tiles close up in the grid's own order.
+        if copying {
+            clearIncoming()
+            dropTile.standIn = nil
+        }
         moving = nil
         slot = nil
         carriedRowPicture = nil
@@ -398,6 +462,16 @@ final class FavoritesView: NSView {
         tile.alphaValue = 1
         copy.land(on: landing)
     }
+
+    #if DEBUG
+    /// The debug bridge's `rowdrag`: the favorite whose title has `title`, picked up by a press in its middle (`event`
+    /// makes it, at that point in the window) as a real one would be.
+    func debugDrag(title: String, event: (NSPoint) -> NSEvent) -> Bool {
+        guard let tile = tiles.first(where: { $0.bookmark?.title.contains(title) == true }), let favorite = tile.bookmark else { return false }
+        drag(tile, favorite: favorite, event: event(tile.convert(NSPoint(x: tile.bounds.midX, y: tile.bounds.midY), to: nil)))
+        return true
+    }
+    #endif
 
     /// While true, tiles already in place slide to their new places instead of jumping there.
     private var glides = false
@@ -638,6 +712,26 @@ final class FavoriteTile: InteractiveView {
     /// An icon that arrives later (fetched, or saved by a visit) shows at once, not only after a relaunch.
     private var iconToken: SignalToken?
     var isPlaceholder = false { didSet { icon.isHidden = isPlaceholder; stateDidChange(animated: false) } }
+    /// On the empty tile: a picture of the favorite being copied with ⌥, faint, where the copy would go, instead of the
+    /// drop target's look.
+    var standIn: NSImage? {
+        didSet {
+            guard standIn !== oldValue else { return }
+            standView.image = standIn
+            standView.frame = bounds
+            standView.isHidden = standIn == nil
+            stateDidChange(animated: false)
+        }
+    }
+    private lazy var standView: NSImageView = {
+        let view = NSImageView()
+        view.imageScaling = .scaleAxesIndependently
+        view.alphaValue = CarriedCopy.faint
+        view.autoresizingMask = [.width, .height]
+        view.isHidden = true
+        addSubview(view)
+        return view
+    }()
 
     init(bookmark: Bookmark?, partners: [Bookmark] = []) {
         self.bookmark = bookmark
@@ -865,10 +959,11 @@ final class FavoriteTile: InteractiveView {
         // In the space's color, so it follows the space as the tile's own fill does.
         icon.developerBadge = inDeveloperMode ? Brand.Theme.for(self).badge : nil
         if isPlaceholder {
-            // Where the first favorite will land: the drop target's look.
-            layer?.backgroundColor = cgColor(Tokens.Color.accent.withAlphaComponent(Tokens.Color.dropAlpha))
-            layer?.borderColor = cgColor(Tokens.Color.accent.withAlphaComponent(Tokens.Color.dropEdgeAlpha))
-            layer?.borderWidth = Tokens.Metric.dropEdge
+            // Where the first favorite will land: the drop target's look. Where a copy will, the favorite, faint.
+            let copy = standIn != nil
+            layer?.backgroundColor = copy ? nil : cgColor(Tokens.Color.accent.withAlphaComponent(Tokens.Color.dropAlpha))
+            layer?.borderColor = copy ? nil : cgColor(Tokens.Color.accent.withAlphaComponent(Tokens.Color.dropEdgeAlpha))
+            layer?.borderWidth = copy ? 0 : Tokens.Metric.dropEdge
             return
         }
         closeButton.isHidden = !(isOpen && isHovered) || number != nil
@@ -892,23 +987,39 @@ final class FavoriteTile: InteractiveView {
 }
 
 /// The row a carried favorite turns into over the tab list: its page, or a split's or tile group's pages side by side
-/// with a hairline between each, as the row will look there.
+/// with a hairline between each, as the row will look there. Also a page pulled out of its row on its own.
 final class CarriedRow: NSView {
     private let parts: [SidebarRowView]
     private let dividers: [ColorView]
 
-    init(_ favorite: Bookmark, icon: NSImage?, partners: [Bookmark], partnerIcons: [NSImage?]) {
-        parts = ([favorite] + partners).map { _ in SidebarRowView() }
-        dividers = partners.map { _ in ColorView(color: Tokens.Color.separator) }
+    convenience init(_ favorite: Bookmark, icon: NSImage?, partners: [Bookmark], partnerIcons: [NSImage?]) {
+        self.init(titles: ([favorite] + partners).map(\.title), icons: [icon] + partnerIcons)
+    }
+
+    /// A row of pages with these names and icons, in order.
+    init(titles: [String], icons: [NSImage?]) {
+        parts = titles.map { _ in SidebarRowView() }
+        dividers = titles.dropFirst().map { _ in ColorView(color: Tokens.Color.separator) }
         super.init(frame: .zero)
-        let icons = [icon] + partnerIcons
-        for (i, (part, page)) in zip(parts, [favorite] + partners).enumerated() {
+        for (i, part) in parts.enumerated() {
             // Three or four parts are too narrow for names: their icons alone, as the row shows them.
-            part.title.stringValue = parts.count > 2 ? "" : page.title
+            part.title.stringValue = parts.count > 2 ? "" : titles[i]
             part.icon.image = icons.indices.contains(i) ? icons[i] : nil
             addSubview(part)
         }
         dividers.forEach(addSubview)
+    }
+
+    /// The row drawn at `size`, as it would look in `appearance`: the faint stand-in the list makes room for.
+    func picture(size: NSSize, appearance: NSAppearance) -> NSImage? {
+        self.appearance = appearance
+        frame = NSRect(origin: .zero, size: size)
+        layoutSubtreeIfNeeded()
+        guard let rep = bitmapImageRepForCachingDisplay(in: bounds) else { return nil }
+        cacheDisplay(in: bounds, to: rep)
+        let image = NSImage(size: size)
+        image.addRepresentation(rep)
+        return image
     }
 
     required init?(coder: NSCoder) { fatalError() }
