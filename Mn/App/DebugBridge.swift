@@ -1286,6 +1286,33 @@ enum DebugBridge {
         case "pageshot": if let webView = controller.selectedWebView { PageScreenshot.debugCapture(webView, to: URL(fileURLWithPath: arg)) }
         case "reader": controller.toggleReader()
         case "translate": controller.translatePage()
+        // panefocus: in a split, makes the other pane the one you're in, as the pointer coming to rest in it does, and
+        // logs how long that took and when the next frame was committed after it.
+        case "panefocus":
+            let m = controller.tabManager
+            guard let tab = m.selectedTab, let pair = m.split(for: tab), let other = pair.ids.first(where: { $0 != tab.id }).flatMap(m.tab(with:)) else {
+                debugLog("panefocus no split"); break
+            }
+            let start = CACurrentMediaTime()
+            m.select(other)
+            let selected = CACurrentMediaTime()
+            CATransaction.setCompletionBlock {
+                debugLog("panefocus select=\(Int((selected - start) * 1000))ms committed=\(Int((CACurrentMediaTime() - start) * 1000))ms")
+            }
+        // barlayout: the bar above the page's controls, each with its frame in the window and how see-through it is,
+        // a split's strips' too, in the debug log.
+        case "barlayout":
+            let bar = controller.root.topBar
+            func line(_ view: NSView, _ name: String) -> String {
+                var alpha = view.alphaValue, up = view.superview
+                while let next = up { alpha *= next.alphaValue; up = next.superview }
+                return "\(name) \(NSStringFromRect(view.convert(view.bounds, to: nil))) alpha=\(String(format: "%.2f", alpha))\(view.isHiddenOrHasHiddenAncestor ? " hidden" : "")"
+            }
+            var lines = [line(bar, "bar"), line(bar.sidebarButton, "toggle"), line(bar.pill, "pill")]
+            for (i, strip) in bar.strips.enumerated() {
+                lines += [line(strip, "strip\(i)"), line(strip.back, "  back"), line(strip.address, "  address"), line(strip.closeTab, "  close")]
+            }
+            debugLog("barlayout\n" + lines.joined(separator: "\n"))
         // translatestate: the address's Translate button and what the tab knows of its page's language, in the debug log.
         case "translatestate":
             let button = controller.sidebar.address.translateButton

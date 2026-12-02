@@ -30,8 +30,10 @@ struct PaneHoverFocus {
     }
 
     /// Points a second: moving slower than this, the pointer is settling into the pane, not passing through it. Faster,
-    /// the wait starts again.
-    static let restSpeed: CGFloat = 400
+    /// the wait starts again. A pointer on its way across a pane goes several times faster; one arriving slows under
+    /// this a few frames before it stops, so its pane is answered as it stops, not after (at 400, it waited for the
+    /// last of the slowing down).
+    static let restSpeed: CGFloat = 700
     /// How long it rests there before that pane is the one you're in.
     static let delay = Tokens.Motion.paneFocusDelay
 

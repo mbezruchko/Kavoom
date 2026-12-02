@@ -437,7 +437,7 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   field, and the split's own buttons. Everything in it is its own pane's page: its buttons act on it, its loading
   line and reload state follow it, and clicking its address focuses that pane and opens the address bar over it.
   Focus follows the pointer (`PaneHoverFocus`): the pane it comes into and rests on, slow there for
-  `Motion.paneFocusDelay` (150ms), becomes the one you're in, as a click would make it, so a pointer crossing a pane
+  `Motion.paneFocusDelay` (50ms), becomes the one you're in, as a click would make it, so a pointer crossing a pane
   on its way elsewhere changes nothing. Coming into a pane counts, not moving about inside one, and never with a
   button held, something open over the page (a menu, a panel, the command bar, find), or a field of Mn's own taking
   the keys; a press or a key while it waits calls it off.

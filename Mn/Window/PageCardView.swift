@@ -32,7 +32,6 @@ final class PageCardView: NSView {
             if !liftsHeader {
                 header.isInBar = false
                 header.isOnCard = false
-                header.addressCenter = nil
                 header.alphaValue = headerAlpha
                 clip.addSubview(header)
                 header.isHidden = !showsHeader

@@ -496,12 +496,15 @@ struct TopBarTests {
         #expect(strips[0].frame.maxX == 639 - Tokens.Sidebar.edge)
         // The second keeps the inset from its pane's edges, the window's edge included.
         #expect(strips[1].frame.minX == 640 + Tokens.Sidebar.edge && strips[1].frame.maxX == 1280 - Tokens.Sidebar.edge)
-        // Each address centers over its pane's middle, not the strip's.
-        #expect(strips[0].frame.minX + strips[0].addressCenter == 319.5)
-        #expect(strips[1].frame.minX + strips[1].addressCenter == 960)
         // With the sidebar shown there's nothing at the row's leading end: the first starts at its pane, framed.
         let framed = TopBarView.stripFrames(panes: [0...500, 508...1032], trafficLightsWidth: 0, leadingInset: 0, inset: 0)
         #expect(framed[0].frame.minX == 0 && framed[1].frame.minX == 508 && framed[1].frame.maxX == 1032)
+        // Strips that keep their buttons in from their ends (over their cards): the first one's back button is still
+        // where the bar's own would be, right after the toggle; the others keep only the inset from their panes.
+        let edge = Tokens.Sidebar.edge
+        let kept = TopBarView.stripFrames(panes: panes, sidebarButton: true, trafficLightsWidth: lights, leadingInset: 0,
+                                          inset: Tokens.Sidebar.edge, edge: edge)
+        #expect(kept[0].frame.minX + edge == toggle.maxX && kept[1].frame.minX == 640 + Tokens.Sidebar.edge)
     }
 
     private func splitRoot(vertical: Bool = false) -> (BrowserRootView, SidebarView) {
@@ -659,7 +662,27 @@ struct TopBarTests {
             #expect(root.secondCard.frame.minX - root.card.frame.maxX == root.paneGap)
             // The bar has no color of its own across the gap.
             #expect(root.topBar.pageColor == nil)
+            // The sidebar's toggle lies on the first pane's card: its ink reads on that card's ground, as on a single
+            // page's, and it keeps as far in from the card's edge.
+            #expect(root.topBar.toggleGround == (root.card.barColor ?? Tokens.Color.cardBackground))
+            #expect(root.topBar.leadingInset == root.card.frame.minX - root.topBar.frame.minX + Tokens.Sidebar.edge)
         }
+        withBorderless(true) {
+            // Edge to edge the panes meet the bar in a line: the toggle is on the bar.
+            #expect(splitRoot().0.topBar.toggleGround == nil)
+        }
+    }
+
+    /// The toggle's ink follows the card it lies on in split view, light on a dark page, dark on a light one.
+    @Test func theTogglesInkReadsOnTheCardUnderIt() {
+        let bar = TopBarView(frame: NSRect(x: 0, y: 0, width: 1000, height: TopBarView.height))
+        #expect(bar.sidebarButton.appearance == nil && !bar.sidebarButton.isOnPage)
+        bar.toggleGround = NSColor(srgbRed: 0.05, green: 0.07, blue: 0.09, alpha: 1)
+        #expect(bar.sidebarButton.appearance?.name == .darkAqua && bar.sidebarButton.isOnPage)
+        bar.toggleGround = .white
+        #expect(bar.sidebarButton.appearance?.name == .aqua)
+        bar.toggleGround = nil
+        #expect(bar.sidebarButton.appearance == nil && !bar.sidebarButton.isOnPage)
     }
 
     @Test func framedStackedOnlyTheTopPaneJoinsTheBar() {

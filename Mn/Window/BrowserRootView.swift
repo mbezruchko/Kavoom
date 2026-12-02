@@ -1212,6 +1212,7 @@ final class BrowserRootView: SpaceFrameView {
         let before = (color: pageColor, painted: paintsTopBar)
         pageColor = color
         topBar.pageColor = paintsTopBar ? barColor : nil
+        refreshToggleGround()
         // Only whether the bar is painted lays the window out (the card reaches up under it or doesn't); its color is
         // the bar's and the card's alone. Laying the whole window out for each color kept the main thread busy: on
         // every load and color report (#89), and on every step of a swipe between spaces, whose bar changes color with
@@ -1459,8 +1460,16 @@ final class BrowserRootView: SpaceFrameView {
     }
 
     /// The address's end is over the page's card, the bar being its top: not beside an extension's side panel, where
-    /// it runs on over the panel.
-    private var addressEndsOnCard: Bool { paintsTopBar && !showsSidePanel }
+    /// it runs on over the panel. In split view framed, the panes' cards are the bar's top as a single page's is: the
+    /// sidebar's toggle keeps as far in from the first one's edge as from a single page's, and stays put between them.
+    private var addressEndsOnCard: Bool { (paintsTopBar || splitJoinsBar) && !showsSidePanel }
+
+    /// In split view framed, the sidebar's toggle lies on the card of the pane at its end of the bar: its ink reads on
+    /// that card's ground, the page's color or the card's own.
+    private func refreshToggleGround() {
+        let cards = splitJoinsBar ? cardsForBar : []
+        topBar.toggleGround = (topBar.sidebarOnRight ? cards.last : cards.first).map { $0.barColor ?? Tokens.Color.cardBackground }
+    }
 
     /// The bar's controls run from the page's left edge to its right: at the frame's inset, or just inside the
     /// window's edges when the page meets them.
@@ -1476,6 +1485,7 @@ final class BrowserRootView: SpaceFrameView {
         topBar.setStrips(liftedCards.map(\.header), panes: over.map { ($0.minX - bar.minX)...max($0.minX, $0.maxX) - bar.minX })
         for lifted in liftedCards { lifted.header.isOnCard = splitJoinsBar }
         topBar.stripInset = TopBarView.edgeInset(page: cardFrame, window: bounds)
+        refreshToggleGround()
     }
 
     // MARK: Split view under the bar

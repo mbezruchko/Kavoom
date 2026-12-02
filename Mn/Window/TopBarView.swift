@@ -61,6 +61,7 @@ final class TopBarView: NSView {
     private func refreshOnPage() {
         let onPage = pageColor != nil
         for case let button as IconButton in [sidebarButton] + buttons { button.isOnPage = onPage }
+        if toggleGround != nil { sidebarButton.isOnPage = true }
         (address as? AddressView)?.isOnPage = onPage
         accessory?.isOnPage = onPage
     }
@@ -105,7 +106,7 @@ final class TopBarView: NSView {
     /// `change`: the page comes with a switch between spaces, its address in the old one's place as the page itself
     /// changes, from as far as a swipe had already taken it.
     func showPage(url: URL?, notSecure: Bool, change: (from: CGFloat, duration: TimeInterval, timing: CAMediaTimingFunction)? = nil) {
-        let text = Self.pillText(for: url)
+        let text = Self.addressText(for: url)
         if let change {
             pill.change(to: text, from: change.from, duration: change.duration, timing: change.timing)
         } else {
@@ -118,11 +119,12 @@ final class TopBarView: NSView {
 
     /// Mid-swipe between spaces: the other space's page's address coming in over this one `share` of the way.
     func peekPage(url: URL?, share: CGFloat) {
-        pill.showIncoming(share > 0 ? Self.pillText(for: url) : nil, share: share)
+        pill.showIncoming(share > 0 ? Self.addressText(for: url) : nil, share: share)
     }
 
-    /// What the address says for `url`. A new tab's is empty: its page has the field to search or type in.
-    private static func pillText(for url: URL?) -> String {
+    /// What the address says for `url`: its site, as the sidebar's address names it; a split's strips in the bar say
+    /// the same. A new tab's is empty: its page has the field to search or type in.
+    static func addressText(for url: URL?) -> String {
         let name = AddressView.name(of: url)
         return url == nil ? "" : name.isEmpty ? String(localized: "Search or enter address", comment: "Placeholder of the address in the sidebar, on a new tab.") : name
     }
@@ -383,6 +385,17 @@ final class TopBarView: NSView {
 
     // MARK: Split view
 
+    /// In split view, the color of the card the sidebar's toggle lies on (the pane's at its end of the row, reaching
+    /// up under the bar): its ink reads on that, as the strip beside it does, not on the window's frame, which isn't
+    /// there. Nil: the bar's own.
+    var toggleGround: NSColor? {
+        didSet {
+            guard toggleGround != oldValue else { return }
+            sidebarButton.appearance = toggleGround.flatMap { PageBar.inkAppearance(on: $0).flatMap(NSAppearance.init(named:)) }
+            sidebarButton.isOnPage = toggleGround != nil || pageColor != nil
+        }
+    }
+
     /// In split view, each pane's own strip (`PaneHeaderView`) is the bar over that pane, in place of the bar's own
     /// buttons and address, which would belong to neither page: one set of controls per page, in one row.
     private(set) var strips: [PaneHeaderView] = []
@@ -409,24 +422,22 @@ final class TopBarView: NSView {
 
     struct Strip: Equatable {
         var frame: NSRect
-        /// Its pane's middle, from the strip's leading edge: where its address centers.
-        var addressCenter: CGFloat
     }
 
     /// Each pane's strip: the bar's height, over its pane, `inset` in from the pane's edges, and clear of the traffic
     /// lights and the sidebar's toggle at the row's leading end, so the first pane's back button is where the bar's
-    /// own would be. For a sidebar on the right the toggle is at the row's trailing end instead (`frames`), and the
-    /// last strip ends where it starts.
+    /// own would be: `edge` before it, as far as a strip keeps its buttons in from its ends (`PaneHeaderView.edge`).
+    /// For a sidebar on the right the toggle is at the row's trailing end instead (`frames`), and the last strip ends
+    /// where it starts.
     static func stripFrames(panes: [ClosedRange<CGFloat>], sidebarButton: Bool = false, onRight: Bool = false, width: CGFloat = 0,
-                            trafficLightsWidth: CGFloat, leadingInset: CGFloat, inset: CGFloat) -> [Strip] {
+                            trafficLightsWidth: CGFloat, leadingInset: CGFloat, inset: CGFloat, edge: CGFloat = 0) -> [Strip] {
         let leads = sidebarButton && !onRight
         let start = leadX(sidebarButton: leads, trafficLightsWidth: trafficLightsWidth, leadingInset: leadingInset)
-            + (leads ? Tokens.Sidebar.button : 0)
+            + (leads ? Tokens.Sidebar.button : 0) - edge
         let end = sidebarButton && onRight ? trailingToggle(width: width).minX : .infinity
         return panes.map { pane in
             let minX = max(pane.lowerBound + inset, start), maxX = max(minX, min(pane.upperBound - inset, end))
-            return Strip(frame: NSRect(x: minX, y: 0, width: maxX - minX, height: height),
-                         addressCenter: (pane.lowerBound + pane.upperBound) / 2 - minX)
+            return Strip(frame: NSRect(x: minX, y: 0, width: maxX - minX, height: height))
         }
     }
 
@@ -480,11 +491,7 @@ final class TopBarView: NSView {
 
     private var stripPlaces: [Strip] {
         Self.stripFrames(panes: stripPanes, sidebarButton: showsSidebarButton, onRight: sidebarOnRight, width: bounds.width,
-                         trafficLightsWidth: trafficLightsWidth, leadingInset: leadingInset, inset: stripInset)
-    }
-
-    private func centerStripAddresses() {
-        for (strip, place) in zip(strips, stripPlaces) { strip.addressCenter = place.addressCenter }
+                         trafficLightsWidth: trafficLightsWidth, leadingInset: leadingInset, inset: stripInset, edge: strips.first?.edge ?? 0)
     }
 
     override func layout() {
@@ -496,7 +503,6 @@ final class TopBarView: NSView {
         refreshPill()
         placeCapsules(capsuleFrames(Dictionary(places.map { (ObjectIdentifier($0.view), $0.frame) }) { a, _ in a }))
         refreshAddressButtons()
-        centerStripAddresses()
     }
 
     /// The pill shows while the address is here and it fits; with pane strips in the row, it fades with the bar's other
@@ -545,7 +551,6 @@ final class TopBarView: NSView {
     /// rather than leaving that to where it was last drawn: the bar has just moved under them, so that would be
     /// the wrong place, a sidebar's width off.
     func slideControls(from old: [ObjectIdentifier: NSRect], curve: Tokens.Motion.Curve) {
-        centerStripAddresses()
         let places = self.places
         let ends = Dictionary(places.map { (ObjectIdentifier($0.view), $0.frame) }) { a, _ in a }
         let starts = ends.mapValues { $0 }.merging(old.mapValues { $0.offsetBy(dx: -frame.minX, dy: -frame.minY) }) { _, b in b }

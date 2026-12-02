@@ -710,8 +710,8 @@ enum Tokens {
         static let edgeHideDelay: TimeInterval = 0.05
         /// In split view, how long the pointer rests in another pane before that pane is the one you're in
         /// (`PaneHoverFocus`): long enough that a pointer on its way across it to somewhere else changes nothing, short
-        /// enough that one that has arrived seems answered at once.
-        static let paneFocusDelay: TimeInterval = 0.15
+        /// enough that one that has arrived seems answered at once. 150ms with a slower rest speed read as a lag.
+        static let paneFocusDelay: TimeInterval = 0.05
         /// The page's loading line inching on between WebKit's steps, linearly, once this often.
         static let progressCreep: TimeInterval = 0.5
         /// A progress bar moving on to the share now done (the update's download), linearly, so it reads as steady.

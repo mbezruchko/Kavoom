@@ -1,8 +1,13 @@
 import AppKit
 
 /// The slim strip on top of each pane in split view, on the page card's own surface: back, forward and reload at the
-/// leading end, the page's address centered in a quiet pill, and the split's own buttons at the trailing end. A
-/// hairline under it keeps it apart from the page. The pane you're not in dims it (`PageCardView`).
+/// leading end, the page's site, and the split's own buttons at the trailing end. A hairline under it keeps it apart
+/// from the page. The pane you're not in dims it (`PageCardView`).
+///
+/// Every strip, up in the bar or on its card, looks as the bar does over a single page (`TopBarView`), so a split
+/// reads as that bar cut in pieces: the bar's glyphs in its ink, and the page's name as the bar has it, plain text at
+/// the leading end that turns a field under the pointer, Site Controls showing only then. Up in the bar its buttons
+/// and field are the bar's size too; on a card, a pane's.
 ///
 /// Everything in it belongs to its own pane's page (`show(_:)`), never the selected tab: its buttons act on that page,
 /// and its address and loading state are that page's.
@@ -62,17 +67,25 @@ final class PaneHeaderView: NSView {
     /// Up in the bar with its pane's card reaching up behind it (framed, `BrowserRootView.joinsBar`): its ink reads
     /// on the card's ground, its page's color, as on the card, rather than on the window's frame.
     var isOnCard = false { didSet { if isOnCard != oldValue { refreshInk(); needsLayout = true } } }
-    /// In the bar, where the address centers, from the strip's leading edge: over the middle of its pane, which can
-    /// start under the traffic lights. Nil centers it on the strip.
-    var addressCenter: CGFloat? { didSet { if addressCenter != oldValue { needsLayout = true } } }
-
+    /// The bar's glyph, in the bar's ink.
     static func button(_ symbol: String, toolTip: String) -> IconButton {
-        IconButton(symbol: symbol, size: Tokens.Pane.button, symbolSize: Tokens.Pane.glyph, toolTip: toolTip)
+        let button = IconButton(symbol: symbol, size: Tokens.Pane.button, symbolSize: Tokens.Sidebar.glyph, toolTip: toolTip)
+        button.isChrome = true
+        return button
     }
+
+    private var buttons: [IconButton] { [back, forward, reload, zoom, swap, orientation, close, more, closeTab] }
+
+    /// The side of the strip's buttons: the bar's in the bar.
+    private var buttonSide: CGFloat { isInBar ? Tokens.Sidebar.button : Tokens.Pane.button }
+    /// How far in from the strip's ends its first and last buttons keep (`layout`).
+    var edge: CGFloat { !overCard ? 0 : isInBar ? Tokens.Sidebar.edge : Tokens.Radius.card }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         [windowGuard, back, forward, reload, address, zoom, swap, orientation, close, more, closeTab, line].forEach { addSubview($0) }
+        address.spansRoom = true
+        address.siteControlsOnHover = true
         more.onClick = { [weak self] _ in self?.showMore() }
         back.onClick = { [weak self] _ in self?.tab?.goBack() }
         forward.onClick = { [weak self] _ in self?.tab?.goForward() }
@@ -144,8 +157,10 @@ final class PaneHeaderView: NSView {
     private func refreshInk() {
         // Up in the bar on the window's frame, the bar's own appearance is the strip's; over its card, its card's.
         appearance = overCard ? PageBar.inkAppearance(on: ground).flatMap(NSAppearance.init(named:)) : nil
-        let onPage = overCard && ground != nil
-        [back, forward, reload, zoom, swap, orientation, close, more, closeTab, address.siteControls].forEach { $0.isOnPage = onPage }
+        // On its card the washes under the pointer are a page's, whatever its color: the frame's white ones are for
+        // the window's frame.
+        let onPage = overCard
+        (buttons + [address.siteControls]).forEach { $0.isOnPage = onPage }
     }
 
     func setVertical(_ vertical: Bool) {
@@ -178,7 +193,9 @@ final class PaneHeaderView: NSView {
         let loading = tab?.isLoading ?? false
         reload.symbol = loading ? "xmark" : "arrow.clockwise"
         reload.toolTip = loading ? String(localized: "Stop", comment: "Tooltip of a button in the strip on top of each page of a split view: stops the page loading.") : String(localized: "Reload", comment: "Tooltip of a button in the strip on top of each page of a split view: reloads the page.")
-        address.text = tab?.url.map(CommandRanker.displayURL) ?? ""
+        // The page's name as the bar has it over a single page: its site.
+        address.text = TopBarView.addressText(for: tab?.url)
+        address.notSecure = tab?.isNotSecure == true && tab?.url != nil
         needsLayout = true
     }
 
@@ -202,9 +219,10 @@ final class PaneHeaderView: NSView {
     /// The first fit, most buttons first, that leaves the address its room. Zoom, swap and the layout stay out only
     /// while the address shows whole, up to twice `Pane.addressMinWidth`; the rest give way only to keep it that
     /// minimum. Too narrow for any, the fewest buttons.
-    /// Without swap and the layout (`arrangesSplit` off), they take no room in any fit; zoom does.
-    static func fit(width: CGFloat, edge: CGFloat, address: CGFloat, splitButtons: Bool = true) -> Fit {
-        let b = Tokens.Pane.button, gap = Tokens.Space.x2
+    /// Without swap and the layout (`arrangesSplit` off), they take no room in any fit; zoom does. `button`: the
+    /// buttons' side, the bar's in the bar.
+    static func fit(width: CGFloat, edge: CGFloat, address: CGFloat, splitButtons: Bool = true, button: CGFloat = Tokens.Pane.button) -> Fit {
+        let b = button, gap = Tokens.Space.x2
         for fit in Fit.allCases {
             let need = min(address, Tokens.Pane.addressMinWidth * (fit == .all ? 2 : 1))
             let lo = edge + CGFloat(fit.leading) * b + gap
@@ -217,7 +235,7 @@ final class PaneHeaderView: NSView {
 
     /// The address pill in a button row: centered on `center` (the page's middle), as wide as its address (`fitting`),
     /// within the `room` the buttons leave and shifted to avoid clipping. Over the card it widens to a comfortable
-    /// width (`addressMaxWidth`), like an address field. Used by split pane strips and the top bar (#275).
+    /// width (`addressMaxWidth`), like an address field. The top bar's, when its address doesn't span its room (#275).
     static func pillFrame(center: CGFloat, room: ClosedRange<CGFloat>, fitting: CGFloat, overCard: Bool, midY: CGFloat) -> NSRect {
         let h = Tokens.Pane.addressHeight
         let width = max(0, min(room.upperBound - room.lowerBound, overCard ? addressMaxWidth : fitting))
@@ -262,14 +280,15 @@ final class PaneHeaderView: NSView {
 
     override func layout() {
         super.layout()
-        let b = Tokens.Pane.button
+        let b = buttonSide
         // In the bar on the window's frame, the buttons start and end at the strip's edges (the bar sets them where its
-        // own would be), on its middle line, the traffic lights' line. Over its card's top, in the bar or on the card,
-        // they keep the card's radius in from its edges, so the first and last clear its rounded corners and sit as far
-        // in from one edge as from the other: every pane's strip in a window alike.
-        let edge = overCard ? Tokens.Radius.card : 0
+        // own would be), on its middle line, the traffic lights' line. Over its card's top in the bar, they keep in from
+        // its edges as the bar's own do from a single page's card (`TopBarView.insets`). On the card, they keep the
+        // card's radius in, so the first and last clear its rounded corners and sit as far in from one edge as from
+        // the other: every pane's strip in a window alike.
+        let edge = self.edge
         let y = isInBar ? round((bounds.height - b) / 2) : floor((bounds.height - Tokens.Metric.hairline - b) / 2)
-        let fit = Self.fit(width: bounds.width, edge: edge, address: address.text.isEmpty ? 0 : address.fittingWidth, splitButtons: arrangesSplit)
+        let fit = Self.fit(width: bounds.width, edge: edge, address: address.text.isEmpty ? 0 : address.fittingWidth, splitButtons: arrangesSplit, button: b)
         currentFit = fit
         forward.isHidden = !fit.showsForward
         reload.isHidden = !fit.showsReload
@@ -290,11 +309,12 @@ final class PaneHeaderView: NSView {
             button.frame = NSRect(x: trailing - b, y: y, width: b, height: b)
             trailing -= b
         }
-        [back, forward, reload, zoom, swap, orientation, close, more, closeTab].forEach { $0.radius = Tokens.Radius.control }
-        // The address pill is centered over its pane, as wide as its text, within the room the buttons leave, and
-        // nudged clear of them where centering would cut it.
-        address.frame = Self.pillFrame(center: addressCenter ?? bounds.midX, room: x + Tokens.Space.x2...max(x + Tokens.Space.x2, trailing - Tokens.Space.x2),
-                                       fitting: address.fittingWidth, overCard: overCard, midY: y + b / 2)
+        buttons.forEach { $0.radius = Tokens.Radius.control }
+        // As the bar's own field over a single page: the whole room between the buttons, as far from them at both ends
+        // as the bar's is from its last button (`TopBarView.fieldInset`), its text at the leading end. On a card, a
+        // pane's height.
+        let h = isInBar ? TopBarView.fieldHeight : Tokens.Pane.addressHeight, inset = TopBarView.fieldInset
+        address.frame = NSRect(x: x + inset, y: round(y + b / 2 - h / 2), width: max(0, trailing - inset - x - inset), height: h)
         address.isHidden = address.text.isEmpty || !Self.pillFits(address.frame)
         line.frame = NSRect(x: 0, y: bounds.height - Tokens.Metric.hairline, width: bounds.width, height: Tokens.Metric.hairline)
         windowGuard.frame = bounds
@@ -320,7 +340,8 @@ final class TitleBandGuard: NSControl {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
-/// A pane's address: a small field with a faint fill and 1px border; clicking edits it. The top bar has one too
+/// A pane's address, and the top bar's: the page's site, plain text that turns a field under the pointer
+/// (`spansRoom`), or a small field with a faint fill and 1px border; clicking edits it. The top bar has one too
 /// (`TopBarView.pill`) for a single page (#275).
 final class PaneAddressView: InteractiveView {
 
@@ -352,6 +373,20 @@ final class PaneAddressView: InteractiveView {
     /// Whether the field has its own Site Controls. The top bar keeps the address buttons beside it instead
     /// (`TopBarView.pill`), so its field has none.
     var hasSiteControls = true { didSet { if hasSiteControls != oldValue { needsLayout = true } } }
+    /// Site Controls only while the pointer is over the field, as the bar's address buttons are over a single page
+    /// (`TopBarView.refreshAddressButtons`): a split's strip up in the bar.
+    var siteControlsOnHover = false { didSet { if siteControlsOnHover != oldValue { refreshSiteControlsShown(animated: false) } } }
+
+    private func refreshSiteControlsShown(animated: Bool) {
+        let shown: CGFloat = !siteControlsOnHover || isHovered || isPressed ? 1 : 0
+        guard siteControls.alphaValue != shown else { return }
+        guard animated else { Tokens.Motion.withoutAnimation { siteControls.alphaValue = shown }; return }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Tokens.Motion.exit
+            context.timingFunction = Tokens.Motion.easeOut
+            siteControls.animator().alphaValue = shown
+        }
+    }
 
     /// Not secure (http, or a certificate allowed from the warning page): shows the not-secure mark before the address,
     /// as in the sidebar.
@@ -564,6 +599,7 @@ final class PaneAddressView: InteractiveView {
     }
 
     override func stateDidChange(animated: Bool) {
+        refreshSiteControlsShown(animated: animated)
         if spansRoom {
             let fill: NSColor = isPressed ? Tokens.Color.pressedFill : isHovered && !hoverShowsGlass ? Tokens.Color.chromeHover : .clear
             layer?.set(backgroundColor: cgColor(fill), animated: animated && !isHovered)

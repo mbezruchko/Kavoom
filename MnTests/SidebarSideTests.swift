@@ -182,7 +182,6 @@ struct SidebarSideTests {
         // The first starts where the bar's own back button is, right after the lights; the last ends at the toggle.
         #expect(strips[0].frame.minX == own.buttons[0].minX && strips[0].frame.maxX == 639 - edge)
         #expect(strips[1].frame.minX == 640 + edge && strips[1].frame.maxX == toggle.minX)
-        #expect(strips[1].frame.minX + strips[1].addressCenter == 960)
     }
 
     @Test func theTogglesGlyphShowsThePanelOnTheSidebarsSide() {
