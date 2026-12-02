@@ -93,6 +93,9 @@ struct AdFiltersTests {
             AdFilterSources.lists[2].urls[0].absoluteString: .init(status: 200, body: unbreak, headers: ["Last-Modified": "Wed, 11 Nov 2026 12:00:00 GMT"]),
             AdFilterSources.scriptlets(revision: revision).absoluteString: .init(status: 200, body: scriptlets),
         ]
+        for regional in AdFilterSources.lists where !regional.required {
+            Server.answers[regional.urls[0].absoluteString] = .init(status: 200, body: list("Test \(regional.id)", ""), headers: ["ETag": "\"r1\""])
+        }
     }
 
     private static func newDirectory() -> URL {
@@ -117,6 +120,12 @@ struct AdFiltersTests {
 
     @Test func aListIsTextThatStartsWithItsTitle() {
         #expect(AdFilterSources.isList(Self.filters))
+        // After the line naming the blocker it's written for, as RU AdList's build for uBlock Origin starts.
+        #expect(AdFilterSources.isList(Data("[uBlock Origin 1.0]\n".utf8) + Self.list("RU AdList", "")))
+        #expect(AdFilterSources.isList(Data("[Adblock Plus 2.0]\n".utf8) + Self.list("EasyList", "")))
+        // AdGuard's, with its checksum before the title.
+        #expect(AdFilterSources.isList(Data("![Adblock Plus 2.0]\n! Checksum: x\n".utf8) + Self.list("AdGuard Russian filter", "")))
+        #expect(!AdFilterSources.isList(Data("[not a list]\n".utf8) + Self.list("x", "")))
         #expect(!AdFilterSources.isList(Data("<!doctype html><title>Rate limited</title>".utf8)))
         #expect(!AdFilterSources.isList(Data("! Title: cut short".utf8)))
         #expect(!AdFilterSources.isList(Data(repeating: 0xff, count: 4_000)))
@@ -164,6 +173,26 @@ struct AdFiltersTests {
         try await waitUntilReady(again)
         #expect(again.status.builtIn == 0)
         #expect(await again.injection(for: URL(string: "https://www.youtube.com/")!).page.count == 1)
+    }
+
+    /// A regional list that hasn't come (its server down) never holds the others back; once it comes, its sites get
+    /// their filters too.
+    @Test func aRegionalListNeverHoldsTheOthersBack() async throws {
+        let regional = try #require(AdFilterSources.lists.first { !$0.required })
+        Self.serveEverything()
+        Server.answers[regional.urls[0].absoluteString] = nil
+        let (engine, directory) = makeEngine()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        engine.start()
+        try await waitUntilReady(engine)
+        #expect(await engine.injection(for: URL(string: "https://www.youtube.com/")!).page.count == 1)
+        #expect(await engine.injection(for: URL(string: "https://example.ru/")!).isEmpty)
+
+        Server.answers[regional.urls[0].absoluteString] = .init(status: 200, body: Self.list("Test regional", "example.ru##.reklama"))
+        engine.refresh(force: true)
+        try await waitUntilReady(engine, generation: 2)
+        #expect(await engine.injection(for: URL(string: "https://example.ru/")!).styles.contains(".reklama"))
+        #expect(await engine.injection(for: URL(string: "https://www.youtube.com/")!).page.count == 1)
     }
 
     /// Scriptlets requested mid-download wait so lists and scriptlets build once, together.
@@ -615,7 +644,7 @@ struct AdFiltersTests {
             let configuration = WKWebViewConfiguration()
             configuration.websiteDataStore = .nonPersistent()
             let rules = try #require(try await WKContentRuleListStore.default().compileContentRuleList(
-                forIdentifier: "mn-test-fixes-\(UUID().uuidString)", encodedContentRuleList: Self.telemetryRules))
+                forIdentifier: "mn-test-fixes", encodedContentRuleList: Self.telemetryRules))
             configuration.userContentController.add(rules)
             await PageFilters.prepare(configuration.userContentController, for: URL(string: address)!, mainFrame: true, wanted: filters, engine: engine)
             let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 400, height: 300), configuration: configuration)

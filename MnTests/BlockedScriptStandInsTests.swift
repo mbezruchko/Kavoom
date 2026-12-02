@@ -24,8 +24,10 @@ struct BlockedScriptStandInsTests {
                       at address: String = "https://example.com/") async throws -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = store
+        // One name for the same rules every time: compiled under a new one each run, they piled up in the test host's
+        // WebKit folder.
         let list = try #require(try await WKContentRuleListStore.default().compileContentRuleList(
-            forIdentifier: "mn-test-standins-\(UUID().uuidString)",encodedContentRuleList: Self.rules))
+            forIdentifier: "mn-test-standins", encodedContentRuleList: Self.rules))
         configuration.userContentController.add(list)
         if standIn { BlockedScriptStandIns.apply(true, to: configuration.userContentController) }
         let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 400, height: 300), configuration: configuration)

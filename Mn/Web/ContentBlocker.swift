@@ -1,13 +1,21 @@
 import WebKit
 
-/// Built-in ad and tracker blocking: EasyList, EasyPrivacy and EasyList China, converted to WebKit's own content-blocker
-/// rules when the app is built (scripts/update_blocklists.sh) and matched natively as pages load, with no
-/// extension and no JavaScript per request. What those rules can't reach (YouTube's ads, mostly) the community lists'
-/// site filters do (AdFilters.swift), which update on their own. On by default; can be turned off for everything, or
-/// allowed on a site.
+/// Built-in ad and tracker blocking: EasyList and EasyPrivacy, with the regional lists that supplement them (RU AdList,
+/// EasyList China, Germany, Liste FR and more), converted to WebKit's own content-blocker rules when the app is built
+/// (scripts/update_blocklists.sh) and matched natively as pages load, with no extension and no JavaScript per request.
+/// They're two rule lists, ads and privacy, each under WebKit's limit on one. What those rules can't reach (YouTube's
+/// ads, mostly) the community lists' site filters do (AdFilters.swift), which update on their own. On by default; can
+/// be turned off for everything, or allowed on a site.
 enum ContentBlocker {
-    /// The bundled lists, compiled. Nil until the first compile finishes (once per list version).
-    private(set) static var ruleList: WKContentRuleList?
+    /// The bundled rule lists, by name, in this order.
+    static let bundled = ["ads", "privacy"]
+    /// The bundled lists compiled so far (once per list version), in `bundled`'s order.
+    private(set) static var ruleLists: [WKContentRuleList] = []
+    /// The same, by name, and the identifiers this version compiles them under.
+    private static var compiled: [String: WKContentRuleList] = [:]
+    private static var identifiers: Set<String> = []
+    /// Whether every bundled list is compiled.
+    static var isReady: Bool { ruleLists.count == bundled.count }
     /// A short list of well-known ad and tracking services, used until the full lists are ready.
     private(set) static var fallbackList: WKContentRuleList?
     /// Fires when the lists or the settings change, so open tabs can pick it up.
@@ -62,7 +70,7 @@ enum ContentBlocker {
         let fallbackID = "mn-trackers-" + String(Data(fallbackJSON.utf8).hashValueStable, radix: 36)
         let useFallback: @MainActor (WKContentRuleList?) -> Void = { list in
             fallbackList = list
-            if ruleList == nil, list != nil { changed.send() }
+            if !isReady, list != nil { changed.send() }
         }
         store.lookUpContentRuleList(forIdentifier: fallbackID) { list, _ in
             MainActor.assumeIsolated {
@@ -78,22 +86,31 @@ enum ContentBlocker {
         }
         guard let info = Bundle.main.url(forResource: "blocklist.info", withExtension: "json"),
               let infoData = try? Data(contentsOf: info) else { return }
-        // The identifier carries the list version, so an app update with new lists compiles them once.
-        let identifier = identifierPrefix + String(infoData.hashValueStable, radix: 36)
-        store.lookUpContentRuleList(forIdentifier: identifier) { list, _ in
-            MainActor.assumeIsolated {
-                if let list {
-                    ruleList = list
-                    changed.send()
-                } else {
-                    compileBundled(identifier: identifier)
+        // Each identifier carries the lists' versions, so an app update with new lists compiles them once.
+        let version = String(infoData.hashValueStable, radix: 36)
+        identifiers = []
+        for name in bundled {
+            let identifier = identifierPrefix + name + "-" + version
+            identifiers.insert(identifier)
+            store.lookUpContentRuleList(forIdentifier: identifier) { list, _ in
+                MainActor.assumeIsolated {
+                    guard let list else { compileBundled(name, identifier: identifier); return }
+                    use(name, list)
                 }
             }
         }
     }
 
-    private static func compileBundled(identifier: String) {
-        guard let url = Bundle.main.url(forResource: "blocklist.json", withExtension: "lzfse"),
+    /// A bundled list ready: it joins the others, in their order. With all of them in, older versions go.
+    private static func use(_ name: String, _ list: WKContentRuleList) {
+        compiled[name] = list
+        ruleLists = bundled.compactMap { compiled[$0] }
+        changed.send()
+        if isReady { removeOld(withPrefix: identifierPrefix, keeping: identifiers) }
+    }
+
+    private static func compileBundled(_ name: String, identifier: String) {
+        guard let url = Bundle.main.url(forResource: "blocklist-" + name + ".json", withExtension: "lzfse"),
               let compressed = try? Data(contentsOf: url) else { return }
         Task.detached(priority: .utility) {
             guard let json = try? (compressed as NSData).decompressed(using: .lzfse) as Data,
@@ -103,26 +120,24 @@ enum ContentBlocker {
                 store.compileContentRuleList(forIdentifier: identifier, encodedContentRuleList: rules) { list, _ in
                     MainActor.assumeIsolated {
                         guard let list else { return }
-                        ruleList = list
-                        changed.send()
-                        removeOldVersions(keeping: identifier)
+                        use(name, list)
                     }
                 }
             }
         }
     }
 
-    private static func removeOldVersions(keeping current: String) {
-        removeOld(withPrefix: identifierPrefix, keeping: current)
-    }
-
     /// Removes compiled lists with `prefix` except `current`; versions are in the name, so each change leaves the old
     /// one behind.
     static func removeOld(withPrefix prefix: String, keeping current: String) {
+        removeOld(withPrefix: prefix, keeping: [current])
+    }
+
+    static func removeOld(withPrefix prefix: String, keeping current: Set<String>) {
         let store = WKContentRuleListStore.default()!
         store.getAvailableContentRuleListIdentifiers { identifiers in
             MainActor.assumeIsolated {
-                for id in identifiers ?? [] where id.hasPrefix(prefix) && id != current {
+                for id in identifiers ?? [] where id.hasPrefix(prefix) && !current.contains(id) {
                     store.removeContentRuleList(forIdentifier: id) { _ in }
                 }
             }
@@ -131,8 +146,11 @@ enum ContentBlocker {
 
     // MARK: Applying
 
-    /// The list a page should be blocked with right now, if any.
-    static var activeList: WKContentRuleList? { ruleList ?? fallbackList }
+    /// The lists a page should be blocked with right now: the bundled ones, with the short one beside them until
+    /// they're all compiled.
+    static var activeLists: [WKContentRuleList] {
+        isReady ? ruleLists : ruleLists + [fallbackList].compactMap { $0 }
+    }
 
     // MARK: Site filters
 
@@ -166,22 +184,23 @@ enum ContentBlocker {
     }
 
     static func attach(to configuration: WKWebViewConfiguration) {
-        guard isEnabled, let list = activeList else { return }
-        configuration.userContentController.add(list)
+        let lists = activeLists
+        guard isEnabled, !lists.isEmpty else { return }
+        lists.forEach(configuration.userContentController.add)
         BlockedScriptStandIns.apply(true, to: configuration.userContentController)
     }
 
-    /// Puts the right list on a page's web view for where it's going: none if blocking is off or the site
-    /// is allowed, otherwise the full list (or the short one until the full one is ready).
+    /// Puts the right lists on a page's web view for where it's going: none if blocking is off or the site
+    /// is allowed, otherwise the bundled ones (with the short one until they're all ready).
     static func apply(to webView: WKWebView, for url: URL?) {
         let controller = webView.configuration.userContentController
-        let wanted = isEnabled && !isAllowed(on: url) ? activeList : nil
-        for list in [ruleList, fallbackList].compactMap({ $0 }) where list !== wanted {
+        let wanted = isEnabled && !isAllowed(on: url) ? activeLists : []
+        for list in ruleLists + [fallbackList].compactMap({ $0 }) where !wanted.contains(where: { $0 === list }) {
             controller.remove(list)
         }
-        if let wanted { controller.add(wanted) }
+        wanted.forEach(controller.add)
         // A library the lists stop that a site needs to start gets a harmless stand-in, where they're on.
-        BlockedScriptStandIns.apply(wanted != nil, to: controller)
+        BlockedScriptStandIns.apply(!wanted.isEmpty, to: controller)
         applyFilters(to: webView, for: url)
     }
 

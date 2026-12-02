@@ -20,7 +20,7 @@ with macOS updates.
 | **Extensions** | WebKit's web extension support (`WKWebExtensionController`, the reason for the macOS 15.4 minimum). Kavoom downloads the CRX3 package from the Chrome Web Store, checks its signatures, and loads it. Chrome APIs WebKit doesn't have (history, bookmarks, downloads, notifications, side panels, offscreen pages, web sign-in, tab audio, new tab pages, user scripts, proxies and more) are answered by Kavoom itself through a small bridge, checked against each extension's own permissions. A search engine an extension gives (`search_provider`) joins the choices in Settings, used only once you pick it. Native messaging connects the helper apps of 1Password and other extensions. |
 | **Sandboxing** | Pictures and PDFs from websites are read in two sandboxed XPC helpers, `MnImageDecoder` and `MnPDFRenderer`, with no network and no file access, so a malformed image or PDF can't reach your passwords or profiles. The PDF viewer draws the pages the helper renders; the app never opens a site's PDF itself. |
 | **Secure connections** | Certificate warnings say what's wrong under Details. A site that asked for secure connections only, by its HSTS header or on Chromium's preload list (bundled, about 95,000 names, read in place only when a warning needs it), gets no Visit anyway, as in Safari and Chrome. A site that asks for a certificate to identify you is offered the ones in your Keychain that it would take, as in Safari: add one by opening its .p12 in Keychain Access. |
-| **Ad blocking** | EasyList, EasyPrivacy and EasyList China converted ahead of time with SafariConverterLib into content rule lists (`WKContentRuleListStore`), compiled once and cached. uBlock Origin's lists, downloaded as they expire, are matched by Ghostery's adblocker engine in its own JavaScript context, and each page gets the scriptlets and hiding rules its site needs as it starts to load. |
+| **Ad blocking** | EasyList and EasyPrivacy, with the regional lists that supplement them (RU AdList and its counters, EasyList China, Germany, Italy, Spanish, Dutch, Hebrew, Czech and Slovak, Liste FR, Liste AR, IndianList), converted ahead of time with SafariConverterLib into two content rule lists (`WKContentRuleListStore`), compiled once and cached. uBlock Origin's lists and the builds of RU AdList and AdGuard Russian for it, downloaded as they expire, are matched by Ghostery's adblocker engine in its own JavaScript context, and each page gets the scriptlets and hiding rules its site needs as it starts to load. |
 | **Dark pages** | Dark Reader's dynamic theme and its site fixes, bundled, in a script world of its own. Pages are told the window is dark first, so a site with its own dark theme uses it and is left alone. |
 | **Cookie pop-ups** | DuckDuckGo's Autoconsent and its rules, bundled, in a script world of its own. |
 | **Passwords** | Saved as Keychain items, so iCloud Keychain syncs them and Touch ID unlocks them. Passkeys need Apple's browser passkey entitlement, which Kavoom doesn't have yet. Autofill is a small content script that only fills fields you can see. |
@@ -46,9 +46,10 @@ connections Kavoom makes on its own, apart from the pages you open:
 - **Site icons.** Icons come from each site itself, also for pinned tabs, favorites and imported bookmarks you
   haven't opened yet.
 - **Filter lists.** At launch and then as they expire, every few hours to once a day, Kavoom downloads uBlock
-  Origin's filter lists from uBlock Origin's own addresses (GitHub Pages, Cloudflare Pages or jsDelivr) and its
-  scriptlets from Ghostery's CDN. Kavoom's own short list of site fixes ships in the app and isn't
-  downloaded.
+  Origin's filter lists from uBlock Origin's own addresses (GitHub Pages, Cloudflare Pages or jsDelivr), RU AdList's
+  from jsDelivr or GitHub, AdGuard Russian from AdGuard's filters.adtidy.org or GitHub, and the scriptlets from
+  Ghostery's CDN. EasyList, EasyPrivacy and the regional lists ship
+  in the app, as does Kavoom's own short list of site fixes; they aren't downloaded.
   The requests carry no cookies, and nothing about you or your browsing.
 - **Extensions.** Installing one downloads it from the Chrome Web Store. At launch, at most once a day, Kavoom
   asks the store whether your extensions have updates, which sends their IDs and versions to Google.

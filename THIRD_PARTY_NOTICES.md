@@ -302,24 +302,41 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### EasyList, EasyPrivacy and EasyList China
+### EasyList, EasyPrivacy and the regional lists
 
-Built-in ad and tracker blocking. `Mn/Resources/Blocklists/blocklist.json.lzfse` is made from
-[EasyList](https://easylist.to/easylist/easylist.txt) and
-[EasyPrivacy](https://easylist.to/easylist/easyprivacy.txt) by The EasyList authors
-([easylist.to](https://easylist.to)), and from
-[EasyList China](https://easylist-downloads.adblockplus.org/easylistchina.txt), the Chinese supplement to EasyList
-([github.com/easylist/easylistchina](https://github.com/easylist/easylistchina)), under the same license.
-`blocklist.info.json` records the list versions it was made from.
+Built-in ad and tracker blocking. `Mn/Resources/Blocklists/blocklist-ads.json.lzfse` and
+`blocklist-privacy.json.lzfse` are made from these lists; `blocklist.info.json` records the versions they were made
+from.
 
-License: [Creative Commons Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)](https://creativecommons.org/licenses/by-sa/3.0/),
-as [easylist.to/pages/licence.html](https://easylist.to/pages/licence.html) gives it. (The lists are also offered
-under the GNU GPL v3 or later; Mn uses them under CC BY-SA 3.0.)
+- [EasyList](https://easylist.to/easylist/easylist.txt) and [EasyPrivacy](https://easylist.to/easylist/easyprivacy.txt)
+  by The EasyList authors ([easylist.to](https://easylist.to)), and the regional lists published with them:
+  [EasyList China](https://github.com/easylist/easylistchina),
+  [EasyList Germany](https://easylist.to/easylistgermany/easylistgermany.txt),
+  [EasyList Italy](https://easylist-downloads.adblockplus.org/easylistitaly.txt),
+  [EasyList Spanish](https://easylist-downloads.adblockplus.org/easylistspanish.txt),
+  [EasyList Dutch](https://easylist-downloads.adblockplus.org/easylistdutch.txt),
+  [EasyList Hebrew](https://github.com/easylist/EasyListHebrew) and
+  [IndianList](https://easylist-downloads.adblockplus.org/indianlist.txt). License:
+  [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), as
+  [easylist.to/pages/licence.html](https://easylist.to/pages/licence.html) gives it (they're also offered under
+  the GNU GPL v3 or later; Mn uses them under CC BY-SA 3.0).
+- [Liste FR](https://easylist-downloads.adblockplus.org/liste_fr.txt) and
+  [Liste AR](https://easylist-downloads.adblockplus.org/Liste_AR.txt). License:
+  [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
+- [EasyList Czech and Slovak](https://github.com/tomasko126/easylistczechandslovak) by tomasko126. License:
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+- [RU AdList](https://easylist-downloads.adblockplus.org/ruadlist.txt) and
+  [RU AdList: Counters](https://github.com/easylist/ruadlist/blob/master/cntblock.txt) by Lain_13, dimisa and the
+  RU AdList contributors ([github.com/easylist/ruadlist](https://github.com/easylist/ruadlist)). License:
+  [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 
-Changes made: `scripts/update_blocklists.sh` downloads the three lists, joins them, converts the filters to WebKit
-content-blocker rules, and compresses the result with LZFSE. The converted WebKit content-blocker JSON is an
-adaptation of EasyList, EasyPrivacy and EasyList China, and is likewise licensed under CC BY-SA 3.0, not under
-Mn's license. Mn credits the lists in Settings and in About Mn › Acknowledgments.
+Changes made: `scripts/update_blocklists.sh` downloads the lists, joins them into two groups (EasyList with the
+regional lists; EasyPrivacy with RU AdList: Counters), converts the filters to WebKit content-blocker rules, and
+compresses the results with LZFSE. Each converted WebKit content-blocker JSON is an adaptation of the lists in it,
+licensed not under Mn's license but under CC BY-SA: `blocklist-ads.json.lzfse` under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (as CC BY-SA 3.0 allows for an adaptation, and as
+the Czech and Slovak list requires), `blocklist-privacy.json.lzfse` under CC BY-SA 3.0. Mn credits the lists in
+Settings and in About Mn › Acknowledgments.
 
 ### Ghostery adblocker
 
@@ -442,6 +459,24 @@ scriptlet and site-specific hiding filters.
 License: [GNU General Public License v3.0](https://github.com/uBlockOrigin/uAssets/blob/master/LICENSE). Mn
 credits the lists in Settings › Privacy and in About Mn › Acknowledgments.
 
+### RU AdList for uBlock Origin
+
+"RU AdList for uBO only", the build of RU AdList uBlock Origin itself downloads, by Lain_13, dimisa and the RU AdList
+contributors ([github.com/dimisa-RUAdList/RUAdListCDN](https://github.com/dimisa-RUAdList/RUAdListCDN)), downloaded
+from its own addresses (cdn.jsdelivr.net, raw.githubusercontent.com). Mn uses its scriptlet and site-specific
+hiding filters.
+
+License: [GNU General Public License v3.0](https://github.com/dimisa-RUAdList/RUAdListCDN/blob/main/LICENSE).
+
+### AdGuard Russian filter
+
+The AdGuard Russian filter by the AdGuard team and the AdGuard filters contributors
+([github.com/AdguardTeam/AdguardFilters](https://github.com/AdguardTeam/AdguardFilters)), in the build AdGuard makes
+for uBlock Origin, downloaded from AdGuard's own addresses (filters.adtidy.org, raw.githubusercontent.com). Mn uses
+its scriptlet and site-specific hiding filters.
+
+License: [GNU General Public License v3.0](https://github.com/AdguardTeam/AdguardFilters/blob/master/LICENSE).
+
 ### uBlock Origin's scriptlets
 
 The scriptlets those lists name, from [uBlock Origin](https://github.com/gorhill/uBlock) by Raymond Hill, as Ghostery
@@ -455,7 +490,7 @@ License: [GNU General Public License v3.0](https://github.com/gorhill/uBlock/blo
 ### SafariConverterLib
 
 `scripts/update_blocklists.sh` downloads and builds AdGuard's
-[SafariConverterLib](https://github.com/AdguardTeam/SafariConverterLib) (v4.3.1) as a separate command-line
+[SafariConverterLib](https://github.com/AdguardTeam/SafariConverterLib) (v4.3.2) as a separate command-line
 tool to convert the filter lists. It's licensed under GPL-3.0. None of its code is in this repository or in the
 app; only the rules it outputs (above) ship.
 

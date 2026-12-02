@@ -1,6 +1,6 @@
 {
-  "version": "16.63.0",
-  "package": "https://registry.npmjs.org/@duckduckgo/autoconsent/-/autoconsent-16.63.0.tgz",
-  "integrity": "sha512-h5cued2ofnqggiVz2vRd4OHqRzVv76cWe+gttPqNMqWDD9tiF8AMzBj3+Vpfo67JvnOx6vwXVLLayHpJf06XJA==",
+  "version": "18.7.0",
+  "package": "https://registry.npmjs.org/@duckduckgo/autoconsent/-/autoconsent-18.7.0.tgz",
+  "integrity": "sha512-9Opi5J3I7XbjMViWtHmx+iRaKf7TRFIi8W4u/TFLgCdxlT2U0gXZfUVzTLBVFGP+fe6eXVKpd1Pb94e6PTmZWg==",
   "files": ["dist/autoconsent.playwright.js", "rules/compact-rules.json", "LICENSE"]
 }

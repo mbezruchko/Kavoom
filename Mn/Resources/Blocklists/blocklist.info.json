@@ -1,8 +1,21 @@
 {
-  "easylist": "202611080752",
-  "easyprivacy": "202611080752",
-  "easylistchina": "202611080752",
-  "rules": 130571,
+  "lists": {
+    "easylist": "202612020551",
+    "easylistchina": "202612020603",
+    "ruadlist": "202612020603",
+    "easylistgermany": "202612020602",
+    "listefr": "202612020603",
+    "easylistitaly": "202612020603",
+    "easylistspanish": "202612020603",
+    "easylistdutch": "202612020603",
+    "listear": "202612020603",
+    "indianlist": "202612020603",
+    "easylisthebrew": "27 Nov 2026 12:56 UTC",
+    "easylistczechslovak": "sha256:6aad46340efdbdfc",
+    "easyprivacy": "202612020605",
+    "ruadlistcounters": "Sun, 29 Nov 2026 09:54:33 +0000"
+  },
+  "rules": { "ads": 130072, "privacy": 58103 },
   "safari": "18.4",
-  "converter": "SafariConverterLib v4.3.1"
+  "converter": "SafariConverterLib v4.3.2"
 }

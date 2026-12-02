@@ -47,6 +47,9 @@ nonisolated enum AdFilterSources {
         var minimumSize = 1_000
         /// One of uBlock Origin's own lists, the only ones whose trusted-* scriptlets run.
         var trusted = false
+        /// Whether the engine waits for it. One that isn't (a regional list) is left out until it has come, so a
+        /// download that fails never holds back the others.
+        var required = true
 
         /// The copy in the app, if the list has one.
         var bundledData: Data? {
@@ -56,8 +59,8 @@ nonisolated enum AdFilterSources {
 
     private static func urls(_ strings: String...) -> [URL] { strings.compactMap(URL.init(string:)) }
 
-    /// uBlock Origin's own lists, then Mn's. Quick fixes, where YouTube's fixes land first, comes from its source
-    /// before the mirrors, which follow it by hours.
+    /// uBlock Origin's own lists, then the regional ones, then Mn's. Quick fixes, where YouTube's
+    /// fixes land first, comes from its source before the mirrors, which follow it by hours.
     static let lists: [List] = [
         List(id: "ublock-filters", urls: urls("https://ublockorigin.github.io/uAssetsCDN/filters/filters.min.txt",
                                               "https://ublockorigin.pages.dev/filters/filters.min.txt",
@@ -69,6 +72,17 @@ nonisolated enum AdFilterSources {
         List(id: "ublock-unbreak", urls: urls("https://ublockorigin.github.io/uAssetsCDN/filters/unbreak.min.txt",
                                               "https://ublockorigin.pages.dev/filters/unbreak.min.txt",
                                               "https://cdn.jsdelivr.net/gh/uBlockOrigin/uAssetsCDN@main/filters/unbreak.min.txt"), trusted: true),
+        // RU AdList as uBlock Origin takes it, its scriptlets and hiding for Russian-language sites (the classic list's
+        // requests are blocked by the content blocker, scripts/update_blocklists.sh). Its source has `!#include`s the
+        // engine can't follow; these are the built copies uBlock Origin itself downloads.
+        List(id: "ruadlist", urls: urls("https://cdn.jsdelivr.net/gh/dimisa-RUAdList/RUAdListCDN@main/lists/ruadlist.ubo.min.txt",
+                                        "https://raw.githubusercontent.com/dimisa-RUAdList/RUAdListCDN/main/lists/ruadlist.ubo.min.txt"),
+             required: false),
+        // AdGuard Russian beside it, as AdGuard builds it for uBlock Origin: each list catches sites the other misses.
+        // Its scriptlets and hiding only; its requests aren't blocked (it's under the GPL, so it can't ship in the app).
+        List(id: "adguard-russian", urls: urls("https://filters.adtidy.org/extension/ublock/filters/1.txt",
+                                               "https://raw.githubusercontent.com/AdguardTeam/FiltersRegistry/master/platforms/extension/ublock/filters/1.txt"),
+             required: false),
         mnFixes,
     ]
 
@@ -82,10 +96,13 @@ nonisolated enum AdFilterSources {
         URL(string: "https://cdn.ghostery.com/adblocker/resources/ublock-resources-json/\(revision)/list.txt")!
     }
 
-    /// A list as its publisher writes one: text that starts with its title, and more than a few lines of it.
+    /// A list as its publisher writes one: text that starts with its title, or with a line naming the blocker it's for
+    /// ("[Adblock Plus 2.0]", "[uBlock Origin 1.0]", AdGuard's "![Adblock Plus 2.0]") and its title soon after, and
+    /// more than a few lines of it.
     static func isList(_ data: Data, minimumSize: Int = 1_000) -> Bool {
         guard data.count > minimumSize, let head = String(data: data.prefix(512), encoding: .utf8) else { return false }
-        return head.hasPrefix("! Title:") || head.hasPrefix("[Adblock") && head.contains("! Title:")
+        if head.hasPrefix("! Title:") { return true }
+        return ["[Adblock", "[uBlock Origin", "![Adblock"].contains(where: head.hasPrefix) && head.contains("! Title:")
     }
 
     /// How long a list says it stays fresh ("! Expires: 12 hours", "5 days"), kept between 6 hours and a day.
@@ -104,6 +121,7 @@ nonisolated enum AdFilterSources {
     /// only as reviewed and released, never as whatever the CDN serves now. Set by scripts/pin-scriptlets.sh, which
     /// keeps the one before so a Mac with the last release's copy keeps using it until the new one has downloaded.
     static let pinnedScriptletRevisions: [String] = [
+        "2e1e581e68a800b210361627dcda883e5c17d120ff80419ae04a9514fb8f372e",
         "0b0a50a9dbf263c650e7a901a9f66523c1ee96b73f9d026791b9ea03cfc7a43d",
     ]
 
@@ -267,7 +285,8 @@ nonisolated final class AdEngine: @unchecked Sendable {
     }
 
     /// The downloaded lists and scriptlets as they are now (Mn's own list from the app until it's downloaded), or
-    /// nil while a list is missing. Without pinned scriptlets the lists are used with none.
+    /// nil while a required list is missing; a regional one not here yet is left out. Without pinned scriptlets the
+    /// lists are used with none.
     private func inputs() -> (lists: [String], trusted: [Bool], scriptlets: String, checksum: String)? {
         // Read as one consistent set, never mixed with a download in progress.
         listFiles.lock()
@@ -276,15 +295,22 @@ nonisolated final class AdEngine: @unchecked Sendable {
         var hash = SHA256()
         // How the lists are read, so an engine saved by a release that read them otherwise is built again.
         hash.update(data: Data(Self.readingRevision.utf8))
+        var trusted: [Bool] = []
         for list in AdFilterSources.lists {
-            guard let data = (try? Data(contentsOf: listFile(list.id))) ?? list.bundledData, let text = String(data: data, encoding: .utf8) else { return nil }
+            guard let data = (try? Data(contentsOf: listFile(list.id))) ?? list.bundledData, let text = String(data: data, encoding: .utf8) else {
+                if list.required { return nil }
+                continue
+            }
             lists.append(text)
+            trusted.append(list.trusted)
+            // Named too, so a list left out changes the sum as well as one that comes.
+            hash.update(data: Data(list.id.utf8))
             hash.update(data: data)
         }
         let data = pinnedScriptlets()?.data ?? Data(Self.noScriptlets.utf8)
         guard let scriptlets = String(data: data, encoding: .utf8) else { return nil }
         hash.update(data: data)
-        return (lists, AdFilterSources.lists.map(\.trusted), scriptlets, hash.finalize().map { String(format: "%02x", $0) }.joined())
+        return (lists, trusted, scriptlets, hash.finalize().map { String(format: "%02x", $0) }.joined())
     }
 
     /// Changed whenever ad-engine.js changes what it keeps of the lists.

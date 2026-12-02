@@ -105,7 +105,6 @@
 		2C19601913887B83353E8BA2 /* StrongPasswordTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 167D8F9ED4CA17A1FA3806BE /* StrongPasswordTests.swift */; };
 		2C8DCC870F8DE3E7F13CD27A /* DownloadManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5EC81B3AF592ED3DFC8D402 /* DownloadManager.swift */; };
 		2CF93722A7A0F3BD59B353A0 /* ExtensionSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 060366FEA60310CB418FEF4E /* ExtensionSheet.swift */; };
-		2D82E399EBA77D3307CA027E /* blocklist.json.lzfse in Resources */ = {isa = PBXBuildFile; fileRef = AF16D9AFF1FC25957233D392 /* blocklist.json.lzfse */; };
 		2DC92108C71440D23EB7BCF7 /* WelcomeWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = E69DB6E6FA50936AA568E6A0 /* WelcomeWindow.swift */; };
 		2DE4FB47875A3E7F012EDA0F /* SharedSoundGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EE2BA649C3036A7073C4ED8 /* SharedSoundGate.swift */; };
 		2DF899753143825379E8FAD0 /* PowerSaving.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A3A550A60E683B2620F2ED /* PowerSaving.swift */; };
@@ -397,6 +396,7 @@
 		B4F23E917C5EE7AD4364B6ED /* PermissionPromptTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92752352F1571F28F798DAFF /* PermissionPromptTests.swift */; };
 		B51CE73495F1E164DBDD35BE /* Readability-LICENSE.md in Resources */ = {isa = PBXBuildFile; fileRef = 791A6F8F63E709E752B0C129 /* Readability-LICENSE.md */; };
 		B57E4580B1DBF6CDDFA4376C /* OpenInMn.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DB4AF5FD71B67C8713C6F7D /* OpenInMn.swift */; };
+		B5A559085ADE74DF98D932A5 /* blocklist-privacy.json.lzfse in Resources */ = {isa = PBXBuildFile; fileRef = 223FAC574B82E29B4A9EE13C /* blocklist-privacy.json.lzfse */; };
 		B5BC7FB99BBBC475C0B91EDB /* CertificatePage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86308EEF2EDF31B3A6AC65BF /* CertificatePage.swift */; };
 		B5ED7D617F2A54AFEA086142 /* SidebarListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94C1C5ED1C6E0A186B3B2CDC /* SidebarListView.swift */; };
 		B5FE0C0CDD8B7171A7A091E9 /* NetworkChanges.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B0566E3F94D07432E81EF78 /* NetworkChanges.swift */; };
@@ -484,6 +484,7 @@
 		D72FFCE7EEC5D2493758F834 /* MCPTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 694F03D1FBB32504E6C64E44 /* MCPTools.swift */; };
 		D759C9B3373A7F1B3FD9D4C0 /* BridgeDownloads.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C78325B5E9F5D4519580C65 /* BridgeDownloads.swift */; };
 		D7615340410FCF3A379D15B5 /* OwnWindowTabsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F93342D9DDA1491ED352129 /* OwnWindowTabsTests.swift */; };
+		D791B1FCF64693C72E191743 /* blocklist-ads.json.lzfse in Resources */ = {isa = PBXBuildFile; fileRef = 4B4AEC1BCFCEAF8024A49BA7 /* blocklist-ads.json.lzfse */; };
 		D7FC07AB305AF032C646D730 /* PaneHoverFocusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F09CA9B787683C47D70A84F /* PaneHoverFocusTests.swift */; };
 		D9F48683AA25A6D249659E88 /* Profile.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2F1B381F763877D0E158510 /* Profile.swift */; };
 		DB70A3BE24CBBAC9583F40D1 /* Materials.swift in Sources */ = {isa = PBXBuildFile; fileRef = B713CD1700E9BCA203EECB19 /* Materials.swift */; };
@@ -699,6 +700,7 @@
 		21604D693F99DD947094D286 /* MainThreadStallTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainThreadStallTests.swift; sourceTree = "<group>"; };
 		21E8ABD680DFA8E062307A3D /* LinkPreload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkPreload.swift; sourceTree = "<group>"; };
 		2205E718D6654B25BBA92AEF /* AppBundledExtensionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppBundledExtensionsTests.swift; sourceTree = "<group>"; };
+		223FAC574B82E29B4A9EE13C /* blocklist-privacy.json.lzfse */ = {isa = PBXFileReference; path = "blocklist-privacy.json.lzfse"; sourceTree = "<group>"; };
 		228244748E456C53173D47EB /* InlineCompletion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InlineCompletion.swift; sourceTree = "<group>"; };
 		231E33270DC4923D078418AD /* SiteJavaScriptTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiteJavaScriptTests.swift; sourceTree = "<group>"; };
 		23A7EEE7EBFC2C7AC08C4CB1 /* DeveloperMoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeveloperMoreTests.swift; sourceTree = "<group>"; };
@@ -792,6 +794,7 @@
 		49EC9158D654C9657202A11D /* PublicSuffix.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PublicSuffix.swift; sourceTree = "<group>"; };
 		4A5CB317364720A14F742130 /* ReaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderTests.swift; sourceTree = "<group>"; };
 		4A74C26B6730A8311679F497 /* UpdateRelaunchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateRelaunchTests.swift; sourceTree = "<group>"; };
+		4B4AEC1BCFCEAF8024A49BA7 /* blocklist-ads.json.lzfse */ = {isa = PBXFileReference; path = "blocklist-ads.json.lzfse"; sourceTree = "<group>"; };
 		4B8B4C6F3CFFB7B260F5CFDC /* DarkPages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DarkPages.swift; sourceTree = "<group>"; };
 		4BD4754A887715447F36AAAC /* Updater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Updater.swift; sourceTree = "<group>"; };
 		4D39855AD7DF5A322271E95D /* THIRD_PARTY_NOTICES.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = THIRD_PARTY_NOTICES.md; sourceTree = "<group>"; };
@@ -1008,7 +1011,6 @@
 		AD925342BB48F1B6AD0E3CCB /* DeveloperAddressView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeveloperAddressView.swift; sourceTree = "<group>"; };
 		AE8F4482144D44DBBDAE0CAF /* PeekController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeekController.swift; sourceTree = "<group>"; };
 		AEBCA71B15F599BAFDD3B6BD /* BrowserWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserWindowController.swift; sourceTree = "<group>"; };
-		AF16D9AFF1FC25957233D392 /* blocklist.json.lzfse */ = {isa = PBXFileReference; path = blocklist.json.lzfse; sourceTree = "<group>"; };
 		AF2296230EBD66FC6CFC6006 /* FirefoxImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirefoxImporter.swift; sourceTree = "<group>"; };
 		AF2648B796DA53C3A24B4CB7 /* OrionImportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrionImportTests.swift; sourceTree = "<group>"; };
 		AF4ACBAB5C807A2DC70A95F0 /* TabManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabManager.swift; sourceTree = "<group>"; };
@@ -1983,8 +1985,9 @@
 		E4F5F74ACA33BE137AE06858 /* Blocklists */ = {
 			isa = PBXGroup;
 			children = (
+				4B4AEC1BCFCEAF8024A49BA7 /* blocklist-ads.json.lzfse */,
+				223FAC574B82E29B4A9EE13C /* blocklist-privacy.json.lzfse */,
 				F9334B8426889777ECC69636 /* blocklist.info.json */,
-				AF16D9AFF1FC25957233D392 /* blocklist.json.lzfse */,
 			);
 			path = Blocklists;
 			sourceTree = "<group>";
@@ -2284,8 +2287,9 @@
 				C8BC15C7E444CEE8ACC5124F /* autoconsent-compact-rules.json in Resources */,
 				BD5AA04B2EF483159EE55325 /* autoconsent.info.json in Resources */,
 				09AADBECB562B5C6F6569750 /* autoconsent.playwright.js in Resources */,
+				D791B1FCF64693C72E191743 /* blocklist-ads.json.lzfse in Resources */,
+				B5A559085ADE74DF98D932A5 /* blocklist-privacy.json.lzfse in Resources */,
 				A96872AC8ADADA5E7E79FD39 /* blocklist.info.json in Resources */,
-				2D82E399EBA77D3307CA027E /* blocklist.json.lzfse in Resources */,
 				D5ECAADA001E62E3391F0DFC /* bridge.js in Resources */,
 				EEEEA28093D19D9656FA8966 /* chrome-api.json in Resources */,
 				11EEF080CADF7CCC56A42DA4 /* chrome-runtime.js in Resources */,

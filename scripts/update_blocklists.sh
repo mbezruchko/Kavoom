@@ -1,10 +1,18 @@
 #!/bin/zsh
-# Refreshes Mn's built-in ad and tracker blocking from EasyList, EasyPrivacy and EasyList China (the Chinese
-# supplement every major blocker ships; its rules only match Chinese sites).
+# Refreshes Mn's built-in ad and tracker blocking: EasyList and EasyPrivacy, with the regional lists that supplement
+# EasyList for sites in other languages, so a page in any of them comes without its ads by default.
 #
 # The lists are converted to WebKit content-blocker rules with AdGuard's SafariConverterLib, run here as a
-# separate tool (it is GPL-3.0; only its output ships in the app). The result is one rule list, compressed,
-# in Mn/Resources/Blocklists. Run it before a release; commit what it writes.
+# separate tool (it is GPL-3.0; only its output ships in the app). Only lists under a license that lets their
+# converted rules ship in the app are here (CC BY-SA or CC BY, see THIRD_PARTY_NOTICES.md); lists under the GPL alone
+# are downloaded by the app instead (Mn/Web/AdFilters.swift).
+#
+# They become two rule lists, each under WebKit's limit, compressed, in Mn/Resources/Blocklists:
+#   ads      EasyList and the regional lists. Together, because a regional list is a supplement to EasyList: its
+#            exceptions undo what EasyList blocks wrongly on its sites, and in WebKit an exception reaches only the
+#            rules of its own rule list.
+#   privacy  EasyPrivacy and RU AdList: Counters, the trackers.
+# Run it before a release, and before installing a build; commit what it writes.
 #
 #   scripts/update_blocklists.sh
 set -euo pipefail
@@ -12,12 +20,32 @@ set -euo pipefail
 repo=${0:A:h:h}
 out=$repo/Mn/Resources/Blocklists
 tools=${MN_TOOLS:-$HOME/Library/Caches/Mn-build}
-converter_version=v4.3.1
+converter_version=v4.3.2
 converter=$tools/SafariConverterLib-$converter_version/.build/release/ConverterTool
 # Mn's minimum macOS is 15.4, which ships Safari 18.4's content blocker.
 safari_version=18.4
 # WebKit refuses a rule list longer than this.
 max_rules=150000
+
+# Each list: its key in blocklist.info.json, then where it's published.
+ads=(
+  easylist https://easylist.to/easylist/easylist.txt
+  easylistchina https://easylist-downloads.adblockplus.org/easylistchina.txt
+  ruadlist https://easylist-downloads.adblockplus.org/ruadlist.txt
+  easylistgermany https://easylist.to/easylistgermany/easylistgermany.txt
+  listefr https://easylist-downloads.adblockplus.org/liste_fr.txt
+  easylistitaly https://easylist-downloads.adblockplus.org/easylistitaly.txt
+  easylistspanish https://easylist-downloads.adblockplus.org/easylistspanish.txt
+  easylistdutch https://easylist-downloads.adblockplus.org/easylistdutch.txt
+  listear https://easylist-downloads.adblockplus.org/Liste_AR.txt
+  indianlist https://easylist-downloads.adblockplus.org/indianlist.txt
+  easylisthebrew https://raw.githubusercontent.com/easylist/EasyListHebrew/master/EasyListHebrew.txt
+  easylistczechslovak https://raw.githubusercontent.com/tomasko126/easylistczechandslovak/master/filters.txt
+)
+privacy=(
+  easyprivacy https://easylist.to/easylist/easyprivacy.txt
+  ruadlistcounters https://raw.githubusercontent.com/easylist/ruadlist/master/cntblock.txt
+)
 
 if [[ ! -x $converter ]]; then
   echo "Building SafariConverterLib $converter_version…"
@@ -30,33 +58,66 @@ fi
 work=$(mktemp -d)
 trap 'rm -rf $work' EXIT
 
-echo "Downloading lists…"
-curl -fsSL --retry 4 --retry-all-errors --retry-delay 3 https://easylist.to/easylist/easylist.txt -o $work/easylist.txt
-curl -fsSL --retry 4 --retry-all-errors --retry-delay 3 https://easylist.to/easylist/easyprivacy.txt -o $work/easyprivacy.txt
-curl -fsSL --retry 4 --retry-all-errors --retry-delay 3 https://easylist-downloads.adblockplus.org/easylistchina.txt -o $work/easylistchina.txt
-version() { grep -m1 '^! Version:' $1 | sed 's/^! Version: *//' }
+# A list's version: its "Version" line, or when it was last changed for a list that has none, or for one that says
+# neither, the start of its SHA-256, so the rules are compiled again whenever any list changes.
+version() {
+  local line
+  line=$(grep -m1 -E '^! (Version|Last modified):' $1 || true)
+  if [[ -n $line ]]; then
+    print -r -- ${${line#*: }//$'\r'/}
+  else
+    print -r -- "sha256:$(shasum -a 256 $1 | cut -c1-16)"
+  fi
+}
 
-echo "Converting…"
-cat $work/easylist.txt $work/easyprivacy.txt $work/easylistchina.txt > $work/combined.txt
-$converter convert -s $safari_version --input-path $work/combined.txt \
-  --safari-rules-json-path $work/blocklist.json --advanced-blocking-rules-path $work/advanced.txt >/dev/null
+versions=()
+typeset -A counts
 
-count=$(python3 -I -c "import json,sys; print(len(json.load(open(sys.argv[1]))))" $work/blocklist.json)
-if (( count > max_rules )); then
-  echo "The combined list has $count rules, more than WebKit's $max_rules. Split it before shipping." >&2
-  exit 1
-fi
+# convert <name> <key url key url ...>: downloads the lists, converts them as one, and writes blocklist-<name>.
+convert() {
+  local name=$1; shift
+  local -a parts
+  local key url
+  while (( $# )); do
+    key=$1 url=$2; shift 2
+    echo "  $key"
+    curl -fsSL --retry 4 --retry-all-errors --retry-delay 3 $url -o $work/$key.txt
+    # Each list ends on a line of its own, so the last filter of one never runs into the title of the next.
+    print >> $work/$key.txt
+    parts+=$work/$key.txt
+    versions+=("    \"$key\": \"$(version $work/$key.txt)\"")
+  done
+  cat $parts > $work/$name.txt
+  $converter convert -s $safari_version --input-path $work/$name.txt \
+    --safari-rules-json-path $work/$name.json --advanced-blocking-rules-path $work/$name-advanced.txt >/dev/null
+  local count=$(python3 -I -c "import json,sys; print(len(json.load(open(sys.argv[1]))))" $work/$name.json)
+  if (( count > max_rules )); then
+    echo "The $name lists make $count rules, more than WebKit's $max_rules. Split them before shipping." >&2
+    exit 1
+  fi
+  counts[$name]=$count
+}
+
+echo "Downloading and converting the ad lists…"
+convert ads $ads
+echo "Downloading and converting the privacy lists…"
+convert privacy $privacy
 
 mkdir -p $out
-compression_tool -encode -a lzfse -i $work/blocklist.json -o $out/blocklist.json.lzfse
-cat > $out/blocklist.info.json <<JSON
+rm -f $out/blocklist.json.lzfse
+for name in ads privacy; do
+  compression_tool -encode -a lzfse -i $work/$name.json -o $out/blocklist-$name.json.lzfse
+done
 {
-  "easylist": "$(version $work/easylist.txt)",
-  "easyprivacy": "$(version $work/easyprivacy.txt)",
-  "easylistchina": "$(version $work/easylistchina.txt)",
-  "rules": $count,
-  "safari": "$safari_version",
-  "converter": "SafariConverterLib $converter_version"
-}
-JSON
-echo "Wrote $count rules ($(du -h $out/blocklist.json.lzfse | cut -f1) compressed) to ${out#$repo/}"
+  print "{"
+  print "  \"lists\": {"
+  print -r -- ${(pj:,\n:)versions}
+  print "  },"
+  print "  \"rules\": { \"ads\": ${counts[ads]}, \"privacy\": ${counts[privacy]} },"
+  print "  \"safari\": \"$safari_version\","
+  print "  \"converter\": \"SafariConverterLib $converter_version\""
+  print "}"
+} > $out/blocklist.info.json
+for name in ads privacy; do
+  echo "Wrote ${counts[$name]} $name rules ($(du -h $out/blocklist-$name.json.lzfse | cut -f1) compressed) to ${out#$repo/}"
+done
