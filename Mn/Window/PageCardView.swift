@@ -508,12 +508,20 @@ final class PageCardView: NSView {
         overlay = view
         if let view {
             // Placed at once and kept in step with the card, so nothing of the page shows around it.
-            let top = headerOnCard ? PaneHeaderView.height : 0
-            view.frame = NSRect(x: 0, y: 0, width: clip.bounds.width, height: clip.bounds.height - top)
+            placeOverlay(view)
             view.autoresizingMask = [.width, .height]
             // Under the header while it's on the card; lent to the bar, the header isn't here.
             if header.superview === clip { clip.addSubview(view, positioned: .below, relativeTo: header) } else { clip.addSubview(view) }
         }
+    }
+
+    /// Reader takes the card but the header on it, the bar's band too, so the bar above the page lies on its paper as
+    /// on a page's own color; it keeps what it shows under the band (`CardOverlay.barInset`).
+    private func placeOverlay(_ view: NSView) {
+        let header = headerOnCard ? PaneHeaderView.height : 0
+        // The clip isn't flipped: the band and the header are at its top edge.
+        view.frame = NSRect(x: 0, y: 0, width: bounds.width, height: max(0, bounds.height - header - (headerOnCard ? band : 0)))
+        (view as? CardOverlay)?.barInset = headerOnCard ? 0 : band
     }
 
     /// Out of sight under something opaque (the tab overview): the page is hidden, not just see-through, so WebKit
@@ -648,7 +656,7 @@ final class PageCardView: NSView {
             cover?.frame = NSRect(x: 0, y: contentTop, width: bounds.width, height: max(0, bounds.height - contentTop))
             placeholder.frame = content
             elsewhere?.frame = content
-            overlay?.frame = content
+            if let overlay { placeOverlay(overlay) }
             edge.frame = surface.bounds
             if progressLine.superlayer != nil { layoutProgress() }
             // Inside an animation the corners and the shadows follow the card as it moves, not at once.
@@ -1968,4 +1976,11 @@ final class NewTabPageView: ColorView {
         if let hit, hit === field || hit.isDescendant(of: field) { return self }
         return hit
     }
+}
+
+/// What covers a card's page (Reader): under the bar above the page it reaches up under the bar's band, as the page's
+/// own color does, and keeps what it shows below it.
+protocol CardOverlay: AnyObject {
+    /// How much of its top is under the bar.
+    var barInset: CGFloat { get set }
 }

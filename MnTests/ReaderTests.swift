@@ -93,6 +93,33 @@ struct ReaderTests {
         #expect(second.webView.configuration.websiteDataStore === other)
         #expect(first.webView.configuration.defaultWebpagePreferences.allowsContentJavaScript == false)
     }
+
+    /// Under the bar above the page, Reader reaches up under the bar's band, as a page's own color does, so the bar
+    /// lies on its paper; the article and Aa start below the band, never under the address.
+    @Test func underTheBarTheArticleAndAaStartBelowIt() throws {
+        let card = PageCardView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        card.band = 44
+        let reader = ReaderView(store: .nonPersistent())
+        card.setOverlay(reader)
+        card.layoutSubtreeIfNeeded()
+        #expect(card.convert(reader.bounds, from: reader) == NSRect(x: 0, y: 0, width: 800, height: 600))
+        #expect(card.convert(reader.webView.bounds, from: reader.webView) == NSRect(x: 0, y: 44, width: 800, height: 556))
+        let aa = try #require(reader.subviews.first { $0 is ReaderControls })
+        #expect(card.convert(aa.bounds, from: aa).minY == 44 + Tokens.Space.x4)
+        #expect(reader.paper.alphaComponent == 1)
+    }
+
+    /// On a pane with its header on the card, Reader starts under the header, as the page does.
+    @Test func underAPanesHeaderReaderStartsBelowIt() {
+        let card = PageCardView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        card.showsHeader = true
+        let reader = ReaderView(store: .nonPersistent())
+        card.setOverlay(reader)
+        card.layoutSubtreeIfNeeded()
+        let header = PaneHeaderView.height
+        #expect(card.convert(reader.bounds, from: reader) == NSRect(x: 0, y: header, width: 800, height: 600 - header))
+        #expect(reader.webView.frame == reader.bounds)
+    }
 }
 
 /// Reader pressed while waiting for a load cancels the wait only on that tab.

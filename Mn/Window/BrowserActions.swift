@@ -747,7 +747,7 @@ extension BrowserWindowController: NSMenuItemValidation {
             return tab?.url != nil
         case #selector(translatePage(_:)):
             let tab = peek.isVisible ? peek.tab : tab
-            item.title = tab?.isTranslated == true ? String(localized: "Show Original", comment: "Menu bar item: shows the translated page as it was.")
+            item.title = tab.map(showsTranslated) == true ? String(localized: "Show Original", comment: "Menu bar item: shows the translated page as it was.")
                                                   : String(localized: "Translate Page", comment: "Menu bar item: translates the page.")
             return tab?.url != nil
         case #selector(toggleMute(_:)):

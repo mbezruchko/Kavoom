@@ -2513,6 +2513,9 @@ extension Tab: WKNavigationDelegate {
         }
         InspectorTheming.watch(webView)
         (webView as? BrowserWebView)?.pageCommitted()
+        // Back or Forward to a page you translated brings it back as it was left: untranslated again, so its language
+        // is read from its own words, the button is there to translate it, and a site you translated does it again.
+        PageTranslator.restoreLeftTranslated(in: webView)
         MeaningPages.committed(self)
         isLeavingPage = false
         // Page committed: no fallback needed.

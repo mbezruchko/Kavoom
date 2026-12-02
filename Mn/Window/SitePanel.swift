@@ -406,10 +406,14 @@ final class SitePanel: FloatingPanelView {
         // Always here, as in the menu, for when the offer went by or never came: a page that's already in your
         // language says so, and a translated one goes back to its original.
         let translate = String(localized: "Translate", comment: "Action in the site panel: translates the page.")
-        if controller != nil { specs.append(("translate",
-                      tab.isTranslated ? String(localized: "Original", comment: "Action in the site panel, under its icon: shows the translated page as it was.") : translate,
-                      tab.isTranslated ? String(localized: "Show Original", comment: "Tooltip of the Original action in the site panel.") : translate,
-                      tab.isTranslated, { [weak self] in self?.controller?.translatePage(); self?.close() })) }
+        if let controller {
+            // In Reader, for the article it shows.
+            let translated = controller.showsTranslated(tab)
+            specs.append(("translate",
+                          translated ? String(localized: "Original", comment: "Action in the site panel, under its icon: shows the translated page as it was.") : translate,
+                          translated ? String(localized: "Show Original", comment: "Tooltip of the Original action in the site panel.") : translate,
+                          translated, { [weak self] in self?.controller?.translatePage(); self?.close() }))
+        }
         if controller != nil, tab.isArticle || readerOn {
             specs.append(("doc.plaintext", String(localized: "Reader", comment: "Action in the site panel, under its icon: opens or closes Reader."),
                           readerOn ? String(localized: "Hide Reader", comment: "Tooltip of the Reader action in the site panel, while Reader is on.")
@@ -982,7 +986,7 @@ final class SitePanel: FloatingPanelView {
                 let asked = String(localized: "Only when you ask", comment: "Under Always translate <language> in the site panel's This Site group, while it's off: pages are translated only when asked.")
                 rows.append(.toggle(title, status: { $0 ? always : asked }, on: PageTranslator.translatesAlways(language)) { [weak self] on in
                     PageTranslator.setTranslatesAlways(on, language)
-                    if on, self?.tab.isTranslated == false { self?.controller?.translatePage() }
+                    if on, let self, self.controller?.showsTranslated(self.tab) == false { self.controller?.translatePage() }
                 })
             }
         }

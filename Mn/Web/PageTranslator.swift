@@ -494,6 +494,13 @@ enum PageTranslator {
         webView.runOwnScript(script("restore()"))
     }
 
+    /// A page that comes back as it was left (from WebKit's back-forward cache, or kept ahead by the tab) may still be
+    /// translated: it's put back as its site wrote it, as every page you go to arrives, so it matches its tab (which
+    /// took it as untranslated) and the Translate button. Nothing for a page that wasn't translated.
+    static func restoreLeftTranslated(in webView: WKWebView) {
+        webView.runOwnScript("document.documentElement?.hasAttribute('data-mn-translated') && window.__mnTranslate?.restore(); 0")
+    }
+
     private static func script(_ call: String) -> String { core + "\n__mnTranslate." + call + ";" }
 
     /// Lives in Mn's script world. Text nodes are kept in order, with their original text, so translations

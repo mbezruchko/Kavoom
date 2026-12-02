@@ -1286,6 +1286,13 @@ enum DebugBridge {
         case "pageshot": if let webView = controller.selectedWebView { PageScreenshot.debugCapture(webView, to: URL(fileURLWithPath: arg)) }
         case "reader": controller.toggleReader()
         case "translate": controller.translatePage()
+        // translatestate: the address's Translate button and what the tab knows of its page's language, in the debug log.
+        case "translatestate":
+            let button = controller.sidebar.address.translateButton
+            let tab = controller.tabManager.selectedTab
+            debugLog("translatestate button=\(button.isHidden ? "hidden" : "shown") selected=\(button.isSelected) tip=\(button.toolTip ?? "") "
+                     + "page=\(tab?.isTranslated == true ? "translated" : "original") foreign=\(tab?.foreignLanguage.map(PageTranslator.code(of:)) ?? "none") "
+                     + "shown=\(tab.map(controller.showsTranslated) == true ? "translated" : "original") reader=\(controller.isReaderOpen)")
         case "seltranslate":
             // seltranslate read|toggle|moved|magnify <x>|state: the Translate button beside the shown page's selection,
             // read as letting go of the mouse reads it; its card opened or closed as a click on it does; stepping aside

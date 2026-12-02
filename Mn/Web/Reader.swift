@@ -492,8 +492,11 @@ enum Reader {
 
 /// The reading surface shown over a page card. Its one control, Aa, sits quietly at the top right: there at the top
 /// of the article and whenever you scroll back up, out of the way while you read on.
-final class ReaderView: NSView {
+final class ReaderView: NSView, CardOverlay {
     let webView: WKWebView
+    /// Under the bar above the page: the top this tall is the bar's, on the article's paper; the article and Aa start
+    /// under it, so neither runs under the address.
+    var barInset: CGFloat = 0 { didSet { if barInset != oldValue { needsLayout = true } } }
     var onClose: (() -> Void)?
     var onOpenLink: ((URL) -> Void)?
     /// Shift-click: a look at the link in Peek, over the article. ⌘-click: a tab in the background.
@@ -510,10 +513,12 @@ final class ReaderView: NSView {
         webView = WKWebView(frame: .zero, configuration: Self.configuration(store: store))
 
         super.init(frame: .zero)
+        wantsLayer = true
         webView.setValue(false, forKey: "drawsBackground")
         addSubview(webView)
         addSubview(controls)
         controls.onChange = { [weak self] preferences in self?.apply(preferences) }
+        refreshPaper()
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -534,6 +539,27 @@ final class ReaderView: NSView {
         // The page's own scripts are off; this runs in Mn's world, so the change is instant.
         webView.runOwnScript(preferences.script)
         controls.theme = preferences.theme
+        refreshPaper()
+    }
+
+    /// The article's paper, under the bar too: the bar above it takes it as a page's own color, so its address and
+    /// buttons are inked for it (`onPaper`).
+    private(set) var paper = NSColor.clear
+    var onPaper: (() -> Void)?
+
+    private func refreshPaper() {
+        let theme = controls.theme
+        let hex = theme == .auto ? (effectiveAppearance.isDark ? Reader.Palette.dark : .light).paper : theme.palette.paper
+        let paper = Tokens.Color.hex(hex)
+        Tokens.Motion.withoutAnimation { layer?.backgroundColor = paper.cgColor }
+        guard paper != self.paper else { return }
+        self.paper = paper
+        onPaper?()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refreshPaper()
     }
 
     /// In the store of the page it reads, so the article's pictures are fetched as the page fetched them: one store
@@ -562,9 +588,10 @@ final class ReaderView: NSView {
 
     override func layout() {
         super.layout()
-        webView.frame = bounds
+        let inset = min(barInset, bounds.height)
+        webView.frame = NSRect(x: 0, y: inset, width: bounds.width, height: bounds.height - inset)
         let side = ReaderControls.side
-        controls.frame = NSRect(x: bounds.width - side - Tokens.Space.x4, y: Tokens.Space.x4, width: side, height: side)
+        controls.frame = NSRect(x: bounds.width - side - Tokens.Space.x4, y: inset + Tokens.Space.x4, width: side, height: side)
     }
 
     func show(_ article: Reader.Article, from url: URL, icon: NSImage? = nil) {
@@ -574,6 +601,7 @@ final class ReaderView: NSView {
         webView.loadHTMLString(Reader.html(for: article, preferences: preferences, icon: Reader.iconSource(icon)), baseURL: url)
         controls.preferences = preferences
         controls.theme = preferences.theme
+        refreshPaper()
     }
 
     override func keyDown(with event: NSEvent) {

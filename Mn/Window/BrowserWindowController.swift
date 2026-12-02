@@ -1698,10 +1698,11 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func paintTopBar() {
-        // Settings and Reader have no page color: the bar is the top of the card they're on.
-        let covered = reader != nil && readerCard === root.card || showsSettings
+        // Reader's paper is under the bar as a page's color is (`ReaderView.barInset`); Settings has none: the bar is
+        // the top of the card it's on.
+        if let reader, readerCard === root.card { return root.paintTopBar(reader.paper) }
         // The card's own word on its color: the page's, or the ground a page at a size of its own stands on.
-        root.paintTopBar(covered ? nil : root.card.barColor)
+        root.paintTopBar(showsSettings ? nil : root.card.barColor)
     }
 
     /// Where popovers that belong to the address bar (extension popups) open from: the address bar while the sidebar
@@ -2130,6 +2131,26 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     /// Apple's translation can wait on a prompt that never comes up, or not answer at all.
     private static let translationTimeout: TimeInterval = 45
 
+    /// The article Reader shows is in your language now (the page under it keeps its own state, `Tab.isTranslated`).
+    private var readerTranslated = false
+
+    /// What Translate works on for a tab: the article while Reader shows it, otherwise the page. Runs and their
+    /// planning go by this web view, so the article and the page under it translate apart.
+    private func translationTarget(for tab: Tab) -> WKWebView? {
+        if let reader, readerTab === tab { return reader.webView }
+        return tab.webView
+    }
+
+    private func isTranslated(_ webView: WKWebView, of tab: Tab) -> Bool {
+        webView === tab.webView ? tab.isTranslated : webView === reader?.webView && readerTranslated
+    }
+
+    /// Whether what's shown of a tab is translated: the article in Reader, otherwise the page. For the menus' and the
+    /// site panel's Translate or Show Original.
+    func showsTranslated(_ tab: Tab) -> Bool {
+        translationTarget(for: tab).map { isTranslated($0, of: tab) } ?? tab.isTranslated
+    }
+
     /// The page in view: the one peeked at while Peek is open, otherwise the tab you're on.
     private func translationInView(_ tab: Tab) -> Bool {
         PageTranslator.isInView(tab, selected: tabManager.selectedTab, peeked: peek.isVisible ? peek.tab : nil)
@@ -2168,12 +2189,12 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
                    }), duration: 6, closes: true, owner: tab, in: self)
     }
 
-    /// Translates the current tab or `chosen` (sidebar tab menu, page menu, Peek), or reverts it. Tabs translate
-    /// independently; toasts show only while the page is in view. `asked` is false for automatic translation, which
-    /// never opens macOS's download sheet (#231).
+    /// Translates the current tab or `chosen` (sidebar tab menu, page menu, Peek), or reverts it: the article while
+    /// Reader shows it, otherwise the page. Tabs translate independently; toasts show only while the page is in view.
+    /// `asked` is false for automatic translation, which never opens macOS's download sheet (#231).
     func translatePage(tab chosen: Tab? = nil, asked: Bool = true) {
-        guard let tab = chosen ?? tabManager.selectedTab, let webView = tab.webView else { return }
-        let key = ObjectIdentifier(tab)
+        guard let tab = chosen ?? tabManager.selectedTab, let webView = translationTarget(for: tab) else { return }
+        let key = ObjectIdentifier(webView)
         let site = ContentBlocker.site(of: tab.url)
         // Asked again while it's on its way, or once it's done: the page as it was.
         if let running = translations.run(for: key) {
@@ -2184,7 +2205,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             return
         }
         guard !planningTranslation.contains(key) else { return }
-        if tab.isTranslated {
+        if isTranslated(webView, of: tab) {
             showOriginal(tab, webView: webView, site: site)
             return
         }
@@ -2214,7 +2235,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
                 status.append(route.status)
             }
             let (groups, unsupported, offer) = PageTranslator.runnable(routed, status: status, asked: asked)
-            guard let self, tab.webView === webView, !tab.isClosed else { return }
+            guard let self, self.translationTarget(for: tab) === webView, !tab.isClosed else { return }
             // Language not installed: offer it so the user starts the download.
             if offer {
                 if self.translationInView(tab), let language = planned.first?.source { self.showTranslationOffer(tab, language: language) }
@@ -2229,15 +2250,20 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
                 }
                 return
             }
-            self.startTranslating(tab, webView: webView, pieces: text.pieces, groups: groups, into: target, site: site)
+            // The article translated in Reader leaves the site's next pages as they come.
+            self.startTranslating(tab, webView: webView, pieces: text.pieces, groups: groups, into: target, site: webView === tab.webView ? site : nil)
         }
     }
 
-    /// The page as it was, and its site no longer translated on its own.
+    /// The page as it was, and its site no longer translated on its own; or the article in Reader as it was.
     private func showOriginal(_ tab: Tab, webView: WKWebView, site: String?) {
         PageTranslator.restore(in: webView)
-        tab.isTranslated = false
-        if let site { translatedSites[site] = nil }
+        if webView === tab.webView {
+            tab.isTranslated = false
+            if let site { translatedSites[site] = nil }
+        } else if webView === reader?.webView {
+            readerTranslated = false
+        }
         updateTranslateButton()
     }
 
@@ -2260,10 +2286,12 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     }
 
     /// The address's Translate button for the page in view: there on a page in another language, on while it's shown
-    /// translated or on its way.
+    /// translated or on its way. In Reader, for the article.
     private func updateTranslateButton() {
         let tab = tabManager.selectedTab
-        let translated = tab.map { $0.isTranslated || translations.run(for: ObjectIdentifier($0)) != nil } ?? false
+        let translated = tab.map { tab in
+            showsTranslated(tab) || translationTarget(for: tab).map { translations.run(for: ObjectIdentifier($0)) != nil } == true
+        } ?? false
         let available = tab.map { $0.foreignLanguage != nil && PageTranslator.canTranslate($0) } ?? false
         sidebar.address.setTranslate(available: available, translated: translated)
     }
@@ -2271,15 +2299,18 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     private func startTranslating(_ tab: Tab, webView: WKWebView, pieces: [String], groups: [PageTranslator.Group],
                                   into target: Locale.Language, site: String?) {
         let run = PageTranslation(tab: tab, webView: webView, into: PageTranslator.name(of: target), site: site, source: groups.first?.source)
-        let key = ObjectIdentifier(tab)
+        let key = ObjectIdentifier(webView)
         guard translations.begin(run, for: key) else { return }
         root.overlay.addSubview(run.host.view)
         updateTranslateButton()
-        // Another page in the tab: that page isn't translated, and there's nothing to say.
-        run.token = tab.changed.observe { [weak self, weak run, weak tab] change in
-            guard change == .url, let self, let run, tab?.webView?.url != run.page else { return }
-            Toast.hide(for: run, in: self)
-            self.endTranslation(run, for: key)
+        // Another page in the tab: that page isn't translated, and there's nothing to say. (Reader closes for another
+        // page, and ends the article's translation with it.)
+        if webView === tab.webView {
+            run.token = tab.changed.observe { [weak self, weak run, weak tab] change in
+                guard change == .url, let self, let run, tab?.webView?.url != run.page else { return }
+                Toast.hide(for: run, in: self)
+                self.endTranslation(run, for: key)
+            }
         }
         watchTranslation(run, for: key)
         run.host.translate(webView, pieces: pieces, groups: groups, into: target, progress: { [weak self, weak run, weak tab] _ in
@@ -2287,19 +2318,20 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             self.watchTranslation(run, for: key)
             guard !run.started, let tab else { return }
             run.started = true
-            tab.isTranslated = true
+            if run.webView === tab.webView { tab.isTranslated = true } else if run.webView === self.reader?.webView { self.readerTranslated = true }
             if self.translationInView(tab) { self.showTranslated(run) }
         }, completion: { [weak self, weak run, weak tab] result in
             guard let self, let run, self.translations.isCurrent(run, for: key) else { return }
             self.endTranslation(run, for: key)
-            guard let tab, !tab.isClosed, tab.webView?.url == run.page else { return }
+            guard let tab, !tab.isClosed, let shown = run.webView, shown === tab.webView || shown === self.reader?.webView,
+                  shown.url == run.page else { return }
             if case .failure(let error) = result, error is TranslationHost.Cancelled { return }
             switch result {
             case .success:
                 if let site = run.site, let source = run.source { self.translatedSites[site] = source }
             case .failure:
-                // Half done is no use to read: the page goes back to how it was.
-                if let webView = tab.webView { self.showOriginal(tab, webView: webView, site: nil) }
+                // Half done is no use to read: the page (or the article) goes back to how it was.
+                self.showOriginal(tab, webView: shown, site: nil)
                 guard self.translationInView(tab) else { return }
                 self.showTranslationFailed(tab, from: groups.map(\.source), into: target)
             }
@@ -2463,6 +2495,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             guard self.tabManager.selectedTab === tab, self.reader == nil else { return }
             let view = ReaderView(store: webView.configuration.websiteDataStore)
             view.onClose = { [weak self] in self?.closeReader() }
+            view.onPaper = { [weak self] in self?.paintTopBar() }
             // The article's links are the page's, wherever they open.
             view.onOpenLink = { [weak self] link in self?.closeReader(); tab.load(link, by: .page) }
             view.onPeekLink = { [weak self] link in self?.open(link, disposition: .peek, opener: tab, by: .page) }
@@ -2495,11 +2528,26 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             self.paintTopBar()
             // An open Find follows the article in, and back out to the page.
             self.findBar.pageChanged()
+            // The article is read from the page as it was before any translation (`Reader.prepare`): a page shown
+            // translated, or on its way, has its article translated too. As asked: the page's translation was, and
+            // its languages are here (an automatic one only offers a language not yet downloaded).
+            self.readerTranslated = false
+            if tab.isTranslated || self.translations.run(for: ObjectIdentifier(webView)) != nil {
+                self.translatePage(tab: tab, asked: true)
+            }
+            self.updateTranslateButton()
         }
     }
 
     private func closeReader() {
         guard let view = reader else { return }
+        // The article's translation goes with it; the page under it is as it was.
+        let readerKey = ObjectIdentifier(view.webView)
+        if let run = translations.run(for: readerKey) {
+            Toast.hide(for: run, in: self)
+            endTranslation(run, for: readerKey)
+        }
+        readerTranslated = false
         reader = nil
         readerTab?.readerWebView = nil
         readerTab = nil
@@ -2514,6 +2562,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         }
         if let webView = tabManager.selectedTab?.webView { window?.makeFirstResponder(webView) }
         updateReaderButton()
+        updateTranslateButton()
         paintTopBar()
         findBar.pageChanged()
     }
