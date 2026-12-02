@@ -259,7 +259,8 @@ enum PageStyle {
             + #"<input id="\#(id)" type="search" placeholder="\#(placeholder)" aria-label="\#(placeholder)" autocomplete="off" autofocus></label>"#
     }
 
-    private static func color(_ color: NSColor, _ appearance: NSAppearance.Name) -> String {
+    /// A color as CSS, as it's drawn in `appearance`.
+    static func color(_ color: NSColor, _ appearance: NSAppearance.Name) -> String {
         var out = "transparent"
         NSAppearance(named: appearance)?.performAsCurrentDrawingAppearance {
             guard let c = color.usingColorSpace(.sRGB) else { return }
@@ -271,7 +272,8 @@ enum PageStyle {
 
     private static func px(_ value: CGFloat) -> String { "\(Int(value))px" }
 
-    private static func variables(theme: Brand.Theme) -> String {
+    /// The design's colors and sizes as CSS variables on `:root`, light and dark, without the shared parts.
+    static func variables(theme: Brand.Theme) -> String {
         typealias C = Tokens.Color
         let colors: [(String, NSColor)] = [
             ("accent", theme.accent), ("on-accent", theme.onAccent), ("mark", theme.mark),

@@ -4001,6 +4001,78 @@
         }
       }
     },
+    "json.items" : {
+      "comment" : "A folded list in JSON opened on its own: how many items are in it. {count} is the number; keep it as it is.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "{count} items"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{count} 项"
+          }
+        }
+      }
+    },
+    "json.items.one" : {
+      "comment" : "A folded list in JSON opened on its own: how many items are in it.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "1 item"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 项"
+          }
+        }
+      }
+    },
+    "json.keys" : {
+      "comment" : "A folded object in JSON opened on its own: how many keys are in it. {count} is the number; keep it as it is.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "{count} keys"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{count} 个键"
+          }
+        }
+      }
+    },
+    "json.keys.one" : {
+      "comment" : "A folded object in JSON opened on its own: how many keys are in it.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "1 key"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 个键"
+          }
+        }
+      }
+    },
     "Load pages ahead" : {
       "comment" : "A setting in Settings › Privacy: Kavoom loads the page a link goes to while the pointer rests on it, and the page of the address being typed.",
       "localizations" : {
@@ -4074,6 +4146,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已读取的页面：%lld"
+          }
+        }
+      }
+    },
+    "Parsed" : {
+      "comment" : "A choice over JSON opened on its own: show it as a tree you can fold.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已解析"
+          }
+        }
+      }
+    },
+    "Raw" : {
+      "comment" : "A choice over JSON opened on its own: show the text as it came.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原始"
           }
         }
       }

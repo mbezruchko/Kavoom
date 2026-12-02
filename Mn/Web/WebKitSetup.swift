@@ -89,7 +89,7 @@ enum WebKitSetup {
             configuration.webExtensionController = profile.extensions.controller
         }
         if configuration.userContentController.userScripts.isEmpty {
-            for script in PageScripts.all + Reader.scripts { configuration.userContentController.addUserScript(script) }
+            for script in PageScripts.all + Reader.scripts + [JSONViewer.script] { configuration.userContentController.addUserScript(script) }
             // Runs in its own world, invisible to the page.
             configuration.userContentController.add(PageMessages.shared, contentWorld: .defaultClient, name: "mnHover")
             configuration.userContentController.addUserScript(PasswordCapture.script)
