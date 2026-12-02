@@ -11,8 +11,11 @@ import Foundation
 ///     - https://example.com/article
 ///
 /// It comes over as Arc's sidebar does (`ArcImporter.importSidebar`): each space as a space here, its tabs pinned in
-/// their folders, and the Favorites as favorites. Importing it again merges, as Arc's does. It holds only links, so a
-/// page is named for its site until it's opened. Read off the main thread; nothing leaves the Mac.
+/// their folders, and its Favorites as favorites. Dia's spaces are its profiles, each with its own sign-ins and
+/// Favorites, so each comes over on a profile of its own, as Arc's profiles do: Dia's first into the profile chosen,
+/// every other one into the profile with its name, made if there's none. Importing it again merges, as Arc's does.
+/// It holds only links, so a page is named for its site until it's opened. Read off the main thread; nothing leaves
+/// the Mac.
 enum DiaExport {
     /// What an export lists, before any of it is made into spaces here.
     nonisolated struct Export: Sendable, Equatable {
@@ -31,9 +34,12 @@ enum DiaExport {
             var name: String
             var pages: [Page] = []
             var folders: [Folder] = []
+            /// Its own Favorites: in Dia each space (each profile) has its own.
+            var favorites: [Page] = []
         }
         var spaces: [Space] = []
-        var favorites: [Page] = []
+        /// Every space's Favorites, the first space's first.
+        var favorites: [Page] { spaces.flatMap(\.favorites) }
     }
 
     /// Whether a chosen file is read as one: a Markdown file.
@@ -81,10 +87,10 @@ enum DiaExport {
                 continue
             }
             guard let (url, title) = link(line) else { continue }
+            let s = space()
             if inFavorites {
-                export.favorites.append(Export.Page(url: url, title: title))
+                export.spaces[s].favorites.append(Export.Page(url: url, title: title))
             } else {
-                let s = space()
                 export.spaces[s].pages.append(Export.Page(url: url, title: title, folder: open.last?.index))
             }
         }
@@ -134,8 +140,11 @@ enum DiaExport {
         return (url, name.isEmpty ? host : name)
     }
 
-    /// The export as a sidebar to import: each space given a color not taken yet (by `used`, or one before it).
-    static func sidebar(_ export: Export, colors used: [SpaceColor] = []) -> ArcImporter.Sidebar {
+    /// The export as a sidebar to import: each space given a color not taken yet (by `used`, or one before it), with
+    /// its own Favorites. Every space but Dia's first is marked as a profile of its own, named after it, so it and its
+    /// Favorites come over on the profile with that name. Dia's first is `first`, the space with that name (Dia's
+    /// "Default" profile, when Dia is on this Mac), else the export's first space.
+    static func sidebar(_ export: Export, colors used: [SpaceColor] = [], first: String? = nil) -> ArcImporter.Sidebar {
         var taken = used
         let spaces = export.spaces.map { space in
             let color = SpaceColor.next(unused: taken)
@@ -160,7 +169,19 @@ enum DiaExport {
             if !folders.isEmpty { info.folders = folders }
             return info
         }
-        let favorites = export.favorites.map { Bookmark(url: $0.url, title: TabManager.bookmarkTitle($0.title, url: $0.url)) }
-        return ArcImporter.Sidebar(spaces: spaces, favorites: favorites)
+        var sidebar = ArcImporter.Sidebar(spaces: spaces)
+        let main = first.flatMap { name in export.spaces.firstIndex { $0.name.caseInsensitiveCompare(name) == .orderedSame } } ?? 0
+        var names: [String: String] = [:]
+        for (i, space) in export.spaces.enumerated() {
+            let favorites = space.favorites.map { Bookmark(url: $0.url, title: TabManager.bookmarkTitle($0.title, url: $0.url)) }
+            sidebar.favorites += favorites
+            // Its profile is known by its name: importing again finds the profile made for it then.
+            guard i != main else { continue }
+            names[space.name] = space.name
+            sidebar.profiles[spaces[i].id] = space.name
+            for favorite in favorites { sidebar.profiles[favorite.id] = space.name }
+        }
+        sidebar.names = names
+        return sidebar
     }
 }

@@ -34,11 +34,16 @@ nonisolated struct ImportBatch: Sendable {
         let name: String
         /// Its name in full ("Wang (a@example.com)"), which spaces made by earlier versions were named after.
         var display: String? = nil
+
+        /// The profile's own folder ("Profile 1"), the last part of `key`.
+        var folder: String { key.split(separator: "/").last.map(String.init) ?? key }
     }
 
     var logins: [Login] = []
     var bookmarks: [Bookmark] = []
     var history: [(URL, String, Int, Date)] = []
+    /// Ranges of `history` per browser profile folder ("Profile 1"), as `cookieProfiles`.
+    var historyProfiles: [String: [Range<Int>]] = [:]
     /// The sites you're signed in to there; held only until they're set into Mn's website data.
     var cookies: [SignInImporter.Cookie] = []
     /// Ranges of `cookies` per browser profile folder ("Profile 1"). Arc's follow its profile mapping.

@@ -334,7 +334,7 @@ enum ImportCoordinator {
     /// Imports from one source, reading off the main thread; macOS may prompt along the way (browser password access).
     /// `into` (default: the first profile) gets history, sign-ins, and the new spaces and favorites. Passwords go into
     /// the shared vault. From multi-profile Arc, `into` gets the default profile and the rest map by name
-    /// (`ArcImporter.importSidebar`).
+    /// (`ArcImporter.importSidebar`); from Dia, whose spaces are its profiles, the same (`diaProfiles`).
     static func run(_ source: Source, _ choice: Choice, primaryPassword: String = "", into target: Profile? = nil) async -> Summary {
         let choice = choice.intersection(source.offers)
         let profile = target ?? Profiles.shared.default
@@ -353,6 +353,7 @@ enum ImportCoordinator {
         }
         let reading = choice.reading
         let isArc: Bool = { if case .chromium(let b) = source.kind { return b.name == "Arc" } else { return false } }()
+        let dia: ChromiumImporter.Browser? = { if case .chromium(let b) = source.kind, b.name == "Dia" { return b } else { return nil } }()
 
         // Arc's spaces, pinned tabs, favorites, open tabs and history come through its own importer, which knows its
         // sidebar.
@@ -362,6 +363,17 @@ enum ImportCoordinator {
         var arcProfiles: [String: UUID] = [:]
         var held: Set<UUID> = []
         defer { for id in held { Profiles.shared.done(id) } }
+        // The profiles besides `profile` that part of it goes to, each held while written; ones mapped to `profile`
+        // merge with the rest, and deleted ones get nothing.
+        func holding(_ targets: [String: UUID]) -> [String: UUID] {
+            targets.filter { _, id in
+                guard id != profile.id else { return false }
+                guard !held.contains(id) else { return true }
+                guard Profiles.shared.hold(id) else { return false }
+                held.insert(id)
+                return true
+            }
+        }
         // Only the parts you chose, each on its own: the sidebar for spaces, Favorites (Arc's bookmarks) and open
         // tabs, history for history.
         if isArc {
@@ -377,14 +389,7 @@ enum ImportCoordinator {
                 // Without the sidebar, only profiles an earlier import created; none are created now.
                 arcProfiles = ArcImporter.knownProfiles()
             }
-            // Ones mapped to `profile` merge with the rest; deleted ones get nothing.
-            arcProfiles = arcProfiles.filter { _, id in
-                guard id != profile.id else { return false }
-                guard !held.contains(id) else { return true }
-                guard Profiles.shared.hold(id) else { return false }
-                held.insert(id)
-                return true
-            }
+            arcProfiles = holding(arcProfiles)
             if choice.contains(.history) {
                 let apart = arcProfiles
                 let read = await Task.detached(priority: .userInitiated) { () -> Swift.Result<[UUID?: [(URL, String, Int, Date)]], Error> in
@@ -435,20 +440,25 @@ enum ImportCoordinator {
         }.value
 
         summary.problems += batch.problems
+        // Browser profile folders whose bookmarks, history and sign-ins go to a profile of their own: Arc's, and Dia's.
+        var apart = isArc ? arcProfiles : [:]
+        if let dia { apart = holding(diaProfiles(dia, batch: batch, create: choice.contains(.bookmarks))) }
         if choice.contains(.passwords) { await savePasswords(batch.logins, into: &summary) }
         if choice.contains(.bookmarks), !batch.bookmarks.isEmpty {
-            let added = addBookmarks(batch.bookmarks, from: source.name, into: profile.id)
+            let added = addBookmarks(batch.bookmarks, from: source.name, into: profile.id, apart: apart)
             summary.bookmarks += added.bookmarks
             summary.spaces += added.spaces
         }
         if choice.contains(.history), !batch.history.isEmpty {
             // Only pages new here count: the same browser again brings nothing new, and says so.
-            summary.history += profile.history.importVisits(batch.history)
+            for (target, visits) in grouped(batch.history, by: batch.historyProfiles, apart: apart, into: profile.id) {
+                summary.history += Profiles.shared.profile(target).history.importVisits(visits)
+            }
         }
         // Only ever a profile's own store: private windows each have their own, which nothing imported reaches.
         if choice.contains(.signIns) {
             var applied = SignInImporter.Applied()
-            for (target, cookies) in cookieGroups(batch, apart: isArc ? arcProfiles : [:], into: profile.id) {
+            for (target, cookies) in cookieGroups(batch, apart: apart, into: profile.id) {
                 let one = await SignInImporter.apply(cookies, to: Profiles.shared.profile(target).store.httpCookieStore)
                 applied.sites += one.sites
                 applied.cookies += one.cookies
@@ -468,13 +478,20 @@ enum ImportCoordinator {
     /// over.
     private static func importDia(_ url: URL, _ choice: Choice, into profile: Profile, _ summary: inout Summary) async {
         guard choice.contains(.bookmarks) else { return }
-        guard let export = await Task.detached(priority: .userInitiated, operation: { DiaExport.read(url) }).value else {
+        // Which of its spaces is Dia's first profile, the one that goes into `profile`: known from Dia's own folder
+        // when it's on this Mac, as the import from there knows it.
+        let read = await Task.detached(priority: .userInitiated) { () -> (DiaExport.Export?, String?) in
+            let labels = ChromiumImporter.browsers.first { $0.name == "Dia" }.map { ChromiumImporter.profileLabels(of: $0) } ?? []
+            let first = diaFirst(labels.map(\.folder)).flatMap { folder in labels.first { $0.folder == folder }?.label }
+            return (DiaExport.read(url), first)
+        }.value
+        guard let export = read.0 else {
             summary.problems.append(ImportProblem(message: String(localized: "Kavoom found no pages in \(url.lastPathComponent). Choose the .md file Dia exported.",
                                                                   comment: "Problem in the Import window, when a chosen Markdown file lists no pages. The placeholder is the file's name; Dia is a browser's name."),
                                                   fix: .none))
             return
         }
-        let sidebar = DiaExport.sidebar(export, colors: Library.shared.spaces.map(\.color))
+        let sidebar = DiaExport.sidebar(export, colors: Library.shared.spaces.map(\.color), first: read.1)
         let result = ArcImporter.importSidebar(sidebar, into: profile.id, parts: [.spaces, .favorites], from: "Dia").result
         summary.spaces += result.spaces
         summary.bookmarks += result.bookmarks
@@ -487,19 +504,64 @@ enum ImportCoordinator {
 
     /// Imported sign-ins per target profile: folders in `apart` to their own, the rest to `into`, which comes first.
     static func cookieGroups(_ batch: ImportBatch, apart: [String: UUID], into: UUID) -> [(profile: UUID, cookies: [SignInImporter.Cookie])] {
-        guard !batch.cookies.isEmpty else { return [] }
-        var targets = [UUID](repeating: into, count: batch.cookies.count)
-        for (folder, ranges) in batch.cookieProfiles {
+        grouped(batch.cookies, by: batch.cookieProfiles, apart: apart, into: into).map { ($0.profile, $0.items) }
+    }
+
+    /// `items` per target profile, by the browser profile folder each came from (`ranges`): folders in `apart` to
+    /// their own, the rest to `into`, which comes first.
+    static func grouped<T>(_ items: [T], by ranges: [String: [Range<Int>]], apart: [String: UUID], into: UUID) -> [(profile: UUID, items: [T])] {
+        guard !items.isEmpty else { return [] }
+        var targets = [UUID](repeating: into, count: items.count)
+        for (folder, ranges) in ranges {
             guard let id = apart[folder] else { continue }
             for range in ranges { for i in range where i < targets.count { targets[i] = id } }
         }
         var order: [UUID] = [into]
-        var groups: [UUID: [SignInImporter.Cookie]] = [:]
-        for (cookie, id) in zip(batch.cookies, targets) {
+        var groups: [UUID: [T]] = [:]
+        for (item, id) in zip(items, targets) {
             if !order.contains(id) { order.append(id) }
-            groups[id, default: []].append(cookie)
+            groups[id, default: []].append(item)
         }
         return order.compactMap { id in groups[id].map { (id, $0) } }
+    }
+
+    /// Dia's spaces are its profiles, each signed in on its own, so each comes over on a profile of its own, as Arc's
+    /// do: by folder ("Profile 1"), the profile here with its name, or with `create`, one made for it. One is made
+    /// only for a profile with bookmarks to bring, which make its space: none is left standing empty. Dia's first
+    /// (`diaFirst`) isn't listed: it goes where the import goes, as everything does when Dia has one profile.
+    static func diaProfiles(_ dia: ChromiumImporter.Browser, batch: ImportBatch, create: Bool) -> [String: UUID] {
+        let library = Library.shared
+        let withBookmarks = Set(batch.bookmarks.compactMap { $0.from?.folder })
+        let bringing = withBookmarks.union(batch.cookieProfiles.keys).union(batch.historyProfiles.keys)
+        let make: ((String) -> UUID)? = create ? { name in
+            library.addProfile(name: name, color: SpaceColor.next(unused: library.profiles.map { library.color(of: $0) })).id
+        } : nil
+        return diaTargets(ChromiumImporter.profileLabels(of: dia).map { (folder: $0.folder, name: $0.label) }, bringing: bringing,
+                          withBookmarks: withBookmarks, profiles: library.profiles, make: make)
+    }
+
+    /// `diaProfiles` for Dia's profiles `labels` (folder and name, in Dia's order), of which `bringing` have something
+    /// to bring and `withBookmarks` bookmarks; `make` makes a profile with a name (nil: none is made).
+    static func diaTargets(_ labels: [(folder: String, name: String)], bringing: Set<String>, withBookmarks: Set<String>,
+                           profiles: [ProfileInfo], make: ((String) -> UUID)?) -> [String: UUID] {
+        let first = diaFirst(labels.map(\.folder))
+        var targets: [String: UUID] = [:]
+        var made: [ProfileInfo] = []
+        for (folder, name) in labels where folder != first && bringing.contains(folder) {
+            if let here = ArcImporter.profile(named: name, in: profiles + made) {
+                targets[folder] = here.id
+            } else if let make, withBookmarks.contains(folder) {
+                let id = make(name)
+                made.append(ProfileInfo(id: id, name: name))
+                targets[folder] = id
+            }
+        }
+        return targets
+    }
+
+    /// The folder of Dia's first profile: "Default", as Chromium names the first one made, else the first it lists.
+    nonisolated static func diaFirst(_ folders: [String]) -> String? {
+        folders.contains("Default") ? "Default" : folders.first
     }
 
     /// New logins are saved. A login already here is replaced only when the imported password is known to be
@@ -575,21 +637,23 @@ enum ImportCoordinator {
 
     /// Bookmarks go into a space of their own, so nothing already here gets crowded: "From Chrome", or with a browser
     /// of several profiles one space for each, named after it ("Work"). Spaces made for them are on the profile the
-    /// import goes into. How many bookmarks came over, and how many spaces were made for them.
-    private static func addBookmarks(_ bookmarks: [ImportBatch.Bookmark], from name: String, into profile: UUID) -> (bookmarks: Int, spaces: Int) {
+    /// import goes into, or for a browser profile in `apart` (by folder), on its own. How many bookmarks came over,
+    /// and how many spaces were made for them.
+    private static func addBookmarks(_ bookmarks: [ImportBatch.Bookmark], from name: String, into profile: UUID,
+                                     apart: [String: UUID] = [:]) -> (bookmarks: Int, spaces: Int) {
         let library = Library.shared
         let starter = pristineStarter()
         var count = 0, made = 0
         defer { if made > 0 { starter.forEach { if library.spaces.count > 1 { library.removeSpace($0.id) } } } }
         // The starter that gives way takes no name from the new ones ("Personal" made "From Chrome (Personal)").
         let others = library.spaces.filter { space in !starter.contains { $0.id == space.id } }
-        for part in plan(bookmarks, source: name, in: others, on: profile, profileOf: library.profileID(ofSpace:)) {
+        for part in plan(bookmarks, source: name, in: others, on: profile, apart: apart, profileOf: library.profileID(ofSpace:)) {
             let space: SpaceInfo
             if let existing = part.space {
                 space = existing
             } else {
                 guard !part.new.isEmpty else { continue }
-                space = library.addSpace(name: part.name, profile: profile)
+                space = library.addSpace(name: part.name, profile: part.from.flatMap { apart[$0.folder] } ?? profile)
                 made += 1
             }
             // Its profile noted on it, also on a space an earlier version made: the next import finds it by that.
@@ -617,8 +681,10 @@ enum ImportCoordinator {
     }
 
     /// Where an import's bookmarks go, one part for each browser profile they came from, in the order the browser
-    /// lists them: the space (nil: one to make, with `name`) and the pages it doesn't have yet.
+    /// lists them: the space (nil: one to make, with `name`) and the pages it doesn't have yet. Each part's space is
+    /// on `target`, or for a browser profile in `apart` (by folder), on that one's.
     static func plan(_ bookmarks: [ImportBatch.Bookmark], source: String, in spaces: [SpaceInfo], on target: UUID,
+                     apart: [String: UUID] = [:],
                      profileOf: (UUID) -> UUID) -> [(from: ImportBatch.BrowserProfile?, space: SpaceInfo?, name: String, new: [ImportBatch.Bookmark])] {
         var order: [ImportBatch.BrowserProfile?] = []
         var groups: [ImportBatch.BrowserProfile?: [ImportBatch.Bookmark]] = [:]
@@ -628,7 +694,7 @@ enum ImportCoordinator {
         }
         var names = spaces
         return order.map { from in
-            let place = placement(for: from, source: source, in: names, on: target, profileOf: profileOf)
+            let place = placement(for: from, source: source, in: names, on: from.flatMap { apart[$0.folder] } ?? target, profileOf: profileOf)
             // A name given to one profile's new space isn't given to the next ("Wang" twice).
             if place.space == nil { names.append(SpaceInfo(name: place.name, color: .sky)) }
             return (from, place.space, place.name, merged(groups[from] ?? [], into: place.space))

@@ -612,6 +612,67 @@ struct DiaExportTests {
         #expect(sidebar.spaces[1].folders == nil)
     }
 
+    /// Each space keeps its own Favorites: in Dia, each is a profile with its own.
+    @Test func eachSpaceKeepsItsOwnFavorites() throws {
+        let export = try #require(DiaExport.parse(Self.sample + "\n## Favorites\n- https://home.example.com/", name: "Export"))
+        #expect(export.spaces.map { $0.favorites.map { $0.url.host() } } == [["mail.example.com", "calendar.example.com"], ["home.example.com"]])
+        #expect(export.favorites.count == 3)
+    }
+
+    /// Dia's first space comes over on the profile chosen; every other one, with its Favorites, on a profile of its
+    /// own named after it.
+    @Test func everySpaceButTheFirstIsAProfileOfItsOwn() throws {
+        let export = try #require(DiaExport.parse(Self.sample + "\n## Favorites\n- https://home.example.com/", name: "Export"))
+        let sidebar = DiaExport.sidebar(export)
+        #expect(sidebar.profilesInUse == ["Home"])
+        #expect(sidebar.names == ["Home": "Home"])
+        #expect(sidebar.profile(of: sidebar.spaces[0].id) == nil)
+        #expect(sidebar.profile(of: sidebar.spaces[1].id) == "Home")
+        #expect(sidebar.favoriteGroups.map(\.profile) == [nil, "Home"])
+        #expect(sidebar.favoriteGroups.map { $0.favorites.map { $0.url.host() } } == [["mail.example.com", "calendar.example.com"], ["home.example.com"]])
+        // Dia's first profile known by name (from Dia's own folder): that space is the one that isn't apart.
+        let named = DiaExport.sidebar(export, first: "HOME")
+        #expect(named.profilesInUse == ["Work"])
+        #expect(named.profile(of: named.spaces[1].id) == nil)
+        // A name that isn't there: the first space, as before.
+        #expect(DiaExport.sidebar(export, first: "Gone").profilesInUse == ["Home"])
+        // One space: no profile of its own.
+        let one = try #require(DiaExport.parse("# Work\n## Favorites\n- https://mail.example.com/\n## Tabs\n- https://example.com/", name: "Export"))
+        #expect(DiaExport.sidebar(one).profilesInUse.isEmpty)
+    }
+
+    /// From Dia's folder, each profile but its first goes to the profile here with its name, or one made for it when
+    /// it brings bookmarks (a space): one bringing only sign-ins or history isn't made a profile that stands empty.
+    @Test func diaProfilesGoToProfilesOfTheirName() {
+        let labels: [(folder: String, name: String)] = [("Profile 1", "PERSONAL"), ("Default", "SWIFT"), ("Profile 2", "SETI"), ("Profile 3", "Timaci"), ("Profile 4", "Old")]
+        let seti = ProfileInfo(id: UUID(), name: "Seti")
+        let profiles = [ProfileInfo(id: Profile.defaultID), seti]
+        var made: [String] = []
+        let ids = [UUID(), UUID()]
+        let targets = ImportCoordinator.diaTargets(labels, bringing: ["Default", "Profile 1", "Profile 2", "Profile 3"],
+                                                   withBookmarks: ["Default", "Profile 1", "Profile 2"], profiles: profiles,
+                                                   make: { made.append($0); return ids[made.count - 1] })
+        #expect(made == ["PERSONAL"])
+        #expect(targets == ["Profile 1": ids[0], "Profile 2": seti.id])
+        // Without making any: only the ones there already.
+        let found = ImportCoordinator.diaTargets(labels, bringing: ["Profile 1", "Profile 2"], withBookmarks: ["Profile 1", "Profile 2"],
+                                                 profiles: profiles, make: nil)
+        #expect(found == ["Profile 2": seti.id])
+        #expect(ImportCoordinator.diaFirst(["Profile 1", "Default"]) == "Default")
+        #expect(ImportCoordinator.diaFirst(["Profile 2", "Profile 3"]) == "Profile 2")
+        #expect(ImportCoordinator.diaFirst([]) == nil)
+    }
+
+    /// History follows its browser profile, as sign-ins do.
+    @Test func historyFollowsItsProfile() {
+        let page = { (n: Int) in (URL(string: "https://example.com/\(n)")!, "Page", 1, Date()) }
+        let into = UUID(), work = UUID()
+        let groups = ImportCoordinator.grouped([page(0), page(1), page(2)], by: ["Default": [0..<2], "Profile 1": [2..<3]],
+                                               apart: ["Profile 1": work], into: into)
+        #expect(groups.map(\.profile) == [into, work])
+        #expect(groups.map { $0.items.map { $0.0.lastPathComponent } } == [["0", "1"], ["2"]])
+    }
+
     /// A picked Markdown file is read as Dia's export and offers its bookmarks; Choose File… takes one.
     @Test func aMarkdownFileIsOffered() {
         let file = ImportCoordinator.fileSource(URL(fileURLWithPath: "/tmp/Dia Data Export.md"))

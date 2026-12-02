@@ -147,8 +147,10 @@ enum ArcImporter {
     static func profiles(for sidebar: Sidebar, create: Bool) -> [String: UUID] {
         let inUse = sidebar.profilesInUse
         guard !inUse.isEmpty else { return [:] }
-        let arc = ChromiumImporter.browsers.first { $0.name == "Arc" }
-        let names = arc.map { Dictionary(ChromiumImporter.profileNames(of: $0).map { ($0.folder, $0.name) }, uniquingKeysWith: { a, _ in a }) } ?? [:]
+        let names = sidebar.names ?? {
+            let arc = ChromiumImporter.browsers.first { $0.name == "Arc" }
+            return arc.map { Dictionary(ChromiumImporter.profileNames(of: $0).map { ($0.folder, $0.name) }, uniquingKeysWith: { a, _ in a }) } ?? [:]
+        }()
         var targets: [String: UUID] = [:]
         for folder in inUse {
             let name = profileName(folder, names: names)
@@ -281,6 +283,8 @@ enum ArcImporter {
         var openTabs: [UUID: [OpenTab]] = [:]
         /// Arc profile folder per local id, for spaces and favorites not on Arc's default profile.
         var profiles: [UUID: String] = [:]
+        /// The name each of `profiles` comes over as, by folder; nil: Arc's own, from its Local State.
+        var names: [String: String]? = nil
 
         /// Folders of Arc profiles with spaces, in first-space order, when spaces span several; empty otherwise.
         var profilesInUse: [String] {

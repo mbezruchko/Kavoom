@@ -29,9 +29,9 @@ struct ChromeProfilesImportTests {
 
     /// Where the bookmarks of `browser` go among `spaces`, every space on the first profile unless `profiles` says.
     static func plan(_ browser: ChromiumImporter.Browser, in root: URL, spaces: [SpaceInfo], profiles: [UUID: UUID] = [:],
-                     on target: UUID = Profile.defaultID) -> [(from: ImportBatch.BrowserProfile?, space: SpaceInfo?, name: String, new: [ImportBatch.Bookmark])] {
+                     on target: UUID = Profile.defaultID, apart: [String: UUID] = [:]) -> [(from: ImportBatch.BrowserProfile?, space: SpaceInfo?, name: String, new: [ImportBatch.Bookmark])] {
         let batch = ChromiumImporter.read(browser, [.bookmarks], in: root)
-        return ImportCoordinator.plan(batch.bookmarks, source: browser.name, in: spaces, on: target,
+        return ImportCoordinator.plan(batch.bookmarks, source: browser.name, in: spaces, on: target, apart: apart,
                                       profileOf: { profiles[$0] ?? Profile.defaultID })
     }
 
@@ -83,6 +83,22 @@ struct ChromeProfilesImportTests {
         #expect(after.map(\.name) == ["Personal Space", "Personal", "Work"])
         // The space you were in gets none of it.
         #expect(after[0].bookmarks.isEmpty)
+    }
+
+    /// A browser profile kept apart on a profile of its own (Dia's): its space is looked for there, and the rest of
+    /// the import's on the profile it goes into.
+    @Test func aProfileKeptApartFindsItsSpaceOnItsOwnProfile() throws {
+        let root = try Self.makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let work = UUID()
+        var made = SpaceInfo(name: "Work", color: .rose)
+        made.importedFrom = "Google/Chrome/Profile 1"
+        let apart = Self.plan(Self.chrome, in: root, spaces: [Self.current, made], profiles: [made.id: work], apart: ["Profile 1": work])
+        #expect(apart.map(\.space?.id) == [nil, made.id])
+        #expect(apart.last?.new.count == 3)
+        // Not kept apart, the same space on another profile is no place for them.
+        let together = Self.plan(Self.chrome, in: root, spaces: [Self.current, made], profiles: [made.id: work])
+        #expect(together.allSatisfy { $0.space == nil })
     }
 
     /// One profile chosen ("Chrome (Work)"): only its space, named the same.

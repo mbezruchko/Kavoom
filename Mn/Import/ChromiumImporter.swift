@@ -227,7 +227,11 @@ nonisolated enum ChromiumImporter {
             }
         }
         if choice.contains(.history) {
-            for profile in profiles { batch.history += history(at: profile.appendingPathComponent("History")) }
+            for profile in profiles {
+                let read = history(at: profile.appendingPathComponent("History"))
+                batch.historyProfiles[profile.lastPathComponent, default: []].append(batch.history.count..<batch.history.count + read.count)
+                batch.history += read
+            }
         }
         return batch
     }
