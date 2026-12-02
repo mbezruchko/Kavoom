@@ -58,7 +58,12 @@ night (`SpaceColor`, `Tokens.Frame`).
   ends of a gradient, bare and under the washes) in each mode, and only a mode that would miss AA falls back to the
   plain near-black or near-white.
 - **Switching spaces** cross-fades the frame's color, gradient and grain together (`Motion.large`, eased out); from the keyboard too, since the
-  layout of the window should move so you see where you went.
+  layout of the window should move so you see where you went. Swiping between spaces over the sidebar, only the
+  space's look follows the fingers (the lists, the sidebar's and the frame's colors); the page, its address and a
+  mini player's card stay as they are, and the page changes once the switch lands, as from the space's dot
+  (`PageCardView.slideSpaces`): the page leaving fades off the new one over at least `large`, soft at both ends
+  (after a swipe the switch lands in `state`, and a page gone in half of that struck the eye). Called off, the page never moved. A picture of the other space's page following the
+  fingers cost the swipe frames on a 5K display, and the page under them never needs to move.
 - Everything on the frame derives from the color (`Tokens.Chrome`): washes of white over it, so in any space, on a
   gradient or see-through, each fill is a lighter step of that same color.
 
@@ -84,7 +89,7 @@ line around them; the tab you're on is a light card of the color (`Chrome.card`,
 with an edge only just there and a shadow-sm, seen at a glance on any color. Hover is a gentler wash (`Chrome.hover`).
 No bevels, no puffy shadows, no boxes.
 
-No glass gimmicks, and never the desktop: a window you can see through had the window server blend all of it over what's behind on every frame, which halved scrolling on a 5K display. A space's See-through is glass over the page instead: the sidebar that slides out over the page (solid at none, then glass, thinning to 30% by day and 35% at night at the most, `Frame.floatingCover`) and the floating panels. Liquid Glass where the Mac has it, or the frosting when the space chose Frosted. The bar above the page stays the page's color: glass there (the page scrolling under it, as under Safari's toolbar) cost frames and, filled in the page's color while scrolled, looked the same. A see-through space's frame stays solid, its color moved toward frosted gray as far as it saw through (`SpaceInfo.glassOffFrost`), so it keeps the tone it had as glass. Those are the only blurs (brand moments keep their `GlassSurface`, under Materials). With Reduce Transparency, or Low Power Mode, the sliding sidebar is the space's solid color.
+No glass gimmicks, and never the desktop: a window you can see through had the window server blend all of it over what's behind on every frame, which halved scrolling on a 5K display. A space's See-through is glass over the page instead: the sidebar that slides out over the page and the floating panels (solid at none). Over the glass the space's color thins evenly along See-through, from solid to as thin as the words allow on that page (`ClearGlass`). The glass isn't a space's choice: the floating panels (menus, toasts, Site Controls, the space editor, the Desk) are Liquid Glass of the regular kind wherever the Mac has it, blurring what's behind so a page's words and pictures never fight the panel's own, the space's color over it never thinner than `ClearGlass.panelLeast` (30%) however see-through the space (the guided tour's card alone keeps the clear kind); the slid-out sidebar is always the frosting, as see-through, only blurring what shows (clear glass there, recomposing the page under it on every frame, cost the sidebar its smoothness). Mid-swipe between spaces, the sidebar's color lies as thick as it would over the two spaces' pages, as far as the fingers have come (`SidebarContainer.pageUnder`): over the page still on screen, a light one, a see-through space coming showed nearly solid. The panels' glass holds on battery and gives way to the frosting only in Low Power Mode (`PowerSaving`). The bar above the page stays the page's color: glass there (the page scrolling under it, as under Safari's toolbar) cost frames and, filled in the page's color while scrolled, looked the same. A see-through space's frame stays solid, its color moved toward frosted gray as far as it saw through (`SpaceInfo.glassOffFrost`), so it keeps the tone it had as glass. Those are the only blurs (brand moments keep their `GlassSurface`, under Materials). With Reduce Transparency, or Low Power Mode, the sliding sidebar is the space's solid color.
 
 ## Size scale
 
@@ -259,7 +264,11 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
 
 - Ease out for anything entering or answering, never ease in: it starts slow, right when you're looking.
 - Custom curves, not the system's ease: the built-in ones are too weak.
-- Under 300ms: `large` is the ceiling, and most things are shorter.
+- Under 300ms: `large` is the ceiling, and most things are shorter. One change outlasts it, because it's light, not
+  motion: switching spaces between a light page and a dark one, the page leaving fades off the new one longer the
+  further apart they are in lightness (CIE L*), up to `spaceLightFade` (450ms) from black to white, soft at both
+  ends, so the light never strikes the eye (`PageCardView.SpacePeek.lightGap`). Pages alike in light change in
+  `large`. A switch begun before the light has settled lets it finish rather than jump (`carryLight`).
 - Exits are quicker than entrances.
 - Animate from where it came from: a popover grows out of its control, never from its middle or from nothing.
 - What you do many times an hour, from the keyboard most of all, is instant or nearly so.
@@ -427,6 +436,11 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
 - **Pane header** (split view): on the page card, 30 tall: back, forward and reload, the address centered in a small
   field, and the split's own buttons. Everything in it is its own pane's page: its buttons act on it, its loading
   line and reload state follow it, and clicking its address focuses that pane and opens the address bar over it.
+  Focus follows the pointer (`PaneHoverFocus`): the pane it comes into and rests on, slow there for
+  `Motion.paneFocusDelay` (150ms), becomes the one you're in, as a click would make it, so a pointer crossing a pane
+  on its way elsewhere changes nothing. Coming into a pane counts, not moving about inside one, and never with a
+  button held, something open over the page (a menu, a panel, the command bar, find), or a field of Mn's own taking
+  the keys; a press or a key while it waits calls it off.
   A tile group's panes (#160) have no swap or layout buttons: their places are where they were dropped. Its ink is
   light or dark by contrast with its page's color, as the bar above the page's is (`PaneHeaderView.ground`).
   Pressed and moved 4pt, the strip picks its pane up (`PaneDrag`), as every drag goes: the pane stays faint, a small
@@ -532,9 +546,10 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   wide to 80% of the screen, its longer side kept for the next video; `Radius.panel` (the page clipped to it
   with `clipsToBounds`, which a web view's layers obey), the floating layer's hairline and the window's own shadow, first
   12pt into the page area's bottom right. It shows up in its corner as a panel does (`Motion.present` from that corner; a fade with Reduce Motion), never
-  travelling from where the video was, and fades as it closes. Leaving the tab by switching spaces, the page still
-  goes with the switch: the mini player takes the live page, so the page card keeps the window server's picture of it,
-  video and all (`PageCardView.keepPicture`), and that steps away as the page would have. Going back to the tab, the
+  travelling from where the video was, and fades as it closes. Leaving the tab by switching spaces, the page goes
+  with the switch live, video and all, and the mini player takes it once the switch has landed
+  (`PageCardView.afterSwitch`): its own window and WebKit moving the page into it take tens of milliseconds, which
+  would hold the switch still as it starts. Going back to the tab, the
   card holds still on its last picture and fades in its corner, while the video plays on in its page: the page is
   made whole and scrolled back before it moves (sent ahead, so it's done by its first drawing there), and stays out
   of sight until WebKit has shown it drawn there (`PageCardView.cover`), over its picture with the card's
@@ -783,8 +798,9 @@ The floating panels (Downloads, Site Controls, the address bar opened over the p
   it stays out, past 60% of the row and the row goes. A click on the row or anywhere else puts it back.
 - **The address bar over the page** is the same sheet: the address in large light type, suggestions as plain rows
   below, the chosen row a soft wash, no dark slab.
-- **Toasts** are Liquid Glass whatever the space's See-through (the popover material before macOS 26, solid with
-  Reduce Transparency or Increase Contrast). A translated page's says only the language it's in now ("Translated
+- **Toasts** are plain panels in their space's look, as the menus are: solid in a solid space, and in a see-through
+  one the panels' glass at its See-through and Tint (solid with Reduce Transparency or Increase Contrast).
+  A translated page's says only the language it's in now ("Translated
   to English") with Show Original, for 3s, once its first words are in it.
 
 One box is left: Site Controls' Dark page choice is still a dropdown.

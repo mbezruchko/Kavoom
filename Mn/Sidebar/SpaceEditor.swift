@@ -1227,8 +1227,6 @@ final class SpaceLookEditor: NSView {
     /// Gradient, see-through and grain: there when you want them, folded away until then.
     private let effects = DisclosureRow(title: String(localized: "Effects", comment: "A folding section of the space editor: gradient, see-through and grain."))
     private var showsEffects = false
-    /// Whether the Frosted or Clear row is out (a see-through space with Effects open).
-    private var showsGlass = false
     private let shadeLabel = SpaceLookEditor.rowLabel(String(localized: "Shade", comment: "A slider in the space editor: how light or deep the color is."))
     private let shadeSlider = LookSlider(.shade)
     private let clearLabel = SpaceLookEditor.rowLabel(String(localized: "See-through", comment: "A slider in the space editor: how much of the page shows through the glass over it (the sidebar slid out over it, panels)."))
@@ -1238,10 +1236,6 @@ final class SpaceLookEditor: NSView {
     private let tintSlider = LookSlider(.tint)
     /// Whether the Tint row is out (a see-through space with Effects open).
     private var showsTint = false
-    /// Frosted or clear glass, for a see-through space.
-    private let glassLabel = SpaceLookEditor.rowLabel(String(localized: "Glass", comment: "A row in the space editor's Effects, for a see-through space: clear or frosted glass."))
-    private let glassSwitch = SlidingSwitch([.text(String(localized: "glass.clear", defaultValue: "Clear", comment: "In the space editor, for a see-through space: clear glass, the desktop sharp behind it. Not the sidebar's Clear button.")),
-                                                 .text(String(localized: "Frosted", comment: "In the space editor, for a see-through space: frosted glass, the desktop blurred behind it."))])
     private let grainLabel = SpaceLookEditor.rowLabel(String(localized: "Grain", comment: "A slider in the space editor: how much film grain the color has."))
     private let grainSlider = LookSlider(.grain)
     /// The color the space was made with, which `defaultSwatch` goes back to.
@@ -1273,7 +1267,7 @@ final class SpaceLookEditor: NSView {
         defaultSwatch = LookSwatch(look: .curated(defaultColor), name: String(localized: "Use Default Colors", comment: "Item in a space's context menu, and tooltip of the first swatch in the space editor: puts back the colors the space had when it was made."))
         super.init(frame: .zero)
         if draft.brightness == nil { draft.brightness = Self.startingDepth(space, dark: dark) }
-        let views: [NSView] = [wheel, colorsLabel, addSlot, dial, shadeLabel, shadeSlider, clearLabel, clearSlider, tintLabel, tintSlider, glassLabel, glassSwitch, grainLabel, grainSlider, effects]
+        let views: [NSView] = [wheel, colorsLabel, addSlot, dial, shadeLabel, shadeSlider, clearLabel, clearSlider, tintLabel, tintSlider, grainLabel, grainSlider, effects]
         showsEffects = space.hue2 != nil || space.isSeeThrough || (space.grain ?? 0) > 0.01
         (tiles + views + chips).forEach { addSubview($0) }
 
@@ -1336,11 +1330,6 @@ final class SpaceLookEditor: NSView {
             // The middle is no choice at all: the glass as it always was.
             self.draft.glassTint = abs(value - GlassTint.standard) < 0.005 ? nil : value
             self.changed(final: final, animated: false)
-        }
-        glassSwitch.onChange = { [weak self] index in
-            guard let self else { return }
-            self.draft.clearGlass = index == 0 ? nil : false
-            self.changed(final: true, animated: false)
         }
         grainSlider.onChange = { [weak self] grain, final in
             guard let self else { return }
@@ -1509,8 +1498,6 @@ final class SpaceLookEditor: NSView {
         tintSlider.value = space.glassTint ?? GlassTint.standard
         let tintHue = shown.isNeutral ? nil : shown.baseHue
         tintSlider.colors = [GlassTint.tinted(colors[0], by: 0, hue: tintHue), GlassTint.tinted(colors[0], by: 1, hue: tintHue)]
-        // What you chose, even while battery saving shows frosted for now.
-        glassSwitch.selectedIndex = space.clearGlass != false ? 0 : 1
         grainSlider.value = space.grain ?? 0
         grainSlider.colors = colors
         dial.angle = space.gradientAngle
@@ -1523,13 +1510,10 @@ final class SpaceLookEditor: NSView {
         dial.colors = (colors[0], colors.last ?? colors[0])
         effects.isOpen = showsEffects
         for view in [colorsLabel, chips[0], clearLabel, clearSlider, grainLabel, grainSlider] as [NSView] { view.isHidden = !showsEffects }
-        // Tint, and frosted or clear, only matter once the space is see-through.
+        // Tint only matters once the space is see-through.
         let tintShown = showsEffects && space.isSeeThrough
         for view in [tintLabel, tintSlider] as [NSView] { view.isHidden = !tintShown }
         if tintShown != showsTint { showsTint = tintShown; onResize?() }
-        let glassShown = showsEffects && space.isSeeThrough && SpaceInfo.hasClearGlass
-        for view in [glassLabel, glassSwitch] as [NSView] { view.isHidden = !glassShown }
-        if glassShown != showsGlass { showsGlass = glassShown; onResize?() }
         if !showsEffects { chips[1].isHidden = true; addSlot.isHidden = true }
         fade([dial], in: two && showsEffects, animated: animated)
         needsLayout = true
@@ -1573,13 +1557,12 @@ final class SpaceLookEditor: NSView {
         if showsCustom { h += customHeight }
         if showsEffects { h += Tokens.Space.x2 + dialSize + Tokens.Space.x3 + (sliderHeight + Tokens.Space.x3) * 2 - Tokens.Space.x3 }
         if showsTint { h += sliderHeight + Tokens.Space.x3 }
-        if showsGlass { h += sliderHeight + Tokens.Space.x3 }
         return h
     }
 
     /// Wide enough for the longest name, so every control starts at the same line.
     var labelWidth: CGFloat {
-        let widest = [colorsLabel, shadeLabel, clearLabel, tintLabel, glassLabel, grainLabel].map { ceil($0.intrinsicContentSize.width) }.max() ?? 0
+        let widest = [colorsLabel, shadeLabel, clearLabel, tintLabel, grainLabel].map { ceil($0.intrinsicContentSize.width) }.max() ?? 0
         return max(72, widest + Tokens.Space.x3)
     }
 
@@ -1622,10 +1605,6 @@ final class SpaceLookEditor: NSView {
         y += sliderHeight + Tokens.Space.x3
         if showsTint {
             row(tintLabel, tintSlider, y: y, height: sliderHeight)
-            y += sliderHeight + Tokens.Space.x3
-        }
-        if showsGlass {
-            row(glassLabel, glassSwitch, y: y, height: sliderHeight)
             y += sliderHeight + Tokens.Space.x3
         }
         row(grainLabel, grainSlider, y: y, height: sliderHeight)

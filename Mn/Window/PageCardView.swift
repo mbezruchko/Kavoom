@@ -209,6 +209,7 @@ final class PageCardView: NSView {
         holder.pageSize = pageSize
         holder.topInset = showsDeviceToolbar ? DeviceToolbar.height : 0
         holder.placeSizedPage()
+        holder.fillIfAlone()
         pageScale = holder.pageScale
         // The page's own area, as its styles see it: its size when shown smaller, else what the holder leaves it.
         let docked = holder.dockedRoom
@@ -633,6 +634,12 @@ final class PageCardView: NSView {
                 place(holder, in: content)
             }
             refitWarm(to: content)
+            // A picture standing in for a page coming in (`cover`) stays where the page will be as the card takes its
+            // place: a switch into a split or out of one gives the card its new size and strip after the page.
+            for case let picture as PeekPicture in clip.subviews {
+                picture.frame = bounds
+                picture.top = contentTop
+            }
             placeOutline()
             placeHandles(in: content)
             placeDeviceToolbar()
@@ -787,7 +794,109 @@ final class PageCardView: NSView {
 
     /// How the window is switching spaces, for the `show` that brings the other space's page: which way (1 to the next
     /// space, on the right; -1 back), and the curve the sidebar's lists move on, so the page changes in step with them.
-    var spaceSwitch: SpaceSwitch?
+    var spaceSwitch: SpaceSwitch? {
+        didSet { if spaceSwitch == nil { runAfterSwitch() } }
+    }
+
+    /// Whether a switch between spaces is coming (`spaceSwitch`) or on screen (`slideSpaces`, or the panes left going
+    /// off the new ones: `heldBySwitch`).
+    var isSwitchingSpaces: Bool { spaceSwitch != nil || spaceSlide != nil || heldBySwitch }
+
+    /// The panes left in a switch that changes them are still going off the new ones (`BrowserRootView.leavePanes`):
+    /// what waits for a switch to land (`afterSwitch`) waits for them too.
+    var heldBySwitch = false {
+        didSet { if !heldBySwitch, oldValue { runAfterSwitch() } }
+    }
+
+    /// The page this card is about to be given comes with a switch between spaces that changes the panes (into a
+    /// split, out of one): until it has drawn, its picture stands in its place, as in a switch on one card
+    /// (`show`), rather than the bare card.
+    var comesWithSwitch = false
+
+    /// A switch on this card still on screen lands now: another one is starting over it.
+    func landSwitch() { landSpaceSlide(early: true) }
+
+    /// The color under this card's page now: the page's own, or the plain card's.
+    var shownGround: NSColor { ground }
+
+    /// How long the page leaving in a switch takes to go off the new one, from the whole switch's length: at least
+    /// `large`, soft at both ends (gone by half of the switch, after a swipe that lands in `state`, it left in a few
+    /// frames and the new page struck the eye); between pages `gap` apart in lightness, longer, up to
+    /// `spaceLightFade` from black to white, so a light page never flashes in over a dark one or out from under it.
+    static func leavingFade(whole: TimeInterval, gap: CGFloat) -> TimeInterval {
+        let least = max(whole, Tokens.Motion.large * Tokens.Motion.debugSlowdown)
+        return least + max(Tokens.Motion.spaceLightFade * Tokens.Motion.debugSlowdown - least, 0) * gap
+    }
+
+    /// This card as it looks now, to go with a switch between spaces that changes the panes (`BrowserRootView
+    /// .leavePanes`): its ground, shape and edge, its strip as a picture, and its page itself, live, where it is. The
+    /// card is left without the page, for the one the switch brings; the page fills its place again wherever it's
+    /// shown next. Nil for a card not on screen. What covers a page here (a PDF, Reader, a new tab's page, a page
+    /// another window shows) isn't taken: the card leaves as its color.
+    func leaving() -> NSView? {
+        guard webView != nil, !isHidden, alphaValue > 0, superview != nil, bounds.width > 0, bounds.height > 0 else { return nil }
+        landSwitch()
+        endCover()
+        let view = FlippedView(frame: frame)
+        view.wantsLayer = true
+        Tokens.Motion.withoutAnimation {
+            guard let layer = view.layer else { return }
+            layer.backgroundColor = surface.layer?.backgroundColor
+            layer.cornerRadius = surface.layer?.cornerRadius ?? 0
+            layer.cornerCurve = .continuous
+            layer.maskedCorners = surface.layer?.maskedCorners ?? .all
+            layer.masksToBounds = true
+            layer.borderWidth = edge.borderWidth
+            layer.borderColor = edge.borderColor
+        }
+        if let holder, holder.superview === clip, document == nil, overlay == nil, elsewhere == nil, !showsNewTabPage,
+           cover == nil {
+            let place = convert(holder.frame, from: clip)
+            holder.removeFromSuperview()
+            holder.autoresizingMask = []
+            holder.frame = place
+            view.addSubview(holder)
+        }
+        // The pictures that stood under it until it drew (`cover`), still fading off as its own came in, go with it:
+        // left on the card, the next page's band would show the last one's color for a moment.
+        for case let picture as PeekPicture in clip.subviews { picture.removeFromSuperview() }
+        standing = nil
+        // The strip on the card, as a picture: the card keeps the real one for the page that comes.
+        if headerOnCard, !header.isHidden, header.bounds.width > 0,
+           let rep = header.bitmapImageRepForCachingDisplay(in: header.bounds) {
+            header.cacheDisplay(in: header.bounds, to: rep)
+            let image = NSImage(size: header.bounds.size)
+            image.addRepresentation(rep)
+            let strip = NSImageView(frame: convert(header.frame, from: clip))
+            strip.image = image
+            strip.imageScaling = .scaleAxesIndependently
+            strip.alphaValue = header.alphaValue
+            view.addSubview(strip)
+        }
+        return view
+    }
+
+    /// Waiting for the switch between spaces to land (`afterSwitch`).
+    private var afterSwitchWork: [() -> Void] = []
+
+    /// `work` once no switch between spaces is coming or on screen, on a later turn of the run loop at the earliest:
+    /// work that would hold the main thread for a while (the mini player taking the video of the page you leave) kept
+    /// out of the switch's motion.
+    func afterSwitch(_ work: @escaping () -> Void) {
+        afterSwitchWork.append(work)
+        runAfterSwitch()
+    }
+
+    private func runAfterSwitch() {
+        guard !afterSwitchWork.isEmpty else { return }
+        DispatchQueue.main.async { [weak self] in
+            // Another switch under way by then: its landing runs it.
+            guard let self, !self.isSwitchingSpaces, !self.afterSwitchWork.isEmpty else { return }
+            let work = self.afterSwitchWork
+            self.afterSwitchWork = []
+            work.forEach { $0() }
+        }
+    }
 
     struct SpaceSwitch {
         var direction: CGFloat
@@ -799,10 +908,10 @@ final class PageCardView: NSView {
 
     /// The spaces lie in a stack, and the page changes in depth, never sideways. The new page is there whole from the
     /// start, under the one you were on, which goes off it over the switch, on the lists' curve (`spaceGoing`): faded in
-    /// over its own color instead, it looked dimmed all the way and then lit up as it arrived, a flash. Both move a
-    /// little (`spaceDepth`): going on to the next space the one leaving comes toward you and the new one comes up to its
-    /// place from just behind; going back, the one leaving steps back and the new one comes down onto its place from
-    /// just in front. Only their content moves: each page's color reaches the card's edges and its top, under the bar
+    /// over its own color instead, it looked dimmed all the way and then lit up as it arrived, a flash. Going on to the
+    /// next space the one leaving comes toward you a little (`spaceDepth`); going back it only goes, where it is:
+    /// stepping back, drawn smaller about its middle, its top sank a few points below the bar while the fingers held it,
+    /// as if it had dropped. Only their content moves: each page's color reaches the card's edges and its top, under the bar
     /// too, so the bar goes with its page and no other color shows round a page drawn smaller. Both are the live pages
     /// (the new one's picture under it until WebKit has drawn it), and the bar above stays. With Reduce Motion the old
     /// one only fades.
@@ -810,22 +919,20 @@ final class PageCardView: NSView {
     /// After a swipe that already took it `progress` of the way (`peekSpace`), it carries on from there: what's left of
     /// it, from where the page and the picture of the new one had got to, the live page in the picture's place.
     @discardableResult
-    private func slideSpaces(from old: PageHolder?, picture: NSView? = nil, _ slide: SpaceSwitch, progress: CGFloat = 0,
+    private func slideSpaces(from old: PageHolder?, _ slide: SpaceSwitch, progress: CGFloat = 0,
                              ground: CGColor? = nil, leavingWebView: WKWebView? = nil) -> (NSView) -> Void {
         // The whole card, the band under the bar too, in the old page's color: the bar goes with the page. A page
-        // already taken elsewhere (its video into the mini player) goes as the picture it left (`keepPicture`), or
-        // its color alone.
+        // already taken elsewhere (its tab shown in another window) leaves its color to go alone.
         let container = FlippedView(frame: surface.bounds)
         container.wantsLayer = true
         container.layer?.backgroundColor = ground
-        for page in [old, picture].compactMap(\.self) {
+        if let page = old {
             let place = surface.convert(page.frame, from: clip)
             page.removeFromSuperview()
             page.frame = place
             page.autoresizingMask = []
             container.addSubview(page)
         }
-        let leaving = old ?? picture
         let still = !Tokens.Motion.reduceMotion
         let whole = still ? slide.curve.duration : Tokens.Motion.crossfade
         let p = Double(min(max(progress, 0), 1))
@@ -853,7 +960,7 @@ final class PageCardView: NSView {
             return CATransform3DMakeAffineTransform(CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
                                                                       tx: middle.x * (1 - scale), ty: middle.y * (1 - scale)))
         }
-        let near = 1 + Tokens.Motion.spaceDepth, far = 1 - Tokens.Motion.spaceDepth
+        let near = 1 + Tokens.Motion.spaceDepth
         let onward = slide.direction > 0
 
         // The page that leaves goes off the new one, which is there whole under it from the start; each page's color
@@ -879,7 +986,20 @@ final class PageCardView: NSView {
             change.isRemovedOnCompletion = false
             layer.add(change, forKey: "space." + keyPath)
         }
-        along(container, "opacity") { SpacePeek.look(at: $0, onward: onward).leaving.opacity }
+        // The page leaving fades off the new one (`leavingFade`).
+        let gap = SpacePeek.lightGap(ground, cgColor(self.ground))
+        let fade = still ? Self.leavingFade(whole: whole, gap: gap) * (1 - p) : duration
+        if let layer = container.layer {
+            let going = CABasicAnimation(keyPath: "opacity")
+            going.fromValue = SpacePeek.look(at: progress, onward: onward).leaving.opacity
+            going.toValue = 0
+            going.beginTime = now
+            going.duration = max(fade, 0.001)
+            going.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            going.fillMode = .both
+            going.isRemovedOnCompletion = false
+            layer.add(going, forKey: "space.opacity")
+        }
         // The shade holds while the old page goes, then lifts on the space switch's own length (even after a swipe's
         // quick settle) and the drawer's curve, slower and slower to the end, so the last of it goes gently.
         let shadeWhole = still ? Tokens.Motion.spaceSwitch.duration * Tokens.Motion.debugSlowdown : whole
@@ -896,41 +1016,19 @@ final class PageCardView: NSView {
             lift.isRemovedOnCompletion = false
             layer.add(lift, forKey: "space.opacity")
         }
-        if still, let leaving {
+        if still, let leaving = old {
             along(leaving, "transform") { scaled(leaving, SpacePeek.look(at: $0, onward: onward).leaving.scale) }
-            Tokens.Motion.withoutAnimation { leaving.layer?.transform = scaled(leaving, onward ? near : far) }
+            Tokens.Motion.withoutAnimation { leaving.layer?.transform = onward ? scaled(leaving, near) : CATransform3DIdentity }
         }
         let landing = DispatchWorkItem { [weak self] in self?.landSpaceSlide() }
         spaceSlide = ([veil, container], old, leavingWebView, container, landing)
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(duration, shadeWhole * (1 - p)), execute: landing)
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(duration, fade, shadeWhole * (1 - p)), execute: landing)
         // The coming page's content, once it's in the card: up to its place from where the look had it.
         return { view in
             guard still, Tokens.Motion.spaceComingMoves else { return }
             animate(view, "transform", from: scaled(view, shown.coming.scale), to: CATransform3DIdentity,
                     delay: 0, length: max(duration, 0.001), timing: slide.curve.timing)
         }
-    }
-
-    // MARK: A page leaving with its video
-
-    /// The page the mini player took a video from as a switch between spaces began, as it was on screen
-    /// (`keepPicture`): by the time the switch starts the page is the player's, so this goes in its place.
-    private var leftPicture: (holder: PageHolder, view: NSView)?
-
-    /// The page's video is going into the mini player as a switch between spaces begins (`spaceSwitch`): what shows
-    /// of the page, its video too, is kept as a picture for the switch to take away (`WKWebView.windowPicture`), or
-    /// where WebKit can't give one, the page's color goes alone.
-    func keepPicture(of webView: WKWebView) {
-        guard spaceSwitch != nil, spacePeek == nil, let holder, let window, webView.isDescendant(of: holder) else { return }
-        let onScreen = window.convertToScreen(holder.convert(holder.bounds, to: nil))
-        guard let image = webView.windowPicture(of: MiniPlayer.global(onScreen)) else { return }
-        let view: NSView = holder.isFlipped ? FlippedView(frame: holder.frame) : NSView(frame: holder.frame)
-        view.wantsLayer = true
-        view.layer?.contents = image
-        view.layer?.contentsGravity = .resize
-        leftPicture = (holder, view)
-        // Only for the switch beginning now.
-        DispatchQueue.main.async { [weak self] in self?.leftPicture = nil }
     }
 
     // MARK: Pages drawn ahead
@@ -950,27 +1048,34 @@ final class PageCardView: NSView {
     }()
 
     /// Draws `holder`'s page ahead, at the size it would show at in this card now, and again once the card has
-    /// settled at another (`refitWarm`). False where it can't be: the holder is shown somewhere, or this card is mid-switch or shows a page at a size
-    /// of its own.
+    /// settled at another (`refitWarm`); or at `size`, where it will show somewhere else (another space's page, or a
+    /// pane of its split: `PageWarmer.keepForSpaces`), which it keeps. False where it can't be: the holder is shown
+    /// somewhere, or this card is mid-switch or shows a page at a size of its own.
     @discardableResult
-    func warm(_ holder: PageHolder) -> Bool {
+    func warm(_ holder: PageHolder, size: NSSize? = nil) -> Bool {
         guard holder !== self.holder, holder.superview == nil || holder.superview === warmRoom, spaceSwitch == nil,
               pageSize == nil, bounds.width > 0, bounds.height > contentTop else { return false }
+        let size = size ?? NSSize(width: bounds.width, height: bounds.height - contentTop)
+        guard size.width > 0, size.height > 0 else { return false }
         warmRoom.frame = clip.bounds
         holder.autoresizingMask = []
-        holder.frame = NSRect(x: 0, y: 0, width: bounds.width, height: bounds.height - contentTop)
+        holder.frame = NSRect(origin: .zero, size: size)
         holder.pageSize = nil
         holder.topInset = 0
         holder.placeSizedPage()
         if holder.superview !== warmRoom { warmRoom.addSubview(holder) }
+        if size == NSSize(width: bounds.width, height: bounds.height - contentTop) { warmAtOwnSize.remove(holder) } else { warmAtOwnSize.add(holder) }
         return true
     }
+
+    /// Pages drawn ahead at a size of their own (`warm(_:size:)`): not this card's, so they don't follow it.
+    private let warmAtOwnSize = NSHashTable<PageHolder>.weakObjects()
 
     /// Pages drawn ahead take the card's new size once it has settled: not every frame of a sidebar sliding beside it
     /// or of the window being resized, which would have each laid out again as often.
     private func refitWarm(to content: NSRect) {
         guard let room = clip.subviews.first(where: { $0 is WarmRoom }), heldWidth == nil, !inLiveResize else { return }
-        for case let holder as PageHolder in room.subviews where holder.frame.size != content.size {
+        for case let holder as PageHolder in room.subviews where holder.frame.size != content.size && !warmAtOwnSize.contains(holder) {
             holder.frame = content
             holder.placeSizedPage()
         }
@@ -984,6 +1089,7 @@ final class PageCardView: NSView {
     /// A page drawn ahead let go, unless it has been shown or taken somewhere else meanwhile.
     func cool(_ holder: PageHolder) {
         guard holder.superview === warmRoom else { return }
+        warmAtOwnSize.remove(holder)
         holder.removeFromSuperview()
         holder.autoresizingMask = [.width, .height]
     }
@@ -1099,7 +1205,11 @@ final class PageCardView: NSView {
         let shown = self.holder
         let under = covering.under
         let clear = { [weak self] in
-            for view in under where view.superview === self?.clip && view !== shown { view.removeFromSuperview() }
+            for view in under where view.superview === self?.clip && view !== shown {
+                view.removeFromSuperview()
+                // The page that stayed under at its own size (`show`) fills its place again wherever it goes next.
+                if view is PageHolder { view.autoresizingMask = [.width, .height] }
+            }
         }
         guard animated, covering.fades, !under.isEmpty else {
             Tokens.Motion.withoutAnimation { covering.holder.alphaValue = 1 }
@@ -1185,7 +1295,7 @@ final class PageCardView: NSView {
     }
 
     /// Mid-swipe, the page changes as far as the fingers have pulled the other space in, as the sidebar's lists and the
-    /// window's color do: the page lifts (or steps back) and goes, and a picture of the other space's page comes in
+    /// window's color do: the page lifts (going on) and goes, and a picture of the other space's page comes in
     /// its place, all `share` of the way through the switch's own change. Letting go there, the switch carries on from
     /// it (`slideSpaces`); called off, the page comes back.
     private var spacePeek: (direction: CGFloat, share: CGFloat, picture: PeekPicture)?
@@ -1218,6 +1328,11 @@ final class PageCardView: NSView {
         required init?(coder: NSCoder) { fatalError() }
 
         override var isFlipped: Bool { true }
+
+        override func setFrameSize(_ newSize: NSSize) {
+            super.setFrameSize(newSize)
+            needsLayout = true
+        }
 
         func show(_ image: NSImage?, colorSpace: CGColorSpace?) {
             if image !== shown {
@@ -1282,6 +1397,20 @@ final class PageCardView: NSView {
         struct Look: Equatable { var opacity: Float; var scale: CGFloat }
         /// How much of the new page's own color shades it `progress` of the way (`Motion.spaceShade`): lifting as the
         /// fingers go, all of it by the end.
+        /// How far apart two pages' colors are in lightness, 0 (alike) to 1 (black and white): CIE L*, as the eye sees
+        /// it, not the colors' own numbers. Unknown either way, alike.
+        static func lightGap(_ a: CGColor?, _ b: CGColor?) -> CGFloat {
+            guard let a = a.flatMap(NSColor.init(cgColor:)), let b = b.flatMap(NSColor.init(cgColor:)) else { return 0 }
+            return min(abs(lightness(a) - lightness(b)), 1)
+        }
+
+        /// A color's lightness, CIE L* over 100.
+        static func lightness(_ color: NSColor) -> CGFloat {
+            let y = Brand.relativeLuminance(color)
+            let f = y > 216.0 / 24389.0 ? cbrt(y) : (24389.0 / 27.0 * y + 16) / 116
+            return CGFloat(116 * f - 16) / 100
+        }
+
         static func veil(at progress: CGFloat) -> Float {
             Float(Tokens.Motion.spaceShade * (1 - min(max(progress, 0), 1)))
         }
@@ -1290,14 +1419,13 @@ final class PageCardView: NSView {
             let t = min(max(progress, 0), 1)
             let going = min(t / Tokens.Motion.spaceGoing, 1)
             let depth = Tokens.Motion.spaceDepth
-            // Both pages move, in depth, the whole way: going on, the one leaving comes toward you and the next comes
-            // up to its place from just behind; going back, the one leaving steps back a little and the other comes
-            // down onto its place from just in front. Only a page's content moves: its color stays where the card is,
-            // round it too, so a page drawn smaller never shows another color round it.
+            // Going on, the one leaving comes toward you, in depth, the whole way. Going back it stays its size and
+            // only goes: drawn smaller about its middle, its top sank below the bar under the fingers, a drop. Only a
+            // page's content moves: its color stays where the card is, round it too.
             // The coming page is there whole under the leaving one, which goes off it: faded in over its own color it
             // looked dimmed, and then lit up as it arrived, a flash.
             let still = !Tokens.Motion.spaceComingMoves
-            return (Look(opacity: Float(1 - going), scale: onward ? 1 + depth * going : 1 - depth * going),
+            return (Look(opacity: Float(1 - going), scale: onward ? 1 + depth * going : 1),
                     Look(opacity: 1, scale: still ? 1 : onward ? 1 - depth * (1 - t) : 1 + depth * (1 - t)))
         }
 
@@ -1421,10 +1549,11 @@ final class PageCardView: NSView {
 
     /// The switch lands: what moved is put away, the page is as it was, and the page that left goes, unless it's been
     /// shown again meanwhile.
-    private func landSpaceSlide() {
+    private func landSpaceSlide(early: Bool = false) {
         guard let slide = spaceSlide else { return }
         spaceSlide = nil
         slide.landing.cancel()
+        if early { carryLight(of: slide.container) }
         for key in ["space.transform", "space.opacity"] { clip.layer?.removeAnimation(forKey: key) }
         Tokens.Motion.withoutAnimation {
             clip.layer?.transform = CATransform3DIdentity
@@ -1444,6 +1573,25 @@ final class PageCardView: NSView {
             left.autoresizingMask = [.width, .height]
         }
         slide.views.forEach { $0.removeFromSuperview() }
+        runAfterSwitch()
+    }
+
+    /// A switch landing early, its page not yet gone between pages far apart in light (`Motion.spaceLightFade`): the
+    /// page's color stays over the card for the rest of its fade, going on as the page was, so the light carries on
+    /// rather than jumping as another switch starts.
+    private func carryLight(of container: NSView) {
+        guard let layer = container.layer, let color = layer.backgroundColor, (layer.presentation()?.opacity ?? 0) > 0.01,
+              let fade = layer.animation(forKey: "space.opacity")?.copy() as? CAAnimation else { return }
+        let left = fade.beginTime + fade.duration - CACurrentMediaTime()
+        guard left > 0 else { return }
+        let rest = PassThroughView(frame: container.frame)
+        rest.autoresizingMask = [.width, .height]
+        rest.wantsLayer = true
+        rest.layer?.backgroundColor = color
+        rest.layer?.opacity = 0
+        rest.layer?.add(fade, forKey: "space.opacity")
+        surface.addSubview(rest, positioned: .above, relativeTo: container)
+        DispatchQueue.main.asyncAfter(deadline: .now() + left) { rest.removeFromSuperview() }
     }
 
     /// Puts a web view in the card, in its holder. The new one goes in before the old one leaves, so nothing flickers.
@@ -1462,7 +1610,7 @@ final class PageCardView: NSView {
         if slide == nil { endPeek(animated: false) }
         guard newWebView !== webView else { taken?.picture?.removeFromSuperview(); return }
         // A switch still on screen lands before this one starts.
-        landSpaceSlide()
+        landSpaceSlide(early: true)
         let old = webView, oldHolder = holder
         var lateHolder: PageHolder?
         var comingMove: ((NSView) -> Void)?
@@ -1471,8 +1619,8 @@ final class PageCardView: NSView {
         let newHolder = owner?.pageHolder
         // Live in the swipe's picture already (`hostVideo`), drawn whole: it simply takes its place.
         let hosted = newHolder != nil && videoHost.map { newHolder?.superview === $0 } == true
-        // The page you were on goes with the switch, here still or already taken elsewhere (its video into the mini
-        // player, which takes the page before the cards change).
+        // The page you were on goes with the switch, here still or already taken elsewhere (its tab shown in another
+        // window). Its video going into the mini player waits for the switch to land (`afterSwitch`), so it goes live.
         let switching = slide != nil && oldHolder != nil && oldHolder !== newHolder
         // With no switch, the page you were on stays under the new one until that has drawn (`cover`).
         let keepsOld: PageHolder? = slide == nil && newWebView != nil && old?.fullscreenState == .notInFullscreen
@@ -1481,6 +1629,10 @@ final class PageCardView: NSView {
         if let newHolder {
             let top = contentTop
             let content = NSRect(x: 0, y: 0, width: clip.bounds.width, height: clip.bounds.height - top)
+            // Back from the panes a switch was still taking off (`BrowserRootView.leavePanes`), at this size: on screen
+            // and drawn as it is, so it shows at once, not as a picture of a moment ago until it has drawn again.
+            let live = newHolder.window === window && newHolder.superview?.superview is BrowserRootView.LeavingPanes
+                && newHolder.frame.size == content.size
             if !hosted {
                 newHolder.frame = content
                 newHolder.autoresizingMask = [.width, .height]
@@ -1494,7 +1646,7 @@ final class PageCardView: NSView {
                 // the main thread until a page coming into a window has painted (tens of milliseconds, the landing's
                 // longest part), and the page is unseen for the switch's first part anyway.
                 if switching { lateHolder = newHolder } else {
-                    if newWebView != nil {
+                    if newWebView != nil, !live {
                         Tokens.Motion.withoutAnimation { newHolder.alphaValue = 0 }
                         covers = newHolder
                     }
@@ -1518,7 +1670,12 @@ final class PageCardView: NSView {
         // The page that left is whoever shows it next's to size, filling its place as ever.
         if let oldHolder, oldHolder !== newHolder {
             oldHolder.onDockedRoomChange = nil
-            oldHolder.autoresizingMask = [.width, .height]
+            // Staying under the new page until that has drawn, it keeps its size, held at the card's top: a split
+            // forming or parting with the switch (the card laid out again a moment later) would otherwise have WebKit
+            // lay the page out at the new size and draw all of it again, for nothing, holding the main thread for
+            // tens of milliseconds just after the landing (more for a page the mini player then takes at that
+            // size, and again as it comes back). It fills its place again wherever it's shown next.
+            oldHolder.autoresizingMask = oldHolder === keepsOld ? [.minYMargin, .maxXMargin] : [.width, .height]
             oldHolder.pageSize = nil
             // At its own scale again wherever it's shown next (the mini player, another window).
             if old !== newWebView { Self.apply(scale: 1, to: old) }
@@ -1535,10 +1692,8 @@ final class PageCardView: NSView {
                 oldHolder.removeFromSuperview()
             }
         } else if switching, let slide, newHolder != nil {
-            let picture = leftPicture.flatMap { $0.holder === oldHolder ? $0.view : nil }
-            comingMove = slideSpaces(from: nil, picture: picture, slide, progress: progress, ground: groundBefore)
+            comingMove = slideSpaces(from: nil, slide, progress: progress, ground: groundBefore)
         }
-        leftPicture = nil
         var keptPeek: PeekPicture?
         if let covers, let newWebView {
             // Back from sleep: its picture, as you left it, over the page you were on, until it's back for real.
@@ -1550,7 +1705,7 @@ final class PageCardView: NSView {
                 view.show(image, colorSpace: self.window?.colorSpace?.cgColorSpace)
                 return view
             }
-            let stand = waking?.snapshot.map(picture) ?? (slide == nil ? nil : taken?.picture
+            let stand = waking?.snapshot.map(picture) ?? (slide == nil && !comesWithSwitch ? nil : taken?.picture
                 ?? owner?.snapshot.flatMap { PeekPicture.isPrepared($0) ? picture($0) : nil })
             if let stand {
                 Tokens.Motion.withoutAnimation {

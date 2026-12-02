@@ -22,6 +22,17 @@ enum DebugBridge {
                                 NSEvent.isSwipeTrackingFromScrollEventsEnabled ? 1 : 0))
         if scrollLog.count > 300 { scrollLog.removeFirst(scrollLog.count - 300) }
     }
+
+    /// `gesturerec start`: every scroll over the sidebar from now on, as the trackpad sent it, with what the sidebar
+    /// made of it (handled, and its swipe state after); `gesturerec stop <path>` writes them as JSON lines.
+    private static var gestureLog: [String]?
+
+    static func recordGesture(_ event: NSEvent, handled: Bool, state: String) {
+        guard gestureLog != nil else { return }
+        gestureLog?.append(String(format: #"{"t":%.4f,"phase":%lu,"mom":%lu,"dx":%.2f,"dy":%.2f,"precise":%d,"handled":%d,"state":"%@"}"#,
+                                  event.timestamp, event.phase.rawValue, event.momentumPhase.rawValue, event.scrollingDeltaX,
+                                  event.scrollingDeltaY, event.hasPreciseScrollingDeltas ? 1 : 0, handled ? 1 : 0, state))
+    }
     #endif
 
     static func start() {
@@ -384,10 +395,22 @@ enum DebugBridge {
         let start = DispatchTime.now()
         // The event carries whole points: what's rounded off goes into the next one, so a slow flick still gets there.
         var carried = 0.0
-        for step in flick(width: Double(max(width, 1)), seconds: max(seconds, 0.1)) {
+        // How late each event was handled, against when the trackpad would have sent it: what the fingers feel as
+        // the app not following them (logged as `flick late`).
+        var late: [Double] = []
+        let steps = flick(width: Double(max(width, 1)), seconds: max(seconds, 0.1))
+        for (index, step) in steps.enumerated() {
             let dx = (step.dx * sign + carried).rounded()
             carried += step.dx * sign - dx
             DispatchQueue.main.asyncAfter(deadline: start + step.time) {
+                // Only while the fingers are on: momentum after the lift is swallowed whatever its pace.
+                let due = Double(start.uptimeNanoseconds) / 1e9 + step.time
+                if step.momentum == 0 { late.append(max(0, (Double(DispatchTime.now().uptimeNanoseconds) / 1e9 - due) * 1000)) }
+                if index == steps.count - 1 {
+                    let sorted = late.sorted()
+                    debugLog(String(format: "flick late: max %.0f ms, p90 %.0f ms, %d of %d over 8 ms", sorted.last ?? 0,
+                                    sorted[min(sorted.count - 1, sorted.count * 9 / 10)], sorted.filter { $0 > 8 }.count, sorted.count))
+                }
                 guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: Int32(dx.rounded()), wheel3: 0) else { return }
                 cg.location = flipped
                 // inWindow: the event names the window, so it lands at `point` in it, wherever the window is on screen.
@@ -755,6 +778,9 @@ enum DebugBridge {
             let out = m.currentTabs.map { "\(String(repeating: "  ", count: levels[$0.id] ?? 0))\($0.displayTitle)\($0.isCollapsed ? " (folded)" : "")" }
             try? out.joined(separator: "\n").write(toFile: arg, atomically: true, encoding: .utf8)
         case "load": if let url = URL(string: arg) { controller.open(url, disposition: .currentTab) }
+        // preloadlink <url>: as if the pointer came to rest on a link to it in the tab in front (`LinkPreload`).
+        case "preloadlink":
+            if let url = URL(string: arg), let tab = controller.tabManager.selectedTab { LinkPreload.intended(url, target: "", from: tab) }
         case "sidebar": controller.toggleBrowserSidebar(nil)
         case "raise":
             // raise on|off: the window floats over every app without taking focus, so a copy behind them draws its
@@ -2464,6 +2490,13 @@ enum DebugBridge {
         case "copylink": controller.copyPageURL(nil)
         case "zoomout": controller.zoomOut(nil)
         case "scrolllog": try? scrollLog.joined(separator: "\n").write(toFile: arg, atomically: true, encoding: .utf8)
+        case "gesturerec":
+            let f = arg.split(separator: " ", maxSplits: 1).map(String.init)
+            if f.first == "start" { gestureLog = [] }
+            if f.first == "stop" {
+                if f.count == 2 { try? (gestureLog ?? []).joined(separator: "\n").write(toFile: f[1], atomically: true, encoding: .utf8) }
+                gestureLog = nil
+            }
         case "settings": SettingsPage.open(in: controller)
         // settingsprivacy: Settings › Privacy. flipblocking: its Block ads and trackers switch, as a click does.
         case "settingsprivacy": SettingsPage.open(.privacy, in: controller)
@@ -2606,6 +2639,13 @@ enum DebugBridge {
         case "clientcerts":
             // clientcerts: logs the saved site certificates.
             debugLog("clientcerts \(ClientCertificates.sites.sorted().map { "\($0)=\(ClientCertificates.kept(host: $0)?.name ?? "")" })")
+        case "windowpic":
+            // windowpic <path>: the window as the window server shows it now, web content and anything mid-animation
+            // included (`WKWebView.windowPicture`), as a PNG.
+            guard let window = controller.window, let webView = controller.selectedWebView,
+                  let image = webView.windowPicture(of: MiniPlayer.global(window.frame)),
+                  let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) else { debugLog("windowpic failed"); break }
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: arg))
         case "windowshot":
             // windowshot <path>: the window's own drawing, as a PNG; web content may be blank.
             guard let view = controller.window?.contentView?.superview, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { break }
@@ -3171,11 +3211,6 @@ enum DebugBridge {
                                                                      "hud": .hudWindow, "fullScreen": .fullScreenUI, "menu": .menu, "popover": .popover,
                                                                      "headerView": .headerView, "sheet": .sheet, "underPage": .underPageBackground]
             SpaceFrameView.frost = materials[arg]
-            NotificationCenter.default.post(name: PowerSaving.changed, object: nil)
-        case "floatcover":
-            // floatcover <light 0-1> [dark 0-1]: how much of the slid-out sidebar's glass the space's color covers.
-            let f = arg.split(separator: " ").compactMap { Double($0) }
-            if let light = f.first { Tokens.Frame.floatingCover = CGFloat(light); Tokens.Frame.floatingCoverDark = CGFloat(f.count > 1 ? f[1] : light) }
             NotificationCenter.default.post(name: PowerSaving.changed, object: nil)
         case "pageglass":
             // pageglass <0-1>: how much of Mn's own page covers the window's glass behind it.

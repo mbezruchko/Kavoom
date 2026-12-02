@@ -105,6 +105,29 @@ struct PageHolderTests {
         #expect(new.frame.size == NSSize(width: 800, height: 600))
     }
 
+    /// The page left under the one that replaced it, until that one has drawn, keeps its size as the card changes (a
+    /// split forming or parting with a switch between spaces): laid out again at the card's new size, WebKit drew all
+    /// of it again for nothing, tens of milliseconds of the main thread just after the landing. Gone from the card, it
+    /// fills whatever shows it next.
+    @Test func thePageLeftUnderTheNewOneKeepsItsSize() throws {
+        let card = card(), first = tab(), second = tab()
+        card.show(first.ensureWebView())
+        card.layoutSubtreeIfNeeded()
+        let left = try #require(first.pageHolder)
+        // A page with something to draw, so the card waits for it (one with nothing has drawn already).
+        let page = second.ensureWebView()
+        page.loadHTMLString("<p>Second</p>", baseURL: nil)
+        card.show(page)
+        #expect(left.isDescendant(of: card))
+        card.frame.size = NSSize(width: 400, height: 300)
+        card.layoutSubtreeIfNeeded()
+        #expect(left.frame.size == NSSize(width: 800, height: 600))
+        #expect(second.pageHolder?.frame.size == NSSize(width: 400, height: 300))
+        card.show(nil)
+        #expect(left.superview == nil)
+        #expect(left.autoresizingMask == [.width, .height])
+    }
+
     @Test func swappingASplitsPanesLeavesBothShown() {
         let leftCard = card(), rightCard = card()
         let left = tab(), right = tab()
@@ -185,6 +208,36 @@ struct PageHolderTests {
         #expect(tab.snapshotIsDark == page.effectiveAppearance.isDark)
         #expect(!tab.snapshotIsStale(windowDark: !appDark))
         #expect(!tab.snapshotIsStale(windowDark: appDark))
+    }
+
+    @Test func aPageThatCameBackTallerThanItsHolderFillsItAgain() throws {
+        let card = card(), tab = tab()
+        let page = tab.ensureWebView()
+        card.band = 44
+        card.show(page)
+        card.layoutSubtreeIfNeeded()
+        let holder = try #require(tab.pageHolder)
+        #expect(page.frame == holder.bounds)
+        // Back from the mini player a few points taller than its holder: its top under the bar, a jump once its
+        // picture gave way to it.
+        page.frame = NSRect(x: 0, y: 0, width: holder.bounds.width, height: holder.bounds.height + 2.5)
+        card.needsLayout = true
+        card.layoutSubtreeIfNeeded()
+        #expect(page.frame == holder.bounds)
+        #expect(card.convert(page.bounds, from: page) == NSRect(x: 0, y: 44, width: 800, height: 556))
+    }
+
+    @Test func aPageBesideADockedInspectorKeepsItsOwnWidth() throws {
+        let card = card(), tab = tab()
+        let page = tab.ensureWebView()
+        card.show(page)
+        card.layoutSubtreeIfNeeded()
+        _ = try dockInspector(beside: page)
+        let docked = page.frame
+        card.needsLayout = true
+        card.layoutSubtreeIfNeeded()
+        // The inspector has its part of the holder: the page isn't stretched back over it.
+        #expect(page.frame == docked)
     }
 
     @Test func aClosedTabsHolderLeavesTheCard() throws {

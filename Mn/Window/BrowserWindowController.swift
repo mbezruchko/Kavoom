@@ -411,8 +411,18 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     private var lastSpaceID: UUID?
     private var handoff: NSUserActivity?
+    /// When this window last switched spaces, in seconds since the Mac started (as events have it).
+    private var lastSpaceSwitch: TimeInterval = 0
+
+    /// How long ago the spaces last moved here: a switch, or a swipe between them (its fingers or its momentum) or a
+    /// scroll over the sidebar. Zero while fingers are on a swipe between spaces.
+    var sinceSpacesMoved: TimeInterval {
+        guard !sidebar.isSwipingSpaces else { return 0 }
+        return max(0, ProcessInfo.processInfo.systemUptime - max(lastSpaceSwitch, sidebar.lastSwipeEventTime))
+    }
 
     private func spaceChanged() {
+        lastSpaceSwitch = ProcessInfo.processInfo.systemUptime
         let spaces = Library.shared.spaces
         let old = lastSpaceID
         let oldIndex = old.flatMap { id in spaces.firstIndex { $0.id == id } } ?? 0
@@ -436,8 +446,27 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         sidebar.transitionList(direction: CGFloat((newIndex - oldIndex).signum()), from: old, snapshot: snapshot)
         mark("list")
         // The page changes in step with the lists (`PageCardView.slideSpaces`), on one card: a split's or the Desk's
-        // pages don't.
-        if newIndex != oldIndex, old != nil, root.tiles == nil, !desk.isVisible, !sidebar.list.isDragging {
+        // pages don't, and neither does a page leaving for a split: the split's panes are simply there, in their
+        // places (`spaceSwitching`).
+        let arrivesInSplit = tabManager.selectedTab.flatMap { tabManager.split(for: $0) } != nil
+        if newIndex != oldIndex, old != nil {
+            spaceSwitching = true
+            DispatchQueue.main.async { [weak self] in self?.spaceSwitching = false }
+            // The panes a switch before this one left, still going: as strong as they still are noted, for the panes
+            // this one leaves to go on from (`leavePanesWithSwitch`, which retires them as it starts).
+            panesStillLeaving = root.leavingPanesShown
+        }
+        // A switch that changes the panes (into a split, out of one, from one to another): the panes you leave go off
+        // the next space's as one, as the next space's are laid out under them (`leavePanesWithSwitch`).
+        if newIndex != oldIndex, old != nil, root.tiles != nil || arrivesInSplit, !desk.isVisible, !sidebar.list.isDragging {
+            let curve = sidebar.lastSlide ?? Tokens.Motion.spaceSwitch
+            panesLeave = curve.duration * Tokens.Motion.debugSlowdown
+            DispatchQueue.main.async { [weak self] in self?.panesLeave = nil; self?.panesStillLeaving = nil }
+        } else {
+            root.endPanesPeek()
+            if newIndex != oldIndex, old != nil { root.retireLeavingPanes() }
+        }
+        if newIndex != oldIndex, old != nil, root.tiles == nil, !arrivesInSplit, !desk.isVisible, !sidebar.list.isDragging {
             var curve = sidebar.lastSlide ?? Tokens.Motion.spaceSwitch
             #if DEBUG
             // MN_SLOW_ANIMATIONS: the page's change too, to look at it.
@@ -467,18 +496,61 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         prepareSwipePictures()
     }
 
-    /// Once a switch has settled, the pictures of the pages either side are made ahead, for a swipe's first step.
+    /// Once a switch has settled, the pictures of the pages either side (a split's, each pane's) are made ahead, for a
+    /// swipe's first step and for each page a switch brings to stand in its place until it has drawn; and the pages
+    /// themselves are drawn ahead (`warmSpacesAhead`).
     private func prepareSwipePictures() {
         swipePictureWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
-            guard let self, !self.tabManager.isPrivate else { return }
-            let spaces = Library.shared.spaces
-            guard let at = spaces.firstIndex(where: { $0.id == self.tabManager.currentSpaceID }) else { return }
-            let pictures = [at - 1, at + 1].filter(spaces.indices.contains).compactMap { self.tabManager.selectedTab(in: spaces[$0].id)?.snapshot }
+            guard let self else { return }
+            self.warmSpacesAhead()
+            guard !self.tabManager.isPrivate else { return }
+            let pictures = self.spacesBeside().flatMap { self.tabManager.panes(of: $0) }.compactMap(\.snapshot)
             PageCardView.PeekPicture.prepareAhead(pictures, colorSpace: self.window?.colorSpace?.cgColorSpace)
         }
         swipePictureWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
+    }
+
+    /// The tabs the spaces either side show, the next one's first.
+    private func spacesBeside() -> [Tab] {
+        let spaces = Library.shared.spaces
+        guard let at = spaces.firstIndex(where: { $0.id == tabManager.currentSpaceID }) else { return [] }
+        return [at + 1, at - 1].filter(spaces.indices.contains).compactMap { tabManager.selectedTab(in: spaces[$0].id) }
+    }
+
+    private var warmSpacesWork: DispatchWorkItem?
+
+    /// The pages the spaces either side show, drawn ahead at the sizes they'd show at there, a split's each in its pane
+    /// (`PageWarmer.keepForSpaces`): a switch to either finds them drawn and shows them at once, rather than once
+    /// WebKit has drawn again a page out of the window a while (a few hundred milliseconds for a video site), its
+    /// picture standing in meanwhile. Only once the spaces have rested (`MiniPlayer.restAfterSwitch`): a page coming
+    /// into the window is WebKit work that would catch a swipe. Not in Low Power Mode, nor for a page held still.
+    private func warmSpacesAhead() {
+        warmSpacesWork?.cancel()
+        guard window?.isVisible == true, !desk.isVisible, !PowerSaving.isOn else { warmer.keepForSpaces([]); return }
+        let still = sinceSpacesMoved
+        guard still >= MiniPlayer.restAfterSwitch, !root.card.isSwitchingSpaces else {
+            let work = DispatchWorkItem { [weak self] in self?.warmSpacesAhead() }
+            warmSpacesWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + max(MiniPlayer.restAfterSwitch - still, 0.1), execute: work)
+            return
+        }
+        var pages: [(tab: Tab, size: NSSize)] = []
+        for tab in spacesBeside() {
+            let panes = tabManager.panes(of: tab)
+            let pair = tabManager.split(for: tab)
+            let sizes = root.pageSizes(for: panes.count > 1 && panes.count == pair?.count ? pair?.shape : nil)
+            for (page, size) in zip(panes, sizes) where canWarmAhead(page) { pages.append((page, size)) }
+        }
+        warmer.keepForSpaces(Array(pages.prefix(PageWarmer.spacesLimit)))
+    }
+
+    /// A page of another space that can be drawn ahead here: live and not held still, shown nowhere, and at no size
+    /// of its own.
+    private func canWarmAhead(_ tab: Tab) -> Bool {
+        !tab.isClosed && tab.webView != nil && !tab.isFrozen && tabManager.mayShow(tab) && !tabManager.isShownElsewhere(tab)
+            && tab.developerInEffect.size == nil && !tab.isInMiniPlayer && !tab.isInPageFullScreen
     }
 
     /// A favorite held over another space's dot opens that space after a beat, so it can be dropped among that
@@ -604,16 +676,11 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     /// The pages behind or ahead of `webView`'s page, nearest first, for a right-click on Back or Forward.
     static func historyMenu(of webView: WKWebView?, back: Bool) -> NSMenu? {
-        guard let webView else { return nil }
-        let list = webView.backForwardList
-        let items = back ? Array(list.backList.reversed()) : list.forwardList
+        let items = historyPages(of: webView, back: back)
         guard !items.isEmpty else { return nil }
         let menu = NSMenu()
-        for item in items.prefix(15) {
-            let title = item.title?.isEmpty == false ? item.title! : (item.url.host() ?? item.url.absoluteString)
-            let entry = SidebarMenus.Item(String(title.prefix(60))) { [weak webView] in
-                if let owner = (webView as? BrowserWebView)?.owner { owner.go(to: item) } else { webView?.go(to: item) }
-            }
+        for item in items {
+            let entry = SidebarMenus.Item(String(item.title.prefix(60)), item.go)
             if let icon = SiteIcons.shownIcon(for: item.url, privateStore: (webView as? BrowserWebView)?.owner?.privateStore) {
                 let small = icon.copy() as! NSImage
                 small.size = NSSize(width: 16, height: 16)
@@ -627,19 +694,29 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     /// The pages behind or ahead of `webView`'s page, nearest first, in Mn's own menu under `button`, for Back or
     /// Forward held down.
     static func showHistory(of webView: WKWebView?, back: Bool, from button: NSView?) -> MenuPanel? {
-        guard let webView, let button else { return nil }
-        let list = webView.backForwardList
-        let items = back ? Array(list.backList.reversed()) : list.forwardList
+        guard let button else { return nil }
+        let items = historyPages(of: webView, back: back)
         guard !items.isEmpty else { return nil }
         let privateStore = (webView as? BrowserWebView)?.owner?.privateStore
-        let entries = items.prefix(15).map { item in
-            let title = item.title?.isEmpty == false ? item.title! : (item.url.host() ?? item.url.absoluteString)
-            return MenuPanel.Entry.item(MenuPanel.Item(title: String(title.prefix(60)),
-                                                       image: SiteIcons.shownIcon(for: item.url, privateStore: privateStore) ?? MenuPanel.placeholder) { [weak webView] in
-                if let owner = (webView as? BrowserWebView)?.owner { owner.go(to: item) } else { webView?.go(to: item) }
-            })
+        let entries = items.map { item in
+            MenuPanel.Entry.item(MenuPanel.Item(title: String(item.title.prefix(60)),
+                                                image: SiteIcons.shownIcon(for: item.url, privateStore: privateStore) ?? MenuPanel.placeholder,
+                                                action: item.go))
         }
-        return MenuPanel.show(Array(entries), from: button, placement: .below)
+        return MenuPanel.show(entries, from: button, placement: .below)
+    }
+
+    /// The pages behind or ahead of `webView`'s page, nearest first, at most 15: its tab's whole history that way
+    /// (`Tab.history`, the pages held behind or ahead of a page loaded ahead too), or the page's own without a tab.
+    static func historyPages(of webView: WKWebView?, back: Bool) -> [(title: String, url: URL, go: () -> Void)] {
+        guard let webView else { return [] }
+        if let owner = (webView as? BrowserWebView)?.owner {
+            return owner.history(back: back).map { page in (page.title, page.url, { [weak owner] in owner?.go(to: page) }) }
+        }
+        let list = webView.backForwardList
+        return (back ? Array(list.backList.reversed()) : list.forwardList).prefix(15).map { item in
+            (Tab.historyTitle(item.title, item.url), item.url, { [weak webView] in webView?.go(to: item) })
+        }
     }
 
     /// Opens the space panel beside the sidebar (or closes it, if it's already showing that space).
@@ -714,6 +791,9 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     private var swipePictureWork: DispatchWorkItem?
     /// A switch between spaces under way, for the bar's address to change with the page: from how far, on what curve.
     private var addressSwitch: (from: CGFloat, curve: Tokens.Motion.Curve)?
+    /// A switch between spaces under way: a split it brings or takes away is laid out at once (`showPages`). Its
+    /// panes' frames moving would lay every one of their pages out again on each frame of the switch's landing.
+    private(set) var spaceSwitching = false
 
     /// Mid-swipe: the window's look `share` of the way to `id`'s, as far as the fingers have pulled that space in. Nil
     /// or none of the way: the current space's own again, as when a swipe is called off.
@@ -723,28 +803,45 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         guard let id, id != space.id, share > 0, let next = Library.shared.space(id) else {
             if showsSwipeLook { applySpaceColor(animated: true, crossFadesMode: false) }
             root.card.endPeek(animated: true)
+            root.endPanesPeek(animated: true)
             root.topBar.peekPage(url: nil, share: 0)
             miniPlayer.followSwipe(toward: nil, share: 0)
             swipeLookShare = nil
             GuidedTour.followSwipe(in: self, from: space, toward: nil, share: 0)
             return
         }
-        // The page changes with the lists too, as far as they've come: a picture of the other space's page in.
-        if root.tiles == nil, !desk.isVisible, !showsSettings {
+        // The page changes with the lists too, as far as they've come: a picture of the other space's page in, made
+        // ahead (`prepareSwipePictures`), so following the fingers costs no frames.
+        if !desk.isVisible, !showsSettings {
             let spaces = Library.shared.spaces
             let way = (spaces.firstIndex { $0.id == id } ?? 0) - (spaces.firstIndex { $0.id == space.id } ?? 0)
             let tab = tabManager.selectedTab(in: id)
-            if tab == nil, root.isEmpty {
-                // One empty page to another: no picture over it, its color goes with the window's, as far as the
-                // fingers have come (`showEmptyPage(of:toward:share:)`).
+            let pair = tab.flatMap { tabManager.split(for: $0) }
+            if root.tiles != nil || pair != nil {
+                // The panes differ there (a split there or here): each of that space's pages in its place there, over
+                // the panes here (`BrowserRootView.peekPanes`); the bar and a mini player stay as they are.
                 root.card.endPeek(animated: false)
+                let panes = tab.map { tabManager.panes(of: $0) } ?? []
+                let pages = panes.isEmpty ? [(picture: NSImage?.none, ground: EmptyPage.ground(for: next, isPrivate: false))]
+                    : panes.map { (picture: $0.snapshot, ground: $0.pageColor ?? Tokens.Color.cardBackground) }
+                root.peekPanes(toward: id, pages: pages, shape: panes.count == pair?.count ? pair?.shape : nil, share: share)
+                root.topBar.peekPage(url: nil, share: 0)
+                miniPlayer.followSwipe(toward: nil, share: 0)
+                swipeLookShare = nil
             } else {
-                root.card.peekSpace(direction: CGFloat(way.signum()), share: share, picture: tab?.snapshot,
-                                    ground: tab?.pageColor ?? EmptyPage.ground(for: next, isPrivate: false))
+                root.endPanesPeek()
+                if tab == nil, root.isEmpty {
+                    // One empty page to another: no picture over it, its color goes with the window's, as far as the
+                    // fingers have come (`showEmptyPage(of:toward:share:)`).
+                    root.card.endPeek(animated: false)
+                } else {
+                    root.card.peekSpace(direction: CGFloat(way.signum()), share: share, picture: tab?.snapshot,
+                                        ground: tab?.pageColor ?? EmptyPage.ground(for: next, isPrivate: false))
+                }
+                root.topBar.peekPage(url: tab?.url, share: share)
+                miniPlayer.followSwipe(toward: tab, share: share)
+                swipeLookShare = share
             }
-            root.topBar.peekPage(url: tab?.url, share: share)
-            miniPlayer.followSwipe(toward: tab, share: share)
-            swipeLookShare = share
         }
         showsSwipeLook = true
         let (color, end) = root.paint(space, toward: next, share: share)
@@ -754,6 +851,9 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         root.sidebarContainer.grain = (space.grain ?? 0) * (1 - t) + (next.grain ?? 0) * t
         root.sidebarContainer.seeThrough = Self.sidebarSeeThrough(space) * (1 - t) + Self.sidebarSeeThrough(next) * t
         root.sidebarContainer.glassTint = (space.glassTint ?? GlassTint.standard) * (1 - t) + (next.glassTint ?? GlassTint.standard) * t
+        let pageHere = tabManager.selectedTab?.pageColor ?? EmptyPage.ground(for: space, isPrivate: false)
+        let pageThere = tabManager.selectedTab(in: id)?.pageColor ?? EmptyPage.ground(for: next, isPrivate: false)
+        root.sidebarContainer.pageUnder = SpaceInfo.mix(pageHere, pageThere, by: share)
         root.showEmptyPage(of: space, toward: next, share: share)
         // A new tab's page and the bar on it too, the whole way.
         root.card.setNewTabGround(SpaceInfo.mix(EmptyPage.ground(for: space, isPrivate: false), EmptyPage.ground(for: next, isPrivate: false), by: share), animated: false)
@@ -782,8 +882,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         root.sidebarContainer.grain = tabManager.isPrivate ? 0 : space.grain ?? 0
         root.sidebarContainer.windowGlass = root.windowGlass
         root.sidebarContainer.seeThrough = tabManager.isPrivate ? 0 : Self.sidebarSeeThrough(space)
-        root.sidebarContainer.prefersClearGlass = space.usesClearGlass
         root.sidebarContainer.glassTint = tabManager.isPrivate ? nil : space.glassTint
+        root.sidebarContainer.pageUnder = nil
         root.sidebarContainer.tintHue = space.isNeutral ? nil : space.baseHue
         root.showEmptyPage(of: space, isPrivate: tabManager.isPrivate, animated: animated)
         root.card.setNewTabGround(EmptyPage.ground(for: space, isPrivate: tabManager.isPrivate), animated: animated)
@@ -793,8 +893,33 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         commandBar.refreshTheme(animated: animated && commandBar.isVisible)
     }
 
+    /// A switch between spaces that changes the panes, for the page it brings: the length of the whole switch.
+    private var panesLeave: TimeInterval?
+    /// How strong the panes a switch before this one left still were as this one started (`leavingPanesShown`).
+    private var panesStillLeaving: Float?
+
+    /// The panes you leave in a switch that changes them go off the next space's as one, each page live in its place
+    /// (`BrowserRootView.leavePanes`), from as far as a swipe's look had got; each page coming stands as its picture
+    /// until it has drawn, as a page alone does in a switch. Taken just before the next space's panes are laid out
+    /// (`showPages`), so the two go to the screen together: the panes left without their pages never show.
+    private func leavePanesWithSwitch() {
+        guard let whole = panesLeave else { return }
+        panesLeave = nil
+        let coming = tabManager.selectedTab.map { tabManager.panes(of: $0).compactMap(\.pageColor) } ?? []
+        // Back before a switch's fade is done, these were only as strong as that had left them: they go on from there,
+        // not from whole.
+        let shown = min(root.panesPeekLeaving ?? 1, 1 - (panesStillLeaving ?? 0))
+        panesStillLeaving = nil
+        root.leavePanes(whole: whole,
+                        toward: coming.isEmpty ? [EmptyPage.ground(for: tabManager.currentSpace, isPrivate: tabManager.isPrivate)] : coming,
+                        from: shown)
+        root.paneCards.forEach { $0.comesWithSwitch = true }
+        DispatchQueue.main.async { [weak self] in self?.root.paneCards.forEach { $0.comesWithSwitch = false } }
+    }
+
     private func showSelectedTab() {
         previews.hide()
+        leavePanesWithSwitch()
         let tab = tabManager.selectedTab
         // The site panel describes one page; another tab coming forward takes it away.
         if SitePanel.isOpen(in: window), SitePanel.shown?.describes(tab) == false { SitePanel.closeCurrent() }
@@ -828,7 +953,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         // A switch between spaces: what's seen changing (the page, its address, the bar's color) goes first, and to
         // Core Animation at once; the rest waits a turn of the run loop, so the landing never holds the window still
         // in one long piece, and a swipe begun right after is followed from its first step.
-        let switching = addressSwitch != nil
+        let switching = addressSwitch != nil || spaceSwitching
         showPages()
         if cameForward { keepPreviousPageWarm() }
         sidebar.update(tab: tab)
@@ -1269,6 +1394,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     /// Puts the selected tab in the page card, or the pages of its split or tile group side by side, each in a card.
     private func showPages() {
+        leavePanesWithSwitch()
         // Before the page goes on its card, so it never takes the size of the page that was there.
         showPageSize()
         // A new, empty tab's page is in the space's ground (`render`); a click on it brings the bar back.
@@ -1335,6 +1461,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         // Site Controls opened from a pane's strip sits under it: when the panes move (the split parts, a pane goes,
         // swaps or zooms), it would be left over nothing.
         let layout = pages.count == pair?.count ? "\(pair?.ids ?? []) \(String(describing: pair?.shape)) \(zoomed ?? -1)" : ""
+        let panesMoved = layout != shownPaneLayout
         if layout != shownPaneLayout {
             shownPaneLayout = layout
             if SitePanel.isOpen(in: window), SitePanel.shown?.isFromPane == true { SitePanel.closeCurrent() }
@@ -1342,11 +1469,19 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         defer {
             refreshZoomEsc()
             sidebar.list.zoomedTabID = paneZoom.tabID
+            // The panes moved under a pointer that may be resting: it hasn't come into the one now under it.
+            if panesMoved { settlePaneFocus() }
         }
         if let tab, let pair, pages.count == pair.count {
-            root.setTiles(pair.shape, animated: true)
+            root.setTiles(pair.shape, animated: !spaceSwitching)
             root.setZoomedPane(zoomed, animated: true)
             root.isEmpty = false
+            if spaceSwitching {
+                // Each card at its place and size first, its strip on it: a page coming in a switch (drawn ahead at
+                // the size it'll show at) never shows for a moment at the size the card had in the space left.
+                for (i, card) in cards.enumerated() { card.showsHeader = pages.indices.contains(i) }
+                root.layoutSubtreeIfNeeded()
+            }
             let first = pages[0]
             for (i, card) in cards.enumerated() {
                 guard pages.indices.contains(i) else { clear(card); continue }
@@ -1386,8 +1521,13 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             }
         } else {
             root.setZoomedPane(nil, animated: false)
-            root.setTiles(nil, animated: true)
+            root.setTiles(nil, animated: !spaceSwitching)
             root.isEmpty = tab == nil
+            if spaceSwitching {
+                // The card at its size first (out of a split, the whole page area), as above.
+                root.card.showsHeader = false
+                root.layoutSubtreeIfNeeded()
+            }
             if let tab, !tabManager.mayShow(tab) {
                 root.card.showElsewhere(tab) { [weak self] in self?.showHere(tab) }
             } else {
@@ -1613,6 +1753,94 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     nonisolated static func pane(at point: NSPoint, frames: [NSRect], ids: [UUID], current: UUID) -> UUID? {
         guard let index = frames.firstIndex(where: { $0.contains(point) }), ids.indices.contains(index) else { return nil }
         return ids[index] == current ? nil : ids[index]
+    }
+
+    // MARK: Focus following the pointer
+
+    /// In split view the pane the pointer comes into and rests on becomes the one you're in (`PaneHoverFocus`), as a
+    /// click on it would make it: the bar's address and the keys go to its page, as they do after a click.
+    private var paneHover = PaneHoverFocus()
+    private var paneHoverTimer: Timer?
+
+    /// The pane under a point of the window, the one you're in included: its page, or its strip up in the bar. None
+    /// between the panes, outside them, under the sidebar slid out over them, or under what floats over the page.
+    private func paneUnder(_ windowPoint: NSPoint) -> UUID? {
+        guard root.tiles != nil, let tab = tabManager.selectedTab, let pair = tabManager.split(for: tab) else { return nil }
+        if let base = root.overlay.superview, root.overlay.hitTest(base.convert(windowPoint, from: nil)) != nil { return nil }
+        let point = root.convert(windowPoint, from: nil)
+        if root.sidebarVisible || root.isSidebarFloatingVisible, root.sidebarContainer.frame.contains(point) { return nil }
+        guard let index = root.tileTargets.firstIndex(where: { $0.contains(point) }), pair.ids.indices.contains(index) else { return nil }
+        return pair.ids[index]
+    }
+
+    /// Whether the pointer may choose the pane you're in now: the window in front with its split shown as it is, no
+    /// button held (text being selected, something dragged), nothing open over the page (a menu, a panel, the command
+    /// bar, find, Peek, a switcher, Settings), and no typing in a field of Mn's own (a row's name, find's field), whose
+    /// keys would otherwise go to the page under the pointer.
+    private var pointerMayFocusPane: Bool {
+        guard let window, window.isKeyWindow, NSApp.isActive, root.tiles != nil, !paneZoom.isZoomed,
+              NSEvent.pressedMouseButtons == 0, !(window.firstResponder is NSText) else { return false }
+        if commandBar.isVisible || findBar.isVisible || peek.isVisible || desk.isVisible || showsSettings { return false }
+        if switcher.isActive || spaceSwitcher.isActive || sidebar.list.isDragging || popupHoldsSidebar { return false }
+        if MenuPanel.current?.window === window || SpaceEditorPanel.current?.window === window { return false }
+        return !SitePanel.isOpen(in: window) && !DownloadsPanel.isOpen(in: window) && !IconPickerPanel.isOpen(in: window)
+    }
+
+    /// The pointer moved over the window: into another pane, it waits to make it the one you're in.
+    private func pointerMoved(_ event: NSEvent) {
+        let point = event.locationInWindow, pane = paneUnder(point)
+        // Asked only where it can matter, coming into a pane or waiting in one: not on every move about a pane.
+        let allowed = (pane == paneHover.over && paneHover.waiting == nil) || pointerMayFocusPane
+        paneHover.moved(to: point, over: pane, current: tabManager.selectedTab?.id, allowed: allowed, at: event.timestamp)
+        waitForPaneFocus()
+    }
+
+    /// Sets the wait going for when the pointer will have rested long enough, or stops it.
+    private func waitForPaneFocus() {
+        guard let deadline = paneHover.deadline else {
+            paneHoverTimer?.invalidate()
+            paneHoverTimer = nil
+            return
+        }
+        let fire = Date(timeIntervalSinceNow: max(0, deadline - ProcessInfo.processInfo.systemUptime))
+        if let timer = paneHoverTimer, timer.isValid {
+            timer.fireDate = fire
+            return
+        }
+        // In the run loop's default mode only: never while a menu of the Mac's own is open and tracking the pointer.
+        let timer = Timer(fire: fire, interval: 0, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.focusPaneUnderPointer() }
+        }
+        RunLoop.main.add(timer, forMode: .default)
+        paneHoverTimer = timer
+    }
+
+    /// The wait is over: the pane the pointer rests in becomes the one you're in, if it may still, and the pointer
+    /// is still there.
+    private func focusPaneUnderPointer() {
+        paneHoverTimer = nil
+        guard let window, let pane = paneHover.due(at: ProcessInfo.processInfo.systemUptime) else {
+            waitForPaneFocus()
+            return
+        }
+        paneHover.cancel()
+        guard pointerMayFocusPane, paneUnder(window.mouseLocationOutsideOfEventStream) == pane,
+              let tab = tabManager.tab(with: pane), tab !== tabManager.selectedTab else { return }
+        tabManager.select(tab)
+    }
+
+    /// A press or a key: the pane the pointer came into isn't chosen after all (the click decides for itself, and
+    /// typing stays in the pane you're in).
+    private func stopPaneFocus() {
+        guard paneHover.waiting != nil || paneHoverTimer != nil else { return }
+        paneHover.cancel()
+        waitForPaneFocus()
+    }
+
+    /// The panes changed: the pointer is over whichever is under it now, without having come into it.
+    private func settlePaneFocus() {
+        paneHover.settle(over: window.flatMap { paneUnder($0.mouseLocationOutsideOfEventStream) })
+        waitForPaneFocus()
     }
 
     /// A card per tab playing audio (or paused from its card) that isn't on screen, unless hidden for that media
@@ -2557,6 +2785,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     func windowDidResignKey(_ notification: Notification) {
         switcher.windowResignedKey()
         spaceSwitcher.windowResignedKey()
+        stopPaneFocus()
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
@@ -2676,6 +2905,13 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             focusPane(at: event.locationInWindow)
         }
         if event.type == .leftMouseDown, root.tiles != nil { focusPane(at: event.locationInWindow) }
+        // In a split the pane the pointer comes to rest in becomes the one you're in (`PaneHoverFocus`); a press or a
+        // key while it waits calls that off.
+        switch event.type {
+        case .mouseMoved where root.tiles != nil: pointerMoved(event)
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown: stopPaneFocus()
+        default: break
+        }
         // A click anywhere else finishes a name being typed into a sidebar row, as in Finder: rows don't take focus,
         // so without this the name stays open through drags and ⌘Z keeps going to it.
         if event.type == .leftMouseDown, let editor = window?.firstResponder as? NSTextView, editor.isFieldEditor,
@@ -2686,7 +2922,13 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         #if DEBUG
         if event.type == .scrollWheel, sidebarContains(event) { DebugBridge.recordScroll(event) }
         #endif
-        if event.type == .scrollWheel, !desk.isVisible, sidebarContains(event), sidebar.handleSwipe(event) { return true }
+        if event.type == .scrollWheel, !desk.isVisible, sidebarContains(event) {
+            let handled = sidebar.handleSwipe(event)
+            #if DEBUG
+            DebugBridge.recordGesture(event, handled: handled, state: sidebar.debugSwipeState)
+            #endif
+            if handled { return true }
+        }
         if event.type == .keyDown, #available(macOS 15.4, *), !event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
            ExtensionCenter.performCommand(for: event) {
             return true

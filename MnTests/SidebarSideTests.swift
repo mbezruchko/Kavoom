@@ -86,6 +86,27 @@ struct SidebarSideTests {
         #expect(right.midX == window.maxX - width && right.width == handle && right.height == window.height)
     }
 
+    @Test func slidOutOverThePageItsEdgeHasTheHandleToo() {
+        let handle = Tokens.Metric.resizeHandleWidth, inset = BrowserRootView.floatingSidebarInset
+        for onRight in [false, true] {
+            let out = BrowserRootView.sidebarFrame(in: window, width: width, visible: false, revealed: true, onRight: onRight)
+            let frame = BrowserRootView.resizeHandleFrame(in: window, sidebarWidth: width, onRight: onRight, floating: true)
+            // On the edge by the page, as long as the sidebar is.
+            #expect(frame.midX == (onRight ? out.minX : out.maxX))
+            #expect(frame.width == handle)
+            #expect(frame.minY == out.minY && frame.height == out.height && frame.height == window.height - inset * 2)
+        }
+    }
+
+    @Test func draggingTheSlidOutEdgeKeepsItUnderThePointer() {
+        let inset = BrowserRootView.floatingSidebarInset
+        // The sidebar floats `inset` in from the window's edge: the pointer `reach` out has its edge there.
+        #expect(BrowserRootView.floatingWidth(forReach: 300 + inset) == 300)
+        // Never narrower or wider than the docked one can be.
+        #expect(BrowserRootView.floatingWidth(forReach: 40) == Tokens.Metric.sidebarMinWidth)
+        #expect(BrowserRootView.floatingWidth(forReach: 2000) == Tokens.Metric.sidebarMaxWidth)
+    }
+
     @Test func draggingTheEdgeMeasuresFromTheSidebarsSide() {
         #expect(BrowserRootView.reach(of: 300, in: window, onRight: false) == 300)
         #expect(BrowserRootView.reach(of: 980, in: window, onRight: true) == 300)

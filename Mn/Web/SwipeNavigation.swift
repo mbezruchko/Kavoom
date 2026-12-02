@@ -56,7 +56,13 @@ final class SwipeNavigator {
     /// The page's history that way, opened from the arrow once the swipe has been held ready a moment: the fingers
     /// move up and down it, and letting go goes to the page they're on.
     private var history: MenuPanel?
-    private var historyItems: [WKBackForwardListItem] = []
+    private var historyItems: [HistoryItem] = []
+    /// A page the history offers, and how to go there.
+    private struct HistoryItem {
+        let title: String
+        let url: URL
+        let go: () -> Void
+    }
     private var historyWait: DispatchWorkItem?
     /// The item the history opened on (the next page that way), and how far the fingers have gone down since.
     private var historyStart = 0
@@ -125,7 +131,7 @@ final class SwipeNavigator {
             switch state {
             case .deciding:
                 switch SwipeDecision.decide(dx: dx, dy: dy, canGoBack: webView.owner?.canGoBackOrReturn ?? webView.canGoBack,
-                                            canGoForward: webView.canGoForward, pageScrolls: pageScrolls, page: page,
+                                            canGoForward: webView.owner?.canGoForward ?? webView.canGoForward, pageScrolls: pageScrolls, page: page,
                                             waited: event.timestamp - began, overFrame: overFrame) {
                 case .undecided:
                     return false
@@ -292,9 +298,8 @@ final class SwipeNavigator {
     private func showArrow() {
         guard let webView, let overlay = (webView.window?.windowController as? SwipeArrowHost)?.swipeArrowLayer else { return }
         arrow?.removeFromSuperview()
+        // In its window's look, as every panel is: its color over the glass is as thick as the arrow needs on the page.
         let arrow = SwipeArrowView(back: direction < 0)
-        // Glass over the page reads by the page: a dark arrow on a light page, whatever the window's look.
-        arrow.appearance = PageBar.inkAppearance(on: webView.owner?.pageColor).flatMap { NSAppearance(named: $0) }
         overlay.addSubview(arrow)
         self.arrow = arrow
     }
@@ -339,12 +344,25 @@ final class SwipeNavigator {
     /// than one page to choose from.
     private func openHistory() {
         guard state == .tracking, armed, history == nil, let webView, let arrow, arrow.window != nil else { return }
-        let list = webView.backForwardList
-        let items = direction < 0 ? Array(list.backList.suffix(Self.historyLength)) : Array(list.forwardList.prefix(Self.historyLength))
+        let back = direction < 0
+        // The tab's whole history that way, the pages held behind or ahead of a page loaded ahead too (`Tab.history`),
+        // in the order they were visited.
+        let nearestFirst: [HistoryItem]
+        if let owner = webView.owner {
+            nearestFirst = owner.history(back: back, limit: Self.historyLength).map { page in
+                HistoryItem(title: page.title, url: page.url) { [weak owner] in owner?.go(to: page) }
+            }
+        } else {
+            let list = webView.backForwardList
+            nearestFirst = (back ? Array(list.backList.reversed()) : list.forwardList).prefix(Self.historyLength).map { item in
+                HistoryItem(title: Tab.historyTitle(item.title, item.url), url: item.url) { [weak webView] in webView?.go(to: item) }
+            }
+        }
+        let items = back ? Array(nearestFirst.reversed()) : nearestFirst
         guard items.count > 1 else { return }
-        let nearest = direction < 0 ? items.count - 1 : 0
+        let nearest = back ? items.count - 1 : 0
         let entries = items.map { item in
-            MenuPanel.Entry.item(MenuPanel.Item(title: Self.title(of: item),
+            MenuPanel.Entry.item(MenuPanel.Item(title: item.title,
                                                 image: FaviconStore.shared.cachedIcon(for: item.url) ?? MenuPanel.placeholder) { [weak self] in
                 // Clicked mid-swipe: that page, and the swipe is over.
                 guard let self, self.state == .tracking else { return }
@@ -371,10 +389,6 @@ final class SwipeNavigator {
         arrow.isHidden = true
     }
 
-    private static func title(of item: WKBackForwardListItem) -> String {
-        if let title = item.title, !title.isEmpty { return title }
-        return item.url.host() ?? item.url.absoluteString
-    }
 
     /// Fingers up and down, the highlight with them, an item for every `historyStep` they go.
     private func followHistory(_ event: NSEvent) {
@@ -411,16 +425,12 @@ final class SwipeNavigator {
         arrow = nil
     }
 
-    private func navigate(to item: WKBackForwardListItem) {
+    private func navigate(to item: HistoryItem) {
         watchdog?.cancel()
         stopWatchingRest()
         guard let webView, webView.window != nil else { return }
-        if let owner = webView.owner {
-            owner.host?.tabWantsFocus(owner)
-            owner.go(to: item)
-        } else {
-            webView.go(to: item)
-        }
+        if let owner = webView.owner { owner.host?.tabWantsFocus(owner) }
+        item.go()
     }
 
     private func go() {
@@ -581,17 +591,20 @@ protocol SwipeArrowHost: AnyObject {
     var swipeArrowLayer: NSView { get }
 }
 
-/// The round arrow at the page's edge during a swipe: a small floating button of Liquid Glass while you swipe, tinted
-/// in the accent once letting go will navigate. Before macOS 26, the panel's surface, filled in the accent.
+/// The round arrow at the page's edge during a swipe: a small floating button in its space's look, as every panel is
+/// (`FloatingPanelView`: solid in a solid space, and in a see-through one its Glass, Clear or Frosted, its See-through
+/// and its Tint), in the space's accent once letting go will navigate, laid as thick as the arrow needs to read on it.
 final class SwipeArrowView: NSView {
     static let size = Tokens.Metric.floatingButton
-    /// The panel's surface at rest; the accent once armed. Only before macOS 26.
-    private let fill = ColorView()
-    /// The button's glass, the arrow in it.
-    private var glass: NSView?
+    /// The button: a panel, round, the arrow in it.
+    private final class Body: FloatingPanelView {
+        var ink: NSColor = Tokens.Color.icon
+        override var glassInk: NSColor { ink }
+    }
+    private let body = Body(frame: NSRect(x: 0, y: 0, width: SwipeArrowView.size, height: SwipeArrowView.size))
     private let symbol = NSImageView()
     var progress: CGFloat = 0 { didSet { refresh() } }
-    var isArmed = false { didSet { refresh(animated: true) } }
+    var isArmed = false { didSet { if isArmed != oldValue { refresh(animated: true) } } }
 
     /// The arrow over the page at `page`, come in `slide` points from its edge: a margin in at first, so it never
     /// overlaps the sidebar, the next pane or the window edge.
@@ -605,23 +618,16 @@ final class SwipeArrowView: NSView {
         super.init(frame: NSRect(x: 0, y: 0, width: Self.size, height: Self.size))
         wantsLayer = true
         layer?.masksToBounds = false
-        fill.wantsLayer = true
-        fill.layer?.cornerRadius = Self.size / 2
-        fill.layer?.borderWidth = Tokens.Metric.hairline
+        body.radius = Self.size / 2
         symbol.image = Tokens.Symbol.image(back ? "arrow.left" : "arrow.right", size: Tokens.Symbol.glyph)
         symbol.imageScaling = .scaleNone
-        if #available(macOS 26.0, *) {
-            let glass = NSGlassEffectView()
-            glass.style = .regular
-            glass.cornerRadius = Self.size / 2
-            // In the glass, not beside it: glass draws over what's next to it.
-            glass.contentView = symbol
-            addSubview(glass)
-            self.glass = glass
-        } else {
-            addSubview(fill)
-            addSubview(symbol)
+        // In the panel's surface, over its glass.
+        body.addSubview(symbol)
+        body.onLayout = { [weak self] in
+            guard let self else { return }
+            self.symbol.frame = self.body.bounds
         }
+        addSubview(body)
         refresh()
     }
 
@@ -629,10 +635,12 @@ final class SwipeArrowView: NSView {
 
     override func layout() {
         super.layout()
-        fill.frame = bounds
-        glass?.frame = bounds
-        symbol.frame = bounds
-        layer?.shadowPath = glass == nil ? CGPath(ellipseIn: bounds, transform: nil) : nil
+        body.frame = bounds
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        refresh()
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -642,41 +650,21 @@ final class SwipeArrowView: NSView {
 
     private func refresh(animated: Bool = false) {
         let theme = Brand.Theme.for(self)
-        if #available(macOS 26.0, *), let glass = glass as? NSGlassEffectView {
-            // Armed, the space's accent as the window shows it everywhere else, not as the page's look would.
-            var tint: NSColor?, ink = Tokens.Color.icon
-            if isArmed {
-                (window?.effectiveAppearance ?? effectiveAppearance).performAsCurrentDrawingAppearance {
-                    tint = NSColor(cgColor: theme.accent.cgColor)
-                    ink = NSColor(cgColor: theme.onAccent.cgColor) ?? theme.onAccent
-                }
-            }
-            glass.tintColor = tint
-            symbol.contentTintColor = ink
-            // Fades in as you swipe; once letting go will move, it takes the accent.
-            alphaValue = min(1, max(0, (progress - 0.1) * 2))
-            return
+        let ink = isArmed ? theme.onAccent : Tokens.Color.icon
+        if animated, window != nil {
+            // Taking the accent, or giving it back, as a state changes: a quick fade from the one to the other.
+            let fade = CATransition()
+            fade.type = .fade
+            fade.duration = Tokens.Motion.snap.duration * Tokens.Motion.debugSlowdown
+            fade.timingFunction = Tokens.Motion.snap.timing
+            body.layer?.add(fade, forKey: "armed")
         }
-        let apply = {
-            self.fill.layer?.backgroundColor = self.cgColor(self.isArmed ? theme.accent : theme.panel)
-            self.fill.layer?.borderColor = self.cgColor(self.isArmed ? .clear : Tokens.Color.panelEdge)
-            // The one panel shadow, as every floating thing has.
-            self.layer?.shadowColor = self.cgColor(Tokens.Color.panelShadow)
-            self.layer?.shadowOpacity = 1
-            self.layer?.shadowRadius = Tokens.Shadow.panelRadius / 2
-            self.layer?.shadowOffset = Tokens.Shadow.panelOffset(flipped: self.isFlipped)
-        }
-        if animated, !Tokens.Motion.reduceMotion {
-            CATransaction.begin()
-            CATransaction.setAnimationDuration(Tokens.Motion.snap.duration)
-            CATransaction.setAnimationTimingFunction(Tokens.Motion.snap.timing)
-            apply()
-            CATransaction.commit()
-        } else {
-            Tokens.Motion.withoutAnimation(apply)
-        }
-        symbol.contentTintColor = isArmed ? theme.onAccent : Tokens.Color.icon
-        // Fades in as you swipe; once letting go will move, it fills.
+        // Armed, the space's accent in place of its panel color, laid as the panel lays its own; the arrow on it reads.
+        body.ink = ink
+        body.panelColor = isArmed ? theme.accent : nil
+        body.redrawLook()
+        symbol.contentTintColor = ink
+        // Fades in as you swipe; once letting go will move, it takes the accent.
         alphaValue = min(1, max(0, (progress - 0.1) * 2))
     }
 

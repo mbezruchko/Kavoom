@@ -8,14 +8,7 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
     static func show(onFinish: @escaping () -> Void) {
         if let shared { shared.window?.makeKeyAndOrderFront(nil); return }
         let size = NSSize(width: 1000, height: 660)
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .fullSizeContentView],
-                              backing: .buffered, defer: true)
-        window.title = String(localized: "Welcome to Kavoom", comment: "Title of the welcome window shown on first launch.")
-        window.titleVisibility = .hidden
-        window.titlebarAppearsTransparent = true
-        window.isMovableByWindowBackground = true
-        window.isReleasedWhenClosed = false
-        window.backgroundColor = Tokens.Color.formBackground
+        let window = makeWindow(size: size)
         let view = OnboardingView(frame: NSRect(origin: .zero, size: size))
         view.autoresizingMask = [.width, .height]
         window.contentView = view
@@ -26,6 +19,20 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
         window.center()
         shared = controller
         controller.showWindow(nil)
+    }
+
+    /// The welcome's window, empty: no title bar to see, moved by its background. Whether it's solid or glass is up
+    /// to what's in it (`WelcomeBackdrop`).
+    static func makeWindow(size: NSSize) -> NSWindow {
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .fullSizeContentView],
+                              backing: .buffered, defer: true)
+        window.title = String(localized: "Welcome to Kavoom", comment: "Title of the welcome window shown on first launch.")
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isMovableByWindowBackground = true
+        window.isReleasedWhenClosed = false
+        window.backgroundColor = WelcomeBackdrop.solidBackground
+        return window
     }
 
     /// Onboarding counts as done only when you finish it or close it yourself; quitting midway brings it back
@@ -45,5 +52,104 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
         let done = onFinish
         onFinish = nil
         done?()
+    }
+}
+
+/// What the welcome stands on, every page of it: the icon's green with its roaming lights and grain
+/// (`BrandSurface`), and where the Mac has Liquid Glass, the clear kind of glass under the green, so the desktop shows
+/// through it as itself and the green lies over it as a wash. Solid as before glass with Reduce Transparency, Increase
+/// Contrast or Low Power Mode, and before macOS 26.
+final class WelcomeBackdrop: NSView {
+    let surface = BrandSurface()
+    /// The clear glass under the green, made the first time the welcome can show it.
+    private(set) var glass: NSView?
+    /// Whether the window shows the desktop through the glass now.
+    private(set) var showsGlass = false
+    /// Asked each time the backdrop is drawn: `wantsGlass()`, the Mac's settings of the moment.
+    private let glassAllowed: () -> Bool
+    private var powerToken: NSObjectProtocol?
+
+    /// The window's own color while it's solid, as it always was: hidden under the green, but for a resize's first frame.
+    static let solidBackground = Tokens.Color.formBackground
+
+    init(glassAllowed: @escaping () -> Bool = { WelcomeBackdrop.wantsGlass() }) {
+        self.glassAllowed = glassAllowed
+        super.init(frame: .zero)
+        wantsLayer = true
+        surface.cornerRadius = 0
+        surface.layer?.borderWidth = 0
+        surface.showsWatermark = false
+        surface.fixedTheme = Brand.Theme.icon
+        surface.litLikeIcon = true
+        addSubview(surface)
+        // Low Power Mode turned on or off while the welcome is up: the glass goes, or comes back. Reduce Transparency
+        // and Increase Contrast reach it as a change of appearance (`Tokens.Contrast.redraw`).
+        powerToken = NotificationCenter.default.addObserver(forName: Notification.Name.NSProcessInfoPowerStateDidChange, object: nil,
+                                                            queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refresh() }
+        }
+        refresh()
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    isolated deinit { powerToken.map(NotificationCenter.default.removeObserver) }
+
+    /// Glass where the Mac has Liquid Glass and nothing asks for solid: Reduce Transparency or Increase Contrast
+    /// (`Tokens.Contrast.isOpaque`), or Low Power Mode, which the slid-out sidebar gives its glass up for too.
+    static func wantsGlass(hasGlass: Bool = SpaceInfo.hasClearGlass, isOpaque: Bool = Tokens.Contrast.isOpaque,
+                           lowPower: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled) -> Bool {
+        hasGlass && !isOpaque && !lowPower
+    }
+
+    /// How thick the green lies over the glass. The desktop behind can be anything, so it's set for the worst, a white
+    /// one: there the mint words, in the middle of the green where they sit, still read at the app's 5:1
+    /// (`ClearGlass`), and the quietest line, the slogan at 60%, at 3:1. That takes a little under four fifths of the
+    /// green (0.78); any thinner and the words wash out over a light desktop. A fifth of the desktop still comes
+    /// through, its colors and shapes, so the welcome reads as glass; over a dark desktop it looks almost as it did
+    /// solid.
+    static func cover(in appearance: NSAppearance) -> CGFloat {
+        ClearGlass.cover(of: Brand.iconTile[1], over: nil, ink: Brand.mint, least: ClearGlass.least, in: appearance)
+    }
+
+    /// Glass or solid, as the Mac's settings are now, the window with it: see-through only over glass.
+    private func refresh() {
+        let on = glassAllowed()
+        showsGlass = on
+        if #available(macOS 26.0, *), on {
+            let view = glass as? NSGlassEffectView ?? {
+                let made = NSGlassEffectView()
+                // The clear kind: the desktop shows through sharp, as itself, and the green over it does the rest.
+                made.style = .clear
+                // The window rounds its own corners.
+                made.cornerRadius = 0
+                addSubview(made, positioned: .below, relativeTo: surface)
+                glass = made
+                return made
+            }()
+            view.isHidden = false
+            view.frame = bounds
+        } else {
+            glass?.isHidden = true
+        }
+        surface.cover = on ? Self.cover(in: effectiveAppearance) : 1
+        window?.isOpaque = !on
+        window?.backgroundColor = on ? .clear : Self.solidBackground
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        refresh()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refresh()
+    }
+
+    override func layout() {
+        super.layout()
+        surface.frame = bounds
+        glass?.frame = bounds
     }
 }

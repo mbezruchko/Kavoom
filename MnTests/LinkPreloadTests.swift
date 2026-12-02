@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import WebKit
 @testable import Mn
 
 /// Which links' pages are loaded ahead while the pointer rests on them (`LinkPreload`): their scripts run, so only
@@ -38,5 +39,24 @@ struct LinkPreloadTests {
         #expect(LinkPreload.opensNewTab("_BLANK") == true)
         // A named window or frame isn't loaded ahead.
         #expect(LinkPreload.opensNewTab("checkout") == nil)
+    }
+
+    @MainActor @Test func aTabsHistoryRunsThroughThePagesHeldBehindAndAhead() throws {
+        let tab = Tab(url: nil, spaceID: UUID(), configuration: WKWebViewConfiguration())
+        defer { tab.close() }
+        func page(_ name: String) throws -> (url: URL, title: String) { (try #require(URL(string: "https://example.org/\(name)")), name.capitalized) }
+        #expect(tab.history(back: true).isEmpty && tab.history(back: false).isEmpty)
+        #expect(!tab.canGoForward)
+        // Cat, then Carnivore loaded ahead in its place, then Latin; went back to Carnivore, so Latin waits ahead.
+        try tab.debugHold(behind: [page("cat")], ahead: [page("dog"), page("latin")])
+        // Back and Forward go through them nearest first: a page loaded ahead has no history of its own behind it.
+        #expect(tab.history(back: true).map(\.title) == ["Cat"])
+        #expect(tab.history(back: false).map(\.title) == ["Latin", "Dog"])
+        #expect(tab.canGoBackOrReturn)
+        // What Back left ahead is somewhere Forward goes, its arrow and its button too.
+        #expect(tab.canGoForward)
+        try tab.debugHold(behind: [page("cat"), page("carnivore")], ahead: [])
+        #expect(tab.history(back: true).map(\.title) == ["Carnivore", "Cat"])
+        #expect(!tab.canGoForward)
     }
 }

@@ -147,4 +147,70 @@ struct SpaceSwitchLookTests {
         #expect(coast.first?.momentum == 1 && coast.last?.momentum == 3)
         #expect(zip(coast, coast.dropFirst()).allSatisfy { $1.dx <= $0.dx })
     }
+
+    @Test func goingBackThePageLeavingStaysItsSize() {
+        typealias Peek = PageCardView.SpacePeek
+        for t in [0, 0.1, 0.25, 0.5, 0.8, 1] as [CGFloat] {
+            // Drawn smaller about its middle, its top sank below the bar while the fingers held the swipe.
+            #expect(Peek.look(at: t, onward: false).leaving.scale == 1, "at \(t)")
+        }
+        // Going on, it still comes toward you.
+        #expect(Peek.look(at: 0.25, onward: true).leaving.scale > 1)
+        // It still goes, the same way both ways.
+        #expect(Peek.look(at: 0.25, onward: false).leaving.opacity == Peek.look(at: 0.25, onward: true).leaving.opacity)
+    }
+
+    /// A turn of the main run loop, after whatever was queued on it before.
+    private func nextTurn() async {
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+    }
+
+    /// Work kept out of a switch's motion (the mini player taking the video of the page you leave) waits until no switch
+    /// is coming or on screen, and even with none, runs on a later turn rather than in the middle of the change.
+    @Test func workAfterASwitchWaitsForItToLand() async {
+        let card = PageCardView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        var ran = 0
+        card.afterSwitch { ran += 1 }
+        #expect(ran == 0)
+        await nextTurn()
+        #expect(ran == 1)
+
+        card.spaceSwitch = PageCardView.SpaceSwitch(direction: 1, curve: Tokens.Motion.spaceSwitch)
+        #expect(card.isSwitchingSpaces)
+        card.afterSwitch { ran += 1 }
+        await nextTurn()
+        #expect(ran == 1)
+        // The switch kept its page (nothing slid): it's over.
+        card.spaceSwitch = nil
+        await nextTurn()
+        #expect(ran == 2)
+        #expect(!card.isSwitchingSpaces)
+    }
+
+    /// The mini player's steps each name the tab they're for, so one still waiting for its switch to land can be told
+    /// apart.
+    @Test func miniPlayerStepsNameTheirTab() {
+        let id = UUID()
+        #expect([MiniPlayerModel.Step.show(id), .pause(id), .end(id), .hide(id)].allSatisfy { $0.tab == id })
+    }
+
+    /// How far apart two pages are in lightness, as the eye sees it: black and white the whole way, a page and itself
+    /// none, and two dark grays hardly any, whatever their hue.
+    @Test func lightGapIsHowFarApartPagesLookInLightness() {
+        typealias Peek = PageCardView.SpacePeek
+        let black = NSColor.black.cgColor, white = NSColor.white.cgColor
+        #expect(abs(Peek.lightGap(black, white) - 1) < 0.01)
+        #expect(Peek.lightGap(white, white) == 0)
+        let darkBlue = NSColor(srgbRed: 0.08, green: 0.1, blue: 0.16, alpha: 1).cgColor
+        let darkGray = NSColor(srgbRed: 0.1, green: 0.1, blue: 0.1, alpha: 1).cgColor
+        #expect(Peek.lightGap(darkBlue, darkGray) < 0.08)
+        // Unknown: alike, so nothing waits on it.
+        #expect(Peek.lightGap(nil, white) == 0)
+    }
+
+    /// A change of light may outlast `large`, but not so long it lags behind what you did.
+    @Test func farApartInLightTheChangeTakesLongerThanTheMove() {
+        #expect(Tokens.Motion.spaceLightFade > Tokens.Motion.large)
+        #expect(Tokens.Motion.spaceLightFade <= 0.5)
+    }
 }

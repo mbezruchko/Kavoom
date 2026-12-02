@@ -708,6 +708,10 @@ enum Tokens {
         static let previewDelay: TimeInterval = 0.6
         /// How long the pointer can stray off the floating sidebar before it slides away.
         static let edgeHideDelay: TimeInterval = 0.05
+        /// In split view, how long the pointer rests in another pane before that pane is the one you're in
+        /// (`PaneHoverFocus`): long enough that a pointer on its way across it to somewhere else changes nothing, short
+        /// enough that one that has arrived seems answered at once.
+        static let paneFocusDelay: TimeInterval = 0.15
         /// The page's loading line inching on between WebKit's steps, linearly, once this often.
         static let progressCreep: TimeInterval = 0.5
         /// A progress bar moving on to the share now done (the update's download), linearly, so it reads as steady.
@@ -746,8 +750,9 @@ enum Tokens {
         /// A download thrown into its button: a slow, high lob you can follow, the one movement past `large`.
         static let flight: TimeInterval = 1.1
         static let enterScale: CGFloat = 0.96
-        /// How far a page steps back into the stack or lifts out of it as you switch spaces (`PageCardView.slideSpaces`):
-        /// both pages move, so a little each, felt rather than seen. `spaceLeaving` and `spaceComing`: Settings' card
+        /// How far the page you leave lifts out of the stack as you go on to the next space (`PageCardView.slideSpaces`),
+        /// felt rather than seen. Going back it doesn't step back: drawn smaller about its middle, its top sank below the
+        /// bar while the fingers held the swipe. `spaceLeaving` and `spaceComing`: Settings' card
         /// ground coming over the page (about `exit` of `large`), and their section coming over it as the last of the
         /// page goes (`BrowserRootView.showSettings`).
         static let spaceDepth: CGFloat = 0.015
@@ -762,6 +767,11 @@ enum Tokens {
         static let spaceShade: CGFloat = 0
         /// When in the switch the shade starts to lift: as the last of the old page goes, so it's seen.
         static let spaceShadeLifts: Double = 0.3
+        /// Between a light page and a dark one, how long the page leaving takes to fade off the new one at the most
+        /// (black to white): longer than `large` the further apart their lightness is (`PageCardView.SpacePeek.lightGap`),
+        /// soft at both ends, so the change of light never strikes the eye. A change of light isn't motion, and may
+        /// outlast `large`; pages of a like lightness change in `large`.
+        static let spaceLightFade: TimeInterval = 0.45
         static let spaceLeaving: Double = 0.4
         static let spaceComing: Double = 0.3
         static let exitScale: CGFloat = 0.98
@@ -1642,11 +1652,6 @@ enum Tokens {
         static let panelChroma = 0.02
         static let panelDarkLightness = 0.27
         static let panelDarkChroma = 0.04
-        /// The floating sidebar at the most See-through: how much of its glass the space's color still covers, by day
-        /// and at night. Its inks keep their contrast; the page shows through as soft color. Less See-through, more
-        /// cover, up to the solid color (`SidebarContainer.floatingCover`).
-        nonisolated(unsafe) static var floatingCover: CGFloat = 0.3
-        nonisolated(unsafe) static var floatingCoverDark: CGFloat = 0.35
         /// A page's quiet column (Settings' sections, Passwords' list): halfway between the frame and the white page.
         static let washLightness = 0.962
         static let washChroma = 0.016

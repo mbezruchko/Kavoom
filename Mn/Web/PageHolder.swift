@@ -163,6 +163,17 @@ final class PageHolder: NSView {
         pageScale = fit.scale
     }
 
+    /// Alone here (nothing docked beside it, no size of its own, not in full screen), the page fills the holder
+    /// exactly. Autoresizing only carries a difference on: one that crept in while the page was away (the mini
+    /// player, a swipe's picture) stayed for good, the page a few points taller or shorter than the holder, its top
+    /// under the bar or below it, and the page jumped by as much as its picture gave way to it after a switch.
+    func fillIfAlone() {
+        guard let page, page.superview === self, slot == nil, page.fullscreenState == .notInFullscreen, page.frame != bounds,
+              !subviews.contains(where: { $0 !== page && $0 !== expandButton && !$0.isHidden }) else { return }
+        page.frame = bounds
+        page.autoresizingMask = [.width, .height]
+    }
+
     /// Says the docked room changed, if it did.
     private func noteDockedRoom() {
         guard dockedRoom != lastDocked else { return }

@@ -211,12 +211,15 @@ struct SpaceInfo: Codable, Identifiable, Equatable {
     /// How see-through a space is until it's chosen otherwise: half, glass on what floats over the page (the panels,
     /// the slid-out sidebar). Zero, chosen, keeps a space solid.
     static let defaultSeeThrough = 0.5
-    /// False: frosted glass, milkier and softer. Nil or true: clear glass where the Mac has it (`usesClearGlass`).
+    /// The Glass a space once chose (false: frosted). No longer a choice of glass (`usesClearGlass`): kept so a
+    /// see-through space's colors stay as they were (`coverage`).
     var clearGlass: Bool? = nil
     /// Whether this Mac has clear glass (Liquid Glass, macOS 26 and later).
     static var hasClearGlass: Bool { if #available(macOS 26.0, *) { true } else { false } }
-    /// Clear glass, the default where the Mac has it; frosted when chosen, or before macOS 26.
-    var usesClearGlass: Bool { Self.hasClearGlass && clearGlass != false && !PowerSaving.isOn }
+    /// What floats over the page (the panels, menus, toasts, the Desk) is clear Liquid Glass wherever the Mac has it,
+    /// whatever the space; frosted before macOS 26 or in Low Power Mode. The slid-out sidebar is always frosted
+    /// (`SidebarContainer`): clear glass there cost it frames.
+    var usesClearGlass: Bool { Self.hasClearGlass && !PowerSaving.isOn }
     /// How much of its color the glass over the page takes (Tint), from 0 (none) to 1 (vivid), its see-through the
     /// same either way. Nil: the middle (`GlassTint.standard`).
     var glassTint: Double? = nil
@@ -293,7 +296,9 @@ struct SpaceInfo: Codable, Identifiable, Equatable {
     /// never below a half, so the space keeps its color all the way up.
     /// Clear glass lets more of the blurred desktop through: the color thins further, to about a third at the most,
     /// so the space still reads as its color over a light desktop.
-    var coverage: CGFloat { CGFloat(1 - (usesClearGlass ? 0.75 : 0.5) * seeThrough) }
+    var coverage: CGFloat { CGFloat(1 - (keepsClearColors ? 0.75 : 0.5) * seeThrough) }
+    /// Its colors as its Glass once had them: thinner where it was Clear.
+    private var keepsClearColors: Bool { Self.hasClearGlass && clearGlass != false && !PowerSaving.isOn }
 
     /// The window frame color for this space, solid.
     var background: NSColor {
@@ -423,7 +428,7 @@ struct SpaceInfo: Codable, Identifiable, Equatable {
         if glass == true {
             space.glass = nil
             space.translucency = translucency ?? Self.glassTranslucency
-            // It was frosted, and stays so: the new clear default is for spaces made see-through from now on.
+            // It was frosted, and keeps the colors it had then (`coverage`).
             space.clearGlass = false
             space.tint = 0
             space.hue2 = nil

@@ -76,6 +76,35 @@ extension NSView {
     }
 }
 
+extension NSView {
+    /// Whether something lying over this view is what's under the pointer at `windowPoint` (in the window's terms): a
+    /// floating panel it isn't part of, or the sidebar slid out over the page. Tracking areas fire by where a view is,
+    /// whatever lies over it, so a tab row under Site Controls lit up as if the pointer were on it (#216), and the
+    /// address above the page lit up through the slid-out sidebar.
+    func isCovered(at windowPoint: NSPoint) -> Bool {
+        guard let window, let frame = window.contentView?.superview else { return false }
+        let point = frame.convert(windowPoint, from: nil)
+        let hit = frame.hitTest(point)
+        if let covered = isCovered(byWhatHolds: hit) { return covered }
+        // The traffic lights stand on the slid-out sidebar's top row, but they're the title bar's, outside the window's
+        // content: under them, what the content has there decides.
+        guard let content = window.contentView, let hit, hit !== content, !hit.isDescendant(of: content) else { return false }
+        return isCovered(byWhatHolds: content.hitTest(point)) ?? false
+    }
+
+    /// Up from what the pointer is on: not covered once that reaches this view, covered at a floating panel or the
+    /// slid-out sidebar this view isn't part of, and nil when it meets none of them.
+    private func isCovered(byWhatHolds hit: NSView?) -> Bool? {
+        var view = hit
+        while let current = view {
+            if current === self { return false }
+            if current is FloatingPanelView || (current as? SidebarContainer)?.isFloating == true { return !isDescendant(of: current) }
+            view = current.superview
+        }
+        return nil
+    }
+}
+
 extension CALayer {
     /// Sets a property with a short fade, or instantly.
     func set(backgroundColor color: CGColor?, animated: Bool, duration: TimeInterval = Tokens.Motion.quick) {
@@ -193,29 +222,20 @@ class InteractiveView: NSView {
         addTrackingArea(area)
         trackingArea = area
         // Keep hover honest after scrolling or relayout.
-        if let window, window.isVisible {
-            let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
-            // With the button held, something is being dragged: rows sliding under it aren't hovered.
-            let inside = bounds.contains(point) && !isHiddenOrHasHiddenAncestor && NSEvent.pressedMouseButtons == 0
-                && !isCoveredByPanel(at: window.mouseLocationOutsideOfEventStream)
-            if inside != isHovered { isHovered = inside }
-        }
+        if let window, window.isVisible { refreshHover(at: window.mouseLocationOutsideOfEventStream) }
     }
 
-    /// Whether a floating panel this control isn't part of is what's under the pointer: tracking areas fire through
-    /// it, so a tab row under Site Controls would otherwise light up as if the pointer were on it (#216).
-    private func isCoveredByPanel(at windowPoint: NSPoint) -> Bool {
-        guard let frame = window?.contentView?.superview else { return false }
-        var view = frame.hitTest(frame.convert(windowPoint, from: nil))
-        while let current = view {
-            if current === self { return false }
-            if current is FloatingPanelView { return !isDescendant(of: current) }
-            view = current.superview
-        }
-        return false
+    /// Hovered or not from where the pointer is (`windowPoint`, in the window's terms) and what lies over this control
+    /// there: for when either changes without the pointer crossing the control's edge, which is all its tracking area
+    /// reports.
+    func refreshHover(at windowPoint: NSPoint) {
+        // With the button held, something is being dragged: rows sliding under it aren't hovered.
+        let inside = bounds.contains(convert(windowPoint, from: nil)) && !isHiddenOrHasHiddenAncestor && NSEvent.pressedMouseButtons == 0
+            && !isCovered(at: windowPoint)
+        if inside != isHovered { isHovered = inside }
     }
 
-    override func mouseEntered(with event: NSEvent) { isHovered = !isCoveredByPanel(at: event.locationInWindow) }
+    override func mouseEntered(with event: NSEvent) { isHovered = !isCovered(at: event.locationInWindow) }
     override func mouseExited(with event: NSEvent) { isHovered = false; if !dragging { isPressed = false } }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }

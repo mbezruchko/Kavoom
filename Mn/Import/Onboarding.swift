@@ -14,7 +14,8 @@ final class OnboardingView: NSView {
     /// The steps after the hello, as they go now.
     var steps: [Step] { Step.allCases.filter { $0 != .hello && !($0 == .sites && importBroughtSites) } }
 
-    private let surface = BrandSurface()
+    /// The icon's green under every page, over clear glass where the Mac has it.
+    private let backdrop = WelcomeBackdrop()
     private var page: NSView?
 
     /// Set if Mn has to reopen to pick up a permission: onboarding then picks up on the import step.
@@ -26,12 +27,7 @@ final class OnboardingView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        surface.cornerRadius = 0
-        surface.layer?.borderWidth = 0
-        surface.showsWatermark = false
-        surface.fixedTheme = Brand.Theme.icon
-        surface.litLikeIcon = true
-        addSubview(surface)
+        addSubview(backdrop)
         SitesPicker.preload()
         PageShots.shared.start()
         show(Self.resumeOnBring ? .bring : .hello, animated: false)
@@ -61,7 +57,7 @@ final class OnboardingView: NSView {
     func debugNext() { _ = shell?.pressNext() }
     func debugSkip() { shell?.debugSkip() }
     func debugBack() { _ = shell?.pressBack() }
-    var debugState: String { "step=\(step) steps=\(steps) dots=\(shell?.debugDots ?? 0) index=\(shell?.debugIndex ?? -1)" }
+    var debugState: String { "step=\(step) steps=\(steps) dots=\(shell?.debugDots ?? 0) index=\(shell?.debugIndex ?? -1) glass=\(backdrop.showsGlass)" }
     func debugChoose(_ name: String, on: Bool) { (shell?.debugContent as? BringPicker)?.debugChoose(name, on: on) }
     #endif
 
@@ -186,7 +182,7 @@ final class OnboardingView: NSView {
 
     override func layout() {
         super.layout()
-        surface.frame = bounds
+        backdrop.frame = bounds
         page?.frame = bounds
     }
 }

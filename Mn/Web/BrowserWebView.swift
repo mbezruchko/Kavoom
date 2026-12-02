@@ -162,7 +162,7 @@ final class BrowserWebView: WKWebView {
     override func swipe(with event: NSEvent) {
         // In a split, the page swiped is the one that goes, and the one you're in from now on (#170).
         if event.deltaX > 0, let owner, owner.canGoBackOrReturn { owner.host?.tabWantsFocus(owner); owner.goBack(); return }
-        if event.deltaX < 0, canGoForward {
+        if event.deltaX < 0, owner?.canGoForward ?? canGoForward {
             if let owner { owner.host?.tabWantsFocus(owner); owner.goForward() } else { goForward() }
             return
         }

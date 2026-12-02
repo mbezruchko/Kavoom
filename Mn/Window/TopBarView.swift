@@ -157,8 +157,11 @@ final class TopBarView: NSView {
         }
     }
 
+    /// None under the slid-out sidebar, which lies over the bar's leading end: the glass would show through it
+    /// (`isCovered`).
     private func refreshHoveredCapsule(at point: NSPoint?) {
-        guard let capsules, let point, strips.isEmpty, window?.isKeyWindow == true || NSApp.isActive else { hoveredCapsule = nil; return }
+        guard let capsules, let point, strips.isEmpty, window?.isKeyWindow == true || NSApp.isActive,
+              !isCovered(at: convert(point, to: nil)) else { hoveredCapsule = nil; return }
         if !pill.isHidden, holdsAddress, pill.isHovered || pill.frame.contains(point) {
             hoveredCapsule = capsules.address
             return
@@ -185,6 +188,12 @@ final class TopBarView: NSView {
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
         hoveredCapsule = nil
+    }
+
+    /// The glass under the pointer again, at `windowPoint`: the slid-out sidebar came or went over it with the pointer
+    /// still (`BrowserRootView.refreshHoverUnderSidebar`).
+    func refreshHoveredCapsule(atWindowPoint windowPoint: NSPoint) {
+        refreshHoveredCapsule(at: convert(windowPoint, from: nil))
     }
 
     /// Where each capsule goes for controls at `frames`: around them, as tall as a button and a little wider, so the

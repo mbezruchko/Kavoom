@@ -402,6 +402,63 @@ struct BookmarkFolderTests {
         #expect(abs(travel - 30) < 0.001)
     }
 
+    /// Starts of real swipes between spaces whose first step wobbled (recorded over the sidebar): taken alone, that
+    /// step sent the whole swipe to the list. The way is decided only once the fingers have moved enough to tell.
+    @Test func aSwipeWhoseTouchWobblesIsStillASwipe() {
+        let starts: [[(CGFloat, CGFloat)]] = [
+            [(2, -2), (11, -5), (22, -6)], [(1, -2), (4, -3), (5, -3)], [(-1, -1), (-10, -3), (-5, 0)],
+            [(3, -3), (14, -7)], [(-2, 2), (-25, 8)], [(1, 1), (13, 4)], [(1, -2), (2, -2), (13, -6)],
+        ]
+        for steps in starts {
+            var x: CGFloat = 0, y: CGFloat = 0
+            var decided: SpaceSwipe.Axis?
+            for (i, step) in steps.enumerated() {
+                x += step.0
+                y += step.1
+                decided = SpaceSwipe.axis(x: x, y: y)
+                // The first step alone never decides.
+                if i == 0 { #expect(decided == nil) }
+                if decided != nil { break }
+            }
+            #expect(decided == .sideways)
+        }
+    }
+
+    @Test func upAndDownGoesToTheList() {
+        #expect(SpaceSwipe.axis(x: 0, y: -9) == .upDown)
+        #expect(SpaceSwipe.axis(x: 2, y: -9) == .upDown)
+        // Well past the swipes' steepest (40°), short of a scroll's usual: 60° goes to the list.
+        #expect(SpaceSwipe.axis(x: 4, y: -7) == .upDown)
+        // The line between: about 50°.
+        #expect(SpaceSwipe.axis(x: 5, y: 6) == .sideways)
+        #expect(SpaceSwipe.axis(x: 5, y: 6.2) == .upDown)
+        // Too little to tell, either way.
+        #expect(SpaceSwipe.axis(x: 0, y: -5) == nil)
+        #expect(SpaceSwipe.axis(x: 4, y: 0) == nil)
+    }
+
+    /// Decided up and down, the list gets the gesture's start carrying everything held back, so it scrolls as far
+    /// as the fingers went.
+    @Test func theListIsHandedTheStartWithAllTheMovementHeld() throws {
+        func event(_ phase: Int64, _ dx: Double, _ dy: Double) throws -> NSEvent {
+            let cg = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: Int32(dy), wheel2: Int32(dx), wheel3: 0))
+            cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
+            cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+            cg.setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: dy)
+            cg.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: dx)
+            return try #require(NSEvent(cgEvent: cg))
+        }
+        var gesture = SpaceSwipe.Undecided()
+        gesture.add(try event(1, 1, -2))
+        #expect(gesture.axis == nil)
+        gesture.add(try event(2, 0, -5))
+        #expect(gesture.axis == .upDown)
+        let start = try #require(gesture.startForList)
+        #expect(start.phase == .began)
+        #expect(start.scrollingDeltaX == 1)
+        #expect(start.scrollingDeltaY == -7)
+    }
+
     @Test func swipeSpeedComesFromTheLastMoment() {
         let samples: [(time: TimeInterval, dx: CGFloat)] = [(0, 50), (0.95, 0), (0.96, 10), (0.97, 10), (0.98, 10)]
         #expect(abs(SpaceSwipe.velocity(samples, at: 0.98) - 1000) < 0.001)

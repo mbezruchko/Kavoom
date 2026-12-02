@@ -73,32 +73,69 @@ struct SidebarSlideTests {
     }
 
     @Test func overGlassTheColorLiesAtTheCoverHoweverThinTheSpace() {
-        let cover = Tokens.Frame.floatingCoverDark
+        let cover: CGFloat = 0.35
         #expect(SidebarContainer.floatingAlpha(of: 1, cover: cover) == cover)
         // A see-through space's wash, thin over the desktop, is as thick as a solid one's over the page.
         #expect(SidebarContainer.floatingAlpha(of: 0.55, cover: cover) == cover)
         #expect(SidebarContainer.floatingAlpha(of: 0, cover: cover) == 0)
     }
 
-    @Test func theCoverFollowsSeeThrough() {
-        #expect(SidebarContainer.floatingCover(seeThrough: 0, isDark: false) == 1)
-        #expect(abs(SidebarContainer.floatingCover(seeThrough: 1, isDark: false) - Tokens.Frame.floatingCover) < 1e-9)
-        #expect(abs(SidebarContainer.floatingCover(seeThrough: 1, isDark: true) - Tokens.Frame.floatingCoverDark) < 1e-9)
-        let half = SidebarContainer.floatingCover(seeThrough: 0.5, isDark: false)
-        #expect(half < 1 && half > Tokens.Frame.floatingCover)
+    /// Slid out over the page, it's always the frosting, never Liquid Glass (its clear kind cost the sidebar frames),
+    /// whatever the window's glass; the space's color over it as thin as See-through leaves it.
+    @Test func slidOutItIsAlwaysFrostedNeverLiquidGlass() throws {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
+        let container = SidebarContainer(sidebar: SidebarView(frame: NSRect(x: 0, y: 0, width: 260, height: 700)))
+        container.frame = NSRect(x: 0, y: 0, width: 260, height: 700)
+        container.tint = NSColor(srgbRed: 0.2, green: 0.3, blue: 0.4, alpha: 1)
+        container.seeThrough = 0.6
+        container.isFloating = true
+        container.layoutSubtreeIfNeeded()
+        func frosted() -> Bool { container.subviews.contains { $0 is NSVisualEffectView && !$0.isHidden } }
+        func liquid() -> Bool {
+            guard #available(macOS 26.0, *) else { return false }
+            return container.subviews.contains { $0 is NSGlassEffectView && !$0.isHidden }
+        }
+        #expect(frosted() && !liquid())
+        let backdrop = try #require(container.sidebar.layer?.sublayers?.first)
+        #expect((backdrop.backgroundColor?.alpha ?? 1) < 1)
+        // The window's own glass doesn't make it Liquid Glass either.
+        container.windowGlass = WindowGlass(isClear: true, tint: .systemBlue)
+        #expect(frosted() && !liquid())
+        // Docked, none of it.
+        container.isFloating = false
+        #expect(!frosted() && !liquid())
     }
 
-    @Test func itFloatsInTheWindowsOwnKindOfGlass() {
-        let clear = WindowGlass(isClear: true, tint: .systemBlue)
-        let frosted = WindowGlass(isClear: false, tint: nil)
-        #expect(SidebarContainer.usesLiquidGlass(isGlass: true, windowGlass: clear, hasClearGlass: true))
-        #expect(SidebarContainer.usesLiquidGlass(isGlass: true, windowGlass: nil, hasClearGlass: true))
-        #expect(!SidebarContainer.usesLiquidGlass(isGlass: true, windowGlass: frosted, hasClearGlass: true))
-        #expect(!SidebarContainer.usesLiquidGlass(isGlass: true, windowGlass: clear, hasClearGlass: false))
-        #expect(!SidebarContainer.usesLiquidGlass(isGlass: false, windowGlass: clear, hasClearGlass: true))
-        // A solid window leaves it to the space's own Glass.
-        #expect(!SidebarContainer.usesLiquidGlass(isGlass: true, windowGlass: nil, prefersClear: false, hasClearGlass: true))
-        #expect(SidebarContainer.usesLiquidGlass(isGlass: true, windowGlass: clear, prefersClear: false, hasClearGlass: true))
+    /// Mid-swipe the sidebar's color lies as thick as it would over the page it's told of (`pageUnder`): over a dark
+    /// one a see-through space's color is thin, as it is once there, not as thick as the light page still on screen
+    /// would make it.
+    @Test func midSwipeItsColorLiesAsOverThePageItsToldOf() throws {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
+        let container = SidebarContainer(sidebar: SidebarView(frame: NSRect(x: 0, y: 0, width: 260, height: 700)))
+        container.frame = NSRect(x: 0, y: 0, width: 260, height: 700)
+        container.appearance = NSAppearance(named: .darkAqua)
+        container.tint = NSColor(srgbRed: 0.15, green: 0.2, blue: 0.35, alpha: 1)
+        container.seeThrough = 1
+        container.isFloating = true
+        let backdrop = try #require(container.sidebar.layer?.sublayers?.first)
+        container.pageUnder = .white
+        let overLight = backdrop.backgroundColor?.alpha ?? 0
+        container.pageUnder = NSColor(srgbRed: 0.06, green: 0.06, blue: 0.06, alpha: 1)
+        let overDark = backdrop.backgroundColor?.alpha ?? 0
+        #expect(overDark < overLight)
+    }
+
+    /// What floats over the page is clear Liquid Glass wherever the Mac has it, whatever the space once chose; it gives
+    /// way to the frosting only in Low Power Mode.
+    @Test func clearGlassHoldsOnBatteryAndGivesWayOnlyToLowPowerMode() {
+        var space = SpaceInfo(name: "Glass", color: .sky)
+        space.translucency = 0.5
+        let clear = SpaceInfo.hasClearGlass && !ProcessInfo.processInfo.isLowPowerModeEnabled
+        #expect(space.usesClearGlass == clear)
+        // A space saved as Frosted: no longer a choice.
+        space.clearGlass = false
+        #expect(space.usesClearGlass == clear)
+        #expect(PowerSaving.isOn == ProcessInfo.processInfo.isLowPowerModeEnabled)
     }
 
     @Test func theWindowKeepsTheGlassItShows() {

@@ -2627,6 +2627,7 @@ final class SidebarView: NSView {
     private var settingsSwipe: (state: SwipeState, x: CGFloat, y: CGFloat, samples: [(time: TimeInterval, dx: CGFloat)]) = (.idle, 0, 0, [])
     /// How far the sections are drawn toward the right, for a close to carry on from.
     private var settingsSwipeOffset: CGFloat = 0
+    private var settingsUndecided = SpaceSwipe.Undecided()
 
     private func resetSettingsSwipe() {
         settingsSwipe = (.idle, 0, 0, [])
@@ -2635,11 +2636,15 @@ final class SidebarView: NSView {
 
     private func handleSettingsSwipe(_ event: NSEvent, now: TimeInterval) -> Bool {
         guard let column = settingsColumn else { return false }
-        if event.phase == .began || event.phase == .mayBegin { settingsSwipe = (.deciding, 0, 0, []) }
+        if event.phase == .began || event.phase == .mayBegin {
+            settingsSwipe = (.deciding, 0, 0, [])
+            settingsUndecided = SpaceSwipe.Undecided()
+        }
         switch settingsSwipe.state {
         case .idle:
             if event.momentumPhase != [] { return false }
             settingsSwipe = (.deciding, 0, 0, [])
+            settingsUndecided = SpaceSwipe.Undecided()
         case .scrolling:
             if event.phase == .ended || event.phase == .cancelled { settingsSwipe.state = .idle }
             return false
@@ -2651,13 +2656,21 @@ final class SidebarView: NSView {
         }
         if event.momentumPhase != [] { return true }
         if settingsSwipe.state == .deciding {
-            if event.phase == .ended || event.phase == .cancelled { settingsSwipe.state = .idle; return false }
-            settingsSwipe.x += event.scrollingDeltaX
-            settingsSwipe.y += event.scrollingDeltaY
-            if abs(settingsSwipe.y) >= SpaceSwipe.axisLock, abs(settingsSwipe.y) > abs(settingsSwipe.x) { settingsSwipe.state = .scrolling; return false }
-            guard abs(settingsSwipe.x) >= SpaceSwipe.axisLock, abs(settingsSwipe.x) > abs(settingsSwipe.y) else {
-                return abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY)
+            // As over a space's list (`handleSwipe`): nothing reaches the sections until the gesture's way is decided.
+            if event.phase == .ended || event.phase == .cancelled { settingsSwipe.state = .idle; return true }
+            settingsUndecided.add(event)
+            switch settingsUndecided.axis {
+            case nil:
+                return true
+            case .upDown:
+                settingsSwipe.state = .scrolling
+                handToList(settingsUndecided)
+                return true
+            case .sideways:
+                break
             }
+            settingsSwipe.x = settingsUndecided.x
+            settingsSwipe.y = settingsUndecided.y
             settingsSwipe.state = .tracking
         } else if event.phase == .ended || event.phase == .cancelled {
             settingsSwipe.samples.append((now, 0))
@@ -2735,6 +2748,7 @@ final class SidebarView: NSView {
     /// Up and down scrolls the list as usual: the first few points decide which way a gesture goes, for all of it.
     /// Returns true when it handled the event.
     func handleSwipe(_ event: NSEvent) -> Bool {
+        if handingToList { return false }
         let now = event.timestamp > 0 ? event.timestamp : ProcessInfo.processInfo.systemUptime
         let gap = now - lastSwipeEventTime
         lastSwipeEventTime = now
@@ -2778,20 +2792,23 @@ final class SidebarView: NSView {
         if momentum { return true }
 
         if swipeState == .deciding {
-            if event.phase == .ended || event.phase == .cancelled { swipeState = .idle; return false }
-            swipeAccumX += event.scrollingDeltaX
-            swipeAccumY += event.scrollingDeltaY
-            if abs(swipeAccumY) >= SpaceSwipe.axisLock, abs(swipeAccumY) > abs(swipeAccumX) {
+            // Let go before it was clear which way: it moves nothing.
+            if event.phase == .ended || event.phase == .cancelled { swipeState = .idle; return true }
+            // Nothing of it reaches the list until its way is decided (`SpaceSwipe.Undecided`).
+            undecided.add(event)
+            switch undecided.axis {
+            case nil:
+                return true
+            case .upDown:
                 swipeState = .scrolling
-                return false
-            }
-            guard abs(swipeAccumX) >= SpaceSwipe.axisLock, abs(swipeAccumX) > abs(swipeAccumY) else {
-                // Still deciding; hold sideways movement so the list doesn't twitch.
-                return abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY)
+                handToList(undecided)
+                return true
+            case .sideways:
+                break
             }
             startTracking()
-            swipeTravel += swipeAccumX
-            swipeSamples.append((now, swipeAccumX))
+            swipeTravel += undecided.x
+            swipeSamples.append((now, undecided.x))
             moveSwipe()
             scheduleSwipeEnd()
             return true
@@ -2836,12 +2853,21 @@ final class SidebarView: NSView {
         return true
     }
 
-    private var lastSwipeEventTime: TimeInterval = 0
+    /// When the last scroll over the sidebar came (a swipe between spaces, its momentum, the list scrolled), in
+    /// seconds since the Mac started, as events have it.
+    private(set) var lastSwipeEventTime: TimeInterval = 0
+    /// Fingers on a swipe between spaces, or still deciding whether they are.
+    var isSwipingSpaces: Bool { swipeState == .deciding || swipeState == .tracking }
+    #if DEBUG
+    var debugSwipeState: String { "\(swipeState)" }
+    #endif
     private var wheelAccumX: CGFloat = 0
     private var wheelAccumY: CGFloat = 0
     private var wheelTurnSwitched = false
-    private var swipeAccumX: CGFloat = 0
-    private var swipeAccumY: CGFloat = 0
+    /// The gesture while its way isn't decided yet.
+    private var undecided = SpaceSwipe.Undecided()
+    /// Set while the list is handed a gesture's start (`handToList`): that event is the list's, not a new gesture.
+    private var handingToList = false
     /// How far the fingers have moved sideways since the list started following them.
     private var swipeTravel: CGFloat = 0
     /// Where that puts the list: the travel, held back past the first and last space.
@@ -2861,10 +2887,18 @@ final class SidebarView: NSView {
     private func beginSwipe() {
         swipeGeneration += 1
         swipeState = .deciding
-        swipeAccumX = 0
-        swipeAccumY = 0
+        undecided = SpaceSwipe.Undecided()
         swipeEndWork?.cancel()
         findNeighbors()
+    }
+
+    /// A gesture decided up and down goes to whatever scrolls under it (the list, the settings): its start, carrying
+    /// all the movement held back, goes through the window as the trackpad's own would, and the rest of it follows.
+    private func handToList(_ gesture: SpaceSwipe.Undecided) {
+        guard let start = gesture.startForList, let window else { return }
+        handingToList = true
+        defer { handingToList = false }
+        window.sendEvent(start)
     }
 
     /// The spaces either side of the one in front now.
@@ -3088,8 +3122,53 @@ final class SidebarView: NSView {
 /// The rules of a swipe between spaces, apart from the views so they can be checked on their own. Offsets and
 /// velocities are in points, positive when the list moves right (which brings in the space on the left).
 enum SpaceSwipe {
-    /// How far the fingers move before a gesture counts as sideways or up and down, for the rest of it.
+    /// How far a mouse's smooth steps (no gesture phases) go sideways before they count as a turn of the wheel.
     static let axisLock: CGFloat = 4
+
+    enum Axis { case sideways, upDown }
+
+    /// How far the fingers move, all told, before a gesture's way is decided, for the rest of it: a touch's first
+    /// step often wobbles (two points down for one or two across), and taken alone it sent a sideways swipe to
+    /// the list. Two or three of a trackpad's steps, some 20 ms.
+    static let decideDistance: CGFloat = 6
+    /// Sideways while the movement rises no more steeply than this (about 50° from level). Swipes between spaces stay
+    /// within 40°, scrolls of the list go well past 60°: the list gets less of the doubt than the swipe.
+    static let steepestSideways: CGFloat = 1.2
+
+    /// The way the fingers' movement so far goes, or nil while there's too little of it to tell.
+    static func axis(x: CGFloat, y: CGFloat) -> Axis? {
+        guard hypot(x, y) >= decideDistance else { return nil }
+        return abs(y) <= abs(x) * steepestSideways ? .sideways : .upDown
+    }
+
+    /// A gesture over the sidebar whose way isn't decided yet, held back from the list meanwhile. A scroll view
+    /// given any part of a gesture takes the rest of it for itself (AppKit's responsive scrolling: from then on its
+    /// events never come through the window), so a swipe whose first step went to the list was lost to it, all of
+    /// it. Decided up and down, the list is handed the gesture's start carrying all the movement held, and takes
+    /// the rest from there.
+    struct Undecided {
+        private(set) var x: CGFloat = 0
+        private(set) var y: CGFloat = 0
+        private var start: NSEvent?
+
+        mutating func add(_ event: NSEvent) {
+            if start == nil || event.phase == .began { start = event }
+            x += event.scrollingDeltaX
+            y += event.scrollingDeltaY
+        }
+
+        var axis: Axis? { SpaceSwipe.axis(x: x, y: y) }
+
+        /// The gesture's first event with all the movement so far, for the list to start scrolling from.
+        var startForList: NSEvent? {
+            guard let start, start.phase == .began, let copy = start.cgEvent?.copy() else { return nil }
+            copy.setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: Double(y))
+            copy.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: Double(x))
+            copy.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: Double(y))
+            copy.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: Double(x))
+            return NSEvent(cgEvent: copy)
+        }
+    }
     /// Letting go past this share of the width lands on the next space: a third of the way is enough to mean it.
     static let landingShare: CGFloat = 0.35
     /// A flick at least this fast (points per second) lands, however short: an easy flick, not a hard one.

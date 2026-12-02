@@ -505,14 +505,23 @@ private final class BackdropGlass: NSGlassEffectView {
 }
 
 /// A space's Clear glass (panels, the slid-out sidebar): Liquid Glass with the space's color over it only as thick as
-/// See-through leaves it, and thicker only where the page under it would otherwise fight the words.
+/// See-through leaves it, and never so thin that the page under it fights the words.
 enum ClearGlass {
-    /// The least of the space's color over clear glass: all of it when solid, a little over a tenth all the way
-    /// see-through, thinning fastest at the start so the middle of the slider already reads as glass.
-    static func leastCover(seeThrough: Double) -> CGFloat {
-        1 - (1 - least) * CGFloat(min(max(seeThrough, 0), 1)).squareRoot()
-    }
+    /// The least of the space's color over clear glass, all the way see-through, wherever the words allow it.
     nonisolated(unsafe) static var least: CGFloat = 0.12
+    /// The least over a floating panel's glass (menus, toasts, Site Controls, the space editor): darker than the
+    /// sidebar's least, so what a panel says reads over a busy page even with the space all the way see-through.
+    nonisolated(unsafe) static var panelLeast: CGFloat = 0.3
+
+    /// How thick `color` lies over the glass `seeThrough` of the way: all of it when solid, and all the way as thin as
+    /// `ink` still reads over `page` (`cover(of:over:ink:least:in:)`), evenly between, so the whole slider moves it
+    /// on any page. Thinned first and then held where the words needed more (a square root down to a tenth), all of
+    /// the change came in its first stretch and the rest did nothing.
+    static func cover(of color: NSColor, over page: NSColor?, ink: NSColor, seeThrough: Double, least: CGFloat = least,
+                      in appearance: NSAppearance) -> CGFloat {
+        let thinnest = cover(of: color, over: page, ink: ink, least: least, in: appearance)
+        return thinnest + (1 - thinnest) * (1 - CGFloat(min(max(seeThrough, 0), 1)))
+    }
     /// What the words want against what's under them: a little over AA, as the glass itself lightens or darkens it.
     static let contrast = 5.0
 
@@ -578,14 +587,14 @@ class FloatingPanelView: NSView {
         return min(max(Brand.Theme.for(self).seeThrough, 0), 1)
     }
 
-    /// Plain panels on macOS 26 take Liquid Glass where their space is see-through with clear glass (or everywhere,
-    /// with `SpaceInfo.glassPanels`); an arrowed one keeps its shape (glass takes no mask).
+    /// Plain panels on macOS 26 take Liquid Glass where their space is see-through (or everywhere, with
+    /// `SpaceInfo.glassPanels`); an arrowed one keeps its shape (glass takes no mask).
     private var usesGlass: Bool {
         guard #available(macOS 26.0, *), arrowX == nil, liftedFrom == nil, surfaceTint == nil, !Tokens.Contrast.isOpaque else { return false }
         return prefersGlass || SpaceInfo.glassPanels || (seeThrough > 0.005 && Brand.Theme.for(self).clearGlass)
     }
 
-    /// The space is see-through with Clear glass, and the panel has no glass of its own: the space's color over the
+    /// The space is see-through, on Liquid Glass, and the panel has no glass of its own: the space's color over the
     /// glass only as thick as the page under it needs (`ClearGlass`).
     private var isClearChoice: Bool {
         !prefersGlass && ownGlassTint == nil && seeThrough > 0.005 && Brand.Theme.for(self).clearGlass
@@ -606,6 +615,8 @@ class FloatingPanelView: NSView {
     var prefersClearGlass: Bool { false }
     /// A tint of the panel's own for the glass, alpha included, in place of the space's panel color.
     var ownGlassTint: NSColor? { nil }
+    /// What reads on the panel, for how thick its color lies over Clear glass under it (`ClearGlass`): its words.
+    var glassInk: NSColor { Tokens.Color.textPrimary }
 
     /// Draws the panel again after something a subclass draws it from changed (its own glass tint, say).
     func redrawLook() { refreshColors() }
@@ -618,6 +629,8 @@ class FloatingPanelView: NSView {
         solid - (solid - Self.leastCover) * CGFloat(seeThrough)
     }
     nonisolated(unsafe) static var leastCover: CGFloat = 0.6
+    /// How thick a solid space's panel color lies over the popover material.
+    static let solidWash: CGFloat = 0.88
 
     /// Corners no rounder than half its height: past that, continuous corners pinch into a point.
     private var shapeRadius: CGFloat { max(0, min(radius, bounds.height / 2, bounds.width / 2)) }
@@ -640,8 +653,9 @@ class FloatingPanelView: NSView {
         view.frame = bounds
         view.cornerRadius = shapeRadius
         let clear = isClearChoice
-        // The regular kind even for Clear: its blur turns a page's words into soft color, where the clear kind left
-        // them sharp under the panel's own.
+        // The regular kind, which blurs what's behind it: over the clear kind the page showed through as itself, and
+        // its words and pictures fought the panel's own. The space's color over it as thick as See-through leaves it,
+        // never thinner than `ClearGlass.panelLeast`. The tour's card keeps the clear kind (`prefersClearGlass`).
         let style: NSGlassEffectView.Style = prefersClearGlass ? .clear : .regular
         if view.style != style { view.style = style }
         view.tintColor = ownGlassTint ?? (clear ? nil : washColor.withAlphaComponent(cover(solid: glassTintAmount)))
@@ -778,6 +792,10 @@ class FloatingPanelView: NSView {
         super.layout()
         surface.frame = bounds
         material.frame = bounds
+        // What's in it first: whoever lays that out may give the panel its corners for this size (the command bar
+        // does, rounder over a new tab), and they're drawn below in this same pass. After, the first opening kept
+        // the corners it had before, and only the next one had the right ones.
+        onLayout?()
         if (glass?.isHidden ?? true) == usesGlass { refreshColors() } else { refreshGlass() }
         // The glass follows the panel's size and corners as they change: made while the panel was still small (the new
         // tab page's field), it kept that little radius.
@@ -817,7 +835,6 @@ class FloatingPanelView: NSView {
             material.layer?.cornerRadius = radius
             layer?.shadowPath = CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil)
         }
-        onLayout?()
         matchCorners()
     }
 
@@ -872,14 +889,18 @@ class FloatingPanelView: NSView {
                     surface.color = mixed
                 }
             } else {
-                // The Mac's popover material with the space's panel color thinly over it: native, calm, and opaque
-                // enough that text never fights the page behind. Solid with Reduce Transparency or Increase Contrast.
+                // The glass (or, in Low Power Mode and before macOS 26, the Mac's popover material) with the space's
+                // panel color over it as thick as See-through leaves it and the words need on the page, never thinner
+                // than `ClearGlass.panelLeast` (`ClearGlass`). A solid space's panels: that material
+                // with the color nearly whole over it. Solid with Reduce Transparency or Increase Contrast.
                 let color = washColor
-                let wash = glassy && isClearChoice
-                    ? ClearGlass.cover(of: color, over: ClearGlass.page(under: self), ink: Tokens.Color.textPrimary,
-                                       least: ClearGlass.leastCover(seeThrough: seeThrough), in: effectiveAppearance)
-                    : glassWashAmount
-                surface.color = color.withAlphaComponent(glassy ? wash : Tokens.Contrast.isOpaque ? 1 : cover(solid: 0.88))
+                let seen = seeThrough > 0.005
+                let bySpace = glassy ? isClearChoice : seen && !Tokens.Contrast.isOpaque
+                let wash = bySpace
+                    ? ClearGlass.cover(of: color, over: ClearGlass.page(under: self), ink: glassInk,
+                                       seeThrough: seeThrough, least: ClearGlass.panelLeast, in: effectiveAppearance)
+                    : glassy ? glassWashAmount : Tokens.Contrast.isOpaque ? 1 : Self.solidWash
+                surface.color = color.withAlphaComponent(wash)
             }
             surface.layer?.borderColor = cgColor(edgeColor ?? Tokens.Color.panelEdge)
             // Glass draws its own edge.
@@ -1056,10 +1077,9 @@ class ToastView: FloatingPanelView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var prefersGlass: Bool { true }
-    /// A toast sits over any page, white ones too: tinted and washed enough that its words read at AA.
-    override var glassTintAmount: CGFloat { 0.9 }
-    override var glassWashAmount: CGFloat { 0.55 }
+    // A toast is a plain panel: in its space's look, as the menus and the command bar are, solid in a solid space and
+    // its Glass (Clear or Frosted), See-through and Tint in a see-through one, its words reading on any page as theirs
+    // do (`ClearGlass`). Glass of its own, chosen before a space had a Glass and a Tint, looked like no space's.
 
     static let height = Tokens.Metric.toastHeight
 

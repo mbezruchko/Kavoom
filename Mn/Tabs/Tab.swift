@@ -119,7 +119,10 @@ final class Tab: NSObject {
     private(set) var isLeavingPage = false
     private(set) var progress: Double = 0
     private(set) var canGoBack = false
-    private(set) var canGoForward = false
+    /// The page's own Forward (WebKit's).
+    private(set) var ownCanGoForward = false
+    /// Forward goes somewhere: the page's own forward history, or a page Back left ahead (`wentAhead`).
+    var canGoForward: Bool { ownCanGoForward || !wentAhead.isEmpty }
     private(set) var isClosed = false
     /// A PDF shows in Mn's own viewer, over WebKit's; nil for any other page.
     private(set) var pdfViewer: PDFViewerView?
@@ -376,6 +379,8 @@ final class Tab: NSObject {
         guard let incoming = preload.handOverWebView() else { return preload.close() }
         preload.close()
         if let old = webView { holdBehind(old) }
+        // Somewhere new: what Back had left ahead goes.
+        letGoOfWentAhead()
         if let next = incoming.url { leavePage(for: next) }
         // Its web view is Mn's own, whatever the one before was.
         openedByPage = false
@@ -434,7 +439,7 @@ final class Tab: NSObject {
         isLoading = page.isLoading
         progress = page.estimatedProgress
         canGoBack = page.canGoBack
-        canGoForward = page.canGoForward
+        ownCanGoForward = page.canGoForward
         themeColor = page.themeColor
         // Loaded ahead with its sound off: as this tab has it now.
         setMuted(isMuted)
@@ -444,14 +449,35 @@ final class Tab: NSObject {
         changed.send(.webView)
     }
 
+    /// Pages Back left behind when it went past this page's own history to one in `cameFrom`, the nearest last:
+    /// Forward goes to them once the page's own forward history runs out, as Back goes to `cameFrom`. Without them,
+    /// the page you went back from was gone, and with it Forward, its arrow and the pages a held swipe or a held
+    /// Forward offers. Going somewhere new lets them go, as WebKit lets its forward history go.
+    private var wentAhead: [CameFrom] = []
+
+    /// Which way a page waits: behind this one (`cameFrom`) or ahead of it (`wentAhead`).
+    private enum Side {
+        case behind, ahead
+        var other: Side { self == .behind ? .ahead : .behind }
+    }
+    private func held(_ side: Side) -> [CameFrom] { side == .behind ? cameFrom : wentAhead }
+    private func setHeld(_ side: Side, _ entries: [CameFrom]) {
+        if side == .behind { cameFrom = entries } else { wentAhead = entries }
+    }
+
     /// The page you were on, waiting behind one loaded ahead: held still while it's the last, its history alone
     /// once another goes behind it.
-    private func holdBehind(_ old: BrowserWebView) {
+    private func holdBehind(_ old: BrowserWebView) { hold(old, on: .behind) }
+
+    /// The page here, waiting that way (`side`): held still while it's the nearest, its history alone once another
+    /// comes between.
+    private func hold(_ old: BrowserWebView, on side: Side) {
         var entry = CameFrom(page: nil, state: old.interactionState as? Data, url: url, title: title, openedByPage: openedByPage)
         detach(old)
-        for index in cameFrom.indices {
-            if let page = cameFrom[index].page {
-                cameFrom[index].page = nil
+        var entries = held(side)
+        for index in entries.indices {
+            if let page = entries[index].page {
+                entries[index].page = nil
                 retireBehind(page)
             }
         }
@@ -459,22 +485,55 @@ final class Tab: NSObject {
             old.pauseAllMediaPlayback(completionHandler: nil)
             entry.page = old
             old.freeze { [weak self, weak old] ok in
-                guard !ok, let self, let old, let index = self.cameFrom.firstIndex(where: { $0.page === old }) else { return }
-                self.cameFrom[index].page = nil
-                self.retireBehind(old)
+                guard !ok, let self, let old else { return }
+                for side in [Side.behind, .ahead] {
+                    var entries = self.held(side)
+                    guard let index = entries.firstIndex(where: { $0.page === old }) else { continue }
+                    entries[index].page = nil
+                    self.setHeld(side, entries)
+                    self.retireBehind(old)
+                }
             }
         } else {
             retireBehind(old)
         }
-        cameFrom.append(entry)
-        if cameFrom.count > Self.cameFromKept { cameFrom.removeFirst() }
+        entries.append(entry)
+        if entries.count > Self.cameFromKept { entries.removeFirst() }
+        setHeld(side, entries)
     }
 
     /// Back to the page this tab was on before one loaded ahead took its place: at once if it's still held still,
-    /// else from its history, as a tab wakes.
-    private func goBackBehind() {
-        guard let entry = cameFrom.popLast() else { return }
-        if let current = webView { tearDown(current) }
+    /// else from its history, as a tab wakes. The page here waits ahead, for Forward.
+    private func goBackBehind() { step(.behind) }
+
+    /// Forward to the page Back left (`wentAhead`), as Back goes behind; the page here waits behind again.
+    private func goAheadAgain() { step(.ahead) }
+
+    /// To a page held that way (`side`), `passing` the nearer ones held there on the way: the page here waits on the
+    /// other side, and so do the ones passed, as they were, nearest to where you land last, so Back and Forward
+    /// come back through them in order. Only the page landed on is shown.
+    private func step(_ side: Side, passing: Int = 0) {
+        var entries = held(side)
+        guard entries.count > passing else { return }
+        if let current = webView {
+            setPDFViewer(nil)
+            forgetPageErrors()
+            hold(current, on: side.other)
+        }
+        if passing > 0 {
+            var other = held(side.other)
+            for _ in 0..<passing {
+                var passed = entries.removeLast()
+                if let page = passed.page {
+                    passed.page = nil
+                    retireBehind(page)
+                }
+                other.append(passed)
+            }
+            setHeld(side.other, other)
+        }
+        let entry = entries.removeLast()
+        setHeld(side, entries)
         title = entry.title
         changed.send(.title)
         if let page = entry.page {
@@ -487,24 +546,50 @@ final class Tab: NSObject {
             url = entry.url
             changed.send(.url)
             pendingInteractionState = entry.state
+            // Brought back from its history: a move through it, not somewhere new, so what waits ahead stays.
+            ownHistoryTarget = entry.url
             _ = ensureWebView()
         }
-        debugLog("link preload back behind=\(cameFrom.count) live=\(entry.page != nil)")
+        changed.send(.navigation)
+        debugLog("link preload step \(side == .behind ? "back" : "forward") behind=\(cameFrom.count) ahead=\(wentAhead.count) live=\(entry.page != nil)")
     }
 
-    /// The pages behind keep only their history (the tab goes to sleep).
+    /// The pages behind keep only their history (the tab goes to sleep), and so do the ones ahead.
     private func keepCameFromHistoryOnly() {
-        for index in cameFrom.indices {
-            if let page = cameFrom[index].page {
-                cameFrom[index].page = nil
-                retireBehind(page)
+        for side in [Side.behind, .ahead] {
+            var entries = held(side)
+            for index in entries.indices {
+                if let page = entries[index].page {
+                    entries[index].page = nil
+                    retireBehind(page)
+                }
             }
+            setHeld(side, entries)
         }
     }
 
     private func letGoOfCameFrom() {
         keepCameFromHistoryOnly()
         cameFrom = []
+        wentAhead = []
+    }
+
+    #if DEBUG
+    /// Tests: pages held behind and ahead of this one, oldest first, as pages loaded ahead leave them, with no web
+    /// views of their own.
+    func debugHold(behind: [(url: URL, title: String)], ahead: [(url: URL, title: String)]) {
+        cameFrom = behind.map { CameFrom(page: nil, state: nil, url: $0.url, title: $0.title, openedByPage: false) }
+        wentAhead = ahead.map { CameFrom(page: nil, state: nil, url: $0.url, title: $0.title, openedByPage: false) }
+        changed.send(.navigation)
+    }
+    #endif
+
+    /// Somewhere new from here: what Back had left ahead goes, as the page's own forward history does.
+    private func letGoOfWentAhead() {
+        guard !wentAhead.isEmpty else { return }
+        for entry in wentAhead { if let page = entry.page { retireBehind(page) } }
+        wentAhead = []
+        changed.send(.navigation)
     }
 
     private func retireBehind(_ page: BrowserWebView) {
@@ -1301,6 +1386,9 @@ final class Tab: NSObject {
     /// Where Mn itself is taking this tab back or forward (its buttons, a swipe, the keyboard, restored history):
     /// the only Back or Forward that may land on one of Mn's own pages. A page's history.back() may not.
     private var ownHistoryTarget: URL?
+    /// The main frame is going somewhere new (not back, forward or a reload): once it arrives, what Back had left
+    /// ahead goes (`wentAhead`), as WebKit's own forward history does.
+    private var goesSomewhereNew = false
     /// Download policy for its pages (same as pop-up windows').
     private let downloads = DownloadPolicy()
 
@@ -1517,8 +1605,47 @@ final class Tab: NSObject {
         }
     }
     func goForward() {
+        if !ownCanGoForward, !wentAhead.isEmpty { goAheadAgain(); return }
         ownHistoryTarget = webView?.backForwardList.forwardItem?.url
         webView?.goForward()
+    }
+
+    /// A page Back or Forward can go to from here: one in this page's own history, or one held behind or ahead of it
+    /// (`cameFrom`, `wentAhead`), for the history a held swipe, a held Back or Forward or their right-click offers.
+    struct HistoryStop {
+        let title: String
+        let url: URL
+        fileprivate let step: Step
+        fileprivate enum Step { case own(WKBackForwardListItem), held(back: Bool, passing: Int) }
+    }
+
+    /// The pages Back (or Forward) goes through from here, nearest first: this page's own history, then the pages
+    /// held that way. A page loaded ahead has none of its own behind it, and its history used to stop there.
+    func history(back: Bool, limit: Int = 15) -> [HistoryStop] {
+        var pages: [HistoryStop] = []
+        if let list = webView?.backForwardList, !(back && backIsOnlyThisPage) {
+            let own = back ? Array(list.backList.reversed()) : list.forwardList
+            pages += own.map { HistoryStop(title: Self.historyTitle($0.title, $0.url), url: $0.url, step: .own($0)) }
+        }
+        for (passing, entry) in held(back ? .behind : .ahead).reversed().enumerated() {
+            guard let url = entry.url else { continue }
+            pages.append(HistoryStop(title: Self.historyTitle(entry.title, url), url: url, step: .held(back: back, passing: passing)))
+        }
+        return Array(pages.prefix(limit))
+    }
+
+    /// To a page from `history(back:)`.
+    func go(to page: HistoryStop) {
+        switch page.step {
+        case .own(let item): go(to: item)
+        case .held(let back, let passing): step(back ? .behind : .ahead, passing: passing)
+        }
+    }
+
+    /// A page's name in a history list: its title, else its host.
+    static func historyTitle(_ title: String?, _ url: URL) -> String {
+        if let title, !title.isEmpty { return title }
+        return url.host() ?? url.absoluteString
     }
     /// A page from the Back or Forward button's menu.
     func go(to item: WKBackForwardListItem) {
@@ -1824,7 +1951,7 @@ final class Tab: NSObject {
             },
             webView.observe(\.canGoForward, options: [.new]) { [weak self] wv, _ in
                 MainActor.assumeIsolated {
-                    self?.canGoForward = wv.canGoForward
+                    self?.ownCanGoForward = wv.canGoForward
                     self?.changed.send(.navigation)
                 }
             },
@@ -1950,6 +2077,7 @@ extension Tab: WKNavigationDelegate {
             }
             // A new click re-asks even for a just-declined address.
             if userInitiated, navigationAction.navigationType == .linkActivated { ruleDeclinedURL = nil }
+            goesSomewhereNew = !ownHistory && ![.backForward, .reload].contains(navigationAction.navigationType)
             ownLoadPending = nil
             ownHistoryTarget = nil
             // The http fallback ends when the main frame goes elsewhere.
@@ -2378,6 +2506,11 @@ extension Tab: WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        // A page of its own arriving (not one held behind or ahead coming back): somewhere new lets what waited ahead go.
+        if navigation != nil, goesSomewhereNew {
+            goesSomewhereNew = false
+            letGoOfWentAhead()
+        }
         InspectorTheming.watch(webView)
         (webView as? BrowserWebView)?.pageCommitted()
         MeaningPages.committed(self)

@@ -44,6 +44,24 @@ final class PageWarmer {
         return true
     }
 
+    /// The pages the spaces either side would show, at most this many (a split's panes one each).
+    static let spacesLimit = 4
+    /// Those pages, kept drawn ahead whatever the pointer does (`keepForSpaces`).
+    private var forSpaces: [Entry] = []
+
+    /// Keeps `pages` drawn ahead, each at the size it would show at in its own space, in place of those kept for the
+    /// spaces before: the pages the spaces either side show (`BrowserWindowController.warmSpacesAhead`), so a switch
+    /// to one, or a swipe, finds them drawn. Empty lets them all go.
+    func keepForSpaces(_ pages: [(tab: Tab, size: NSSize)]) {
+        guard let card else { return }
+        let before = forSpaces
+        forSpaces = pages.compactMap { page in
+            guard let holder = page.tab.pageHolder, page.tab.webView != nil, card.warm(holder, size: page.size) else { return nil }
+            return Entry(tab: page.tab, holder: holder)
+        }
+        before.filter { entry in !forSpaces.contains { $0.holder === entry.holder } }.forEach(cool)
+    }
+
     /// The tab whose page stays drawn ahead whatever the pointer does (`keep`).
     private(set) weak var kept: Tab?
     private var keepWork: DispatchWorkItem?
@@ -93,17 +111,22 @@ final class PageWarmer {
     func letGoAll() {
         keepWork?.cancel()
         kept = nil
-        entries.forEach(cool)
+        let all = entries + forSpaces
         entries = []
+        forSpaces = []
+        all.forEach(cool)
     }
 
     #if DEBUG
-    var debugWarm: [Tab] { entries.compactMap { $0.holder?.superview is PageCardView.WarmRoom ? $0.tab : nil } }
+    var debugWarm: [Tab] { (entries + forSpaces).compactMap { $0.holder?.superview is PageCardView.WarmRoom ? $0.tab : nil } }
     #endif
 
     private func cool(_ entry: Entry) {
         entry.release?.cancel()
-        if let holder = entry.holder { card?.cool(holder) }
+        guard let holder = entry.holder else { return }
+        // Still wanted drawn ahead the other way: for a space beside this one, or by the pointer.
+        if (entries + forSpaces).contains(where: { $0.holder === holder }) { return }
+        card?.cool(holder)
     }
 
     /// Gone, shown or taken somewhere else since: nothing to let go.

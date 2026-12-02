@@ -672,6 +672,13 @@ nonisolated struct MiniPlayerModel: Equatable {
         case end(UUID)
         /// The card goes and the video plays on, out of sight, until you go to its tab.
         case hide(UUID)
+
+        /// The tab it's for.
+        var tab: UUID {
+            switch self {
+            case .show(let id), .pause(let id), .end(let id), .hide(let id): id
+            }
+        }
     }
 
     private(set) var tab: UUID?

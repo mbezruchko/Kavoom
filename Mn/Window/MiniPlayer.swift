@@ -12,6 +12,8 @@ final class MiniPlayer {
     private weak var controller: BrowserWindowController?
     private var model = MiniPlayerModel()
     private(set) weak var tab: Tab?
+    /// The tab whose video comes into the card once the switch between spaces leaving it has landed (`start`).
+    private weak var waiting: Tab?
     private weak var webView: BrowserWebView?
     private(set) var card: MiniPlayerView?
     /// The floating panel the card is in, while it shows.
@@ -117,6 +119,14 @@ final class MiniPlayer {
             guard let webView = tab.webView, webView.window != nil, Self.isInPageCard(tab.pageHolder),
                   MiniPlayerLayout.keepsInWindow(playingSound: tab.isPlayingAudio, followed: false,
                                                  inFullScreen: webView.fullscreenState != .notInFullscreen) else { continue }
+            // Going off the next space's panes with its switch (`BrowserRootView.leavePanes`): kept once it has gone.
+            if let holder = tab.pageHolder, holder.superview?.superview is BrowserRootView.LeavingPanes, let card = Self.pageCard(of: holder) {
+                card.afterSwitch { [weak self, weak tab, weak webView] in
+                    guard let self, let tab, let webView, !tab.isClosed, !self.isOnScreen(tab), tab.pageHolder?.superview == nil else { return }
+                    self.keepInWindow(webView, of: tab)
+                }
+                continue
+            }
             keepInWindow(webView, of: tab)
         }
     }
@@ -163,6 +173,8 @@ final class MiniPlayer {
         while let current = view {
             if current is PageCardView.WarmRoom { return nil }
             if let card = current as? PageCardView { return card }
+            // Going off the next space's panes with its switch: the window's first card says when that has landed.
+            if let leaving = current as? BrowserRootView.LeavingPanes { return leaving.card }
             if current is MiniPlayerView { return nil }
             view = current.superview
         }
@@ -188,7 +200,7 @@ final class MiniPlayer {
         var view = holder?.superview
         while let current = view {
             if current is PageCardView.WarmRoom { return false }
-            if current is PageCardView { return true }
+            if current is PageCardView || current is BrowserRootView.LeavingPanes { return true }
             if current is MiniPlayerView { return false }
             view = current.superview
         }
@@ -207,6 +219,8 @@ final class MiniPlayer {
         guard let id = model.tab else { return }
         if let tab, !tab.isClosed, controller?.tabManager.tab(with: id) === tab, let webView, tab.webView === webView,
            let card, webView.isDescendant(of: card) { return }
+        // Still to come once its switch has landed (`start`).
+        if let waiting, waiting.id == id, !waiting.isClosed, controller?.tabManager.tab(with: id) === waiting { return }
         apply(model.lost(id))
     }
 
@@ -338,6 +352,13 @@ final class MiniPlayer {
 
     private func apply(_ steps: [MiniPlayerModel.Step]) {
         for step in steps {
+            // A tab still waiting for its switch to land (`start`) has nothing in the card to let go of: it simply
+            // doesn't come, and its video, still in its page, stops if it's to.
+            if let waiting, step.tab == waiting.id, step != .show(waiting.id) {
+                self.waiting = nil
+                if case .pause = step { waiting.webView?.pauseAllMediaPlayback(completionHandler: nil) }
+                continue
+            }
             switch step {
             case .show(let id):
                 if let tab = controller?.tabManager.tab(with: id) { start(tab) }
@@ -353,7 +374,55 @@ final class MiniPlayer {
 
     // MARK: Showing and going
 
+    /// How long the spaces stay still after a switch that left a video before it comes into the card. Landing is when
+    /// the fingers most often go on to the next space: the card's own work then (a window of its own, WebKit moving the
+    /// page into it and drawing it there, some 30 ms of the main thread) held up that swipe's first steps. Gone on
+    /// further meanwhile, it waits for that switch too; back on the video's page, it doesn't come at all, and the page
+    /// never leaves the window.
+    static let restAfterSwitch: TimeInterval = 0.4
+
+    /// The video waiting for its switch (`start`) comes into the card once the spaces have stayed still
+    /// `restAfterSwitch`: no swipe between them under way, none or no switch for that long.
+    private func startWhenSpacesRest(_ tab: Tab) {
+        let still = controller?.sinceSpacesMoved ?? .infinity
+        guard still >= Self.restAfterSwitch else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.restAfterSwitch - still) { [weak self, weak tab] in
+                guard let self, let tab, self.waiting === tab else { return }
+                // Another switch on screen by then: its landing first.
+                if let card = self.controller?.root.card, card.isSwitchingSpaces {
+                    card.afterSwitch { [weak self, weak tab] in
+                        guard let self, let tab, self.waiting === tab else { return }
+                        self.startWhenSpacesRest(tab)
+                    }
+                } else {
+                    self.startWhenSpacesRest(tab)
+                }
+            }
+            return
+        }
+        waiting = nil
+        // Back on its page by then without the model having seen it go: nothing to bring.
+        guard !isOnScreen(tab) else { _ = model.lost(tab.id); return }
+        start(tab)
+    }
+
     private func start(_ tab: Tab) {
+        // Leaving its page in a switch between spaces, the video comes into the card once the switch has landed and the
+        // spaces have rested (`startWhenSpacesRest`): the page goes with the switch whole and live, and the card's own
+        // work (a window of its own, WebKit moving the page into it, tens of milliseconds) holds up neither the switch
+        // nor a swipe on to the next space.
+        waiting = nil
+        // A switch to a split has no slide to wait for: the card comes a turn later, after the switch has gone to the
+        // screen (`afterSwitch` runs on a later turn).
+        if let pageCard = tab.pageHolder.flatMap(Self.pageCard(of:)), pageCard.isSwitchingSpaces || controller?.spaceSwitching == true {
+            waiting = tab
+            debugLog("mini waits for the switch to land \(tab.id.uuidString.prefix(4))")
+            pageCard.afterSwitch { [weak self, weak tab] in
+                guard let self, let tab, self.waiting === tab else { return }
+                self.startWhenSpacesRest(tab)
+            }
+            return
+        }
         guard let controller, let webView = tab.webView, let holder = tab.pageHolder,
               let (frame, video) = PageVideos.shared.followed(in: webView, leavingPage: tab.isLeavingPage) else {
             _ = model.lost(tab.id)
@@ -387,8 +456,6 @@ final class MiniPlayer {
         self.card = card
         let panel = MiniPlayerPanel(card: card)
         self.panel = panel
-        // The page keeps what it showed, its video too, for a switch between spaces to take away.
-        Self.pageCard(of: holder)?.keepPicture(of: webView)
         card.adopt(holder)
         tab.isInMiniPlayer = true
         place()

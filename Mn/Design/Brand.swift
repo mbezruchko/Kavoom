@@ -712,6 +712,9 @@ final class BrandSurface: NSView {
     var showsWatermark = true { didSet { watermark.isHidden = !showsWatermark } }
     /// Lit as the icon is instead of by the theme's accent: its green, sky, coral and deep green, roaming slowly.
     var litLikeIcon = false { didSet { applyTheme(); needsLayout = true } }
+    /// How thick its color lies: whole, or less over glass, so what's behind shows through it. The lights and the
+    /// grain stay as they are, on top.
+    var cover: CGFloat = 1 { didSet { if cover != oldValue { applyTheme() } } }
     /// One of the icon's lights: its color and strength, where it rests (shares of the width and height, y up), its
     /// radius against the longer side, and the loop it travels from there while the surface is on screen: `reach`
     /// (shares of the width and height: twice that across, that much up and down) along an ellipse or a figure eight,
@@ -813,7 +816,7 @@ final class BrandSurface: NSView {
     /// The lights roam only where someone can see them: lit like the icon, in a window on screen, motion allowed.
     private func updateDrift() {
         #if DEBUG
-        let onScreen = window?.occlusionState.contains(.visible) == true || (Self.framesFolder != nil && window != nil)
+        let onScreen = window?.occlusionState.contains(.visible) == true || ((Self.framesFolder != nil || debugOnScreen) && window != nil)
         #else
         let onScreen = window?.occlusionState.contains(.visible) == true
         #endif
@@ -881,6 +884,10 @@ final class BrandSurface: NSView {
     /// it is drawn every 2 s for 16 s: `bg-<t>.png` alone, `full-<t>.png` with what sits on it.
     private static let framesFolder = ProcessInfo.processInfo.environment["MN_WELCOME_FRAMES"]
     private var recordedFrames = false
+    /// For tests: counts the surface as on screen once it's in a window, so its lights roam as they would in front.
+    var debugOnScreen = false { didSet { updateDrift() } }
+    /// For tests: the color's gradient, the icon's lights and the grain, as they're drawn now.
+    var debugLayers: (base: CAGradientLayer, lights: [CAGradientLayer], grain: CALayer) { (base, iconLights, grain) }
 
     private func recordFrames() {
         guard let folder = Self.framesFolder, !recordedFrames else { return }
@@ -923,7 +930,7 @@ final class BrandSurface: NSView {
             let lit = deep.blended(withFraction: 0.12, of: .white) ?? deep
             let shade = deep.blended(withFraction: 0.28, of: .black) ?? deep
             Tokens.Motion.withoutAnimation {
-                base.colors = litLikeIcon ? Brand.iconTile.map(\.cgColor) : [lit.cgColor, deep.cgColor, shade.cgColor]
+                base.colors = (litLikeIcon ? Brand.iconTile : [lit, deep, shade]).map { $0.withAlphaComponent($0.alphaComponent * cover).cgColor }
                 base.locations = [0, 0.45, 1]
                 glow.colors = [theme.accent.withAlphaComponent(0.42).cgColor, theme.accent.withAlphaComponent(0).cgColor]
                 glow.isHidden = litLikeIcon
