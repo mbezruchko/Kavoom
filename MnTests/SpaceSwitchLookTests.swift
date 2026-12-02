@@ -194,6 +194,19 @@ struct SpaceSwitchLookTests {
         #expect([MiniPlayerModel.Step.show(id), .pause(id), .end(id), .hide(id)].allSatisfy { $0.tab == id })
     }
 
+    /// A page's picture stands in for it only when taken at the shape the page has here now: one taken while the card
+    /// was another width (the sidebar came or went since) is drawn otherwise than the page, and the two ghost.
+    @Test func onlyAPictureOfThePagesShapeStandsInForIt() {
+        let card = PageCardView(frame: NSRect(x: 0, y: 0, width: 1272, height: 1358))
+        card.layoutSubtreeIfNeeded()
+        #expect(card.pictureFits(NSImage(size: NSSize(width: 1272, height: 1358))))
+        // Taken at most 1280 wide, smaller in proportion.
+        #expect(card.pictureFits(NSImage(size: NSSize(width: 636, height: 679))))
+        // Taken while the pane was narrower.
+        #expect(!card.pictureFits(NSImage(size: NSSize(width: 1138, height: 1358))))
+        #expect(!card.pictureFits(NSImage(size: .zero)))
+    }
+
     /// The page leaving only softens the cut: it's gone well inside the switch, whatever the two pages' colors, so a dark
     /// page never hangs over a light one as a shade.
     @Test func thePageLeavingFadesQuickly() {

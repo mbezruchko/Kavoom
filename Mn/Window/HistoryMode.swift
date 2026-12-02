@@ -57,12 +57,13 @@ extension BrowserWindowController {
     }
 
     /// Back to the tabs and the page. `fromSidebar`: asked for in the sidebar (`bringBackSidebarRows`).
-    func closeHistory(animated: Bool = true, fromSidebar: Bool = false) {
+    /// `withSwitch`: a switch between spaces takes it away (`BrowserRootView.showSettings`).
+    func closeHistory(animated: Bool = true, fromSidebar: Bool = false, withSwitch: Bool = false) {
         guard let view = historyView else { return }
         endHistoryMode()
         let hadKeyboard = (window?.firstResponder as? NSView)?.isDescendant(of: view) == true
         bringBackSidebarRows(animated: animated, tucking: !fromSidebar)
-        root.showSettings(nil, animated: animated)
+        root.showSettings(nil, animated: animated, withSwitch: withSwitch)
         showBarAddress(of: selectedTab)
         paintTopBar()
         if hadKeyboard { window?.makeFirstResponder(selectedWebView) }
@@ -76,9 +77,9 @@ extension BrowserWindowController {
     }
 
     /// Settings or History, whichever shows, go; the tabs and the page come back.
-    func closeCover(animated: Bool = true, fromSidebar: Bool = false) {
-        closeSettings(animated: animated, fromSidebar: fromSidebar)
-        closeHistory(animated: animated, fromSidebar: fromSidebar)
+    func closeCover(animated: Bool = true, fromSidebar: Bool = false, withSwitch: Bool = false) {
+        closeSettings(animated: animated, fromSidebar: fromSidebar, withSwitch: withSwitch)
+        closeHistory(animated: animated, fromSidebar: fromSidebar, withSwitch: withSwitch)
     }
 
     /// A page chosen in History: in a new tab in front, History going; `behind`, in a new tab behind it, History staying

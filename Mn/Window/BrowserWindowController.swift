@@ -104,7 +104,10 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             }
             self.placeFloatingUpdate()
         }
-        root.onSidebarWidthChange = { [weak self] _ in self?.onStateChange?() }
+        root.onSidebarWidthChange = { [weak self] _ in
+            self?.onStateChange?()
+            self?.pagesRoomChanged()
+        }
         root.onSlide = { [weak self] duration, timing in
             guard let self else { return }
             self.sidebarSliding(duration)
@@ -937,21 +940,25 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     /// (`BrowserRootView.leavePanes`), from as far as a swipe's look had got; each page coming stands as its picture
     /// until it has drawn, as a page alone does in a switch. Taken just before the next space's panes are laid out
     /// (`showPages`), so the two go to the screen together: the panes left without their pages never show.
-    private func leavePanesWithSwitch() {
+    private func leavePanesWithSwitch(covered: Bool = false) {
         guard let whole = panesLeave else { return }
         panesLeave = nil
         // Back before a switch's fade is done, these were only as strong as that had left them: they go on from there,
         // not from whole.
         let shown = min(root.panesPeekLeaving ?? 1, 1 - (panesStillLeaving ?? 0))
         panesStillLeaving = nil
-        root.leavePanes(whole: whole, from: shown)
+        // Under Settings or History, they weren't seen: nothing of them goes off the next space's, only the cover does.
+        root.leavePanes(whole: whole, from: covered ? 0 : shown)
         root.paneCards.forEach { $0.comesWithSwitch = true }
         DispatchQueue.main.async { [weak self] in self?.root.paneCards.forEach { $0.comesWithSwitch = false } }
     }
 
     private func showSelectedTab() {
         previews.hide()
-        leavePanesWithSwitch()
+        // Settings or History over the pages as the space changes: they go off the next space's pages as the page you
+        // leave would, and the page under them, which wasn't seen, doesn't go too.
+        let coverGoesWithSwitch = showsCover && spaceSwitching
+        leavePanesWithSwitch(covered: coverGoesWithSwitch)
         let tab = tabManager.selectedTab
         // The site panel describes one page; another tab coming forward takes it away.
         if SitePanel.isOpen(in: window), SitePanel.shown?.describes(tab) == false { SitePanel.closeCurrent() }
@@ -960,7 +967,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         if tab !== shownTab {
             // Another page coming forward (a tab chosen from the keyboard, ⌘T, a link from another app, another
             // space) comes out from under Settings or History, rather than changing out of sight behind them.
-            closeCover()
+            closeCover(withSwitch: coverGoesWithSwitch)
+            if coverGoesWithSwitch { root.paneCards.forEach { $0.leavesUnseen = true } }
             // The page left behind gets its picture as it goes: the next swipe's, made ahead once it has.
             prepareSwipePictures()
             // A peek is a look from the page you were on: going to another tab or space puts it away.
@@ -987,6 +995,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         // in one long piece, and a swipe begun right after is followed from its first step.
         let switching = addressSwitch != nil || spaceSwitching
         showPages()
+        if coverGoesWithSwitch { root.paneCards.forEach { $0.leavesUnseen = false } }
         if cameForward { keepPreviousPageWarm() }
         sidebar.update(tab: tab)
         showBarAddress(of: tab)
@@ -1398,7 +1407,9 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     /// The address and the sidebar's rows are where the setting puts them either way: nothing in the sidebar moves
     /// for a bar that's there for the tools alone.
     private func showTopBar() {
+        let hadBar = root.showsTopBar
         root.showsTopBar = root.barHoldsAddress || root.topBar.accessory != nil
+        if root.showsTopBar != hadBar { pagesRoomChanged() }
         root.needsLayout = true
         root.layoutSubtreeIfNeeded()
         layoutTrafficLights()
@@ -2728,7 +2739,15 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     /// While the sidebar slides, the real buttons hide and their picture moves with the sidebar.
     /// Visibility is recomputed from the clock, so nothing can leave the buttons stuck hidden.
+    /// The pages' room changed size (the sidebar came or went, the window was resized, the bar above the page came
+    /// or went): the spaces either side's pages are drawn ahead again at the sizes they'd show at now, so a switch
+    /// to one shows them as they'll stay, not drawn at the old size and then laid out again, a jump.
+    func pagesRoomChanged() {
+        prepareSwipePictures()
+    }
+
     private func sidebarSliding(_ duration: TimeInterval) {
+        pagesRoomChanged()
         if !browserWindow.trafficLightsHidden, let image = browserWindow.trafficLightsImage() { trafficLightsPicture = image }
         // Docked and in the bar above the page, the lights are in the same spot: they stay put while the sidebar
         // slides out from under them or back, and go straight back to it as the floating sidebar leaves.
@@ -2812,7 +2831,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         sidebar.sidebarButton.isSelected = false
     }
 
-    func windowDidResize(_ notification: Notification) { layoutTrafficLights(); onStateChange?() }
+    func windowDidResize(_ notification: Notification) { layoutTrafficLights(); onStateChange?(); pagesRoomChanged() }
     func windowDidMove(_ notification: Notification) { onStateChange?() }
     func windowDidEndLiveResize(_ notification: Notification) { layoutTrafficLights() }
 

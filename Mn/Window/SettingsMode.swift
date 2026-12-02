@@ -74,12 +74,13 @@ extension BrowserWindowController {
     }
 
     /// Back to the tabs and the page. `fromSidebar`: asked for in the sidebar (`bringBackSidebarRows`).
-    func closeSettings(animated: Bool = true, fromSidebar: Bool = false) {
+    /// `withSwitch`: a switch between spaces takes them away (`BrowserRootView.showSettings`).
+    func closeSettings(animated: Bool = true, fromSidebar: Bool = false, withSwitch: Bool = false) {
         guard let view = settingsView else { return }
         endSettingsMode()
         let hadKeyboard = (window?.firstResponder as? NSView)?.isDescendant(of: view) == true
         bringBackSidebarRows(animated: animated, tucking: !fromSidebar)
-        root.showSettings(nil, animated: animated)
+        root.showSettings(nil, animated: animated, withSwitch: withSwitch)
         showBarAddress(of: selectedTab)
         paintTopBar()
         if hadKeyboard { window?.makeFirstResponder(selectedWebView) }

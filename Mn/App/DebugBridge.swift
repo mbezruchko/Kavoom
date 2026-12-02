@@ -1299,6 +1299,27 @@ enum DebugBridge {
             CATransaction.setCompletionBlock {
                 debugLog("panefocus select=\(Int((selected - start) * 1000))ms committed=\(Int((CACurrentMediaTime() - start) * 1000))ms")
             }
+        case "warmstate":
+            // warmstate: the pages drawn ahead, each with the size it's drawn at and where its holder is.
+            let lines = (controller.tabManager.allTabs).compactMap { tab -> String? in
+                guard let holder = tab.pageHolder, holder.superview != nil || tab.webView != nil else { return nil }
+                let place = holder.superview.map { String(describing: type(of: $0)) } ?? "nil"
+                return "\(tab.displayTitle.prefix(12)) in=\(place) size=\(Int(holder.frame.width))x\(Int(holder.frame.height)) web=\(Int(tab.webView?.frame.width ?? 0))x\(Int(tab.webView?.frame.height ?? 0))"
+            }
+            debugLog("warmstate warm=\(controller.warmer.debugWarm.map { $0.displayTitle.prefix(12) })\n" + lines.joined(separator: "\n"))
+        case "panepages":
+            // panepages: each pane's card, the page's view in it, and how the page sees its width (and any sideways
+            // scroll), in the debug log.
+            debugLog("panepages ahead=\(controller.root.pageSizes(for: controller.root.tiles).map { "\(Int($0.width))x\(Int($0.height))" }) tabs=\(controller.tabManager.selectedTab.map { controller.tabManager.panes(of: $0).map { $0.displayTitle.prefix(10) } } ?? [])")
+            for (index, card) in controller.root.paneCards.enumerated() where !card.isHidden && card.superview != nil {
+                guard let webView = card.webView else { debugLog("pane\(index) card=\(NSStringFromRect(card.frame)) no page"); continue }
+                let page = webView.convert(webView.bounds, to: card)
+                let holder = webView.superview.map { NSStringFromRect($0.convert($0.bounds, to: card)) } ?? "-"
+                let probe = "[innerWidth, document.documentElement.clientWidth, document.documentElement.scrollWidth, scrollX, visualViewport ? visualViewport.width : -1, devicePixelRatio].join(' ')"
+                webView.evaluateJavaScript(probe) { result, _ in
+                    debugLog("pane\(index) card=\(NSStringFromRect(card.frame)) holder=\(holder) web=\(NSStringFromRect(page)) held=\(card.heldWidth.map { "\($0)" } ?? "nil") size=\(card.pageSize.map { "\($0)" } ?? "nil") scale=\(webView.value(forKey: "viewScale") ?? "?") magnification=\(webView.magnification) js=[inner clientW scrollW scrollX vvW dpr] \(result ?? "nil")")
+                }
+            }
         // barlayout: the bar above the page's controls, each with its frame in the window and how see-through it is,
         // a split's strips' too, in the debug log.
         case "barlayout":

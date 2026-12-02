@@ -820,9 +820,21 @@ final class PageCardView: NSView {
     /// split, out of one): until it has drawn, its picture stands in its place, as in a switch on one card
     /// (`show`), rather than the bare card.
     var comesWithSwitch = false
+    /// The page this card shows was under Settings or History as a switch takes it away: it goes at once, as it
+    /// wasn't seen, rather than fading off the next page under the cover going (`slideSpaces`). For the next switch only.
+    var leavesUnseen = false
 
     /// A switch on this card still on screen lands now: another one is starting over it.
     func landSwitch() { landSpaceSlide(early: true) }
+
+    /// Whether a page's picture was taken at the shape its page has on this card now. One taken at another (the
+    /// card was wider, the sidebar came or went since) stands in drawn otherwise than the page it stands for, and the
+    /// two ghost as one gives way to the other: better none.
+    func pictureFits(_ image: NSImage) -> Bool {
+        let room = NSSize(width: clip.bounds.width, height: clip.bounds.height - contentTop)
+        guard image.size.width > 0, image.size.height > 0, room.width > 0, room.height > 0 else { return false }
+        return abs(image.size.width / image.size.height - room.width / room.height) < 0.01
+    }
 
     /// The color under this card's page now: the page's own, or the plain card's.
     var shownGround: NSColor { ground }
@@ -993,9 +1005,11 @@ final class PageCardView: NSView {
         }
         // The page leaving fades off the new one (`leavingFade`).
         let fade = still ? Self.leavingFade(whole: whole) * (1 - p) : duration
+        let unseen = leavesUnseen
+        leavesUnseen = false
         if let layer = container.layer {
             let going = CABasicAnimation(keyPath: "opacity")
-            going.fromValue = SpacePeek.look(at: progress, onward: onward).leaving.opacity
+            going.fromValue = unseen ? 0 : SpacePeek.look(at: progress, onward: onward).leaving.opacity
             going.toValue = 0
             going.beginTime = now
             going.duration = max(fade, 0.001)
@@ -1620,8 +1634,10 @@ final class PageCardView: NSView {
             let content = NSRect(x: 0, y: 0, width: clip.bounds.width, height: clip.bounds.height - top)
             // Back from the panes a switch was still taking off (`BrowserRootView.leavePanes`), at this size: on screen
             // and drawn as it is, so it shows at once, not as a picture of a moment ago until it has drawn again.
-            let live = newHolder.window === window && newHolder.superview?.superview is BrowserRootView.LeavingPanes
-                && newHolder.frame.size == content.size
+            // So is one drawn ahead at this size (`warm`): in the window and drawn, it's what it was drawn ahead for.
+            // Covered by its picture instead, one taken at another size, the two ghosted as one gave way to the other.
+            let live = newHolder.window === window && newHolder.frame.size == content.size
+                && (newHolder.superview?.superview is BrowserRootView.LeavingPanes || newHolder.superview is WarmRoom)
             if !hosted {
                 newHolder.frame = content
                 newHolder.autoresizingMask = [.width, .height]
@@ -1695,7 +1711,7 @@ final class PageCardView: NSView {
                 return view
             }
             let stand = waking?.snapshot.map(picture) ?? (slide == nil && !comesWithSwitch ? nil : taken?.picture
-                ?? owner?.snapshot.flatMap { PeekPicture.isPrepared($0) ? picture($0) : nil })
+                ?? owner?.snapshot.flatMap { PeekPicture.isPrepared($0) && pictureFits($0) ? picture($0) : nil })
             if let stand {
                 Tokens.Motion.withoutAnimation {
                     stand.layer?.removeAllAnimations()
@@ -1720,7 +1736,7 @@ final class PageCardView: NSView {
             // The tab's own picture only if it's made already (`PeekPicture.prepareAhead`): drawing one now would be
             // the very wait this keeps out of the landing.
             var stand: PeekPicture? = taken?.picture ?? owner?.snapshot.flatMap { picture in
-                guard PeekPicture.isPrepared(picture) else { return nil }
+                guard PeekPicture.isPrepared(picture), pictureFits(picture) else { return nil }
                 let view = PeekPicture()
                 view.show(picture, colorSpace: window?.colorSpace?.cgColorSpace)
                 return view

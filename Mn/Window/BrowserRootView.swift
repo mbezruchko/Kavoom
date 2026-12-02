@@ -383,7 +383,11 @@ final class BrowserRootView: SpaceFrameView {
     /// card's ground comes over the page as it goes and Settings settle down onto it from just above; coming out,
     /// Settings lift off and go, and the ground after them, the page coming back under it. The bar above stays. With
     /// Reduce Motion they only fade, the same way.
-    func showSettings(_ view: NSView?, animated: Bool, completion: (@MainActor @Sendable () -> Void)? = nil) {
+    ///
+    /// `withSwitch`: taken away by a switch between spaces, it goes as the page you leave does (`PageCardView
+    /// .leavingFade`), the card and what's on it as one, off the next space's pages, rather than what's on it first
+    /// and then its ground, which left the ground alone for a moment, dark over nothing.
+    func showSettings(_ view: NSView?, animated: Bool, withSwitch: Bool = false, completion: (@MainActor @Sendable () -> Void)? = nil) {
         settingsShowing += 1
         let showing = settingsShowing
         let entering = view != nil
@@ -442,6 +446,12 @@ final class BrowserRootView: SpaceFrameView {
                                                                       tx: middle.x * (1 - scale), ty: middle.y * (1 - scale)))
         }
         let near = 1 + Tokens.Motion.spaceDepth
+        if !entering, withSwitch {
+            let fade = still ? PageCardView.leavingFade(whole: duration) : duration
+            animate(settingsCard, "opacity", from: 1, to: 0, delay: 0, length: fade, timing: Tokens.Motion.drawer)
+            DispatchQueue.main.asyncAfter(deadline: .now() + fade, execute: finish)
+            return
+        }
         if entering {
             if !swapping { animate(settingsCard, "opacity", from: 0, to: 1, delay: 0, length: leaving, timing: Tokens.Motion.easeOut) }
             animate(content, "opacity", from: 0, to: 1, delay: coming, length: duration - coming, timing: Tokens.Motion.easeOut)
