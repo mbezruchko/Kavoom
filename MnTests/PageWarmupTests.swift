@@ -60,6 +60,33 @@ struct PageWarmupTests {
         [shown, next, elsewhere].forEach { $0.close() }
     }
 
+    @Test func thePageLeftGoesWhenOneDrawnAheadTakesItsPlace() throws {
+        let card = PageCardView(frame: NSRect(x: 0, y: 0, width: 1000, height: 700))
+        let first = Tab(url: nil, spaceID: UUID())
+        let second = Tab(url: nil, spaceID: UUID())
+        card.show(first.ensureWebView())
+        card.layoutSubtreeIfNeeded()
+        _ = second.ensureWebView()
+        let firstHolder = try #require(first.pageHolder)
+        let secondHolder = try #require(second.pageHolder)
+        // Drawn already, the page comes in at once, and nothing waits under it: left there, the page you were on
+        // showed round a page with a size of its own and on a space left empty, and its tab, chosen again, stayed
+        // under the page left.
+        #expect(card.warm(secondHolder))
+        card.show(second.webView)
+        #expect(secondHolder.superview != nil && !(secondHolder.superview is PageCardView.WarmRoom))
+        #expect(firstHolder.superview == nil)
+        // Back the other way, the same.
+        #expect(card.warm(firstHolder))
+        card.show(first.webView)
+        #expect(firstHolder.superview != nil && !(firstHolder.superview is PageCardView.WarmRoom))
+        #expect(secondHolder.superview == nil)
+        // No page: none left in the card.
+        card.show(nil)
+        #expect(firstHolder.superview == nil)
+        [first, second].forEach { $0.close() }
+    }
+
     @Test func theTabKeptStaysDrawnAheadUntilAnotherIsKept() async throws {
         let card = PageCardView(frame: NSRect(x: 0, y: 0, width: 1000, height: 700))
         let warmer = PageWarmer(card: card)

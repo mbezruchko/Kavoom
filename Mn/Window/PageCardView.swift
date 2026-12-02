@@ -1625,19 +1625,23 @@ final class PageCardView: NSView {
         // The page you were on goes with the switch, here still or already taken elsewhere (its tab shown in another
         // window). Its video going into the mini player waits for the switch to land (`afterSwitch`), so it goes live.
         let switching = slide != nil && oldHolder != nil && oldHolder !== newHolder
-        // With no switch, the page you were on stays under the new one until that has drawn (`cover`).
-        let keepsOld: PageHolder? = slide == nil && newWebView != nil && old?.fullscreenState == .notInFullscreen
-            && oldHolder !== newHolder && oldHolder?.superview === clip ? oldHolder : nil
+        let content = NSRect(x: 0, y: 0, width: clip.bounds.width, height: clip.bounds.height - contentTop)
+        // Back from the panes a switch was still taking off (`BrowserRootView.leavePanes`), at this size: on screen
+        // and drawn as it is, so it shows at once, not as a picture of a moment ago until it has drawn again.
+        // So is one drawn ahead at this size (`warm`): in the window and drawn, it's what it was drawn ahead for.
+        // Covered by its picture instead, one taken at another size, the two ghosted as one gave way to the other.
+        let live = newHolder.map { holder in
+            holder.window === window && holder.frame.size == content.size
+                && (holder.superview?.superview is BrowserRootView.LeavingPanes || holder.superview is WarmRoom)
+        } ?? false
+        // With no switch, the page you were on stays under the new one until that has drawn (`cover`), and goes then.
+        // Only under a page that comes in out of sight: one drawn already (`live`) takes its place at once. Left
+        // under that, nothing took it away again: it stayed in the card under every page after, showing round a page
+        // with a size of its own and on a space left empty, and its own tab, chosen again, stayed under the page left.
+        let keepsOld: PageHolder? = slide == nil && newWebView != nil && !live && newHolder != nil && newHolder?.superview !== clip
+            && old?.fullscreenState == .notInFullscreen && oldHolder !== newHolder && oldHolder?.superview === clip ? oldHolder : nil
         var covers: PageHolder?
         if let newHolder {
-            let top = contentTop
-            let content = NSRect(x: 0, y: 0, width: clip.bounds.width, height: clip.bounds.height - top)
-            // Back from the panes a switch was still taking off (`BrowserRootView.leavePanes`), at this size: on screen
-            // and drawn as it is, so it shows at once, not as a picture of a moment ago until it has drawn again.
-            // So is one drawn ahead at this size (`warm`): in the window and drawn, it's what it was drawn ahead for.
-            // Covered by its picture instead, one taken at another size, the two ghosted as one gave way to the other.
-            let live = newHolder.window === window && newHolder.frame.size == content.size
-                && (newHolder.superview?.superview is BrowserRootView.LeavingPanes || newHolder.superview is WarmRoom)
             if !hosted {
                 newHolder.frame = content
                 newHolder.autoresizingMask = [.width, .height]
