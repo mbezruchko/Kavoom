@@ -417,7 +417,7 @@ nonisolated enum MiniPlayerLayout {
     enum Side: Sendable { case left, right }
 
     /// How much of a tucked card stays on screen: a tab to bring it back by, as an iPhone's Picture in Picture leaves.
-    static let tuckedShowing: CGFloat = 28
+    static let tuckedShowing: CGFloat = 22
     /// Let go this much of its width past an open side, it tucks away there.
     static let tuckShare: CGFloat = 0.25
 
