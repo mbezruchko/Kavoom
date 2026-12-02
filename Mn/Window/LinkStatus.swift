@@ -2,8 +2,15 @@ import AppKit
 
 /// Where a link goes, shown in the page's bottom-left corner while you hover it.
 final class LinkStatusController {
+    /// Only says where a link goes: the pointer and clicks go through it to the page, so a link under it can still be
+    /// pointed at and clicked. Taking the pointer, it covered the page there (`BrowserWebView.pageIsCovered`): a
+    /// link under it went out, the pill with it, and came back with the next move.
+    final class Pill: FloatingPanelView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+
     private weak var overlay: NSView?
-    private let pill = FloatingPanelView()
+    private let pill = Pill()
     private let label = Label("", font: Tokens.Font.small(), color: Tokens.Color.textSecondary)
     private let hideDebouncer = Debouncer(delay: 0.15)
     private var visible = false

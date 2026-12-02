@@ -20,6 +20,10 @@ final class SelectionTranslator {
     private var layer: Layer?
     private let chip = SelectionTranslateChip()
     private let card = SelectionTranslationCard()
+
+    /// Whether `view` is the button's or the card's: over the page, the pointer is theirs there, not the page's
+    /// (`BrowserWebView.mouseMoved`).
+    func holds(_ view: NSView) -> Bool { view.isDescendant(of: chip) || view.isDescendant(of: card) }
     private var chipShown = false
     private var cardShown = false
     /// What the button is for: the words, the languages, and the last line of them on screen (the layer's top-down
@@ -505,9 +509,10 @@ final class SelectionTranslateChip: FloatingPanelView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    // Its rim round the button is the chip's too: a press there never reaches the page (see the card's).
+    // Its rim round the button is the chip's too: a press there never reaches the page (see the card's), nor a scroll.
     override func mouseDown(with event: NSEvent) {}
     override func rightMouseDown(with event: NSEvent) {}
+    override func scrollWheel(with event: NSEvent) {}
 }
 
 // MARK: - The card
@@ -630,9 +635,11 @@ final class SelectionTranslationCard: FloatingPanelView {
     }
 
     // A press on the card's own surface stays the card's: it never reaches the page under it (which would clear the
-    // selection) in a window that doesn't take it already (`BrowserWindow.swallowsPanelPress`).
+    // selection) in a window that doesn't take it already (`BrowserWindow.swallowsPanelPress`). A scroll the
+    // translation has no more room for stays too, rather than going on to the page, the card's view's next responder.
     override func mouseDown(with event: NSEvent) {}
     override func rightMouseDown(with event: NSEvent) {}
+    override func scrollWheel(with event: NSEvent) {}
 
     private func copy() {
         guard let translation else { return }

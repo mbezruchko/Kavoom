@@ -35,6 +35,28 @@ struct SelectionTranslatorTests {
         #expect(PageTranslator.selectionLanguage("", page: nil) == nil)
     }
 
+    // MARK: The pointer over the page
+
+    /// Under something else of the window (Settings, Reader, a panel) the page doesn't answer the pointer: the moves
+    /// are what's over it. Beside it, and once it's gone, they're the page's again.
+    @Test func thePageUnderSomethingElseIsCovered() {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
+        let content = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        window.contentView = content
+        let page = BrowserWebView(frame: content.bounds, configuration: WKWebViewConfiguration())
+        content.addSubview(page)
+        let cover = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 600))
+        content.addSubview(cover)
+        #expect(page.pageIsCovered(at: NSPoint(x: 200, y: 300)))
+        #expect(!page.pageIsCovered(at: NSPoint(x: 600, y: 300)))
+        cover.isHidden = true
+        #expect(!page.pageIsCovered(at: NSPoint(x: 200, y: 300)))
+        // A view of Mn's own inside the page that isn't the Translate button or its card is the page's, as WebKit's are.
+        let inside = NSView(frame: NSRect(x: 500, y: 0, width: 100, height: 100))
+        page.addSubview(inside)
+        #expect(!page.pageIsCovered(at: NSPoint(x: 550, y: 50)))
+    }
+
     // MARK: Where it goes
 
     private static let page = NSRect(x: 0, y: 0, width: 800, height: 600)

@@ -121,6 +121,48 @@ final class BrowserWebView: WKWebView {
     /// A scroll straight to WebKit, past the swipe and the pull.
     func passOnScroll(_ event: NSEvent) { super.scrollWheel(with: event) }
 
+    // MARK: The pointer over what covers the page
+
+    /// AppKit hands the page the pointer's moves wherever it is over the page's bounds, under something else of the
+    /// window too, so the page under Settings, Reader, a panel or a selection's translation card went on answering
+    /// the pointer: its links lit up and the cursor turned to a hand under them, and the address of one showed at the
+    /// window's foot. Over what covers it, the moves are that view's; the page hears once that the pointer left it.
+    override func mouseMoved(with event: NSEvent) {
+        if pageIsCovered(at: event.locationInWindow) { pointerLeftForCover(event); return }
+        pointerOnCover = false
+        super.mouseMoved(with: event)
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        if pageIsCovered(at: event.locationInWindow) { pointerLeftForCover(event); return }
+        pointerOnCover = false
+        super.mouseEntered(with: event)
+    }
+
+    /// The pointer is over something lying on the page, and the page has heard it left.
+    private var pointerOnCover = false
+
+    /// A move to far outside the page, once: what it lit up under the pointer goes out.
+    private func pointerLeftForCover(_ event: NSEvent) {
+        guard !pointerOnCover else { return }
+        pointerOnCover = true
+        guard let away = NSEvent.mouseEvent(with: .mouseMoved, location: NSPoint(x: -10_000, y: -10_000), modifierFlags: event.modifierFlags,
+                                            timestamp: event.timestamp, windowNumber: event.windowNumber, context: nil,
+                                            eventNumber: 0, clickCount: 0, pressure: 0) else { return }
+        super.mouseMoved(with: away)
+    }
+
+    /// Whether something else of the window lies over the page at this point (what a click there would reach), or
+    /// Mn's own on the page itself, a selection's Translate button or card. WebKit's own views in the page are the
+    /// page's. Wider than a control's `isCovered(at:)`, which minds only panels and the slid-out sidebar: Settings
+    /// and Reader cover the page too.
+    func pageIsCovered(at windowPoint: NSPoint) -> Bool {
+        guard let frame = window?.contentView?.superview, let hit = frame.hitTest(frame.convert(windowPoint, from: nil)) else { return false }
+        if hit === self { return false }
+        if hit.isDescendant(of: self) { return madeSelectionTranslator?.holds(hit) == true }
+        return true
+    }
+
     // Keys (space, arrows, Page Down) and clicks (the scroll bar, a link to a heading) move the page too: the next
     // session save encodes where it is now (WindowManager).
     override func keyDown(with event: NSEvent) {
