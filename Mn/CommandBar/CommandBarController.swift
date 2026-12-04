@@ -138,6 +138,9 @@ protocol CommandBarHost: AnyObject {
     func commandBarDidHide()
     /// A new tab's page on screen, which the bar opens in: it's part of that page and moves with it.
     var commandBarNewTabPage: NewTabPageView? { get }
+    /// Whether a click at this point (in the window's terms) goes past the bar to what's there: the sidebar slid out
+    /// beside it. The bar goes all the same, as for any click away from it.
+    func commandBarLetsClickThrough(at windowPoint: NSPoint) -> Bool
 }
 
 extension CommandBarHost {
@@ -147,6 +150,7 @@ extension CommandBarHost {
     func commandBarOpen(_ kind: CommandResult.Kind, modifiers: NSEvent.ModifierFlags, editing: Bool) -> Bool { false }
     func commandBarDidHide() {}
     var commandBarNewTabPage: NewTabPageView? { nil }
+    func commandBarLetsClickThrough(at windowPoint: NSPoint) -> Bool { false }
 }
 
 /// The floating command bar: one field for addresses, searches, tabs, bookmarks and history.
@@ -168,6 +172,8 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         get { panel.showsDesktop }
         set { panel.showsDesktop = newValue }
     }
+    /// The field's caret, fading smoothly as it blinks.
+    private lazy var caret = SmoothCaret(field: field)
     private let field = PlainTextField(font: Tokens.Font.title(.regular), placeholder: String(localized: "Search or enter address", comment: "Placeholder of the command bar's field."))
     /// A press on it drags the bar.
     private let fieldIcon = PassiveImageView()
@@ -190,6 +196,8 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
     private var completionURL: URL? { completion?.url }
     /// Takes the completion back before a letter replaces it, so the completion never enters Undo.
     private var typingMonitor: Any?
+    /// Closes the bar for a click that goes past it to the sidebar slid out beside it (`commandBarLetsClickThrough`).
+    private var clickMonitor: Any?
     /// The key event of the last delete command, so the change it makes is known to take away, not type.
     private weak var deleteEvent: NSEvent?
     private(set) var isVisible = false
@@ -253,6 +261,7 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         panel.onLayout = { [weak self] in self?.layoutPanel() }
         panel.onBarePress = { [weak self] event in self?.barePress(event) }
         scrim.onClick = { [weak self] in self?.dismiss() }
+        scrim.letsThrough = { [weak self] point in self?.host?.commandBarLetsClickThrough(at: point) == true }
         history.onPages = { [weak self] in self?.mergeArrived() }
         history.onSites = { [weak self] in self?.completionArrived() }
     }
@@ -272,6 +281,8 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         guard isVisible, field.currentEditor() == nil else { return }
         host?.window?.makeFirstResponder(field)
         (field.currentEditor() as? NSTextView)?.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
+        applySpaceTheme()
+        caret.attach()
     }
 
     /// Partway through a swipe between spaces: the bar's ground between the two (nil: its own space's again).
@@ -280,8 +291,10 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
     private func applySpaceTheme() {
         guard let host else { return }
         let accent = Brand.Theme.of(host.commandBarIsPrivate ? nil : host.commandBarSpace).accent
+        // The caret in the accent, drawn by the bar itself (`SmoothCaret`); the editor's own stays clear under it.
+        caret.color = accent
         if let editor = field.currentEditor() as? NSTextView {
-            editor.insertionPointColor = accent
+            editor.insertionPointColor = .clear
             editor.selectedTextAttributes = [.backgroundColor: accent.withAlphaComponent(Tokens.Color.textSelectionAlpha)]
         }
         rows.forEach { $0.stateDidChange(animated: false) }
@@ -329,6 +342,14 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
                 self?.letterWillReplaceCompletion(event)
                 return event
             }
+            // A click on the sidebar slid out beside the bar is a click away from it: the bar goes, and the click does
+            // what it does there (a tab's row goes to that tab).
+            clickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+                guard let self, self.isVisible, let host = self.host, event.window === host.window,
+                      host.commandBarLetsClickThrough(at: event.locationInWindow) else { return event }
+                self.dismiss()
+                return event
+            }
         }
         applySpaceTheme()
         // From the address: the sidebar's own size, so the text doesn't change as you click in; the centered bar for
@@ -363,6 +384,7 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         host.window?.makeFirstResponder(field)
         applySpaceTheme()
         field.currentEditor()?.selectAll(nil)
+        caret.attach()
     }
 
     /// What was typed into the new tab bar when it closed without opening anything, for a few seconds.
@@ -373,10 +395,13 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         guard isVisible, let host else { return }
         isVisible = false
         preload.discard()
+        caret.detach()
         // Kept only for the new tab bar; opening something clears it (`activate`).
         unsent = mode == .newTab && !typed.isEmpty ? (typed, Date()) : nil
         if let typingMonitor { NSEvent.removeMonitor(typingMonitor) }
         typingMonitor = nil
+        if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
+        clickMonitor = nil
         fetcher.cancel()
         scrim.hide()
         dragStart = nil
@@ -1293,9 +1318,17 @@ final class ScrimView: ColorView {
     override func mouseDown(with event: NSEvent) { onClick?() }
     override var mouseDownCanMoveWindow: Bool { false }
 
+    /// Where the pointer reaches what's under it (in the window's terms): the sidebar slid out over the page under
+    /// the command bar's.
+    var letsThrough: ((NSPoint) -> Bool)?
+
     /// Clicks pass through while it fades out.
     private var isLeaving = false
-    override func hitTest(_ point: NSPoint) -> NSView? { isLeaving ? nil : super.hitTest(point) }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        if isLeaving { return nil }
+        if let letsThrough, let superview, letsThrough(superview.convert(point, to: nil)) { return nil }
+        return super.hitTest(point)
+    }
 
     /// Fades in from its current opacity, reversing a fade-out instead of flashing. `evenFromKeyboard`: fade even from
     /// a key (a peek), unlike the command bar. `animated` false: shown at once.
@@ -1320,6 +1353,138 @@ final class ScrimView: ColorView {
 /// An image view that passes presses through.
 final class PassiveImageView: NSImageView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+/// The command bar's caret, blinking in a smooth fade. The Mac's own fades in four steps at ten frames a second
+/// (`NSTextInsertionIndicator`): hardly seen on a small dark caret, but the bar's tall one in the space's accent showed
+/// every step, and its blink read as stutter. The Mac's caret stays, clear, and says where the caret is and when it
+/// shows; this one is drawn inside it, so it goes wherever the Mac's goes, solid while it moves and fading once it
+/// rests, as the Mac's does.
+@MainActor
+final class SmoothCaret {
+    private final class Bar: NSView {
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            wantsLayer = true
+            layer?.cornerRadius = 1
+        }
+        required init?(coder: NSCoder) { fatalError() }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+
+    private let bar = Bar()
+    private weak var field: NSTextField?
+    /// The window's editor while it types in the field, its own caret made clear.
+    private weak var editor: NSTextView?
+    /// The Mac's caret this one is drawn in, whose moves it hears.
+    private weak var followed: NSTextInsertionIndicator?
+    private var observers: [NSObjectProtocol] = []
+    private var followToken: NSObjectProtocol?
+    private static let blinkKey = "blink"
+
+    var color: NSColor = .textInsertionPointColor { didSet { paint() } }
+
+    init(field: NSTextField) { self.field = field }
+
+    /// The field is being typed in: the Mac's caret goes clear, and this one takes its place.
+    func attach() {
+        guard let field, let editor = field.currentEditor() as? NSTextView else { return }
+        editor.insertionPointColor = .clear
+        self.editor = editor
+        paint()
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+        let center = NotificationCenter.default
+        // A caret moved by a letter, an arrow or a click comes back solid.
+        observers.append(center.addObserver(forName: NSTextView.didChangeSelectionNotification, object: editor, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refresh() }
+        })
+        observers.append(center.addObserver(forName: NSControl.textDidEndEditingNotification, object: field, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.detach() }
+        })
+        if let window = field.window {
+            for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+                // A turn later, once the Mac has shown or hidden its own.
+                observers.append(center.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                    DispatchQueue.main.async { MainActor.assumeIsolated { self?.refresh() } }
+                })
+            }
+        }
+        refresh()
+    }
+
+    /// Typing left the field: the Mac's caret is whole again for whatever field takes the window's editor next.
+    func detach() {
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+        follow(nil)
+        bar.layer?.removeAnimation(forKey: Self.blinkKey)
+        bar.removeFromSuperview()
+        editor?.insertionPointColor = .textInsertionPointColor
+        editor = nil
+    }
+
+    /// Whether the Mac's caret shows (not over a selection, nor in a window you're not using); moved, the blink
+    /// starts over, solid.
+    private func refresh() {
+        guard let field, let editor, field.currentEditor() === editor else { return }
+        let indicator = Self.indicator(in: field)
+        follow(indicator)
+        guard let indicator, let window = field.window, window.isKeyWindow, window.firstResponder === editor,
+              editor.selectedRange().length == 0, indicator.displayMode != .hidden else {
+            bar.isHidden = true
+            bar.layer?.removeAnimation(forKey: Self.blinkKey)
+            return
+        }
+        // Inside the Mac's caret, as wide as its own line and centered on it: it carries this one wherever it goes.
+        if bar.superview !== indicator { indicator.addSubview(bar) }
+        bar.frame = NSRect(x: -1, y: 0, width: 2, height: indicator.bounds.height)
+        bar.isHidden = false
+        blink()
+    }
+
+    /// Hears the Mac's caret move, which it does after the selection changes, sometimes a turn later.
+    private func follow(_ indicator: NSTextInsertionIndicator?) {
+        guard indicator !== followed else { return }
+        if let followToken { NotificationCenter.default.removeObserver(followToken) }
+        followToken = nil
+        followed = indicator
+        guard let indicator else { return }
+        indicator.postsFrameChangedNotifications = true
+        followToken = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: indicator, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refresh() }
+        }
+    }
+
+    /// Solid for half a second, then a soft fade out and back, a second each time round, as the Mac's caret keeps
+    /// time; eased, and drawn at up to 60 frames a second.
+    private func blink() {
+        guard let layer = bar.layer else { return }
+        layer.removeAnimation(forKey: Self.blinkKey)
+        let blink = CAKeyframeAnimation(keyPath: "opacity")
+        blink.values = [1, 1, 0, 0, 1]
+        blink.keyTimes = [0, 0.5, 0.65, 0.85, 1]
+        let hold = CAMediaTimingFunction(name: .linear), fade = CAMediaTimingFunction(name: .easeInEaseOut)
+        blink.timingFunctions = [hold, fade, hold, fade]
+        blink.duration = 1
+        blink.repeatCount = .infinity
+        blink.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+        layer.add(blink, forKey: Self.blinkKey)
+    }
+
+    private func paint() {
+        bar.effectiveAppearance.performAsCurrentDrawingAppearance { bar.layer?.backgroundColor = color.cgColor }
+    }
+
+    /// The Mac's caret for the field's editor: drawn over the field, beside the editor rather than inside it.
+    private static func indicator(in field: NSView) -> NSTextInsertionIndicator? {
+        func find(_ view: NSView) -> NSTextInsertionIndicator? {
+            if let indicator = view as? NSTextInsertionIndicator { return indicator }
+            for sub in view.subviews { if let found = find(sub) { return found } }
+            return nil
+        }
+        return find(field)
+    }
 }
 
 /// Snap guides for a dragged command bar: a vertical line at the default center and a horizontal one at its top, each

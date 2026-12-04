@@ -60,6 +60,29 @@ struct PageWarmupTests {
         [shown, next, elsewhere].forEach { $0.close() }
     }
 
+    /// A page drawn ahead, or loaded ahead for the command bar, never takes the keyboard on its own (a page focusing its
+    /// own search as it loads had WebKit make it first responder, and typing left the bar); shown, it does.
+    @Test func aPageOutOfSightNeverTakesTheKeyboard() throws {
+        let card = PageCardView(frame: NSRect(x: 0, y: 0, width: 1000, height: 700))
+        let shown = Tab(url: nil, spaceID: UUID())
+        card.show(shown.ensureWebView())
+        let ahead = Tab(url: nil, spaceID: UUID())
+        let page = ahead.ensureWebView()
+        #expect(card.warm(try #require(ahead.pageHolder)))
+        #expect(BrowserWindow.isOutOfSight(page))
+        #expect(!BrowserWindow.isOutOfSight(try #require(shown.webView)))
+        card.show(page)
+        #expect(!BrowserWindow.isOutOfSight(page))
+        // Loaded ahead for the command bar's first row: out of sight wherever it is, until it's opened.
+        let preload = Tab(url: nil, spaceID: UUID())
+        preload.isPreloading = true
+        let preloaded = preload.ensureWebView()
+        #expect(BrowserWindow.isOutOfSight(preloaded))
+        preload.preloadOpened()
+        #expect(!BrowserWindow.isOutOfSight(preloaded))
+        [shown, ahead, preload].forEach { $0.close() }
+    }
+
     @Test func thePageLeftGoesWhenOneDrawnAheadTakesItsPlace() throws {
         let card = PageCardView(frame: NSRect(x: 0, y: 0, width: 1000, height: 700))
         let first = Tab(url: nil, spaceID: UUID())

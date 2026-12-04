@@ -152,6 +152,11 @@ final class BrowserWindow: NSWindow {
 
     /// A text field or editor becoming first responder takes ⌘A back from the sidebar.
     override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        // A page out of sight never takes the keyboard, nor any page while the command bar is open: one that focuses its
+        // own field as it loads (Wikipedia's search) has WebKit ask for it, and typing left the bar for the page loaded
+        // ahead behind it. Shown, and with the bar gone, it takes the keyboard as any page does.
+        if let view = responder as? NSView, Self.isOutOfSight(view)
+            || (Self.isInPage(view) && (windowController as? BrowserWindowController)?.commandBar.isVisible == true) { return false }
         let typing = responder is NSText || responder is NSTextField
         if typing { sidebarHasTheClick = false }
         let made = super.makeFirstResponder(responder)
@@ -174,6 +179,18 @@ final class BrowserWindow: NSWindow {
         var view: NSView? = view
         while let current = view {
             if let page = current as? WKWebView { return page.url == nil || (page as? BrowserWebView)?.owner?.isBlank == true }
+            view = current.superview
+        }
+        return false
+    }
+
+    /// In a page loaded ahead (`Tab.isPreloading`: the command bar's first row, a link) or drawn ahead out of sight
+    /// (`PageCardView.warm`: a tab about to be shown).
+    static func isOutOfSight(_ view: NSView) -> Bool {
+        var view: NSView? = view
+        while let current = view {
+            if current is PageCardView.WarmRoom { return true }
+            if let page = current as? BrowserWebView, page.owner?.isPreloading == true { return true }
             view = current.superview
         }
         return false

@@ -131,8 +131,9 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         // opened from the bar above the page, the pointer at the window's edge leaves it hidden. It would slide in
         // under them, and under a panel it would then be held there.
         root.blocksEdgeReveal = { [weak self] in
-            // The bar in a new tab's page is part of the page: the sidebar comes out beside it as beside any page.
-            (self?.commandBar.isVisible == true && self?.isNewTabPageBarOpen != true) || SitePanel.isOpen(in: self?.window) || DownloadsPanel.isOpen(in: self?.window)
+            // Not the command bar: the sidebar comes out beside it as beside any page, to look along the tabs or go to
+            // one while typing (a click there closes the bar, `commandBarLetsClickThrough`).
+            SitePanel.isOpen(in: self?.window) || DownloadsPanel.isOpen(in: self?.window)
         }
         // A click beside a zoomed pane puts it back, as one beside Peek puts it away.
         root.zoomScrim.onClick = { [weak self] in self?.unzoomPane() }
@@ -4181,13 +4182,18 @@ extension BrowserWindowController: CommandBarHost {
         peek.close()
         previews.hide()
         linkStatus.show(nil, in: root.cardFrame)
-        // The sidebar slid out over the page steps aside too: the bar would open over its edge, and typing is no
-        // time for it. Not while something holds it out (the guide pointing into it), nor for a new tab's own bar,
-        // which is in its page beside the sidebar (going to a space with a new tab opens it, under the pointer).
-        if !isOnNewTabPage { root.reveal(false) }
+        // The sidebar slid out over the page stays: you may be looking along the tabs as you type, and a click there
+        // goes to it (`commandBarLetsClickThrough`). It tucks away as it would anyway, once the pointer leaves it.
     }
 
     func commandBarRestoreFocus() {
         if let selectedWebView { window?.makeFirstResponder(selectedWebView) }
+    }
+
+    /// The sidebar slid out over the page beside the bar takes its clicks.
+    func commandBarLetsClickThrough(at windowPoint: NSPoint) -> Bool {
+        guard root.isSidebarFloatingVisible else { return false }
+        let sidebar = root.sidebarContainer
+        return sidebar.convert(sidebar.bounds, to: nil).contains(windowPoint)
     }
 }
