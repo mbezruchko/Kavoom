@@ -73,6 +73,41 @@ extension BrowserWindowController {
         return false
     }
 
+    /// What ⌘, or ⌘Y does in the window in front (`AppDelegate.showSettings`, `showHistory`).
+    nonisolated enum CoverKey: Equatable {
+        /// Settings (or History) come, in the other's place too.
+        case open
+        /// They go; slid out over the page, the sidebar tucks away with them.
+        case close
+        /// Settings or History go, and the sidebar under the pointer stays, back on the space's tabs, as its back arrow
+        /// has them go.
+        case backToTabs
+    }
+
+    /// ⌘, closes the Settings it finds and opens them otherwise, in History's place too. With the pointer on the
+    /// sidebar, where their sections or History's days are, it closes either, back to the space's tabs. `fromKey`:
+    /// pressed with this window key; Settings… chosen from the menu only ever opens them.
+    nonisolated static func settingsKey(fromKey: Bool, showsSettings: Bool, showsHistory: Bool, pointerOnSidebar: Bool) -> CoverKey {
+        guard fromKey else { return .open }
+        if pointerOnSidebar, showsSettings || showsHistory { return .backToTabs }
+        return showsSettings ? .close : .open
+    }
+
+    /// ⌘Y closes the History it finds and opens it otherwise, in Settings' place too. With the pointer on the sidebar,
+    /// where History's days are, it goes back to the space's tabs there, the sidebar staying. `fromKey`: pressed with
+    /// this window key; Show History chosen from the menu only ever opens it.
+    nonisolated static func historyKey(fromKey: Bool, showsHistory: Bool, pointerOnSidebar: Bool) -> CoverKey {
+        guard fromKey, showsHistory else { return .open }
+        return pointerOnSidebar ? .backToTabs : .close
+    }
+
+    /// The pointer is on the sidebar, docked or slid out over the page (or in the strip beside it at the window's
+    /// edge), and not on a panel over it (`sidebarTakesScroll`).
+    var pointerIsOnSidebar: Bool {
+        guard let point = root.pointer else { return false }
+        return sidebarTakesScroll(at: root.convert(point, to: nil))
+    }
+
     /// Back to the tabs and the page. `fromSidebar`: asked for in the sidebar (`bringBackSidebarRows`).
     /// `withSwitch`: a switch between spaces takes them away (`BrowserRootView.showSettings`).
     func closeSettings(animated: Bool = true, fromSidebar: Bool = false, withSwitch: Bool = false) {

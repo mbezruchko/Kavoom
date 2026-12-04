@@ -427,12 +427,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if WindowManager.shared.controllers.isEmpty { WindowManager.shared.reopenClosedWindow() } else { frontBrowserWindow()?.tabManager.reopenClosedTab() }
     }
     /// History over the front window's pages; with it open there already, ⌘Y closes it again, as ⌘, does Settings.
+    /// With the pointer on its sidebar, back to the space's tabs there (`historyKey`).
     @objc func showHistory(_ sender: Any?) {
+        // Held down, ⌘Y opens or closes it once: the key's repeats neither close what it opened nor open what it closed.
+        if BrowserWindowController.isKeyRepeat { return }
         guard let controller = frontBrowserWindow() else { return }
-        if controller.showsHistory, controller.window?.isKeyWindow == true, Tokens.Motion.isFromKey {
-            controller.closeHistory()
-        } else {
-            HistoryPage.open(in: controller)
+        let fromKey = controller.window?.isKeyWindow == true && Tokens.Motion.isFromKey
+        // The pointer counts only on the sidebar of the window the key was pressed in (`showSettings`).
+        let pressedHere = NSApp.currentEvent?.window === controller.window
+        switch BrowserWindowController.historyKey(fromKey: fromKey, showsHistory: controller.showsHistory,
+                                                  pointerOnSidebar: pressedHere && controller.pointerIsOnSidebar) {
+        case .open: HistoryPage.open(in: controller)
+        case .close: controller.closeHistory()
+        case .backToTabs: controller.closeHistory(fromSidebar: true)
         }
     }
     @objc func showArchive(_ sender: Any?) { frontBrowserWindow().map(ArchivePage.open) }
@@ -461,13 +468,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func showAbout(_ sender: Any?) { AboutWindowController.show() }
 
     /// Settings open in the front window; with them open there already, ⌘, closes them again, as the back arrow does.
+    /// With the pointer on its sidebar, ⌘, closes History too, back to the space's tabs (`settingsKey`).
     /// Chosen from the menu, Settings… only ever opens them.
     @objc func showSettings(_ sender: Any?) {
+        // Held down, ⌘, opens or closes them once: the key's repeats neither close what it opened nor open what it closed.
+        if BrowserWindowController.isKeyRepeat { return }
         guard let controller = frontBrowserWindow() else { return }
-        if controller.showsSettings, controller.window?.isKeyWindow == true, Tokens.Motion.isFromKey {
-            controller.closeSettings()
-        } else {
-            SettingsPage.open(in: controller)
+        let fromKey = controller.window?.isKeyWindow == true && Tokens.Motion.isFromKey
+        // The pointer counts only on the sidebar of the window the key was pressed in, not on one Mn Mini or an app's
+        // window brought forward.
+        let pressedHere = NSApp.currentEvent?.window === controller.window
+        switch BrowserWindowController.settingsKey(fromKey: fromKey, showsSettings: controller.showsSettings, showsHistory: controller.showsHistory,
+                                                   pointerOnSidebar: pressedHere && controller.pointerIsOnSidebar) {
+        case .open: SettingsPage.open(in: controller)
+        case .close: controller.closeSettings()
+        case .backToTabs: controller.closeCover(fromSidebar: true)
         }
     }
     /// Help › Keyboard Shortcuts: every shortcut, where you can change them.

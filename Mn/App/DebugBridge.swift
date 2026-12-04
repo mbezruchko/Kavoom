@@ -2697,7 +2697,8 @@ enum DebugBridge {
                 }
             }
         case "key":
-            // key <char> [cmd|shift|ctrl|opt...] — goes through the real event path, menus included.
+            // key <char> [cmd|shift|ctrl|opt...] [repeat] — goes through the real event path, menus included. repeat: as
+            // the key's own repeats come while it's held down after the first press.
             let f = arg.split(separator: " ").map(String.init)
             guard let ch = f.first, let window = controller.window else { break }
             var flags: NSEvent.ModifierFlags = []
@@ -2708,11 +2709,11 @@ enum DebugBridge {
                                            "down": String(UnicodeScalar(NSDownArrowFunctionKey)!), "up": String(UnicodeScalar(NSUpArrowFunctionKey)!),
                                            "left": String(UnicodeScalar(NSLeftArrowFunctionKey)!), "right": String(UnicodeScalar(NSRightArrowFunctionKey)!)]
             let chars = named[ch] ?? ch
-            let codes: [String: UInt16] = ["s": 1, "j": 38, "t": 17, "l": 37, "w": 13, "esc": 53, "tab": 48, "f": 3, "r": 15, "p": 35,
+            let codes: [String: UInt16] = ["s": 1, "j": 38, "t": 17, "l": 37, "w": 13, "esc": 53, "tab": 48, "f": 3, "r": 15, "p": 35, ",": 43, "y": 16,
                                           "down": 125, "up": 126, "left": 123, "right": 124, "return": 36, "space": 49, "delete": 51, "a": 0]
             if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
                                         windowNumber: window.windowNumber, context: nil, characters: chars, charactersIgnoringModifiers: chars,
-                                        isARepeat: false, keyCode: codes[ch] ?? 0) {
+                                        isARepeat: f.contains("repeat"), keyCode: codes[ch] ?? 0) {
                 NSApp.postEvent(e, atStart: false)
             }
         case "listscroll": controller.sidebar.debugListScroll(Double(arg).map { CGFloat($0) })

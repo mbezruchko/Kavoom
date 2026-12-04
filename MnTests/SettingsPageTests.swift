@@ -197,4 +197,36 @@ struct SettingsSearchTests {
         let both = Shortcuts.Combo(key: "f", modifiers: NSEvent.ModifierFlags([.function, .control, .command]).rawValue)
         #expect(Shortcuts.caps(both) == [Shortcuts.globe, "⌃", "⌘", "F"])
     }
+
+    /// ⌘, in the window in front: Settings it finds go, and come otherwise, in History's place too. Settings… chosen
+    /// from the menu only ever opens them.
+    @Test func commandCommaOpensOrClosesSettings() {
+        typealias C = BrowserWindowController
+        #expect(C.settingsKey(fromKey: true, showsSettings: false, showsHistory: false, pointerOnSidebar: false) == .open)
+        #expect(C.settingsKey(fromKey: true, showsSettings: true, showsHistory: false, pointerOnSidebar: false) == .close)
+        #expect(C.settingsKey(fromKey: true, showsSettings: false, showsHistory: true, pointerOnSidebar: false) == .open)
+        #expect(C.settingsKey(fromKey: false, showsSettings: true, showsHistory: false, pointerOnSidebar: false) == .open)
+        #expect(C.settingsKey(fromKey: false, showsSettings: false, showsHistory: true, pointerOnSidebar: true) == .open)
+    }
+
+    /// ⌘Y in the window in front: History it finds goes, and comes otherwise, in Settings' place too; with the pointer on
+    /// the sidebar it goes back to the space's tabs there. Show History chosen from the menu only ever opens it.
+    @Test func commandYOpensOrClosesHistory() {
+        typealias C = BrowserWindowController
+        #expect(C.historyKey(fromKey: true, showsHistory: false, pointerOnSidebar: false) == .open)
+        #expect(C.historyKey(fromKey: true, showsHistory: true, pointerOnSidebar: false) == .close)
+        #expect(C.historyKey(fromKey: true, showsHistory: true, pointerOnSidebar: true) == .backToTabs)
+        // Nothing to close: History comes, wherever the pointer is.
+        #expect(C.historyKey(fromKey: true, showsHistory: false, pointerOnSidebar: true) == .open)
+        #expect(C.historyKey(fromKey: false, showsHistory: true, pointerOnSidebar: true) == .open)
+    }
+
+    /// With the pointer on the sidebar, ⌘, closes Settings or History, whichever is in it, back to the space's tabs.
+    @Test func commandCommaOnTheSidebarGoesBackToTheTabs() {
+        typealias C = BrowserWindowController
+        #expect(C.settingsKey(fromKey: true, showsSettings: true, showsHistory: false, pointerOnSidebar: true) == .backToTabs)
+        #expect(C.settingsKey(fromKey: true, showsSettings: false, showsHistory: true, pointerOnSidebar: true) == .backToTabs)
+        // Nothing over the pages: Settings come, wherever the pointer is.
+        #expect(C.settingsKey(fromKey: true, showsSettings: false, showsHistory: false, pointerOnSidebar: true) == .open)
+    }
 }

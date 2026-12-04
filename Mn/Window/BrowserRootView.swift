@@ -1767,7 +1767,7 @@ final class BrowserRootView: SpaceFrameView {
 
     /// Where the pointer is now, in this view's terms, whatever event is being handled and wherever the pointer is
     /// on screen, outside the window included.
-    private var pointer: NSPoint? {
+    var pointer: NSPoint? {
         #if DEBUG
         if let debugPointer { return debugPointer }
         #endif
