@@ -150,14 +150,9 @@ struct NowPlayingTests {
         #expect(choice.hidden.isEmpty)
     }
 
-    @Test func theCardIsARowsHeightAtEverySize() {
-        let was = Tokens.Sidebar.size
-        defer { Tokens.Sidebar.size = was }
-        for size in Tokens.Sidebar.Size.allCases {
-            Tokens.Sidebar.size = size
-            #expect(Tokens.Sidebar.nowPlayingHeight == Tokens.Sidebar.rowHeight)
-            #expect(Tokens.Sidebar.nowPlayingHeight >= Tokens.Sidebar.rowButton + 2 * SidebarRowView.buttonEdge)
-        }
+    @Test func theCardIsARowsHeight() {
+        #expect(Tokens.Sidebar.nowPlayingHeight == Tokens.Sidebar.rowHeight)
+        #expect(Tokens.Sidebar.nowPlayingHeight >= Tokens.Sidebar.rowButton + 2 * SidebarRowView.buttonEdge)
     }
 
     @Test func theButtonsLineUpWithARowsAndTheCloseComesLast() {
@@ -238,11 +233,8 @@ struct NowPlayingTests {
     }
 
     @Test func theSidebarStacksACardForEachTabAndEachHidesItsOwn() {
-        let was = Tokens.Sidebar.size
-        defer { Tokens.Sidebar.size = was }
         let tabs = ["One", "Two", "Three"].map { Tab(url: URL(string: "https://\($0.lowercased()).example/"), title: $0, spaceID: UUID()) }
-        for size in Tokens.Sidebar.Size.allCases {
-            Tokens.Sidebar.size = size
+        do {
             let sidebar = SidebarView(frame: NSRect(x: 0, y: 0, width: 260, height: 700))
             var hidden: [UUID] = []
             sidebar.onNowPlayingHide = { hidden.append($0.id) }

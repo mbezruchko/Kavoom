@@ -14,7 +14,6 @@ final class NowPlayingView: InteractiveView {
     /// Hides the card for what's playing now: the close button, the menu's Hide and VoiceOver's.
     var onHide: (() -> Void)?
     private(set) weak var tab: Tab?
-    private var sizeObserver: NSObjectProtocol?
     var isPaused = false { didSet { refresh() } }
     /// Fading out (tab quiet or hidden); keeps its slot until gone (`SidebarView.setNowPlaying`).
     var isLeaving = false
@@ -29,15 +28,6 @@ final class NowPlayingView: InteractiveView {
         title.fadesTail = true
         [icon, title, playButton, muteButton, hideButton].forEach { addSubview($0) }
         hideButton.onClick = { [weak self] _ in self?.onHide?() }
-        // Settings › Appearance › Sidebar size: the site's name, icon and buttons at the rows' size.
-        sizeObserver = NotificationCenter.default.addObserver(forName: Tokens.Sidebar.sizeChanged, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.title.font = Tokens.Font.sidebarRow()
-                for button in [self.playButton, self.muteButton, self.hideButton] { button.symbolSize = Tokens.Sidebar.rowGlyph }
-                self.needsLayout = true
-            }
-        }
         setAccessibilityRole(.group)
         setAccessibilityLabel(String(localized: "Now playing", comment: "Accessibility label of the sidebar's control for a tab playing sound in the background."))
         // VoiceOver goes to the playing tab as a click on the title does, or hides the card; the buttons speak for themselves.

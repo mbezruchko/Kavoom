@@ -154,7 +154,7 @@ final class WebStoreOffer: FloatingPanelView {
                     self.icon.wantsLayer = true
                     self.icon.layer?.cornerCurve = .continuous
                     self.icon.layer?.masksToBounds = true
-                    self.icon.layer?.borderWidth = 1 / (self.window?.backingScaleFactor ?? 2)
+                    self.icon.layer?.borderWidth = 1 / self.icon.pixelScale
                     self.needsLayout = true
                 }
             }

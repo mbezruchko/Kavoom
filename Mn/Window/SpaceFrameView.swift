@@ -3,7 +3,36 @@ import AppKit
 /// The window's frame, behind everything: the space's color, its gradient, its grain, and the frosted desktop for a
 /// see-through space. A browser window draws it behind its sidebar and page, Mn Mini behind its page, so the
 /// two are the same space's color down to the grain.
-class SpaceFrameView: ColorView {
+///
+/// As a window's content view it draws the whole window at the interface size (`InterfaceScale`), once its window's
+/// controller turns `followsInterfaceScale` on.
+class SpaceFrameView: ColorView, InterfaceScaled {
+    // MARK: Interface size
+
+    /// Drawn at Settings › Appearance › Interface size: its bounds that much smaller than its frame, so everything in
+    /// the window lays out in the points it always has and comes out larger or smaller, crisp.
+    var followsInterfaceScale = false {
+        didSet {
+            guard followsInterfaceScale != oldValue else { return }
+            InterfaceScale.fit(self)
+            interfaceScaleChanged()
+        }
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        let old = bounds.size
+        // AppKit autoresizes the subviews itself only while the bounds aren't scaled.
+        let appKitResizes = InterfaceScale.same(bounds.size, frame.size)
+        super.setFrameSize(newSize)
+        if followsInterfaceScale { InterfaceScale.fit(self, from: appKitResizes ? bounds.size : old) }
+    }
+
+    /// The interface size changed, or it's drawn at it for the first time: the window's traffic lights and its
+    /// smallest size, which are the window's own, follow.
+    func interfaceScaleChanged() {
+        (window as? BrowserWindow)?.interfaceScaleChanged()
+    }
+
     /// Paints the window for a space: its mode, color, gradient, how see-through it is, and grain. Private windows are
     /// always dark graphite, with no effects. Returns the color and gradient end it used, for what floats on it.
     @discardableResult

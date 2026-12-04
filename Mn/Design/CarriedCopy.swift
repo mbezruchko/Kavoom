@@ -21,18 +21,23 @@ final class CarriedCopy {
     /// The panel fits either shape with room for the shadow; the pointer stays at this spot in it.
     private let anchor: NSPoint
     private static let margin: CGFloat = 20
+    /// Screen points to one of the copy's: it's drawn at the interface size (`InterfaceScale`), as the window it came
+    /// from is, so it's the item's size and the second shape is a row's. Sizes and spots in it are in its own points.
+    private let scale: CGFloat
 
     /// A copy of `view`, held where the pointer pressed it (a point on screen). `ground`: drawn under the picture, for
     /// rows that are see-through on the sidebar. `alternate`: the second shape, the pointer holding it at `grab`.
     convenience init(of view: NSView, picture image: NSImage?, grabbedAt screenPoint: NSPoint, ground: NSColor?, radius: CGFloat,
                      alternate: (view: NSView, size: NSSize, grab: NSPoint, radius: CGFloat)? = nil) {
         let rect = view.window?.convertToScreen(view.convert(view.bounds, to: nil)) ?? .zero
-        self.init(picture: image, size: rect.size, grab: NSPoint(x: screenPoint.x - rect.minX, y: screenPoint.y - rect.minY),
+        let scale = InterfaceScale.current
+        self.init(picture: image, size: NSSize(width: rect.width / scale, height: rect.height / scale),
+                  grab: NSPoint(x: (screenPoint.x - rect.minX) / scale, y: (screenPoint.y - rect.minY) / scale),
                   at: screenPoint, appearance: view.effectiveAppearance, ground: ground, radius: radius, alternate: alternate)
     }
 
     /// A copy of something not shown at this size (a pane's page, small): `image` at `size`, the pointer holding it at
-    /// `grab` (from its bottom-left corner), now at `screenPoint`.
+    /// `grab` (from its bottom-left corner), in the interface's points, now at `screenPoint`.
     init(picture image: NSImage?, size: NSSize, grab: NSPoint, at screenPoint: NSPoint, appearance: NSAppearance, ground: NSColor?,
          radius: CGFloat, alternate: (view: NSView, size: NSSize, grab: NSPoint, radius: CGFloat)? = nil) {
         self.size = size
@@ -42,11 +47,13 @@ final class CarriedCopy {
         alternateGrab = alternate?.grab ?? grab
         self.radius = radius
         alternateRadius = alternate?.radius ?? radius
+        let scale = InterfaceScale.current
+        self.scale = scale
         let m = Self.margin
         anchor = NSPoint(x: m + max(grab.x, alternateGrab.x), y: m + max(grab.y, alternateGrab.y))
         let width = anchor.x + max(size.width - grab.x, alternateSize.width - alternateGrab.x) + m
         let height = anchor.y + max(size.height - grab.y, alternateSize.height - alternateGrab.y) + m
-        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: width, height: height),
+        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: width * scale, height: height * scale),
                         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -54,9 +61,10 @@ final class CarriedCopy {
         panel.level = .floating
         panel.ignoresMouseEvents = true
         panel.appearance = appearance
-        let content = NSView(frame: NSRect(x: 0, y: 0, width: width, height: height))
+        let content = NSView(frame: NSRect(x: 0, y: 0, width: width * scale, height: height * scale))
         content.wantsLayer = true
         panel.contentView = content
+        content.setBoundsSize(NSSize(width: width, height: height))
 
         card.wantsLayer = true
         card.layer?.cornerRadius = radius
@@ -94,10 +102,10 @@ final class CarriedCopy {
         picture.image = image
     }
 
-    /// The item as it looks, from its layers.
+    /// The item as it looks, from its layers, as sharp as it's shown.
     static func picture(of view: NSView) -> NSImage? {
         guard let layer = view.layer else { return nil }
-        let scale = view.window?.backingScaleFactor ?? 2
+        let scale = view.pixelScale
         let size = view.bounds.size
         guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale), pixelsHigh: Int(size.height * scale),
                                          bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
@@ -185,7 +193,7 @@ final class CarriedCopy {
 
     /// Keeps the pointer where it holds the copy.
     func follow(_ screenPoint: NSPoint) {
-        panel.setFrameOrigin(NSPoint(x: screenPoint.x - anchor.x, y: screenPoint.y - anchor.y))
+        panel.setFrameOrigin(NSPoint(x: screenPoint.x - anchor.x * scale, y: screenPoint.y - anchor.y * scale))
     }
 
     /// Shows the second shape (true) or the item's own.
@@ -226,7 +234,7 @@ final class CarriedCopy {
         window.contentView?.layoutSubtreeIfNeeded()
         let rect = window.convertToScreen(view.convert(view.bounds, to: nil))
         let card = card.frame
-        let target = NSRect(x: rect.minX - card.minX, y: rect.minY - card.minY, width: panel.frame.width, height: panel.frame.height)
+        let target = NSRect(x: rect.minX - card.minX * scale, y: rect.minY - card.minY * scale, width: panel.frame.width, height: panel.frame.height)
         view.alphaValue = 0
         scale(to: 1, over: Tokens.Motion.snappy.duration)
         Tokens.Motion.animate(Tokens.Motion.snappy, moves: true, {

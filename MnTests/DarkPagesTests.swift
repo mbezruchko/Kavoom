@@ -65,6 +65,40 @@ struct DarkPagesTests {
         try body()
     }
 
+    /// ⇧⌘D: off from dark; from off, back the way it was last on when that draws dark now, else Always.
+    @Test func theShortcutTurnsDarkPagesOnAndOff() {
+        #expect(DarkPages.toggled(from: .always, lastOn: nil, systemIsDark: false) == .off)
+        #expect(DarkPages.toggled(from: .system, lastOn: nil, systemIsDark: true) == .off)
+        // When the Mac Is Dark on a light Mac draws nothing dark: the shortcut makes it dark now.
+        #expect(DarkPages.toggled(from: .system, lastOn: .system, systemIsDark: false) == .always)
+        #expect(DarkPages.toggled(from: .off, lastOn: nil, systemIsDark: false) == .always)
+        #expect(DarkPages.toggled(from: .off, lastOn: .always, systemIsDark: true) == .always)
+        #expect(DarkPages.toggled(from: .off, lastOn: .system, systemIsDark: true) == .system)
+        #expect(DarkPages.toggled(from: .off, lastOn: .system, systemIsDark: false) == .always)
+    }
+
+    /// The way it was last on is kept however it was set, in Settings too, for the shortcut to turn it back on.
+    @Test func theShortcutTurnsItBackOnTheWayItWasSet() {
+        let name = "DarkPagesTests-\(UUID().uuidString)"
+        let saved = DarkPages.defaults
+        DarkPages.defaults = UserDefaults(suiteName: name)!
+        defer {
+            DarkPages.defaults.removePersistentDomain(forName: name)
+            DarkPages.defaults = saved
+            DarkPages.refreshAll()
+        }
+        DarkPages.mode = .always
+        DarkPages.mode = .off
+        DarkPages.toggle()
+        #expect(DarkPages.mode == .always)
+        DarkPages.mode = .system
+        DarkPages.mode = .off
+        DarkPages.toggle()
+        #expect(DarkPages.mode == (DarkPages.systemIsDark ? .system : .always))
+        DarkPages.toggle()
+        #expect(DarkPages.mode == .off)
+    }
+
     @Test func aSiteChoiceCoversItsSubdomainsAndCanBeForgotten() {
         withDefaults {
             DarkPages.mode = .off
@@ -216,6 +250,42 @@ struct DarkPagesTests {
         let state = try await state(of: "<html><head><meta name='color-scheme' content='dark'></head><body><p>Dark by declaration</p></body></html>")
         #expect(state["darkened"] as? Bool == false)
         #expect(state["native"] as? Bool == true)
+    }
+
+    /// YouTube's dark theme: a dark root, and see-through boxes that only inherit the default black text, the text
+    /// itself colored light. Read by the boxes' text it looked light, and Dark Reader went over all of it.
+    @Test func aDarkThemeColoringOnlyItsTextIsLeftAlone() async throws {
+        let card = "<div class='card'><div class='meta'><span class='title'>A video</span></div></div>"
+        let html = """
+        <html dark><head><style>
+        html[dark] { --base: #0f0f0f; --text: #f1f1f1; background: var(--base); }
+        body { margin: 0; }
+        .grid { display: grid; grid-template-columns: repeat(4, 1fr); }
+        .card { height: 200px; }
+        .title { color: var(--text); font: 14px sans-serif; }
+        </style></head><body><div class='grid'>\(String(repeating: card, count: 16))</div></body></html>
+        """
+        let state = try await state(of: html)
+        #expect(state["darkened"] as? Bool == false)
+        #expect(state["native"] as? Bool == true)
+        #expect(state["engine"] as? String == "")
+    }
+
+    /// A light page painted by a gradient over a dark root: the boxes on it aren't judged by the root's dark.
+    @Test func aLightPagePaintedByAGradientIsDarkened() async throws {
+        let card = "<div style='height:200px'><div><p>Caption</p></div></div>"
+        let html = "<html style='background:#222'><body style='margin:0;background-image:linear-gradient(#fff,#f4f4f4);color:#222'>\(String(repeating: card, count: 6))</body></html>"
+        let state = try await state(of: html)
+        #expect(state["darkened"] as? Bool == true)
+        #expect(state["native"] as? Bool == false)
+    }
+
+    /// A page with no colors of its own is white with black text: the boxes over it are judged by that white.
+    @Test func aPageWithNoColorsOfItsOwnIsDarkened() async throws {
+        let box = "<div style='height:150px'><div><span>Plain</span></div></div>"
+        let state = try await state(of: "<html><body>\(String(repeating: box, count: 8))</body></html>")
+        #expect(state["darkened"] as? Bool == true)
+        #expect(state["native"] as? Bool == false)
     }
 
     // MARK: What a page says

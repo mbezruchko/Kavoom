@@ -391,6 +391,51 @@ struct BookmarkFolderTests {
         #expect(result?.toBool() == true)
     }
 
+    // MARK: Pulling to reload
+
+    @Test func pullReloadsOnlyPastTheMark() {
+        // A short pull, or most of the way, doesn't reload; the fingers at the mark do.
+        #expect(!PullMark.reloads(pulled: 125))
+        #expect(!PullMark.reloads(pulled: PullMark.reach - 1))
+        #expect(PullMark.reloads(pulled: PullMark.reach))
+        #expect(PullMark.reloads(pulled: PullMark.reach + 60))
+        // The page comes all the way down, where it waits for its reload, at the mark and not before.
+        let atMark = PullToRefresh.offset(for: PullMark.reach)
+        #expect(abs(atMark - PullToRefresh.hold) < 0.001)
+        #expect(PullToRefresh.offset(for: PullMark.reach - 10) < PullToRefresh.hold - 1)
+        #expect(PullToRefresh.offset(for: PullMark.reach * 2) == atMark)
+        // Behind the fingers all the way: it takes a pull that means it.
+        #expect(PullToRefresh.offset(for: 20) < 12)
+    }
+
+    @Test func pullIsOnlyClearlyDown() {
+        // Straight down, or near enough, is a pull.
+        #expect(PullMark.isPull(down: 30, across: 0))
+        #expect(PullMark.isPull(down: 30, across: -12))
+        // A diagonal isn't, whichever way, nor a swipe sideways that drifted down.
+        #expect(!PullMark.isPull(down: 30, across: 20))
+        #expect(!PullMark.isPull(down: 30, across: -20))
+        #expect(!PullMark.isPull(down: 10, across: 40))
+        // Nor anything up.
+        #expect(!PullMark.isPull(down: 0, across: 0))
+        #expect(!PullMark.isPull(down: -10, across: 0))
+        // Halfway between a pull and a swipe back, a diagonal is neither: it stays the page's.
+        #expect(!PullMark.isPull(down: 12, across: 12))
+        #expect(decide(dx: 12, dy: 12, back: true, forward: true) == .ignore)
+    }
+
+    @Test func pullSpinnerShowsItsLastTickOnlyArmed() {
+        let ticks = PullSpinnerView.count
+        let allButLast = CGFloat(ticks - 1) / CGFloat(ticks)
+        // Coming down, it fills all but its last tick, however far.
+        #expect(PullMark.fill(shown: 0, armed: false, ticks: ticks) == 0)
+        #expect(PullMark.fill(shown: 0.5, armed: false, ticks: ticks) < 0.5)
+        #expect(PullMark.fill(shown: 1, armed: false, ticks: ticks) == allButLast)
+        #expect(PullMark.fill(shown: 1.4, armed: false, ticks: ticks) == allButLast)
+        // Armed, all of them, though the page is still catching up with the fingers: letting go reloads.
+        #expect(PullMark.fill(shown: 0.97, armed: true, ticks: ticks) == 1)
+    }
+
     // MARK: Swiping between spaces
 
     @Test func swipeFollowsTheFingersAndComesBack() {

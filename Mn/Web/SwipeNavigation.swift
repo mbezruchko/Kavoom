@@ -712,10 +712,13 @@ final class SwipeArrowView: NSView {
 }
 
 /// At the page's top, pulling further down past the edge reloads the page, as on the iPhone: the page comes down over
-/// a gap in its own color with a spinner filling in it, and the moment it's full the page reloads, the spinner swells
-/// and turns, and the trackpad taps. The page stays where the reload caught it, fingers on the pad or not, until the new
-/// one has loaded (the loading line under the bar goes), then slides back up over the spinner. Once per pull; a flick
-/// counts as far as it carries. Trackpad only.
+/// a gap in its own color with a spinner filling in it. Its last tick shows, and the trackpad taps, once letting go
+/// will reload, as a swipe back's arrow fills; let go there and the page reloads, the spinner swells and turns. Pushed
+/// back under the mark before letting go, it doesn't. The page waits where the reload left it until the new one has
+/// loaded (the loading line under the bar goes), then slides back up over the spinner. Trackpad only.
+///
+/// It takes a deliberate pull (`PullMark`): far enough, by the fingers alone (a flick's momentum carries nothing), and
+/// clearly down. Flicking up to the top, or a swipe across the top that drifted down, reloaded pages by accident.
 ///
 /// The page is moved here, not by WebKit's rubber band: that one stiffens so fast a reload took a long pull, and a
 /// reload resets it, so the page snapped up. WebKit still decides whose pull it is: only once it starts stretching the
@@ -727,19 +730,19 @@ final class PullToRefresh: NSObject {
     private weak var webView: BrowserWebView?
     private enum State {
         case idle
-        /// At the top as the fingers went down: waiting to see whether WebKit stretches the page.
+        /// At the top as the fingers went down: waiting to see whether WebKit stretches the page, in a pull down.
         case watching
         case pulling
-        case reloaded
         /// Let go: the page goes back up, or waits down for its reload first.
         case settling
     }
     private var state = State.idle
-    /// How far the fingers, and a flick's momentum after them, have pulled past the top.
+    /// How far the fingers have pulled past the top.
     private var pulled: CGFloat = 0
-    private var releasedAt: CFTimeInterval?
-    /// A flick's momentum after the fingers left: nil before any, true while it carries the page, false once spent.
-    private var coasting: Bool?
+    /// How far they've gone sideways meanwhile, to tell a pull from a swipe some other way.
+    private var across: CGFloat = 0
+    /// Letting go now reloads.
+    private var armed = false
     private var reloadedAt: CFTimeInterval?
     private var sawLoading = false
     private var waitsForLoad = false
@@ -764,21 +767,22 @@ final class PullToRefresh: NSObject {
     private weak var scrolled: CALayer?
     private var rest: CGFloat = 0
 
-    /// How far the fingers pull to reload.
-    static let reach: CGFloat = 125
-    /// How far down the page is as it reloads, and stays from then on, the fingers on the pad or not, until it's loaded.
+    /// How far the fingers pull for letting go to reload.
+    static let reach = PullMark.reach
+    /// How far down the page is once letting go reloads, and where it waits, reloading, until the new page has loaded.
     static let hold: CGFloat = 78
     private static let gapHeight: CGFloat = 120
     private static let topEdge: UInt = 1 << UInt(CGRectEdge.minYEdge.rawValue)
 
-    /// Where the page is for a pull this far: with the fingers at first, slower the further it goes.
+    /// Where the page is for a pull this far: behind the fingers, more so the further it goes, at `hold` by `reach`.
     static func offset(for pulled: CGFloat) -> CGFloat {
         hold * (1 - exp(-easing * min(max(0, pulled), reach) / reach)) / (1 - exp(-easing))
     }
     private static func travel(for offset: CGFloat) -> CGFloat {
         -reach / easing * log(1 - min(max(0, offset), hold - 1) / hold * (1 - exp(-easing)))
     }
-    /// About as fast as the fingers at first, a little slower toward `hold`.
+    /// About half as fast as the fingers at first, as an iPhone's rubber band, a little slower toward `hold`: the page
+    /// comes down with some weight, so getting it there takes a pull that means it.
     private static let easing: CGFloat = 0.5
 
     init(webView: BrowserWebView) {
@@ -790,18 +794,20 @@ final class PullToRefresh: NSObject {
     /// Takes in a scroll, and says whether it's the pull's alone (true) or WebKit's to have too.
     func handle(_ event: NSEvent) -> Bool {
         guard let webView, event.hasPreciseScrollingDeltas else { return false }
-        if !event.momentumPhase.isEmpty { return coast(event) }
+        // A flick's momentum after a pull is still the pull's, but moves nothing: only the fingers reload. A flick
+        // up to the top that carried on past it reloaded pages nobody meant to.
+        if !event.momentumPhase.isEmpty { return owns }
         switch event.phase {
         case .mayBegin:
             owns = false
         case .began:
-            // A gesture whose end never came here (taken by the swipe on the way): let go of it.
-            if owns, state == .pulling || state == .reloaded, releasedAt == nil { releasedAt = CACurrentMediaTime() }
+            // A gesture whose end never came here (taken by the swipe on the way): let go of it, reloading nothing.
+            if owns, state == .pulling { settle() }
             owns = false
             guard state == .idle, Self.canPull(webView) else { return false }
             pulled = max(0, event.scrollingDeltaY)
-            releasedAt = nil
-            coasting = nil
+            across = event.scrollingDeltaX
+            armed = false
             findScrolledLayer()
             if scrolled != nil { state = .watching }
         case .changed:
@@ -809,14 +815,18 @@ final class PullToRefresh: NSObject {
             switch state {
             case .watching:
                 pulled += dy
+                across += event.scrollingDeltaX
                 if pulled < 0 || !Self.isAtTop(webView) { state = .idle; return false }
+                // Only a pull clearly down is one: until then the page has the gesture, and stretches by itself. A
+                // diagonal mostly the other way, a swipe back or along a carousel that drifted, never takes it.
+                guard PullMark.isPull(down: pulled, across: across) else { return false }
                 if layerStretch >= 1 || Self.engagesWithoutRubberBand && pulled >= 12 {
                     engage(from: event)
                     return true
                 }
-            case .pulling, .reloaded:
+            case .pulling:
                 guard owns else { return false }
-                if dy < 0, state == .pulling, pulled + dy <= 0 {
+                if dy < 0, pulled + dy <= 0 {
                     // Pushed all the way back: WebKit has the rest as a gesture of its own, and scrolls the page down.
                     pulled = 0
                     owns = false
@@ -825,17 +835,21 @@ final class PullToRefresh: NSObject {
                     return false
                 }
                 pulled = max(0, pulled + dy)
-                if state == .pulling, pulled >= Self.reach { reload() }
+                arm(PullMark.reloads(pulled: pulled))
                 return true
             case .settling:
-                // Gone back up while the fingers were still down: the rest of their gesture is still the pull's.
+                // Let go already: what's left of the gesture is still the pull's.
                 return owns
             default:
                 break
             }
         case .ended, .cancelled:
             if state == .watching { state = .idle }
-            if owns, state == .pulling || state == .reloaded { releasedAt = CACurrentMediaTime() }
+            if owns, state == .pulling {
+                // Let go past the mark: the page reloads. A gesture called off (the system took it) never does.
+                if event.phase == .ended, armed { reload() }
+                settle()
+            }
             return owns
         default:
             break
@@ -843,17 +857,12 @@ final class PullToRefresh: NSObject {
         return false
     }
 
-    /// A flick: its momentum carries the page on down until it has all but stopped. Says whether it's the pull's.
-    private func coast(_ event: NSEvent) -> Bool {
-        guard owns else { return false }
-        guard state == .pulling || state == .reloaded, releasedAt != nil, coasting != false else { return true }
-        let dy = event.scrollingDeltaY
-        guard event.momentumPhase == .began || event.momentumPhase == .changed, dy >= 1 else { coasting = false; return true }
-        coasting = true
-        // A third as far as it would have scrolled: a short flick alone doesn't reload.
-        pulled = max(pulled, min(pulled + dy / 3, Self.reach))
-        if state == .pulling, pulled >= Self.reach { reload() }
-        return true
+    /// The fingers crossed the mark: past it the spinner's last tick shows and the trackpad taps, while they're still
+    /// on the pad to feel it (as a swipe back taps); back under it, the tick goes, and crossing again taps again.
+    private func arm(_ now: Bool) {
+        guard now != armed else { return }
+        armed = now
+        if armed { Haptics.pageGesture() }
     }
 
     /// The event as one of another phase, going nowhere: what tells WebKit, there and then, a gesture ended or began.
@@ -928,6 +937,7 @@ final class PullToRefresh: NSObject {
         state = .pulling
         owns = true
         committed = false
+        armed = false
         settles += 1
         if let event, let ended = Self.rephased(event, as: .ended) { webView.passOnScroll(ended) }
         residualCap = layerStretch
@@ -961,9 +971,9 @@ final class PullToRefresh: NSObject {
         }
     }
 
-    /// Full: the page reloads there and then, the spinner swells and turns, and the trackpad taps.
+    /// Let go armed: the page reloads, and the spinner swells and turns. The trackpad tapped as it armed: a tap as the
+    /// fingers lift isn't felt.
     private func reload() {
-        state = .reloaded
         // The page's layer goes with the page.
         scrolled = nil
         residualCap = 0
@@ -973,7 +983,6 @@ final class PullToRefresh: NSObject {
         spinner.alphaValue = 1
         spinner.isSpinning = true
         spinner.pop()
-        Haptics.pageGesture()
         if let owner = webView?.owner { owner.reload() } else { webView?.reload() }
     }
 
@@ -983,18 +992,10 @@ final class PullToRefresh: NSObject {
         defer { lastTick = now }
         if reloadedAt != nil, webView.isLoading { sawLoading = true }
         switch state {
-        case .reloaded where loaded(now):
-            // The new page is in, as the loading line goes: back up, fingers on the pad or not.
-            state = .settling
-            slide(to: 0)
-        case .pulling, .reloaded:
+        case .pulling:
             let step = min(1.0 / 30, now - (lastTick ?? now - 1.0 / 120))
-            // Reloading, it stays where the reload caught it.
-            let target = state == .reloaded ? Self.hold : Self.offset(for: pulled)
-            shown += (target - shown) * (1 - exp(-step / 0.03))
+            shown += (Self.offset(for: pulled) - shown) * (1 - exp(-step / 0.03))
             follow(shown)
-            // Let go and no flick to carry it (or one that's spent): back it goes.
-            if let releasedAt, coasting != true, coasting == false || now - releasedAt > 0.06 { settle() }
         case .settling:
             if waitsForLoad, loaded(now) {
                 waitsForLoad = false
@@ -1031,7 +1032,7 @@ final class PullToRefresh: NSObject {
             spinner.frame.origin = spinnerOrigin(for: offset)
         }
         if state == .pulling {
-            spinner.progress = min(1, offset / Self.hold)
+            spinner.progress = PullMark.fill(shown: offset / Self.hold, armed: armed, ticks: PullSpinnerView.count)
             spinner.alphaValue = min(1, max(0, (offset - 8) / 22))
         }
     }
@@ -1052,8 +1053,9 @@ final class PullToRefresh: NSObject {
 
     /// Let go: up it goes, or, reloading, to where it waits for the page first.
     private func settle() {
-        let reloading = state == .reloaded
+        let reloading = reloadedAt != nil
         state = .settling
+        armed = false
         if reloading, !loaded(CACurrentMediaTime()) {
             waitsForLoad = true
             slide(to: Self.hold)
@@ -1061,7 +1063,7 @@ final class PullToRefresh: NSObject {
             slide(to: 0)
         }
         #if DEBUG
-        debugLog("pull settles pulled=\(Int(pulled)) offset=\(Int(Self.offset(for: pulled))) shown=\(Int(shown)) reloaded=\(reloading) coasted=\(coasting.map(String.init) ?? "-")")
+        debugLog("pull settles pulled=\(Int(pulled)) across=\(Int(across)) offset=\(Int(Self.offset(for: pulled))) shown=\(Int(shown)) reloaded=\(reloading)")
         #endif
     }
 
@@ -1110,8 +1112,7 @@ final class PullToRefresh: NSObject {
         settles += 1
         waitsForLoad = false
         reloadedAt = nil
-        releasedAt = nil
-        coasting = nil
+        armed = false
         if let webView {
             Tokens.Motion.withoutAnimation {
                 webView.layer?.removeAnimation(forKey: "pull.settle")
@@ -1135,7 +1136,7 @@ final class PullToRefresh: NSObject {
         let top = abs((layer.presentation() ?? layer).affineTransform().ty) + residual
         if let lastTop, abs(top - lastTop) > biggestStep {
             biggestStep = abs(top - lastTop)
-            biggestStepWhen = "\(state) at \(Int(top)) stretch=\(Int(residual)) coasting=\(coasting.map(String.init) ?? "-")"
+            biggestStepWhen = "\(state) at \(Int(top)) stretch=\(Int(residual))"
         }
         lastTop = top
     }
@@ -1156,6 +1157,26 @@ final class PullToRefresh: NSObject {
         spinner.isSpinning = offset >= Self.hold
     }
 
+    /// Debug (`pullstep <points>`): the fingers held `fingers` past the page's top, as a pull has them, the spinner
+    /// filling and arming past the mark; nil lets go there, reloading if armed.
+    func debugPull(_ fingers: CGFloat?) {
+        guard let fingers else {
+            guard state == .pulling else { return }
+            if armed { reload() }
+            settle()
+            return
+        }
+        if state == .idle {
+            findScrolledLayer()
+            engage(from: nil)
+            // No gesture of its own: real scrolls meanwhile stay the page's.
+            owns = false
+        }
+        guard state == .pulling else { return }
+        pulled = max(0, fingers)
+        arm(PullMark.reloads(pulled: pulled))
+    }
+
     /// Set from `MN_PULL_TEST`: synthetic scrolls seldom get WebKit to stretch the page, so tests start the pull without.
     private static let engagesWithoutRubberBand = ProcessInfo.processInfo.environment["MN_PULL_TEST"] != nil
     #else
@@ -1163,10 +1184,34 @@ final class PullToRefresh: NSObject {
     #endif
 }
 
+/// When a pull to refresh reloads: the fingers pull the page far enough past its top (`reach`), clearly down rather
+/// than sideways, and let go there. Only the fingers count, not a flick's momentum after them.
+struct PullMark {
+    /// How far the fingers pull for letting go to reload: a long pull, past where a flick that starts at the top ends.
+    static let reach: CGFloat = 185
+    /// How much further down than sideways a pull goes: within about 27° of straight down. A swipe back or forward goes
+    /// mostly sideways (`SwipeDecision`), so a diagonal between the two is neither, and stays the page's.
+    static let steepness: CGFloat = 2
+
+    /// A gesture that has gone `down` past the page's top and `across` sideways is a pull, not a swipe some other way.
+    static func isPull(down: CGFloat, across: CGFloat) -> Bool {
+        down > 0 && down >= abs(across) * steepness
+    }
+
+    /// Letting go with the fingers `pulled` past the top reloads.
+    static func reloads(pulled: CGFloat) -> Bool { pulled >= reach }
+
+    /// How full the spinner of `ticks` is, 0 to 1, with the page `shown` of the way down to where it reloads: its last
+    /// tick only once letting go reloads (`armed`), so a full spinner always means a reload.
+    static func fill(shown: CGFloat, armed: Bool, ticks: Int) -> CGFloat {
+        armed ? 1 : min(1, max(0, shown)) * CGFloat(ticks - 1) / CGFloat(ticks)
+    }
+}
+
 /// Pull to refresh's spinner, as Safari's: eight ticks round a circle that appear one by one as the page is pulled
 /// (`progress`), then turn (`isSpinning`).
 final class PullSpinnerView: NSView {
-    private static let count = 8
+    static let count = 8
     private let wheel = CALayer()
     private var ticks: [CALayer] = []
 

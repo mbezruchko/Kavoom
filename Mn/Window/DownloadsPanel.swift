@@ -106,7 +106,7 @@ final class DownloadRowView: InteractiveView, NSDraggingSource {
         icon.image = NSWorkspace.shared.icon(forFile: url.path)
         guard type.conforms(to: .image) || type.conforms(to: .pdf) || type.conforms(to: .movie) else { return }
         if let cached = Self.thumbnails[url.path] { icon.image = cached; return }
-        let scale = window?.backingScaleFactor ?? 2
+        let scale = pixelScale
         let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: 64, height: 64), scale: scale, representationTypes: .thumbnail)
         QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { [weak self] thumbnail, _ in
             guard let image = thumbnail?.nsImage else { return }
@@ -258,9 +258,11 @@ final class DownloadRowView: InteractiveView, NSDraggingSource {
                 isHovered = false
                 deleteButton.isHidden = false
                 onSwipeBegan?()
-                setSwipe(swipeX + sum.dx, animated: false)
+                // The fingers' travel in the row's points, so it stays under them at any interface size; its speed
+                // (`samples`, of where it is) is in the same points.
+                setSwipe(swipeX + sum.dx / pointScale, animated: false)
             case .tracking:
-                setSwipe(swipeX + event.scrollingDeltaX, animated: false)
+                setSwipe(swipeX + event.scrollingDeltaX / pointScale, animated: false)
             case nil:
                 super.scrollWheel(with: event)
             }

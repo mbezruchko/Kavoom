@@ -206,13 +206,16 @@ final class PageCardView: NSView {
             holder.frame = content
         }
         holder.pageSize = pageSize
-        holder.topInset = showsDeviceToolbar ? DeviceToolbar.height : 0
+        // Inside the holder it's the page's points, which the interface size makes more or fewer than the card's.
+        let scale = holder.undoneScale
+        holder.topInset = showsDeviceToolbar ? DeviceToolbar.height * scale : 0
         holder.placeSizedPage()
         holder.fillIfAlone()
         pageScale = holder.pageScale
         // The page's own area, as its styles see it: its size when shown smaller, else what the holder leaves it.
         let docked = holder.dockedRoom
-        let shown = pageSize != nil ? (holder.page?.frame.size ?? .zero) : NSSize(width: content.width - docked.width, height: content.height - docked.height)
+        let shown = pageSize != nil ? (holder.page?.frame.size ?? .zero)
+            : NSSize(width: content.width * scale - docked.width, height: content.height * scale - docked.height)
         pageArea = pageScale < 1 ? (pageSize ?? shown) : shown
     }
 
@@ -678,7 +681,7 @@ final class PageCardView: NSView {
         super.layout()
         // Everything is placed from the card's own bounds, not read back from the clip: inside an animation a view
         // still answers with the frame it had.
-        let content = NSRect(x: 0, y: 0, width: bounds.width, height: bounds.height - contentTop)
+        let content = onPixelEdges(NSRect(x: 0, y: 0, width: bounds.width, height: bounds.height - contentTop))
         let move = move
         Tokens.Motion.withoutAnimation {
             turning.frame = bounds
@@ -1368,13 +1371,16 @@ final class PageCardView: NSView {
                                            width: rect.width * scale, height: rect.height * scale), flipped: holder.isFlipped)
         host.wantsLayer = true
         host.layer?.masksToBounds = true
-        host.bounds = holder.convert(rect, from: webView)
         host.isHidden = true
         let size = holder.frame.size
         holder.removeFromSuperview()
         holder.autoresizingMask = []
         host.addSubview(holder)
         holder.frame = NSRect(origin: .zero, size: size)
+        // The video's part in the host's own points, which are the card's the holder is sized in: the page inside it
+        // is in the screen's (`ActualSizeView`), more or fewer than the card's at another interface size. The holder
+        // keeps undoing only that, so the page is drawn scaled into the picture, never laid out again.
+        host.bounds = host.convert(rect, from: webView)
         picture.addSubview(host)
         videoHost = host
         let shown: @MainActor () -> Void = { [weak host] in host?.isHidden = false }
@@ -1425,7 +1431,7 @@ final class PageCardView: NSView {
                 guard mark !== oldValue else { return }
                 Tokens.Motion.withoutAnimation {
                     markLayer.contents = mark
-                    markLayer.contentsScale = window?.backingScaleFactor ?? 2
+                    markLayer.contentsScale = pixelScale
                     if mark == nil { markLayer.removeFromSuperlayer() } else if markLayer.superlayer == nil { layer?.addSublayer(markLayer) }
                 }
                 needsLayout = true
@@ -1458,7 +1464,7 @@ final class PageCardView: NSView {
             if image !== shown {
                 shown = image
                 picture.contents = image.flatMap { Self.made.object(forKey: $0)?.image ?? Self.prepared($0, colorSpace: colorSpace) }
-                picture.contentsScale = window?.backingScaleFactor ?? 2
+                picture.contentsScale = pixelScale
                 needsLayout = true
             }
         }

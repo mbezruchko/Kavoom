@@ -19,6 +19,9 @@ final class HistoryView: NSView, CoverContent, WKNavigationDelegate {
     /// The profile whose history it shows: the window's space's when it opened.
     let profile: UUID
     let webView: HistoryWebView
+    /// The page's own holder: it's laid out at the screen's points (`ActualSizeView`) and zoomed as far as the
+    /// interface is (`InterfaceScale`), so History, Mn's own page, comes out as large as Settings beside it, and crisp.
+    private let pageHost = ActualSizeView()
     /// Its days, for the sidebar.
     let column = HistorySidebarColumn()
     weak var controller: BrowserWindowController?
@@ -43,7 +46,13 @@ final class HistoryView: NSView, CoverContent, WKNavigationDelegate {
         // The card's own ground shows until the page has drawn, not a white page in the dark.
         webView.setValue(false, forKey: "drawsBackground")
         webView.navigationDelegate = self
-        addSubview(webView)
+        webView.frame = pageHost.room
+        webView.autoresizingMask = [.width, .height]
+        pageHost.addSubview(webView)
+        pageHost.onScaleChange = { [weak webView] scale in
+            if let webView, webView.pageZoom != scale { webView.pageZoom = scale }
+        }
+        addSubview(pageHost)
         column.onPick = { [weak self] day in self?.jump(to: day) }
         setAccessibilityElement(false)
     }
@@ -55,7 +64,7 @@ final class HistoryView: NSView, CoverContent, WKNavigationDelegate {
     override func layout() {
         super.layout()
         let leading = min(sideInsets.leading, bounds.width), trailing = min(sideInsets.trailing, bounds.width - leading)
-        webView.frame = NSRect(x: leading, y: 0, width: bounds.width - leading - trailing, height: bounds.height)
+        pageHost.frame = NSRect(x: leading, y: 0, width: bounds.width - leading - trailing, height: bounds.height)
     }
 
     // MARK: Showing
@@ -168,7 +177,7 @@ final class HistoryWebView: WKWebView {
 }
 
 /// History's days in the sidebar while the window shows it, newest first, as Settings' sections are there: the sidebar's
-/// rows, at its size, the one at the top of the list on the card the sidebar's chosen tab has.
+/// rows, the one at the top of the list on the card the sidebar's chosen tab has.
 final class HistorySidebarColumn: SidebarModeColumn {
     var onPick: ((Date) -> Void)?
     private(set) var days: [Date] = []
@@ -177,7 +186,6 @@ final class HistorySidebarColumn: SidebarModeColumn {
     private let list = FlippedView()
     private let selection = SelectionCardView()
     private var items: [DayItem] = []
-    private var sizeToken: NSObjectProtocol?
 
     override init() {
         super.init()
@@ -190,18 +198,9 @@ final class HistorySidebarColumn: SidebarModeColumn {
         setAccessibilityElement(true)
         setAccessibilityRole(.radioGroup)
         setAccessibilityLabel(String(localized: "History", comment: "Over History's days in the sidebar, where the space's name is."))
-        // Settings › Appearance › Sidebar size: the days take it with the sidebar's own rows.
-        sizeToken = NotificationCenter.default.addObserver(forName: Tokens.Sidebar.sizeChanged, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.items.forEach { $0.refreshSidebarSize() }
-                self?.needsLayout = true
-            }
-        }
     }
 
     required init?(coder: NSCoder) { fatalError() }
-
-    isolated deinit { sizeToken.map(NotificationCenter.default.removeObserver) }
 
     /// The days with history, newest first, each its first moment.
     func show(days: [Date], now: Date = Date()) {

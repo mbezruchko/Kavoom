@@ -36,7 +36,12 @@ enum DarkPages {
 
     static var mode: Mode {
         get { defaults.string(forKey: modeKey).flatMap(Mode.init(rawValue:)) ?? .off }
-        set { defaults.set(newValue.rawValue, forKey: modeKey); refreshAll() }
+        set {
+            // The way it was last on, here or in Settings, for View › Dark Pages (⇧⌘D) to turn it back on that way.
+            if newValue != .off { defaults.set(newValue.rawValue, forKey: lastOnKey) }
+            defaults.set(newValue.rawValue, forKey: modeKey)
+            refreshAll()
+        }
     }
 
     /// Settings › Appearance › Pure black backgrounds: a darkened page's white becomes black instead of a dark gray.
@@ -164,6 +169,25 @@ enum DarkPages {
     /// Whether the Mac is in Dark Mode (the app's own appearance, which follows it).
     static var systemIsDark: Bool {
         NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+    }
+
+    // MARK: View › Dark Pages (⇧⌘D)
+
+    private static let lastOnKey = "DarkPagesLastOn"
+
+    /// Whether the setting draws websites dark now (a site's own choice aside): the menu item's check.
+    static var isOn: Bool { wants(mode: mode, systemIsDark: systemIsDark, site: nil) }
+
+    /// What the shortcut turns the setting to: off from dark; from off, the way it was last on, if that draws dark
+    /// now, else Always: When the Mac Is Dark on a light Mac would change nothing you can see.
+    static func toggled(from mode: Mode, lastOn: Mode?, systemIsDark: Bool) -> Mode {
+        if wants(mode: mode, systemIsDark: systemIsDark, site: nil) { return .off }
+        return lastOn == .system && systemIsDark ? .system : .always
+    }
+
+    /// Websites dark or not, from wherever you are, without Settings.
+    static func toggle() {
+        mode = toggled(from: mode, lastOn: defaults.string(forKey: lastOnKey).flatMap(Mode.init(rawValue:)), systemIsDark: systemIsDark)
     }
 
     /// Whether pages at this address should be dark now.

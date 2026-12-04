@@ -28,7 +28,7 @@ struct DeveloperModeRowTests {
     }
 
     /// On the icon's bottom-trailing corner, reaching a little past it, the same share of a favorite's larger icon and
-    /// at every sidebar size: so the row never grows and the title never moves.
+    /// at every icon size: so the row never grows and the title never moves.
     @MainActor @Test func theChipSitsOnTheIconsCornerInsideTheRow() {
         for side: CGFloat in [14, 16, 18, 20, 22] {
             let chip = FaviconView.badgeFrame(side: side)

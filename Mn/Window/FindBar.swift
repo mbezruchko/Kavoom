@@ -650,7 +650,7 @@ class FloatingPanelView: NSView {
             return made
         }()
         view.isHidden = false
-        view.frame = bounds
+        view.frame = stagedBounds
         view.cornerRadius = shapeRadius
         let clear = isClearChoice
         // The regular kind, which blurs what's behind it: over the clear kind the page showed through as itself, and
@@ -705,6 +705,8 @@ class FloatingPanelView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        // Put away mid-resize: shown again, it's simply its size.
+        if window == nil { endResize() }
         refreshColors()
     }
 
@@ -790,8 +792,10 @@ class FloatingPanelView: NSView {
 
     override func layout() {
         super.layout()
+        // Sized again by something else mid-resize (the window got smaller, the bar was dragged): it's simply that size.
+        if let resizing, resizing.target != bounds.size { endResize() }
         surface.frame = bounds
-        material.frame = bounds
+        material.frame = stagedBounds
         // What's in it first: whoever lays that out may give the panel its corners for this size (the command bar
         // does, rounder over a new tab), and they're drawn below in this same pass. After, the first opening kept
         // the corners it had before, and only the next one had the right ones.
@@ -800,7 +804,7 @@ class FloatingPanelView: NSView {
         // The glass follows the panel's size and corners as they change: made while the panel was still small (the new
         // tab page's field), it kept that little radius.
         if #available(macOS 26.0, *), let glass = glass as? NSGlassEffectView, !glass.isHidden {
-            if glass.frame != bounds { glass.frame = bounds }
+            if glass.frame != stagedBounds { glass.frame = stagedBounds }
             if glass.cornerRadius != shapeRadius { glass.cornerRadius = shapeRadius }
         }
         if let arrowX {
@@ -1047,6 +1051,175 @@ class FloatingPanelView: NSView {
             completion?()
         }
     }
+
+    // MARK: Resizing on a spring
+
+    /// The rounded shape as it's drawn: its top left from its frame's, its size and its corners.
+    private struct Shape {
+        var offset = CGPoint.zero
+        var size = CGSize.zero
+        var radius: CGFloat = 0
+    }
+
+    /// A resize under way (`resize(to:)`).
+    private struct Resizing {
+        /// The size it's going to.
+        let target: NSSize
+        /// The larger of where it set off from and where it's going: the glass and the material are laid out this
+        /// large until it's there, so the edges moving over them never come to the end of them.
+        let stage: NSSize
+        /// Where its edges set off from and where they're going (their top left from the frame's then): a resize that
+        /// turns them mid-way reads how fast they're moving off these.
+        let from: Shape
+        let to: Shape
+    }
+
+    private var resizing: Resizing?
+    /// Counts the resizes, so only the latest one's end lays the panel out at its size again.
+    private var resizes = 0
+    private static let resizeKeys = ["resize.size", "resize.radius", "resize.offset", "resize.shadow"]
+
+    /// Its bounds, or while it's resizing, the larger stage the glass and the material are laid out on.
+    private var stagedBounds: NSRect { NSRect(origin: .zero, size: resizing?.stage ?? bounds.size) }
+
+    /// Takes `frame` at once, so layout and clicks see the truth, and shows its edges going there on a spring with no
+    /// bounce, from where they're drawn now and at the speed they're moving: the command bar's list fitting what's
+    /// found as you type, as Pastemind's search panel does (`Tokens.Motion.resultsGrow`, `resultsShrink`). Nothing is
+    /// laid out on the way: what's in it is laid out once at its new size, pinned to its top, and the glass and the
+    /// material under it are made large enough for the whole way; the render server moves the rounded edges over them,
+    /// the hairline, the corners and the shadow going with them. With Reduce Motion, or off screen, it's simply that size.
+    func resize(to frame: NSRect) {
+        let was = self.frame
+        // Already there or headed there (a letter that finds as many rows): nothing to lay out, and a resize under way
+        // carries on as it was.
+        guard frame != was else { return }
+        guard let layer, let surfaceLayer = surface.layer, let materialLayer = material.layer, window != nil,
+              superview?.isFlipped == true, arrowX == nil, !Tokens.Motion.reduceMotion, was.width > 0, was.height > 0 else {
+            endResize()
+            self.frame = frame
+            return
+        }
+        // Where its edges are drawn now: their top left against the new frame's (the shape may still be on its way from
+        // the last frame's place), their size and their corners. Nothing drawn yet, where it is.
+        let now = CACurrentMediaTime()
+        let drawn = surfaceLayer.presentation()
+        let lead = drawn.map { CGPoint(x: $0.position.x - surfaceLayer.position.x, y: $0.position.y - surfaceLayer.position.y) } ?? .zero
+        let shown = Shape(offset: CGPoint(x: was.minX + lead.x - frame.minX, y: was.minY + lead.y - frame.minY),
+                          size: drawn?.bounds.size ?? was.size, radius: drawn?.cornerRadius ?? surfaceLayer.cornerRadius)
+        // And how fast they're moving, each way, in points a second: still, unless a resize is under way. Not yet drawn
+        // (asked again in the same turn), it's at the speed it was to set off at.
+        var speed = [CGFloat](repeating: 0, count: 4)
+        var carrying = false
+        if let resizing, let running = surfaceLayer.animation(forKey: "resize.size") as? CASpringAnimation {
+            carrying = running.beginTime > 0
+            let rate = carrying ? Tokens.Motion.progressRate(of: running, at: surfaceLayer.convertTime(now, from: nil) - running.beginTime)
+                : running.initialVelocity
+            speed = zip(Self.channels(resizing.to), Self.channels(resizing.from)).map { ($0 - $1) * rate }
+        }
+        // Growing on the quicker spring, giving the room back on the other. Turned mid-way, it carries its speed along the
+        // new way, in whole ways a second, but never toward its place faster than the spring's own pace: that would
+        // carry it past.
+        let growing = frame.height != shown.size.height ? frame.height > shown.size.height : frame.width > shown.size.width
+        let response = growing ? Tokens.Motion.resultsGrow : Tokens.Motion.resultsShrink
+        let pace = Tokens.Motion.springAnimation(keyPath: "bounds.size", duration: response)
+        let omega = (pace.stiffness / pace.mass).squareRoot()
+        let way = [-shown.offset.x, -shown.offset.y, frame.width - shown.size.width, frame.height - shown.size.height]
+        let length = way.reduce(0) { $0 + $1 * $1 }
+        let along = length > 0.25 ? min(zip(speed, way).reduce(0) { $0 + $1.0 * $1.1 } / length, omega) : 0
+        // Heading away from its new place as it turns, it carries on a little before it comes round (critically damped
+        // from there, what's left of the way peaks at (1 − v/ω)·e^(−ωt) at t = −v / (ω(ω − v))): the stage reaches as far.
+        let turn = along < 0 ? -along / (omega * (omega - along)) : 0
+        let past = along < 0 ? (1 - along / omega) * exp(-omega * turn) - 1 : 0
+        let stage = NSSize(width: ceil(max(frame.width, shown.size.width, shown.size.width - way[2] * past)),
+                           height: ceil(max(frame.height, shown.size.height, shown.size.height - way[3] * past)))
+        resizing = Resizing(target: frame.size, stage: stage, from: shown, to: shown)
+        Tokens.Motion.withoutAnimation {
+            self.frame = frame
+            needsLayout = true
+            layoutSubtreeIfNeeded()
+        }
+        let target = Shape(size: frame.size, radius: surfaceLayer.cornerRadius)
+        guard length > 0.25 || abs(target.radius - shown.radius) > 0.25, let outline = layer.shadowPath else { finishResize(); return }
+        resizing = Resizing(target: frame.size, stage: stage, from: shown, to: target)
+        func spring(_ keyPath: String, from: Any, to: Any) -> CASpringAnimation {
+            let spring = Tokens.Motion.springAnimation(keyPath: keyPath, duration: response)
+            spring.initialVelocity = along
+            spring.duration = spring.settlingDuration
+            spring.fromValue = from
+            spring.toValue = to
+            // Carrying on from what was drawn just now, rather than setting off once this turn's work is on screen.
+            if carrying { spring.beginTime = surfaceLayer.convertTime(now, from: nil) }
+            spring.preferredFrameRateRange = Tokens.Motion.fluidFrameRate
+            return spring
+        }
+        resizes += 1
+        let count = resizes
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in
+            guard let self, self.resizes == count else { return }
+            self.finishResize()
+        }
+        for clip in [surfaceLayer, materialLayer] {
+            Self.resizeKeys.forEach { clip.removeAnimation(forKey: $0) }
+            let size = spring("bounds.size", from: NSValue(size: shown.size), to: NSValue(size: target.size))
+            if clip === materialLayer {
+                // Laid out on the stage, it holds the size it lands at until it's laid out at that size.
+                size.fillMode = .forwards
+                size.isRemovedOnCompletion = false
+            }
+            clip.add(size, forKey: "resize.size")
+            if abs(target.radius - shown.radius) > 0.01 {
+                clip.add(spring("cornerRadius", from: shown.radius, to: target.radius), forKey: "resize.radius")
+            }
+            if abs(shown.offset.x) > 0.01 || abs(shown.offset.y) > 0.01 {
+                let move = spring("position", from: NSValue(point: shown.offset), to: NSValue(point: .zero))
+                move.isAdditive = true
+                clip.add(move, forKey: "resize.offset")
+            }
+        }
+        layer.add(spring("shadowPath", from: Self.outline(shown), to: outline), forKey: "resize.shadow")
+        CATransaction.commit()
+    }
+
+    /// A shape's edges, in the order they're carried on: left, top, width, height.
+    private static func channels(_ shape: Shape) -> [CGFloat] {
+        [shape.offset.x, shape.offset.y, shape.size.width, shape.size.height]
+    }
+
+    /// The shadow's outline around a shape, as `layout` draws it.
+    private static func outline(_ shape: Shape) -> CGPath {
+        let rect = CGRect(origin: shape.offset, size: shape.size)
+        let radius = max(0, min(shape.radius, rect.width / 2, rect.height / 2))
+        return CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
+    }
+
+    /// Puts a resize under way away: drawn at its size, what's under its edges laid out at it by the next layout.
+    private func endResize() {
+        guard resizing != nil else { return }
+        resizing = nil
+        resizes += 1
+        Tokens.Motion.withoutAnimation {
+            for key in Self.resizeKeys {
+                surface.layer?.removeAnimation(forKey: key)
+                material.layer?.removeAnimation(forKey: key)
+                layer?.removeAnimation(forKey: key)
+            }
+        }
+        needsLayout = true
+    }
+
+    /// The resize is there: laid out at its size, nothing held.
+    private func finishResize() {
+        Tokens.Motion.withoutAnimation {
+            endResize()
+            layoutSubtreeIfNeeded()
+        }
+    }
+
+    #if DEBUG
+    /// The rounded shape's size as drawn this moment, mid-resize too.
+    var debugDrawnSize: NSSize { surface.layer?.presentation()?.bounds.size ?? bounds.size }
+    #endif
 }
 
 /// A brief confirmation pill at the top of the page ("Link Copied", "90%"). Shown at once, gone in a moment;

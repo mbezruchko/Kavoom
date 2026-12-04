@@ -56,12 +56,32 @@ enum Shortcuts {
 
     /// Call once the menu bar is built: remembers the shipped shortcuts, then applies yours.
     static func apply() {
-        let saved = overrides
+        var saved = overrides
         for item in allItems {
             guard let id = id(item) else { continue }
             if defaults[id] == nil { defaults[id] = combo(of: item) }
             if let combo = saved[id] { write(combo, to: item) }
         }
+        let items = allItems
+        let giveUp = keysYouGaveAway(items.compactMap { item in id(item).map { ($0, combo(of: item)) } }, saved: saved)
+        for item in items {
+            guard let id = id(item), giveUp.contains(id) else { continue }
+            write(Combo.none, to: item)
+            saved[id] = Combo.none
+        }
+        if saved != overrides { overrides = saved }
+    }
+
+    /// Items whose keys, as Mn ships them, you've given to another item: a shortcut new in this version (⇧⌘D, View ›
+    /// Dark Pages, after you put Duplicate Tab there). Yours stands, and the new item comes without them, as one
+    /// added after launch does (`applyToNew`): its row stays in Settings, and Reset gives them back.
+    static func keysYouGaveAway(_ items: [(id: String, combo: Combo)], saved: [String: Combo]) -> Set<String> {
+        var out = Set<String>()
+        for item in items where saved[item.id] == nil && !item.combo.key.isEmpty
+            && items.contains(where: { $0.id != item.id && saved[$0.id] == item.combo }) {
+            out.insert(item.id)
+        }
+        return out
     }
 
     /// Your shortcuts on another menu bar's items that do the same (an installed app's, `MainMenu.buildWebApp`), so

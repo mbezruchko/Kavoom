@@ -1776,8 +1776,8 @@ final class Library {
     }
 
     @discardableResult
-    func addProfile(name: String, color: SpaceColor? = nil) -> ProfileInfo {
-        let info = directory.add(name: name, color: color)
+    func addProfile(name: String, color: SpaceColor? = nil, look: ProfileLook? = nil, picture: String? = nil) -> ProfileInfo {
+        let info = directory.add(name: name, color: color, look: look, picture: picture)
         commit()
         return info
     }
@@ -1798,7 +1798,7 @@ final class Library {
         guard let profile = directory.profile(id), !profile.isDefault else { return }
         let name = ProfileDirectory.freshName(spaceName, taken: profiles.filter { $0.id != id }.map(\.displayName))
         guard !name.isEmpty, name != profile.name else { return }
-        directory.update(id, name: name, color: profile.color)
+        directory.update(id, name: name, color: profile.color, look: profile.look, picture: profile.picture)
         commit()
     }
 
@@ -1823,8 +1823,12 @@ final class Library {
         return true
     }
 
-    func updateProfile(_ id: UUID, name: String?, color: SpaceColor?) {
-        directory.update(id, name: name, color: color)
+    /// A profile's name and how it looks, as its editor keeps them. A picture it no longer shows stays on disk until
+    /// Kavoom next starts (AppDelegate prunes it), so ⌘Z can bring it back.
+    func updateProfile(_ id: UUID, name: String?, color: SpaceColor?, look: ProfileLook?, picture: String?) {
+        // Deleted while its editor was up (from another window): a picture chosen in that editor has nothing to show it.
+        guard directory.profile(id) != nil else { ProfilePicture.remove(picture); return }
+        directory.update(id, name: name, color: color, look: look, picture: picture)
         commit()
     }
 

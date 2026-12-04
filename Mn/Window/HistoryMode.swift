@@ -38,9 +38,11 @@ extension BrowserWindowController {
         showBarAddress(of: selectedTab)
         paintTopBar()
         CATransaction.flush()
-        root.showSettings(view, animated: true)
-        // Its days are in the sidebar: hidden, it slides out over the page and stays out while History shows.
+        // Its days are in the sidebar: hidden, it slides out over the page and stays out while History shows. Out before
+        // History is put on its card, so its page is given one width, beside the sidebar: given the whole card's first
+        // and then the narrower one, WebKit could draw it at the first and show it moving over to the second.
         if !root.sidebarVisible && !root.isSidebarFloatingVisible { root.reveal(true) }
+        root.showSettings(view, animated: true)
         window?.makeFirstResponder(view.webView)
         // Esc closes it wherever the keyboard is, once what the page has open (its search, its menu) has let go.
         if let old = historyKeyMonitor { NSEvent.removeMonitor(old) }

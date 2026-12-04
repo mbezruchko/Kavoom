@@ -165,16 +165,6 @@ final class SidebarListView: NSView {
             self.needsLayout = true
         }
     }
-    /// Settings › Appearance › Sidebar size: every row is made again at the new size, its type and buttons with it.
-    private lazy var sizeObserver: NSObjectProtocol = NotificationCenter.default.addObserver(forName: Tokens.Sidebar.sizeChanged, object: nil, queue: .main) { [weak self] _ in
-        MainActor.assumeIsolated {
-            guard let self, self.drag == nil else { return }
-            for view in self.rows.values { view.removeFromSuperview() }
-            self.rows = [:]
-            self.reload(animated: false)
-            self.needsLayout = true
-        }
-    }
     weak var delegate: SidebarListDelegate?
     /// Shows this space instead of the current one (the neighbor that slides in during a swipe).
     var spaceOverride: UUID?
@@ -1769,7 +1759,6 @@ final class SidebarListView: NSView {
 
     override func viewDidMoveToWindow() {
         _ = nameStyleObserver
-        _ = sizeObserver
         super.viewDidMoveToWindow()
         _ = iconToken
     }
@@ -2292,10 +2281,12 @@ final class SidebarListView: NSView {
         clearMarks()
         let size = row.bounds.size
         let picture = CarriedRow(titles: [look.title], icons: [look.icon]).picture(size: size, appearance: row.effectiveAppearance)
-        // Held where it was pressed, its icon where the part's was.
+        // Held where it was pressed, its icon where the part's was: in the row's points, which the interface size makes
+        // more or fewer of the screen's.
         let rect = window.convertToScreen(row.convert(row.bounds, to: nil))
         let press = window.convertPoint(toScreen: event.locationInWindow)
-        let grab = NSPoint(x: min(max(press.x - rect.minX - look.iconX + Tokens.Sidebar.rowInset, 0), size.width), y: press.y - rect.minY)
+        let scale = row.pointScale
+        let grab = NSPoint(x: min(max((press.x - rect.minX) / scale - look.iconX + Tokens.Sidebar.rowInset, 0), size.width), y: (press.y - rect.minY) / scale)
         let copy = CarriedCopy(picture: picture, size: size, grab: grab, at: press, appearance: row.effectiveAppearance,
                                ground: Tokens.Color.panelBackground, radius: Tokens.Sidebar.rowRadius)
         let item = SidebarItem.tab(page.id)

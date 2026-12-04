@@ -16,6 +16,9 @@ final class ExtensionSidePanelView: NSView {
     private let close = IconButton(symbol: "xmark", size: .compact, toolTip: String(localized: "Close Side Panel", comment: "Tooltip of the close button on an extension's side panel."))
     private let separator = CALayer()
     private(set) var webView: WKWebView?
+    /// The extension's page at the screen's own points whatever the interface size (`ActualSizeView`), as a web page
+    /// is; the header over it follows the interface.
+    private let pageHost = ActualSizeView()
     /// The extension the panel belongs to.
     private(set) var extensionID: String?
     /// The tab (the extension's id for it) the panel was opened for, with options for that tab; nil for every tab.
@@ -35,6 +38,7 @@ final class ExtensionSidePanelView: NSView {
         header.addSubview(close)
         header.wantsLayer = true
         header.layer?.addSublayer(separator)
+        addSubview(pageHost)
         addSubview(header)
         close.onClick = { [weak self] _ in self?.onClose?() }
         setAccessibilityElement(true)
@@ -54,7 +58,9 @@ final class ExtensionSidePanelView: NSView {
         title.stringValue = name
         icon.image = image ?? Tokens.Symbol.image("puzzlepiece.extension", size: 14)
         setAccessibilityLabel(String(localized: "\(name) side panel", comment: "What VoiceOver calls an extension's side panel. The placeholder is the extension's name."))
-        addSubview(webView, positioned: .below, relativeTo: header)
+        webView.frame = pageHost.room
+        webView.autoresizingMask = [.width, .height]
+        pageHost.addSubview(webView)
         needsLayout = true
     }
 
@@ -88,7 +94,7 @@ final class ExtensionSidePanelView: NSView {
         let titleHeight = ceil(title.intrinsicContentSize.height)
         title.frame = NSRect(x: icon.frame.maxX + Tokens.Space.x2, y: (height - titleHeight) / 2, width: close.frame.minX - icon.frame.maxX - Tokens.Space.x3, height: titleHeight)
         Tokens.Motion.withoutAnimation { separator.frame = NSRect(x: 0, y: height - 1, width: bounds.width, height: 1) }
-        webView?.frame = NSRect(x: 0, y: height, width: bounds.width, height: max(0, bounds.height - height))
+        pageHost.frame = NSRect(x: 0, y: height, width: bounds.width, height: max(0, bounds.height - height))
     }
 
     override func viewDidChangeEffectiveAppearance() {

@@ -5,11 +5,34 @@ nonisolated struct ProfileInfo: Codable, Identifiable, Equatable {
     var id: UUID
     /// Nil for the first profile until it's given a name: it's then shown as "Default", in your language.
     var name: String?
-    /// The color of its tile. Nil: the one its place in the list gives it.
+    /// The color of its tile. Nil: the one its place in the list gives it. With a `look`, the color its Default
+    /// swatch goes back to, and what a Mn from before looks shows.
     var color: SpaceColor?
     var created: Date?
+    /// Chosen as a space's colors are (a preset, or one of your own from the wheel). Nil: `color` alone, as every
+    /// profile was before.
+    var look: ProfileLook?
+    /// The picture its tile shows in place of its color and letter: a file name in `ProfilePicture.folder`.
+    var picture: String?
 
     var isDefault: Bool { id == Profile.defaultID }
+}
+
+/// A profile's colors beyond its curated one, as the space editor makes them (`SpaceLookEditor`) and kept as a
+/// space keeps them (`SpaceInfo`): its tile is then painted as a space's dot is.
+nonisolated struct ProfileLook: Codable, Equatable {
+    /// The curated color under it, as a space keeps one: graphite for white, a gray or black (with no tint).
+    var color: SpaceColor
+    var hue: Double?
+    var tint: Double?
+    var brightness: Double?
+    var hue2: Double?
+    var tint2: Double?
+    var brightness2: Double?
+    var angle: Double?
+    /// Kept with a preset that has them, so the preset still shows as chosen; a tile has no glass or grain to show.
+    var translucency: Double?
+    var grain: Double?
 }
 
 /// The profiles there are, and which space is on which. Kept in a file of its own (Profiles.json), not in the
@@ -38,6 +61,8 @@ nonisolated struct ProfileDirectory: Codable, Equatable {
             first.name = saved.name
             first.color = saved.color
             first.created = saved.created
+            first.look = saved.look
+            first.picture = saved.picture
         }
         // The first profile is listed once, as the first.
         others = (try values.decodeIfPresent([ProfileInfo].self, forKey: .others) ?? []).filter { !$0.isDefault }
@@ -89,19 +114,25 @@ nonisolated struct ProfileDirectory: Codable, Equatable {
     }
 
     @discardableResult
-    mutating func add(name: String, color: SpaceColor? = nil, id: UUID = UUID(), created: Date = Date()) -> ProfileInfo {
-        let info = ProfileInfo(id: id, name: name, color: color, created: created)
+    mutating func add(name: String, color: SpaceColor? = nil, look: ProfileLook? = nil, picture: String? = nil, id: UUID = UUID(),
+                      created: Date = Date()) -> ProfileInfo {
+        let info = ProfileInfo(id: id, name: name, color: color, created: created, look: look, picture: picture)
         others.append(info)
         return info
     }
 
-    mutating func update(_ id: UUID, name: String?, color: SpaceColor?) {
+    /// Everything shown of a profile at once, as its sheet saves it: its name, color, look and picture.
+    mutating func update(_ id: UUID, name: String?, color: SpaceColor?, look: ProfileLook? = nil, picture: String? = nil) {
         if id == first.id {
             first.name = name
             first.color = color
+            first.look = look
+            first.picture = picture
         } else if let index = others.firstIndex(where: { $0.id == id }) {
             others[index].name = name
             others[index].color = color
+            others[index].look = look
+            others[index].picture = picture
         }
     }
 

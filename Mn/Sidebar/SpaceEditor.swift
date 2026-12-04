@@ -118,7 +118,8 @@ final class ColorWheel: NSView {
         paintedSize = bounds.size
         let depth = depths[min(selected, depths.count - 1)]
         paintedDepth = depth
-        let scale = window?.backingScaleFactor ?? 2
+        // The screen's pixels to this view's points at the interface size, so the dots stay sharp at 110% too.
+        let scale = pixelScale
         let w = Int(bounds.width * scale), h = Int(bounds.height * scale)
         guard w > 0, h > 0, let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: space,
@@ -990,7 +991,8 @@ final class RemoveBadge {
     func hits(_ point: CGPoint) -> Bool { !layer.isHidden && layer.frame.insetBy(dx: -2, dy: -2).contains(point) }
 }
 
-/// The background picture swatch: an empty slot, or the picture with a remove button on hover.
+/// The background picture swatch: an empty slot, or the picture with a remove button on hover. A profile's editor
+/// uses it for the profile's picture, under its own `title`.
 final class BackgroundSwatch: InteractiveView {
     var image: CGImage? {
         didSet {
@@ -1022,9 +1024,17 @@ final class BackgroundSwatch: InteractiveView {
         glyph.imageScaling = .scaleNone
         addSubview(glyph)
         layer?.addSublayer(badge.layer)
-        let title = String(localized: "Background", comment: "Tooltip and accessibility label of the swatch in a space's editor that chooses the picture its empty page shows.")
-        toolTip = title
         setAccessibilityRole(.button)
+        showTitle()
+    }
+
+    /// What it chooses, as its tooltip and for VoiceOver.
+    var title = String(localized: "Background", comment: "Tooltip and accessibility label of the swatch in a space's editor that chooses the picture its empty page shows.") {
+        didSet { showTitle() }
+    }
+
+    private func showTitle() {
+        toolTip = title
         setAccessibilityLabel(title)
     }
 
@@ -1172,7 +1182,7 @@ final class DisclosureRow: InteractiveView {
 }
 
 /// The space's look: swatches (Default, presets, Custom, picture), the wheel and Shade under Custom, and Effects.
-/// `onPreview` fires while dragging, `onCommit` on release or pick.
+/// `onPreview` fires while dragging, `onCommit` on release or pick. A profile's editor uses it too, without Effects.
 final class SpaceLookEditor: NSView {
     private let wheel = ColorWheel()
     private let colorsLabel = SpaceLookEditor.rowLabel(String(localized: "Gradient", comment: "A row's label in the space editor's Effects: the space's one or two colors."))
@@ -1195,6 +1205,8 @@ final class SpaceLookEditor: NSView {
     /// Gradient, see-through and grain: there when you want them, folded away until then.
     private let effects = DisclosureRow(title: String(localized: "Effects", comment: "A folding section of the space editor: gradient, see-through and grain."))
     private var showsEffects = false
+    /// Whether Effects is offered at all: they shape a window's frame and glass, which a profile has none of.
+    private let offersEffects: Bool
     private let shadeLabel = SpaceLookEditor.rowLabel(String(localized: "Shade", comment: "A slider in the space editor: how light or deep the color is."))
     private let shadeSlider = LookSlider(.shade)
     private let clearLabel = SpaceLookEditor.rowLabel(String(localized: "See-through", comment: "A slider in the space editor: how much of the page shows through the glass over it (the sidebar slid out over it, panels)."))
@@ -1224,10 +1236,12 @@ final class SpaceLookEditor: NSView {
     /// Which color the wheel's selected knob is, and Shade shows: 0, or 1 for a gradient's second.
     private var selected = 0
 
-    /// `dark`: whether the window looks dark right now, for where a space that follows the Mac starts.
-    init(space: SpaceInfo, defaultColor: SpaceColor, dark: Bool) {
+    /// `dark`: whether the window looks dark right now, for where a space that follows the Mac starts. `effects`:
+    /// whether Effects is offered under the colors.
+    init(space: SpaceInfo, defaultColor: SpaceColor, dark: Bool, effects offersEffects: Bool = true) {
         let space = space.upgraded
         isDark = dark
+        self.offersEffects = offersEffects
         self.defaultColor = defaultColor
         original = space
         draft = space
@@ -1236,8 +1250,9 @@ final class SpaceLookEditor: NSView {
         super.init(frame: .zero)
         if draft.brightness == nil { draft.brightness = Self.startingDepth(space, dark: dark) }
         let views: [NSView] = [wheel, colorsLabel, addSlot, dial, shadeLabel, shadeSlider, clearLabel, clearSlider, tintLabel, tintSlider, grainLabel, grainSlider, effects]
-        showsEffects = space.hue2 != nil || space.isSeeThrough || (space.grain ?? 0) > 0.01
+        showsEffects = offersEffects && (space.hue2 != nil || space.isSeeThrough || (space.grain ?? 0) > 0.01)
         (tiles + views + chips).forEach { addSubview($0) }
+        effects.isHidden = !offersEffects
 
         wheel.onChange = { [weak self] index, spot, final in
             guard let self else { return }
@@ -1521,7 +1536,8 @@ final class SpaceLookEditor: NSView {
     var wheelHeight: CGFloat = 200 { didSet { needsLayout = true } }
 
     var preferredHeight: CGFloat {
-        var h = swatchSize + Tokens.Space.x1 + disclosureHeight
+        var h = swatchSize
+        if offersEffects { h += Tokens.Space.x1 + disclosureHeight }
         if showsCustom { h += customHeight }
         if showsEffects { h += Tokens.Space.x2 + dialSize + Tokens.Space.x3 + (sliderHeight + Tokens.Space.x3) * 2 - Tokens.Space.x3 }
         if showsTint { h += sliderHeight + Tokens.Space.x3 }
@@ -1535,7 +1551,7 @@ final class SpaceLookEditor: NSView {
     }
 
     /// Height under the folded Effects label, counted in the panel's margin.
-    var trailingAir: CGFloat { showsEffects ? 0 : floor((disclosureHeight - effects.capHeight) / 2) }
+    var trailingAir: CGFloat { showsEffects || !offersEffects ? 0 : floor((disclosureHeight - effects.capHeight) / 2) }
 
     /// The wheel and Shade under the swatches.
     private var customHeight: CGFloat { Tokens.Space.x3 + wheelHeight + Tokens.Space.x3 + sliderHeight }
@@ -1716,21 +1732,7 @@ final class SpaceEditorPanel: FloatingPanelView, NSTextFieldDelegate {
     }
 
     /// The panel grows or shrinks between the colors and the icons, keeping the edge nearest what opened it.
-    private func resizeToFit() {
-        guard superview != nil, abs(frame.height - contentHeight) > 0.5 else { return }
-        var target = frame
-        let delta = contentHeight - frame.height
-        target.size.height = contentHeight
-        if superview?.isFlipped == true, anchoredBelow == false { target.origin.y -= delta }
-        target.origin.y = max(Tokens.Space.x2, target.origin.y)
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = Tokens.Motion.reduceMotion ? 0 : Tokens.Motion.standard
-            context.timingFunction = Tokens.Motion.drawer
-            context.allowsImplicitAnimation = true
-            animator().frame = target
-            layoutSubtreeIfNeeded()
-        }
-    }
+    private func resizeToFit() { resize(toHeight: contentHeight, hangsBelow: anchoredBelow) }
 
     /// True when it hangs down from what opened it; false when it rises from the dots at the bottom.
     private var anchoredBelow = false
@@ -1803,18 +1805,7 @@ final class SpaceEditorPanel: FloatingPanelView, NSTextFieldDelegate {
 
     /// In Settings: dropping from the Edit button that opened it, its right edge on the button's, inside that window.
     func show(in host: NSView, below anchor: NSView) {
-        let button = anchor.convert(anchor.bounds, to: host)
-        let height = contentHeight
-        let below = host.isFlipped ? button.maxY + Tokens.Space.x1 : button.minY - Tokens.Space.x1 - height
-        let fits = host.isFlipped ? below + height <= host.bounds.height - Tokens.Space.x2 : below >= Tokens.Space.x2
-        // Not enough room underneath: it opens upward from the button instead.
-        let above = host.isFlipped ? button.minY - Tokens.Space.x1 - height : button.maxY + Tokens.Space.x1
-        // Never past the window's edges: if neither way fits, it slides to fit and sits left of the button.
-        let y = max(Tokens.Space.x2, min(fits ? below : above, host.bounds.height - height - Tokens.Space.x2))
-        let x = max(Tokens.Space.x2, min(button.maxX - Self.width, host.bounds.width - Self.width - Tokens.Space.x2))
-        frame = NSRect(x: x, y: y, width: Self.width, height: height)
-        anchoredBelow = fits
-        host.addSubview(self)
+        anchoredBelow = drop(from: anchor, in: host, size: NSSize(width: Self.width, height: contentHeight))
         present(arrival: .instant)
         window?.makeFirstResponder(nameField)
         if let editor = nameField.currentEditor() { editor.selectedRange = NSRange(location: nameField.stringValue.count, length: 0) }
@@ -2077,5 +2068,42 @@ final class SpaceEditorPanel: FloatingPanelView, NSTextFieldDelegate {
         let panel = SpaceEditorPanel(spaceID: spaceID, controller: controller)
         current = panel
         panel.show(from: anchor)
+    }
+}
+
+/// An editor that drops from the Edit… button that opened it in Settings: a space's (`SpaceEditorPanel`) or a
+/// profile's (`ProfileEditorPanel`).
+extension FloatingPanelView {
+    /// Puts it in `host` under `anchor`, its right edge on the button's. Where there isn't room underneath it opens
+    /// upward from the button instead; never past the window's edges. Returns whether it hangs below the button.
+    func drop(from anchor: NSView, in host: NSView, size: NSSize) -> Bool {
+        let button = anchor.convert(anchor.bounds, to: host)
+        let below = host.isFlipped ? button.maxY + Tokens.Space.x1 : button.minY - Tokens.Space.x1 - size.height
+        let fits = host.isFlipped ? below + size.height <= host.bounds.height - Tokens.Space.x2 : below >= Tokens.Space.x2
+        let above = host.isFlipped ? button.minY - Tokens.Space.x1 - size.height : button.maxY + Tokens.Space.x1
+        // If neither way fits, it slides to fit and sits left of the button.
+        let y = max(Tokens.Space.x2, min(fits ? below : above, host.bounds.height - size.height - Tokens.Space.x2))
+        let x = max(Tokens.Space.x2, min(button.maxX - size.width, host.bounds.width - size.width - Tokens.Space.x2))
+        frame = NSRect(x: x, y: y, width: size.width, height: size.height)
+        host.addSubview(self)
+        return fits
+    }
+
+    /// Grows or shrinks to `height` as something in it opens or folds, keeping the edge nearest what opened it: its top
+    /// while it hangs below it (`hangsBelow`), else its bottom.
+    func resize(toHeight height: CGFloat, hangsBelow: Bool) {
+        guard superview != nil, abs(frame.height - height) > 0.5 else { return }
+        var target = frame
+        let delta = height - frame.height
+        target.size.height = height
+        if superview?.isFlipped == true, !hangsBelow { target.origin.y -= delta }
+        target.origin.y = max(Tokens.Space.x2, target.origin.y)
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Tokens.Motion.reduceMotion ? 0 : Tokens.Motion.standard
+            context.timingFunction = Tokens.Motion.drawer
+            context.allowsImplicitAnimation = true
+            animator().frame = target
+            layoutSubtreeIfNeeded()
+        }
     }
 }

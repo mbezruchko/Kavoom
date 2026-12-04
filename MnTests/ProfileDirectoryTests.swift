@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Testing
 @testable import Mn
 
@@ -172,6 +172,191 @@ struct ProfileDirectoryTests {
     @Test func theFirstProfileIsNeverListedTwice() throws {
         let json = #"{"others":[{"id":"\#(Profile.defaultID.uuidString)","name":"Twice"}]}"#
         #expect(try JSONDecoder().decode(ProfileDirectory.self, from: Data(json.utf8)).all.count == 1)
+    }
+}
+
+/// A profile's colors chosen as a space's are (the space editor's swatches and wheel), and its picture.
+@MainActor
+struct ProfileLookTests {
+    private let work = UUID()
+
+    /// `color` as the screen shows it, by day and at night.
+    private func shown(_ color: NSColor) -> [[CGFloat]] {
+        [NSAppearance.Name.aqua, .darkAqua].map { name in
+            var parts: [CGFloat] = []
+            NSAppearance(named: name)?.performAsCurrentDrawingAppearance {
+                let c = color.usingColorSpace(.sRGB) ?? color
+                parts = [c.redComponent, c.greenComponent, c.blueComponent].map { ($0 * 255).rounded() }
+            }
+            return parts
+        }
+    }
+
+    /// A Profiles.json from before looks: each profile has its curated color and nothing more, and its tile is painted
+    /// just as it was, from that color's swatch.
+    @Test func aProfileSavedBeforeLooksReadsAsItWas() throws {
+        let json = #"""
+        {"first":{"id":"\#(Profile.defaultID.uuidString)","name":"Home","color":"sage"},
+         "others":[{"id":"\#(work.uuidString)","name":"Work","color":"rose"},{"id":"\#(UUID().uuidString)","name":"Plain"}]}
+        """#
+        let read = try JSONDecoder().decode(ProfileDirectory.self, from: Data(json.utf8))
+        #expect(read.all.map(\.color) == [.sage, .rose, nil])
+        #expect(read.all.allSatisfy { $0.look == nil && $0.picture == nil })
+        for (profile, color) in zip(read.all.prefix(2), [SpaceColor.sage, .rose]) {
+            let look = Library.shared.look(of: profile)
+            #expect(shown(look.swatch) == shown(color.swatch))
+            #expect(look.hasDefaultColors(color))
+            // Opened in its editor and left untouched, it stays its color alone.
+            let editor = ProfileEditorPanel.lookEditor(for: profile, defaultColor: color, dark: false)
+            #expect(ProfileEditorPanel.savedLook(editor.look, defaultColor: color) == nil)
+        }
+    }
+
+    @Test func aLookAndPictureSurviveTheFileOnEveryProfile() throws {
+        var directory = ProfileDirectory()
+        let paper = ProfileLook(SpaceLook.presets[2].space)
+        directory.update(Profile.defaultID, name: "Home", color: .sage, look: paper, picture: "home.jpg")
+        let crypto = directory.add(name: "Crypto", color: .mint, look: ProfileLook(SpaceLook.presets[5].space), picture: "crypto.jpg")
+        let read = try JSONDecoder().decode(ProfileDirectory.self, from: JSONEncoder().encode(directory))
+        #expect(read == directory)
+        #expect(read.all[0].look == paper && read.all[0].picture == "home.jpg")
+        #expect(read.profile(crypto.id)?.picture == "crypto.jpg")
+    }
+
+    /// Renaming a profile after its space keeps how it looks.
+    @Test func renamingKeepsTheLook() {
+        var directory = ProfileDirectory()
+        let look = ProfileLook(SpaceLook.presets[1].space)
+        let made = directory.add(name: "Work", color: .sky, look: look, picture: "work.jpg")
+        let profile = directory.profile(made.id)!
+        directory.update(made.id, name: "Office", color: profile.color, look: profile.look, picture: profile.picture)
+        #expect(directory.profile(made.id)?.look == look && directory.profile(made.id)?.picture == "work.jpg")
+    }
+
+    /// Each preset a profile can pick is still that preset when the profile is read back, so its swatch shows as
+    /// chosen when its editor opens again, and the editor gives it back unchanged.
+    @Test func everyPresetStaysPicked() throws {
+        for preset in SpaceLook.presets {
+            var space = SpaceInfo(name: "", color: .sky)
+            preset.apply(to: &space)
+            let look = try JSONDecoder().decode(ProfileLook.self, from: JSONEncoder().encode(ProfileLook(space)))
+            let profile = ProfileInfo(id: work, name: "Work", color: .sky, look: look)
+            #expect(preset.matches(Library.shared.look(of: profile)), "\(preset.name)")
+            let editor = ProfileEditorPanel.lookEditor(for: profile, defaultColor: .sky, dark: false)
+            #expect(ProfileEditorPanel.savedLook(editor.look, defaultColor: .sky) == look, "\(preset.name)")
+        }
+    }
+
+    /// A profile's colors offer the swatches and no Effects: folded, the row is the swatches alone.
+    @Test func theProfilesColorsAreTheSwatchesAlone() {
+        let editor = ProfileEditorPanel.lookEditor(for: ProfileInfo(id: work, name: "Work", color: .rose), defaultColor: .rose, dark: false)
+        let folded = editor.preferredHeight
+        #expect(folded == 24)
+        editor.toggleCustom()
+        #expect(editor.preferredHeight > folded + 200)
+        editor.toggleCustom()
+        #expect(editor.preferredHeight == folded)
+        #expect(ProfileEditorPanel.savedLook(editor.look, defaultColor: .rose) == nil)
+    }
+
+    /// A name typed in a profile's editor is kept as it's typed, with everything else the profile has. Nothing typed
+    /// keeps the name it has, as a space's does; a new name another profile goes by gets a number after it, but its
+    /// own name left as it was is never renumbered, even where another shares it.
+    @Test func theEditorKeepsANameAsTyped() throws {
+        let profile = ProfileInfo(id: work, name: "Work", color: .sky, look: ProfileLook(SpaceLook.presets[2].space), picture: "work.jpg")
+        #expect(ProfileEditorPanel.renamed(profile, to: "  ", taken: ["Home"]) == nil)
+        #expect(ProfileEditorPanel.renamed(profile, to: "Work ", taken: ["Home"]) == nil)
+        #expect(ProfileEditorPanel.renamed(profile, to: "Work", taken: ["work", "Home"]) == nil)
+        #expect(ProfileEditorPanel.renamed(profile, to: " Work", taken: ["Work"]) == nil)
+        let office = try #require(ProfileEditorPanel.renamed(profile, to: " Office ", taken: ["Home"]))
+        #expect(office.name == "Office")
+        #expect(office.color == profile.color && office.look == profile.look && office.picture == profile.picture)
+        #expect(ProfileEditorPanel.renamed(profile, to: "home", taken: ["Home", "home 2"])?.name == "home 3")
+    }
+
+    /// The first profile, left with the name it's shown by, keeps following your language, even typed away from it
+    /// and back while its editor is open; given a name of its own, it keeps that.
+    @Test func theFirstProfileKeepsFollowingYourLanguage() throws {
+        let first = ProfileInfo(id: Profile.defaultID)
+        #expect(ProfileEditorPanel.renamed(first, to: first.displayName, taken: ["Work"]) == nil)
+        // Not even when another profile is called what it's shown by.
+        #expect(ProfileEditorPanel.renamed(first, to: first.displayName, taken: [first.displayName.lowercased()]) == nil)
+        let me = try #require(ProfileEditorPanel.renamed(first, to: "Me", taken: ["Work"]))
+        #expect(me.name == "Me")
+        let back = try #require(ProfileEditorPanel.renamed(me, to: first.displayName, taken: ["Work"], opened: first))
+        #expect(back.name == nil)
+        // Opened with a name of its own, the Default's is a name like any other.
+        #expect(ProfileEditorPanel.renamed(me, to: first.displayName, taken: ["Work"])?.name == first.displayName)
+    }
+
+    /// A picture is kept small, in its own folder, and a profile shows one only while its file is there.
+    @Test func aPictureIsKeptSmallAndShownOnlyWhileItsThere() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ProfilePictureTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = folder.appendingPathComponent("big.png")
+        let big = NSImage(size: NSSize(width: 1200, height: 800), flipped: false) { rect in NSColor.systemTeal.setFill(); rect.fill(); return true }
+        let rep = try #require(big.cgImage(forProposedRect: nil, context: nil, hints: nil).map(NSBitmapImageRep.init(cgImage:)))
+        try #require(rep.representation(using: .png, properties: [:])).write(to: source)
+        let name = try #require(ProfilePicture.store(source, in: folder))
+        #expect(ProfilePicture.isKept(name, in: folder))
+        let kept = try #require(SpaceBackground.load(name, in: folder))
+        #expect(abs(min(kept.width, kept.height) - Int(ProfilePicture.side)) <= 1)
+        #expect(ProfilePicture.thumbnail(name, side: 96, in: folder) != nil)
+        ProfilePicture.remove(name, in: folder)
+        #expect(!ProfilePicture.isKept(name, in: folder) && ProfilePicture.thumbnail(name, side: 96, in: folder) == nil)
+        // Not a picture: nothing kept.
+        let text = folder.appendingPathComponent("note.png")
+        try Data("not a picture".utf8).write(to: text)
+        #expect(ProfilePicture.store(text, in: folder) == nil)
+        // A profile whose file is gone shows its color again.
+        #expect(ProfilePicture.tileImage("\(UUID().uuidString).jpg") == nil)
+    }
+}
+
+/// A profile's editor in Settings › Profiles: a popover that drops from the Edit… that opened it, as a space's does in
+/// Settings › Spaces. Opened here for a profile no library has, so nothing it does is kept.
+@MainActor
+struct ProfileEditorTests {
+    /// Settings' page, flipped as it is.
+    private final class Page: NSView {
+        override var isFlipped: Bool { true }
+    }
+
+    /// A page `height` tall with an Edit… button at `y`, near its right edge.
+    private func page(height: CGFloat, editAt y: CGFloat) -> (window: NSWindow, page: NSView, edit: PillButton) {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: height), styleMask: [.borderless], backing: .buffered, defer: false)
+        let page = Page(frame: NSRect(x: 0, y: 0, width: 900, height: height))
+        window.contentView = page
+        let edit = PillButton(title: "Edit…")
+        edit.frame = NSRect(x: 760, y: y, width: 80, height: 28)
+        page.addSubview(edit)
+        return (window, page, edit)
+    }
+
+    /// Under the button, its right edge on the button's: the name, then the swatches under it, and nothing more for a
+    /// profile that isn't new (no Effects, no Extensions).
+    @Test func itDropsFromTheEditButton() {
+        let (window, page, edit) = page(height: 700, editAt: 100)
+        let editor = ProfileEditorPanel(profileID: UUID(), dark: false)
+        editor.show(in: page, below: edit)
+        defer { editor.close() }
+        #expect(editor.superview === page && editor.window === window)
+        #expect(editor.frame.maxX == edit.frame.maxX)
+        #expect(editor.frame.minY == edit.frame.maxY + Tokens.Space.x1)
+        #expect(editor.frame.width == SpaceEditorPanel.width)
+        #expect(editor.frame.height == Tokens.Space.x3 * 3 + Tokens.Metric.rowHeight + editor.editor.preferredHeight)
+        #expect(editor.editor.preferredHeight == 24)
+    }
+
+    /// Without room under the button, it opens upward from it; closed, it's gone.
+    @Test func withoutRoomUnderneathItRisesFromTheButton() {
+        let (_, page, edit) = page(height: 300, editAt: 250)
+        let editor = ProfileEditorPanel(profileID: UUID(), dark: false)
+        editor.show(in: page, below: edit)
+        #expect(editor.frame.maxY == edit.frame.minY - Tokens.Space.x1)
+        editor.close()
+        #expect(editor.superview == nil)
     }
 }
 

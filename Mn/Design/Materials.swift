@@ -445,7 +445,7 @@ final class RaisedTile: InteractiveView {
 
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
-        tile.root.applyContentsScale(window?.backingScaleFactor ?? 2)
+        tile.root.applyContentsScale(pixelScale)
     }
 }
 
@@ -530,7 +530,7 @@ final class GlassSurface: NSView {
 
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
-        let scale = window?.backingScaleFactor ?? 2
+        let scale = pixelScale
         [shadowHost.layer, overlay.layer].forEach { $0?.applyContentsScale(scale) }
     }
 
@@ -553,7 +553,8 @@ final class GlassSurface: NSView {
     }
 
     private func applyContentsScaleIfNeeded() {
-        guard let scale = window?.backingScaleFactor else { return }
+        guard window != nil else { return }
+        let scale = pixelScale
         [shadowHost.layer, overlay.layer].forEach { $0?.applyContentsScale(scale) }
     }
 
@@ -629,7 +630,7 @@ final class EmbossedWordmark: NSView {
 
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
-        layer?.applyContentsScale(window?.backingScaleFactor ?? 2)
+        layer?.applyContentsScale(pixelScale)
     }
 
     private func refresh() {
@@ -751,12 +752,12 @@ final class TactileButton: InteractiveView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        layer?.applyContentsScale(window?.backingScaleFactor ?? 2)
+        layer?.applyContentsScale(pixelScale)
     }
 
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
-        layer?.applyContentsScale(window?.backingScaleFactor ?? 2)
+        layer?.applyContentsScale(pixelScale)
     }
 
     override func stateDidChange(animated: Bool) {
@@ -935,12 +936,12 @@ final class TactileToggle: InteractiveView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        layer?.applyContentsScale(window?.backingScaleFactor ?? 2)
+        layer?.applyContentsScale(pixelScale)
     }
 
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
-        layer?.applyContentsScale(window?.backingScaleFactor ?? 2)
+        layer?.applyContentsScale(pixelScale)
     }
 
     override func stateDidChange(animated: Bool) {
@@ -1062,12 +1063,12 @@ final class RecessedField: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         refresh(animated: false)
-        well.layer?.applyContentsScale(window?.backingScaleFactor ?? 2)
+        well.layer?.applyContentsScale(pixelScale)
     }
 
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
-        well.layer?.applyContentsScale(window?.backingScaleFactor ?? 2)
+        well.layer?.applyContentsScale(pixelScale)
     }
 
     private func refresh(animated: Bool) {

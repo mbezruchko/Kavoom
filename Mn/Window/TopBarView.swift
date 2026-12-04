@@ -248,12 +248,7 @@ final class TopBarView: NSView {
             self.refreshAddressButtons()
             self.refreshHoveredCapsule(at: self.window.map { self.convert($0.mouseLocationOutsideOfEventStream, from: nil) })
         }
-        // Settings › Appearance › Sidebar size: the address held here takes its new height.
-        sizeObserver = NotificationCenter.default.addObserver(forName: Tokens.Sidebar.sizeChanged, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.needsLayout = true }
-        }
     }
-    private var sizeObserver: NSObjectProtocol?
 
     required init?(coder: NSCoder) { fatalError() }
 

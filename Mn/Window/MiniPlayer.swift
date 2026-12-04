@@ -1158,10 +1158,8 @@ final class MiniPlayerParking: NSView {
     override func accessibilityChildren() -> [Any]? { [] }
 
     func park(_ holder: PageHolder) {
-        let size = holder.frame.size
         holder.autoresizingMask = []
-        addSubview(holder)
-        holder.frame = NSRect(origin: .zero, size: size)
+        holder.move(into: self, at: NSRect(origin: .zero, size: holder.frameSize(keepingItsPointsIn: self)))
     }
 
     /// Out of the window, unless something else has already taken it (its tab's page card).
@@ -1406,10 +1404,8 @@ final class MiniPlayerView: NSView {
     /// Takes the page in, in its holder, at the size it had in the page card.
     func adopt(_ holder: PageHolder) {
         self.holder = holder
-        let size = holder.frame.size
         holder.autoresizingMask = []
-        host.addSubview(holder)
-        holder.frame = NSRect(origin: .zero, size: size)
+        holder.move(into: host, at: NSRect(origin: .zero, size: holder.frameSize(keepingItsPointsIn: host)))
     }
 
     /// A part of the page, in the web view's own points, as it lies in what the card shows: the same, unless the Web

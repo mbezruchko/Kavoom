@@ -3,8 +3,13 @@ import WebKit
 
 /// A window with no title bar and no toolbar. The traffic lights live in the sidebar's top row.
 final class BrowserWindow: NSWindow {
-    /// Where the traffic lights should sit, in window coordinates (top-left of the close button), or nil to hide them.
+    /// Where the traffic lights should sit, in the content's points from the window's top left (top-left of the close
+    /// button), or nil to hide them. As everything that measures for them, the content's points: with the content
+    /// drawn at another interface size (`InterfaceScale`), the window has more or fewer of its own.
     var trafficLightOrigin: NSPoint? { didSet { layoutTrafficLights() } }
+    /// The smallest the window gets, in its content's points: its `minSize` grows and shrinks with the interface size,
+    /// so there's always room for the same sidebar and page.
+    var contentPointsMinSize = Tokens.Metric.windowMinSize { didSet { interfaceScaleChanged() } }
     /// Intercepts events before the web view sees them (Control+Tab, the back and forward mouse buttons).
     var eventInterceptor: ((NSEvent) -> Bool)?
     /// For Select All after a sidebar click (#302).
@@ -23,7 +28,7 @@ final class BrowserWindow: NSWindow {
         tabbingMode = .disallowed
         isReleasedWhenClosed = false
         collectionBehavior.insert(.fullScreenPrimary)
-        minSize = Tokens.Metric.windowMinSize
+        minSize = contentPointsMinSize
         animationBehavior = .documentWindow
         titlebarSeparatorStyle = .none
         // Rows and buttons come and go; Tab (with Full Keyboard Access) follows whatever is on screen now.
@@ -330,7 +335,9 @@ final class BrowserWindow: NSWindow {
 
     /// The PDF under the pointer, when one is: its scrolls go to its swipe before the pages' scroll view.
     private func pdfView(at point: NSPoint) -> MnPDFView? {
-        var view = contentView?.hitTest(contentView?.convert(point, from: nil) ?? .zero)
+        // A hit test takes the point in the content view's superview's terms: the window's, whatever the content's own
+        // points (`InterfaceScale`).
+        var view = contentView?.hitTest(point)
         while let current = view, !(current is MnPDFView) { view = current.superview }
         return view as? MnPDFView
     }
@@ -405,32 +412,55 @@ final class BrowserWindow: NSWindow {
             buttons.forEach { if $0.isHidden { $0.isHidden = false } }
             return
         }
-        buttonSpacing = placeTrafficLights(at: origin, spacing: buttonSpacing)
+        buttonSpacing = placeTrafficLights(at: trafficLightWindowOrigin(origin), spacing: buttonSpacing)
     }
 
-    /// A picture of the three buttons, so they can travel with the sidebar while it slides.
+    /// `origin` in the content's points as the window's, on a whole pixel: at an interface size that isn't a whole
+    /// number of pixels to a point (110%: 2.2 on Retina) the buttons would land between pixels, and Core Animation
+    /// would draw them resampled, soft. The title bar's height follows from it (`titlebarHeight`), so it's whole too.
+    func trafficLightWindowOrigin(_ origin: NSPoint) -> NSPoint {
+        let scale = contentScale, pixels = backingScaleFactor
+        func onPixel(_ value: CGFloat) -> CGFloat { (value * scale * pixels).rounded() / pixels }
+        return NSPoint(x: onPixel(origin.x), y: onPixel(origin.y))
+    }
+
+    /// Window points to one of its content's: the interface size, once the content is drawn at it.
+    var contentScale: CGFloat { contentView?.pointScale ?? 1 }
+
+    /// The interface size changed: the smallest size and the traffic lights, which are the window's own, follow.
+    func interfaceScaleChanged() {
+        let scale = contentScale
+        minSize = NSSize(width: ceil(contentPointsMinSize.width * scale), height: ceil(contentPointsMinSize.height * scale))
+        layoutTrafficLights()
+    }
+
+    /// A picture of the three buttons, so they can travel with the sidebar while it slides: as large in the content's
+    /// points as the buttons are on screen.
     func trafficLightsImage() -> NSImage? {
         guard let close = standardWindowButton(.closeButton), let zoom = standardWindowButton(.zoomButton),
               let titlebar = close.superview, !close.isHidden else { return nil }
         let rect = NSRect(x: close.frame.minX, y: close.frame.minY, width: zoom.frame.maxX - close.frame.minX, height: close.frame.height)
         guard let rep = titlebar.bitmapImageRepForCachingDisplay(in: rect) else { return nil }
         titlebar.cacheDisplay(in: rect, to: rep)
-        let image = NSImage(size: rect.size)
+        let scale = contentScale
+        let image = NSImage(size: NSSize(width: rect.width / scale, height: rect.height / scale))
+        rep.size = image.size
         image.addRepresentation(rep)
         return image
     }
 
-    /// Width the traffic lights take up, including their trailing gap. From their spacing once it's measured: read
-    /// mid-move (AppKit putting them back at the window's left while they sit by a sidebar on the right), the
-    /// buttons' own frames can come out bunched up or reversed.
+    /// Width the traffic lights take up, including their trailing gap, in the content's points. From their spacing
+    /// once it's measured: read mid-move (AppKit putting them back at the window's left while they sit by a sidebar on
+    /// the right), the buttons' own frames can come out bunched up or reversed.
     var trafficLightsWidth: CGFloat {
         guard let close = standardWindowButton(.closeButton), let zoom = standardWindowButton(.zoomButton) else { return 60 }
-        if let buttonSpacing { return buttonSpacing * 2 + close.frame.width }
+        if let buttonSpacing { return (buttonSpacing * 2 + close.frame.width) / contentScale }
         let measured = zoom.frame.maxX - close.frame.minX
-        return measured > close.frame.width ? measured : 60
+        return (measured > close.frame.width ? measured : 60) / contentScale
     }
 
-    var trafficLightHeight: CGFloat { standardWindowButton(.closeButton)?.frame.height ?? 14 }
+    /// The buttons' height, in the content's points.
+    var trafficLightHeight: CGFloat { (standardWindowButton(.closeButton)?.frame.height ?? 14) / contentScale }
 }
 
 /// Keeps traffic lights where Mn places them. AppKit resets them on every title bar layout (title, key window,

@@ -142,10 +142,12 @@ final class Profiles {
         // Never the first profile, whatever was asked for: its folder is all of Mn's data.
         guard !profile.isDefault else { return false }
         let had = profile.installs.installedIDs
+        let picture = Library.shared.directory.profile(id)?.picture
         // From here it's in no list: its spaces are on the first profile, and their pages are rebuilt there. Nothing
         // is erased unless that's on disk.
         guard Library.shared.removeProfile(id) else { return false }
         others[id] = nil
+        ProfilePicture.remove(picture)
         for popup in PopupWindowController.all where popup.webView.configuration.websiteDataStore === profile.storeIfMade { popup.window?.close() }
         for mini in MiniWindowController.all { mini.settleProfile() }
         if let host = profile.startedExtensions { await host.shutDown() }

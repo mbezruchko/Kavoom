@@ -707,13 +707,11 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
     }
 
     /// Narrowest part that fits a title beside its icon: inset, icon, title gap, a few letters, inset.
-    static func segmentMinWidth(for size: Tokens.Sidebar.Size = Tokens.Sidebar.size) -> CGFloat {
-        inset * 2 + Tokens.Sidebar.favicon(for: size) + Tokens.Sidebar.iconGap + Tokens.Sidebar.splitTitleMin(for: size)
-    }
+    static let segmentMinWidth: CGFloat = inset * 2 + Tokens.Sidebar.favicon + Tokens.Sidebar.iconGap + Tokens.Sidebar.splitTitleMin
 
     /// Whether a part this wide shows its title or just a centered icon.
-    static func segmentShowsTitle(width: CGFloat, size: Tokens.Sidebar.Size = Tokens.Sidebar.size) -> Bool {
-        width >= segmentMinWidth(for: size)
+    static func segmentShowsTitle(width: CGFloat) -> Bool {
+        width >= segmentMinWidth
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -1040,7 +1038,7 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
         var titles = Self.segmentShowsTitle(width: bounds.width / CGFloat(count))
         let lastStart = Self.splitParts(count: count, end: bounds.width).last?.start ?? 0
         let titleUnderClose = kept - (lastStart + Self.inset + side + Tokens.Sidebar.iconGap)
-        let keepsRoom = !titles || !(pieces.last?.audio.isHidden ?? true) || titleUnderClose < Tokens.Sidebar.splitTitleMin()
+        let keepsRoom = !titles || !(pieces.last?.audio.isHidden ?? true) || titleUnderClose < Tokens.Sidebar.splitTitleMin
         if keepsRoom { titles = Self.segmentShowsTitle(width: kept / CGFloat(count)) }
         let contentEnd = keepsRoom ? kept : bounds.width
         overlaysPartEnd = !keepsRoom
@@ -1429,7 +1427,7 @@ final class SpaceHeaderView: InteractiveView {
     static let profileRoom: CGFloat = 28
 
     /// The icon before a space's name: about the name's x-height and a little more, so the two read as one.
-    static var iconSide: CGFloat { Tokens.Sidebar.scaledEven(20) }
+    static let iconSide: CGFloat = 20
 
     override func stateDidChange(animated: Bool) {
         // The name in light type and the space's own ink, quietly fuller under the pointer; its icon a step back.
@@ -1559,7 +1557,7 @@ final class SeparatorRowView: NSView {
         clearButton.layoutSubtreeIfNeeded()
         let start = SidebarRowView.inset - Tokens.Space.x1
         let end = clearShown ? clearButton.frame.minX - Tokens.Space.x2 : bounds.width - Tokens.Space.x1
-        let hairline = 1 / (window?.backingScaleFactor ?? 2)
+        let hairline = 1 / pixelScale
         line.frame = NSRect(x: start, y: mid - hairline / 2, width: max(0, end - start), height: hairline)
     }
 }

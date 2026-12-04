@@ -125,16 +125,11 @@ extension SplitRowAlignmentTests {
         }
     }
 
-    /// Minimum part width for a title per sidebar size: icon, gap, a few letters, insets.
-    @Test func theTitleThresholdFollowsTheSidebarSize() {
-        #expect(TabRowView.segmentMinWidth(for: .medium) == 62)
-        #expect(TabRowView.segmentMinWidth(for: .small) < TabRowView.segmentMinWidth(for: .medium))
-        #expect(TabRowView.segmentMinWidth(for: .large) > TabRowView.segmentMinWidth(for: .medium))
-        for size in Tokens.Sidebar.Size.allCases {
-            let least = TabRowView.segmentMinWidth(for: size)
-            #expect(TabRowView.segmentShowsTitle(width: least, size: size))
-            #expect(!TabRowView.segmentShowsTitle(width: least - 1, size: size))
-        }
+    /// Minimum part width for a title: icon, gap, a few letters, insets.
+    @Test func theTitleThresholdIsAnIconAndAFewLetters() {
+        #expect(TabRowView.segmentMinWidth == 62)
+        #expect(TabRowView.segmentShowsTitle(width: TabRowView.segmentMinWidth))
+        #expect(!TabRowView.segmentShowsTitle(width: TabRowView.segmentMinWidth - 1))
     }
 
     /// VoiceOver names every page in the row.

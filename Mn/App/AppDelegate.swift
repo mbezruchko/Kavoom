@@ -88,6 +88,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Deletes empty-page backgrounds no space uses; kept until now for ⌘Z.
         let backgrounds = Set(Library.shared.spaces.compactMap(\.backgroundImage))
         DispatchQueue.global(qos: .utility).async { SpaceBackground.prune(keeping: backgrounds) }
+        // And profile pictures no profile shows: one replaced in a profile's editor, kept until now for ⌘Z.
+        let pictures = Set(Library.shared.profiles.compactMap(\.picture))
+        DispatchQueue.global(qos: .utility).async { ProfilePicture.prune(keeping: pictures) }
         // Deletes image icons nothing uses any more (#303); kept until now for ⌘Z.
         let started = Date()
         // Site icons (#310) live in settings, not files.
@@ -500,9 +503,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func showPasswords(_ sender: Any?) { PasswordsWindowController.show() }
 
     /// Window › Keep on Top, for the window in front.
+    /// View › Make Interface Bigger (⇧⌘+), Smaller (⇧⌘−) and Interface at Actual Size (⇧⌘0): Settings › Appearance ›
+    /// Interface size a step at a time, as ⌘+ and ⌘− do a page's zoom, said in a toast over the window you're in.
+    @objc func makeInterfaceBigger(_ sender: Any?) { setInterfaceSize(InterfaceScale.step(from: InterfaceScale.current, by: 1)) }
+    @objc func makeInterfaceSmaller(_ sender: Any?) { setInterfaceSize(InterfaceScale.step(from: InterfaceScale.current, by: -1)) }
+    @objc func actualInterfaceSize(_ sender: Any?) { setInterfaceSize(1) }
+
+    private func setInterfaceSize(_ scale: CGFloat) {
+        guard scale != InterfaceScale.current else { return }
+        InterfaceScale.current = scale
+        let text = String(localized: "Interface size \(InterfaceScale.percent(scale))", comment: "Toast after View › Make Interface Bigger or Smaller (Shift-Command-plus or minus) changed Settings › Appearance › Interface size. The placeholder is the new size, like 110%.")
+        if let mini = MiniWindowController.key {
+            Toast.show(text, symbol: "textformat.size", duration: 1.5, over: mini.overlay, area: mini.overlay.bounds)
+        } else if let controller = NSApp.keyWindow?.windowController as? BrowserWindowController {
+            Toast.show(text, symbol: "textformat.size", duration: 1.5, in: controller)
+        }
+    }
+
     @objc func toggleKeepOnTop(_ sender: Any?) {
         guard let window = KeepOnTop.frontWindow, KeepOnTop.applies(to: window) else { return }
         KeepOnTop.toggle(window)
+    }
+
+    /// View › Dark Pages (⇧⌘D): Settings › Appearance › Dark pages on or off, without going to Settings, said in a
+    /// toast over the page in the window you're in: a page dark on its own looks the same either way. Kavoom Mini says
+    /// it over its own page; another kind of window (a popup, Passwords) says nothing, as a browser window behind it
+    /// would say it where you aren't looking. The menu item's check says it too.
+    @objc func toggleDarkPages(_ sender: Any?) {
+        DarkPages.toggle()
+        let on = DarkPages.isOn
+        let text = on ? String(localized: "Dark pages on", comment: "Toast after View › Dark Pages (Shift-Command-D) turned Settings › Appearance › Dark pages on: websites without a dark look of their own are drawn dark.")
+                      : String(localized: "Dark pages off", comment: "Toast after View › Dark Pages (Shift-Command-D) turned Settings › Appearance › Dark pages off: websites are drawn as they are.")
+        let symbol = on ? "moon" : "sun.max"
+        if let mini = MiniWindowController.key {
+            Toast.show(text, symbol: symbol, duration: 2, over: mini.overlay, area: mini.overlay.bounds)
+        } else if let controller = NSApp.keyWindow?.windowController as? BrowserWindowController {
+            Toast.show(text, symbol: symbol, duration: 2, in: controller)
+        }
     }
 }
 
@@ -521,6 +558,10 @@ extension AppDelegate: NSMenuItemValidation {
         // Already your browser: nothing to offer, so it isn't there (as in Safari and Chrome).
         if menuItem.action == #selector(makeDefaultBrowser(_:)) { menuItem.isHidden = DefaultBrowser.isDefault; return true }
         if menuItem.action == #selector(closeTab(_:)) { return NSApp.keyWindow?.styleMask.contains(.closable) ?? false }
+        if menuItem.action == #selector(toggleDarkPages(_:)) { menuItem.state = DarkPages.isOn ? .on : .off; return true }
+        if menuItem.action == #selector(makeInterfaceBigger(_:)) { return InterfaceScale.step(from: InterfaceScale.current, by: 1) != InterfaceScale.current }
+        if menuItem.action == #selector(makeInterfaceSmaller(_:)) { return InterfaceScale.step(from: InterfaceScale.current, by: -1) != InterfaceScale.current }
+        if menuItem.action == #selector(actualInterfaceSize(_:)) { return InterfaceScale.current != 1 }
         if menuItem.action == #selector(toggleKeepOnTop(_:)) {
             let window = KeepOnTop.frontWindow
             menuItem.state = window.map(KeepOnTop.isOn) == true ? .on : .off

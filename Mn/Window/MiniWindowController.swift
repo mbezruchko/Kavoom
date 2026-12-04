@@ -2,11 +2,11 @@ import AppKit
 import WebKit
 
 /// Mn Mini: one page in a small, quiet window of its own, with no sidebar, for a link from another app or a
-/// quick look-up. A slim strip on top in the page's own color (`PageBar`), the page under it edge to edge: the space
-/// it goes to, the page's site, Keep on Top, Copy Link and Open in. Its page is a real tab, so
+/// quick look-up. A slim strip on top in the page's own color (`PageBar`), the page under it edge to edge: back,
+/// forward and reload, the page's site, Site Controls, Keep on Top, Copy Link and Open in. Its page is a real tab, so
 /// history, blocking, autofill and extensions work as they do anywhere; Open in moves that same live page into a
-/// browser window, in the space chosen on the strip. Quitting lets it go, as Arc did; an update's restart brings it
-/// back (`UpdateRelaunch`).
+/// browser window, in the space it names, or from the arrow at its end, in any other. Quitting lets it go,
+/// as Arc did; an update's restart brings it back (`UpdateRelaunch`).
 final class MiniWindowController: NSWindowController, NSWindowDelegate {
     /// The last to be asked about a key: one nothing took goes by quietly (`QuietKeys`).
     override func noResponder(for eventSelector: Selector) {
@@ -242,7 +242,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
         tab.isPeek = true
 
         let window = BrowserWindow(contentRect: frame)
-        window.minSize = Tokens.Metric.miniWindowMinSize
+        window.contentPointsMinSize = Tokens.Metric.miniWindowMinSize
         window.collectionBehavior.remove(.fullScreenPrimary)
         // Opened over a full-screen window, it stays there in the same Space instead of opening off in another one.
         if overFullScreen { window.collectionBehavior.insert(.fullScreenAuxiliary) }
@@ -250,6 +250,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
         super.init(window: window)
         window.delegate = self
         window.contentView = root
+        root.followsInterfaceScale = true
         window.eventInterceptor = { [weak self] event in
             guard let self else { return false }
             if self.linksNote?.takes(event) == true { return true }
@@ -264,6 +265,9 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
         }
 
         strip.openButton.onClick = { [weak self] _ in self?.openInMn() }
+        // The arrow at its end, or a press held on it: the spaces, to open the page straight in any of them.
+        strip.openButton.arrow.onClick = { [weak self] _ in self?.showOpenMenu() }
+        strip.openButton.onHold = { [weak self] in self?.showOpenMenu() }
         strip.title.onClick = { [weak self] _ in self?.openLocation(nil) }
         strip.title.drop.onDrop = { [weak self] destination in
             guard let self else { return false }
@@ -279,7 +283,6 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
         keepOnTopToken = NotificationCenter.default.addObserver(forName: KeepOnTop.changed, object: window, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshStrip() }
         }
-        strip.spaceChip.onClick = { [weak self] _ in self?.showSpaceMenu() }
         strip.backButton.onClick = { [weak self] _ in self?.goBack(nil) }
         strip.forwardButton.onClick = { [weak self] _ in self?.goForward(nil) }
         // Right-click Back or Forward: the pages that way, to jump several at once, as in a browser window.
@@ -307,7 +310,16 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
         showPage()
         refreshStrip()
         refreshBar(animated: false)
-        window.trafficLightOrigin = NSPoint(x: Tokens.Sidebar.lightsX, y: round((Tokens.Metric.miniStripHeight - window.trafficLightHeight) / 2))
+        placeTrafficLights()
+        // In the content's points, which another interface size makes more or fewer.
+        tokens.append(InterfaceScale.changed.observe { [weak self] in self?.placeTrafficLights() })
+    }
+
+    /// The traffic lights centered in the strip, and their room in it. Not rounded here: the window puts them on a
+    /// whole pixel itself, which at another interface size isn't a whole point.
+    private func placeTrafficLights() {
+        guard let window = window as? BrowserWindow else { return }
+        window.trafficLightOrigin = NSPoint(x: Tokens.Sidebar.lightsX, y: (Tokens.Metric.miniStripHeight - window.trafficLightHeight) / 2)
         strip.trafficLightsWidth = window.trafficLightsWidth
     }
 
@@ -343,8 +355,9 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
         return NSRect(x: x, y: y, width: size.width, height: size.height)
     }
 
-    /// The space it wears and Open in moves its page to: the one you were in as it opened, or the one chosen on the
-    /// strip; the first one if that space has gone.
+    /// The space it wears and Open in names and moves its page to: the one you were in as it opened (a tab's own, for
+    /// one moved out of a window); the first one if that space has gone. Another one is chosen from Open in's arrow,
+    /// which takes the page there at once.
     var space: SpaceInfo { Library.shared.space(tab.spaceID) ?? Library.shared.spaces[0] }
 
     private func paint(animated: Bool) {
@@ -352,34 +365,74 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
         strip.refreshColors()
     }
 
-    /// The spaces, from the strip's space: the one chosen is where Open in takes the page, and the window wears it.
-    private func showSpaceMenu() {
-        guard !isLeaving else { return }
-        let current = space.id
-        func entry(_ other: SpaceInfo) -> MenuPanel.Entry {
-            let symbol = other.icon.flatMap { IconChoice.isSymbol($0) ? $0 : nil }
-            let image = symbol == nil ? MiniSpaceChip.picture(of: other, size: DropdownButton.iconSide) : nil
-            return .item(.init(title: other.name, image: image, symbol: symbol, isChecked: other.id == current) { [weak self] in
-                self?.choose(space: other.id)
-            })
+    /// Open in's arrow, a press held on the button, or VoiceOver's Show Menu on it: the spaces, the one the button
+    /// names checked; the page opens straight in the one chosen. Out of the arrow, hanging from the button's right end,
+    /// where the window's edge stops it.
+    @discardableResult
+    private func showOpenMenu() -> MenuPanel? {
+        guard !isLeaving, !movedOut, tab.url != nil else { return nil }
+        let arrow = strip.openButton.arrow
+        let menu = MenuPanel.show(spaceEntries { [weak self] id in self?.open(in: id) }, from: arrow) { [weak arrow] in
+            arrow?.isSelected = false
         }
-        // Under their profiles' names once there's more than one: a space on another profile reloads the page there.
-        let entries: [MenuPanel.Entry] = Library.shared.hasManyProfiles
-            ? Library.shared.spaceGroups().flatMap { group in [.header(group.profile.displayName)] + group.spaces.map(entry) }
-            : Library.shared.spaces.map(entry)
-        strip.spaceChip.isSelected = true
-        MenuPanel.show(entries, from: strip.spaceChip) { [weak self] in self?.strip.spaceChip.isSelected = false }
+        // After it's up: showing it closed any menu before it, whose own close let go of the arrow.
+        arrow.isSelected = menu != nil
+        return menu
     }
 
-    private func choose(space id: UUID) {
-        guard id != tab.spaceID, Library.shared.space(id) != nil, let host = window?.contentView else { return }
-        // To a space on another profile the page reloads there: asked first, as in a browser window.
-        ProfileSheets.confirmCrossing([tab], to: id, in: host) { [weak self] in
-            guard let self else { return }
-            self.move(to: Profiles.shared.profile(forSpace: id)) { self.tab.setSpace(id) }
-            self.paint(animated: true)
-            self.refreshStrip()
+    /// The spaces as Open in's menu lists them: in the sidebar's order, under their profiles' names where that says
+    /// something, since a space on another profile reloads the page there.
+    private func spaceEntries(_ choose: @escaping (UUID) -> Void) -> [MenuPanel.Entry] {
+        let library = Library.shared
+        return Self.spaceEntries(Self.spaceGroups(library.spaces, in: library.directory), checked: space.id, choose: choose)
+    }
+
+    /// The spaces in the sidebar's order, the ones side by side on one profile under its name, as the space switcher
+    /// names a space's profile beside it: only once there's more than one profile, and not over a space alone that's
+    /// called what its profile is, as one New Profile made for it is ("Work … Work" says nothing more). Spaces that
+    /// no name heads, side by side, are one group.
+    static func spaceGroups(_ spaces: [SpaceInfo], in directory: ProfileDirectory) -> [(name: String?, spaces: [SpaceInfo])] {
+        var runs: [(profile: UUID, spaces: [SpaceInfo])] = []
+        for space in spaces {
+            let profile = directory.profileID(ofSpace: space.id)
+            if runs.last?.profile == profile { runs[runs.count - 1].spaces.append(space) } else { runs.append((profile, [space])) }
         }
+        var groups: [(name: String?, spaces: [SpaceInfo])] = []
+        for run in runs {
+            let name = run.spaces.count == 1
+                ? directory.shownName(ofSpace: run.spaces[0].id, spaceName: run.spaces[0].name)
+                : directory.all.count > 1 ? directory.profile(run.profile)?.displayName : nil
+            if name == nil, groups.last.map({ $0.name == nil }) == true {
+                groups[groups.count - 1].spaces += run.spaces
+            } else {
+                groups.append((name, run.spaces))
+            }
+        }
+        return groups
+    }
+
+    /// Each space with its icon as the sidebar shows it, `checked` ticked; a group's name, when it has one, heads its
+    /// spaces, and a line sets off ones no name heads from the named group before them, so they don't read as its.
+    static func spaceEntries(_ groups: [(name: String?, spaces: [SpaceInfo])], checked: UUID,
+                             choose: @escaping (UUID) -> Void) -> [MenuPanel.Entry] {
+        groups.enumerated().flatMap { index, group -> [MenuPanel.Entry] in
+            let items = group.spaces.map { other -> MenuPanel.Entry in
+                let symbol = other.icon.flatMap { IconChoice.isSymbol($0) ? $0 : nil }
+                // Its own picture where a symbol can't stand for it, its emoji; none without an icon, as in the sidebar.
+                let image = symbol == nil ? other.icon.map { IconChoice.image($0, size: DropdownButton.iconSide) } : nil
+                return .item(.init(title: other.name, image: image, symbol: symbol, isChecked: other.id == checked) { choose(other.id) })
+            }
+            if let name = group.name { return [.header(name)] + items }
+            return index == 0 ? items : [.separator] + items
+        }
+    }
+
+    /// A space chosen from Open in's arrow: the page goes straight there, the space the button names or any other;
+    /// choosing is opening, since that's all the space is for here. To a space on another profile it's asked first, as
+    /// moving a tab there is, and the page reloads there, once, with its back and forward history.
+    private func open(in id: UUID) {
+        guard tab.url != nil, !movedOut, !isLeaving, Library.shared.space(id) != nil, let host = window?.contentView else { return }
+        ProfileSheets.confirmCrossing([tab], to: id, in: host) { [weak self] in self?.moveOut(to: id) }
     }
 
     /// Its space was put on another profile, or its profile was removed: the page is rebuilt where it now belongs,
@@ -475,7 +528,6 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
 
     private func refreshStrip() {
         strip.title.show(tab)
-        strip.spaceChip.show(space)
         strip.openButton.show(openTitle, keys: Shortcuts.keys(for: #selector(openDocument(_:))))
         strip.openButton.isEnabled = tab.url != nil
         strip.copyButton.isEnabled = tab.url != nil
@@ -607,9 +659,9 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
         if !text.isEmpty { commandBar.debugType(text) }
     }
 
-    /// minispace [name]: the strip's space menu, or that space chosen from it.
-    func debugSpace(_ name: String) {
-        if let id = Library.shared.spaces.first(where: { $0.name == name })?.id { choose(space: id) } else { showSpaceMenu() }
+    /// miniopenin [name]: Open in's arrow menu, or the page opened in that space as choosing it there does.
+    func debugOpenIn(_ name: String) {
+        if let id = Library.shared.spaces.first(where: { $0.name == name })?.id { open(in: id) } else { showOpenMenu() }
     }
 
     /// minifind [text]: opens the find bar with this text; minifind close closes it.
@@ -632,6 +684,8 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
          "space": space.name, "profile": Library.shared.directory.profile(tab.profile.id)?.name ?? "",
          "store": tab.webView?.configuration.websiteDataStore.identifier?.uuidString ?? (tab.webView == nil ? "no page" : "default"),
          "open": strip.openButton.title, "openEnabled": strip.openButton.isEnabled,
+         "openArrowEnabled": strip.openButton.arrow.isEnabled, "openArrowSelected": strip.openButton.arrow.isSelected,
+         "openMenu": MenuPanel.current.flatMap { $0.anchor === strip.openButton.arrow ? $0.itemTitles : nil } ?? [],
          "backEnabled": strip.backButton.isEnabled, "forwardEnabled": strip.forwardButton.isEnabled, "reload": strip.reloadButton.symbol,
          "strip": strip.debugFrames, "webViewHere": tab.webView?.window === window, "movedOut": movedOut,
          "loading": tab.isLoading, "alpha": window?.alphaValue ?? 0,
@@ -650,27 +704,37 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
             ?? manager.newWindow(showCommandBar: false)
     }
 
-    /// Moves the page, live, into a browser window as its selected tab, in the space chosen on the strip: this window
+    /// Moves the page, live, into a browser window as its selected tab, in the space the button names: this window
     /// fades away first, then the page is there.
     @objc func openInMn(_ sender: Any? = nil) { moveOut() }
 
-    /// `then`: runs in the browser window the page went to.
-    private func moveOut(then: ((BrowserWindowController) -> Void)? = nil) {
+    /// `picked`: a space chosen from the button's arrow. `then`: runs in the browser window the page went to.
+    private func moveOut(to picked: UUID? = nil, then: ((BrowserWindowController) -> Void)? = nil) {
         guard tab.url != nil, !movedOut, !isLeaving else { return }
         commandBar.dismiss(restoringFocus: false)
         linkStatus.hide()
         fadeAway { [weak self] in
-            guard let target = self?.moveIntoMn() else { return }
+            guard let target = self?.moveIntoMn(picked: picked) else { return }
             then?(target)
         }
     }
 
+    /// Where Open in takes the page: a space picked from the button's arrow, as picked, since that's where you said;
+    /// else the space a site's route sends it to (#286); else the one the button names.
+    nonisolated static func destination(picked: UUID?, named: UUID, routed: UUID?) -> UUID { picked ?? routed ?? named }
+
     @discardableResult
-    private func moveIntoMn() -> BrowserWindowController {
+    private func moveIntoMn(picked: UUID? = nil) -> BrowserWindowController {
         let target = Self.browserWindow()
-        // Site routes (#286): move the page itself when the space shares the profile, else reopen it there with that
-        // space's sign-ins.
-        let routed = tab.url.flatMap { SiteRoutes.target(for: $0, arrival: .fromMini, from: space.id, place: .mini, routes: Library.shared.siteRoutes) }
+        let picked = picked.flatMap { Library.shared.space($0) != nil ? $0 : nil }
+        if let picked, picked != tab.spaceID {
+            // Out of sight by now: the page takes its space here first, rebuilt on that space's profile when it's
+            // another one, so it arrives with that profile's sign-ins.
+            move(to: Profiles.shared.profile(forSpace: picked)) { tab.setSpace(picked) }
+        }
+        // Site routes (#286), unless a space was picked: move the page itself when the space shares the profile, else
+        // reopen it there with that space's sign-ins.
+        let routed = picked != nil ? nil : tab.url.flatMap { SiteRoutes.target(for: $0, arrival: .fromMini, from: space.id, place: .mini, routes: Library.shared.siteRoutes) }
             .flatMap { Library.shared.space($0) != nil ? $0 : nil }
         if let routed, let url = tab.url, Library.shared.profileID(ofSpace: routed) != Library.shared.profileID(ofSpace: space.id) {
             // The page has the other profile's cookies: close this window and reopen it there.
@@ -681,7 +745,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
             target.toastRouted(to: routed)
             return target
         }
-        let spaceID = routed ?? space.id
+        let spaceID = Self.destination(picked: picked, named: space.id, routed: routed)
         letGo()
         target.tabManager.switchToSpace(spaceID)
         target.tabManager.insertAsNewTab(tab)
@@ -1030,7 +1094,7 @@ extension MiniWindowController: TabHost {
 
 /// Mn Mini's content: the slim strip on top in the page's own color (`PageBar`), and the page under it edge to
 /// edge, meeting the strip as one surface, as a web app's window is in Chrome or Safari; the window rounds its own
-/// corners. The space it goes to is the strip's chip, and the window's light or dark (`SpaceFrameView`) its own.
+/// corners. The space it goes to is named on Open in, and the window's light or dark (`SpaceFrameView`) its own.
 final class MiniRootView: SpaceFrameView {
     let bar = PageBarView()
     let strip = MiniStripView()
@@ -1103,16 +1167,15 @@ final class MiniRootView: SpaceFrameView {
 // MARK: - The top strip
 
 /// The strip on top, as slim as a split view pane's: the traffic lights, back, forward and reload after them as in an
-/// installed app's strip, the space the page goes to, the page's site in the middle, and Site Controls, Keep on Top, Copy Link and
-/// Open in at the right end, lined up with the page's edge. Dragging it moves the window.
+/// installed app's strip, the page's site in the middle, and Site Controls, Keep on Top, Copy Link and Open in, which
+/// names the space the page goes to, at the right end, lined up with the page's edge. Dragging it moves the window.
 final class MiniStripView: NSView {
-    /// The narrowest the address field opens: below this between the space and the buttons, it takes more of the strip.
+    /// The narrowest the address field opens: below this between reload and the buttons, it takes more of the strip.
     static let narrowestField: CGFloat = 160
     /// Back, forward and reload: the browser window's own three, with its tooltips, at a pane strip's size.
     let backButton = MiniStripView.button("chevron.left", toolTip: Shortcuts.tooltip(String(localized: "Back", comment: "Tooltip of the sidebar's back button."), for: #selector(MiniWindowController.goBack(_:))))
     let forwardButton = MiniStripView.button("chevron.right", toolTip: Shortcuts.tooltip(String(localized: "Forward", comment: "Tooltip of the sidebar's forward button."), for: #selector(MiniWindowController.goForward(_:))))
     let reloadButton = MiniStripView.button("arrow.clockwise", toolTip: SidebarView.reloadTip(loading: false))
-    let spaceChip = MiniSpaceChip()
     let title = MiniTitleView()
     let copyButton = MiniStripView.button("link", toolTip: Shortcuts.tooltip(String(localized: "Copy Link", comment: "Edit menu item."),
                                                                             for: #selector(MiniWindowController.copyPageURL(_:))))
@@ -1136,7 +1199,8 @@ final class MiniStripView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         anchor.isHidden = true
-        [anchor, backButton, forwardButton, reloadButton, spaceChip, title, siteButton, pinButton, copyButton, openButton].forEach(addSubview)
+        // In the order they're seen, left to right, which is VoiceOver's.
+        [anchor, backButton, forwardButton, reloadButton, title, siteButton, pinButton, copyButton, openButton].forEach(addSubview)
         setAccessibilityElement(false)
     }
 
@@ -1145,7 +1209,7 @@ final class MiniStripView: NSView {
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { true }
 
-    func refreshColors() { [spaceChip, title, openButton].forEach { $0.stateDidChange(animated: false) } }
+    func refreshColors() { [title, openButton].forEach { $0.stateDidChange(animated: false) } }
 
     /// Back and Forward only when there's a page that way, dimmed otherwise, as in a browser window; Reload is Stop
     /// while the page loads, with what it does now in its tooltip.
@@ -1158,9 +1222,12 @@ final class MiniStripView: NSView {
 
     #if DEBUG
     var debugFrames: [String: [CGFloat]] {
-        let views: [(String, NSView)] = [("back", backButton), ("forward", forwardButton), ("reload", reloadButton), ("space", spaceChip),
-                                         ("title", title), ("site", siteButton), ("pin", pinButton), ("copy", copyButton), ("open", openButton)]
-        return Dictionary(uniqueKeysWithValues: views.map { ($0.0, [$0.1.frame.minX, $0.1.frame.width]) })
+        let views: [(String, NSView)] = [("back", backButton), ("forward", forwardButton), ("reload", reloadButton), ("title", title),
+                                         ("site", siteButton), ("pin", pinButton), ("copy", copyButton), ("open", openButton)]
+        var frames = Dictionary(uniqueKeysWithValues: views.map { ($0.0, [$0.1.frame.minX, $0.1.frame.width]) })
+        let arrow = convert(openButton.arrow.frame, from: openButton)
+        frames["openArrow"] = [arrow.minX, arrow.width]
+        return frames
     }
     #endif
 
@@ -1179,9 +1246,11 @@ final class MiniStripView: NSView {
         // Open in sits in the window's top right corner concentric with it: as far in from the right edge as from the
         // top, a pill whose curve runs alongside the window's own (`MiniOpenButton`).
         let right = bounds.width - round((bounds.height - h) / 2)
-        // Narrow, the shortcut goes first, then the space's name shortens.
+        // Narrow, the shortcut goes first, so the site keeps the room a pane's address keeps; then the site steps aside.
         openButton.showsKeys = true
-        if right - left < spaceChip.fittingWidth + b * 3 + openButton.fittingWidth + Tokens.Space.x4 { openButton.showsKeys = false }
+        if siteRoom(from: left, to: right - openButton.fittingWidth - Tokens.Space.x1 - b * 3) < Tokens.Pane.addressMinWidth {
+            openButton.showsKeys = false
+        }
         let openWidth = min(openButton.fittingWidth, max(0, right - left - b * 3))
         openButton.frame = NSRect(x: right - openWidth, y: y, width: openWidth, height: h)
         copyButton.frame = NSRect(x: openButton.frame.minX - Tokens.Space.x1 - b, y: round(mid - b / 2), width: b, height: b)
@@ -1189,19 +1258,12 @@ final class MiniStripView: NSView {
         // Site Controls first of the strip's end, as it ends the address in a browser window.
         siteButton.frame = NSRect(x: pinButton.frame.minX - b, y: round(mid - b / 2), width: b, height: b)
         let buttons = siteButton.frame.minX
-        // At the narrowest the space's name gives way before anything overlaps; Open in still names the space.
-        var chipWidth = max(0, min(spaceChip.fittingWidth, buttons - Tokens.Space.x2 - left))
-        if chipWidth < Tokens.Space.x8 { chipWidth = 0 }
-        spaceChip.frame = NSRect(x: left, y: y, width: chipWidth, height: h)
-        // The site stays in the middle of the window, as wide on both sides as the room beside it allows; with too
-        // little room it steps aside.
-        let half = max(0, min(bounds.midX - spaceChip.frame.maxX, buttons - bounds.midX) - Tokens.Space.x2)
-        var width = title.width(in: half * 2)
+        var width = title.width(in: siteRoom(from: left, to: buttons))
         if width < Tokens.Space.x10 { width = 0 }
         title.frame = NSRect(x: round(bounds.midX - width / 2), y: y, width: width, height: h)
-        // Editing the address opens in the room between the space and Site Controls, centered on the window where it
-        // can be, so it never covers half the space's name or crowds the buttons.
-        let fieldLeft = (spaceChip.frame.width > 0 ? spaceChip.frame.maxX : left) + Tokens.Space.x2
+        // Editing the address opens in the room between reload and Site Controls, centered on the window where it can
+        // be, so it never crowds the buttons.
+        let fieldLeft = left + Tokens.Space.x2
         let fieldRight = buttons - Tokens.Space.x2
         let room = max(0, fieldRight - fieldLeft)
         if room >= Self.narrowestField {
@@ -1210,76 +1272,16 @@ final class MiniStripView: NSView {
             anchor.frame = NSRect(x: fieldX, y: y, width: field, height: h)
         } else {
             // A narrow window leaves too little room there: the field takes the strip from after reload to before the
-            // buttons at its end, over the space's name, which it covers whole rather than in part.
+            // buttons at its end, over them if it must, so it's still wide enough to type in.
             let start = left, end = max(start + Self.narrowestField, fieldRight)
             anchor.frame = NSRect(x: start, y: y, width: min(end, bounds.width - Tokens.Sidebar.lightsX) - start, height: h)
         }
     }
-}
 
-/// The space Open in moves the page to, after the traffic lights: its icon, when it has one, and name, quiet, in
-/// the sidebar's small type. A click opens the spaces to choose another; the window takes its color.
-final class MiniSpaceChip: InteractiveView {
-    private let picture = NSImageView()
-    private let label = Label("", font: .systemFont(ofSize: Tokens.Pane.addressText, weight: .medium), color: Tokens.Color.textSecondary)
-    private static let pad = Tokens.Space.x2 - 2
-    private static let side = Tokens.Sidebar.rowGlyph + 3
-
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        // A menu opens as the button goes down, as a pop-up button's does.
-        clicksOnMouseDown = true
-        layer?.cornerRadius = Tokens.Radius.control
-        layer?.cornerCurve = .continuous
-        picture.imageScaling = .scaleProportionallyUpOrDown
-        label.lineBreakMode = .byTruncatingTail
-        [picture, label].forEach(addSubview)
-        setAccessibilityRole(.popUpButton)
-        setAccessibilityLabel(String(localized: "Space", comment: "VoiceOver name of the space in Kavoom Mini's top strip, the one Open in moves the page to. Its value is the space's name."))
-        setAccessibilityHelp(String(localized: "Chooses the space the page opens in", comment: "VoiceOver hint of the space in Kavoom Mini's top strip."))
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    /// A space's own picture where a symbol can't stand for it, its emoji; none when it has no icon, as in the sidebar.
-    static func picture(of space: SpaceInfo, size: CGFloat) -> NSImage? {
-        space.icon.map { IconChoice.image($0, size: size) }
-    }
-
-    func show(_ space: SpaceInfo) {
-        picture.image = Self.picture(of: space, size: Self.side)
-        picture.isHidden = picture.image == nil
-        label.stringValue = space.name
-        setAccessibilityValue(space.name)
-        needsLayout = true
-    }
-
-    /// The picture's room, when the space has one.
-    private var pictureRoom: CGFloat { picture.isHidden ? 0 : Self.side + Tokens.Space.x1 + 2 }
-
-    var fittingWidth: CGFloat { Self.pad * 2 + pictureRoom + label.inkWidth + 2 }
-
-    override func layout() {
-        super.layout()
-        picture.frame = NSRect(x: Self.pad, y: round((bounds.height - Self.side) / 2), width: Self.side, height: Self.side)
-        let x = Self.pad + pictureRoom
-        let h = label.lineHeight
-        label.frame = NSRect(x: x - Label.inset, y: label.centeredY(in: bounds.height), width: max(0, bounds.width - Self.pad - x + Label.inset * 2), height: h)
-    }
-
-    override func stateDidChange(animated: Bool) {
-        // Plain on the strip at rest; under the pointer and while its menu is open, the buttons' neutral wash, which
-        // shows on the page's color whatever it is. Its ink is the strip's, light or dark for that color.
-        let fill: NSColor? = isPressed ? Tokens.Color.pressedFill : isHovered || isSelected ? Tokens.Color.hoverFill : nil
-        layer?.set(backgroundColor: fill.map { cgColor($0) }, animated: false)
-        let ink = isHovered || isSelected ? Tokens.Color.textPrimary : Tokens.Color.textSecondary
-        label.textColor = ink
-        picture.contentTintColor = ink
-    }
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        stateDidChange(animated: false)
+    /// The room the site has: it stays in the middle of the window, as wide on both sides as the strip allows between
+    /// reload (`left`) and the buttons at its end (from `buttons`); with too little room it steps aside.
+    private func siteRoom(from left: CGFloat, to buttons: CGFloat) -> CGFloat {
+        max(0, min(bounds.midX - left, buttons - bounds.midX) - Tokens.Space.x2) * 2
     }
 }
 
@@ -1391,15 +1393,28 @@ final class MiniTitleView: InteractiveView {
 }
 
 /// Open in at the strip's right end: what it does in words, "Open in Work", and its shortcut after it in quieter
-/// type, on the sidebar address's soft field with a hairline edge.
+/// type, on the sidebar address's soft field with a hairline edge. Its round right end, after a hairline, is an arrow
+/// of its own, as a split button's: the spaces, to open the page in any of them, not only the one it names
+/// (`MiniOpenArrow`). A press held on the words opens the same menu, as a Mac's pull-down buttons do (`onHold`).
 final class MiniOpenButton: InteractiveView {
     private let label = Label("", font: .systemFont(ofSize: Tokens.Pane.addressText, weight: .medium), color: Tokens.Color.textPrimary)
     private let keys = Label("", font: .systemFont(ofSize: Tokens.Pane.addressText), color: Tokens.Color.textSecondary)
-    /// In from the pill's round ends, so the words and the shortcut clear its curves.
+    /// The arrow in the pill's round right end, and the hairline that sets it off from the words.
+    let arrow = MiniOpenArrow()
+    private let divider = ColorView(color: Tokens.Color.separator)
+    /// In from the pill's round left end, so the words clear its curve.
     private static let pad = Tokens.Space.x3
+    /// From the words or the shortcut to the hairline before the arrow.
+    private static let gap = Tokens.Space.x2
+    /// The arrow's part of the pill: a strip button's width, a comfortable target in the round end.
+    static let arrowWidth = Tokens.Pane.button
+    /// The hairline stops this far short of the pill's top and bottom, so it divides without boxing the arrow in.
+    private static let dividerInset = Tokens.Space.x1 + 1
     var title: String { label.stringValue }
     /// Whether the shortcut shows after the words; a narrow window leaves it to the tooltip.
     var showsKeys = true { didSet { keys.isHidden = !showsKeys || keys.stringValue.isEmpty; needsLayout = true } }
+    /// The arrow goes dim and still with the words: with no page, there's nothing to open anywhere.
+    override var isEnabled: Bool { didSet { arrow.isEnabled = isEnabled } }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -1407,7 +1422,7 @@ final class MiniOpenButton: InteractiveView {
         layer?.cornerRadius = Tokens.Radius.control
         layer?.cornerCurve = .continuous
         label.lineBreakMode = .byTruncatingTail
-        [label, keys].forEach(addSubview)
+        [label, keys, arrow, divider].forEach(addSubview)
         setAccessibilityRole(.button)
     }
 
@@ -1423,7 +1438,7 @@ final class MiniOpenButton: InteractiveView {
     }
 
     var fittingWidth: CGFloat {
-        var width = Self.pad * 2 + label.inkWidth + 2
+        var width = Self.pad + label.inkWidth + 2 + Self.gap + Self.arrowWidth
         if !keys.isHidden { width += Tokens.Space.x1 + 2 + keys.inkWidth + 2 }
         return width
     }
@@ -1432,12 +1447,18 @@ final class MiniOpenButton: InteractiveView {
         super.layout()
         // A pill: in the window's corner, its curve runs alongside the window's (the window's radius less the inset).
         layer?.cornerRadius = bounds.height / 2
+        // The arrow always keeps its end, however narrow the window: the words give way first.
+        let arrowWidth = min(Self.arrowWidth, bounds.width)
+        arrow.frame = NSRect(x: bounds.width - arrowWidth, y: 0, width: arrowWidth, height: bounds.height)
+        divider.frame = NSRect(x: arrow.frame.minX - Tokens.Metric.hairline, y: Self.dividerInset,
+                               width: Tokens.Metric.hairline, height: max(0, bounds.height - Self.dividerInset * 2))
+        let end = divider.frame.minX - Self.gap
         let h = label.lineHeight
         let keysInk = keys.isHidden ? 0 : keys.inkWidth + 2
         let keysRoom = keys.isHidden ? 0 : keysInk + Tokens.Space.x1 + 2
         label.frame = NSRect(x: Self.pad - Label.inset, y: label.centeredY(in: bounds.height),
-                             width: max(0, bounds.width - Self.pad * 2 - keysRoom + Label.inset * 2), height: h)
-        keys.frame = NSRect(x: bounds.width - Self.pad - keysInk - Label.inset, y: label.frame.minY, width: keysInk + Label.inset * 2, height: h)
+                             width: max(0, end - Self.pad - keysRoom + Label.inset * 2), height: h)
+        keys.frame = NSRect(x: end - keysInk - Label.inset, y: label.frame.minY, width: keysInk + Label.inset * 2, height: h)
     }
 
     override func stateDidChange(animated: Bool) {
@@ -1451,6 +1472,8 @@ final class MiniOpenButton: InteractiveView {
         }
         label.textColor = Tokens.Color.textPrimary
         keys.textColor = Tokens.Color.textSecondary
+        divider.color = Tokens.Color.separator
+        arrow.stateDidChange(animated: false)
         alphaValue = isEnabled ? 1 : Tokens.Opacity.disabled
     }
 
@@ -1464,6 +1487,89 @@ final class MiniOpenButton: InteractiveView {
         onClick?(event)
         return true
     }
+
+    /// VoiceOver's Show Menu on the words: the spaces, as a held press opens them.
+    override var offersMenu: Bool { onHold != nil }
+    override func accessibilityPerformShowMenu() -> Bool { isEnabled && onHold?() != nil }
+}
+
+/// The arrow in Open in's round right end: the spaces, to open the page straight in any of them. Its menu opens as
+/// the button goes down, as a pull-down's does, so a press dragged onto a space and let go there opens it in one
+/// movement. Under the pointer, pressed or with its menu open, its end of the pill takes a wash a step deeper than
+/// the pill's own, so it's clear which half you're on.
+final class MiniOpenArrow: InteractiveView {
+    private let chevron = NSImageView()
+    private static let symbol = "chevron.down"
+    /// When the press that opened its menu began: a quick click leaves the menu open, a held press chooses.
+    private var pressedAt: TimeInterval = 0
+
+    /// What the arrow does, as its tooltip and VoiceOver say it.
+    static var name: String {
+        String(localized: "Open in Another Space", comment: "Tooltip and VoiceOver name of the arrow at the right end of the Open in button in Kavoom Mini's top strip: lists the spaces, to open the page in any of them instead of the one the button names.")
+    }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        clicksOnMouseDown = true
+        layer?.cornerCurve = .continuous
+        // Only its right corners round, with the pill's end: its left edge meets the words' part at the hairline.
+        layer?.maskedCorners = [.layerMaxXMinYCorner, .layerMaxXMaxYCorner]
+        chevron.image = Tokens.Symbol.image(Self.symbol, size: Tokens.Symbol.inline)
+        chevron.imageScaling = .scaleNone
+        addSubview(chevron)
+        toolTip = Self.name
+        setAccessibilityRole(.menuButton)
+        setAccessibilityLabel(Self.name)
+        setAccessibilityHelp(String(localized: "Lists the spaces the page can open in", comment: "VoiceOver hint of the arrow at the right end of the Open in button in Kavoom Mini's top strip."))
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        layer?.cornerRadius = bounds.height / 2
+        // The chevron's ink on the middle of the pill's round end, concentric with it as the pill is with the window's
+        // corner, whatever room the symbol's image keeps around it.
+        let ink = Tokens.Symbol.inkOffset(Self.symbol, size: Tokens.Symbol.inline)
+        let side = bounds.height
+        chevron.frame = NSRect(x: bounds.width - side, y: 0, width: side, height: side).offsetBy(dx: -ink.width, dy: ink.height)
+    }
+
+    override func stateDidChange(animated: Bool) {
+        let fill: NSColor? = isPressed ? Tokens.Color.pressedFill : isHovered || isSelected ? Tokens.Color.hoverFill : nil
+        layer?.set(backgroundColor: fill.map { cgColor($0) }, animated: false)
+        chevron.contentTintColor = isHovered || isSelected ? Tokens.Color.textPrimary : Tokens.Color.textSecondary
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        stateDidChange(animated: false)
+    }
+
+    /// The menu it opened, while that's still up.
+    private var openMenu: MenuPanel? { MenuPanel.current.flatMap { $0.anchor === self ? $0 : nil } }
+
+    override func mouseDown(with event: NSEvent) {
+        pressedAt = ProcessInfo.processInfo.systemUptime
+        super.mouseDown(with: event)
+    }
+
+    // Press, drag to a space and let go: the page opens there in one movement, as macOS menus allow.
+    override func mouseDragged(with event: NSEvent) {
+        guard let menu = openMenu else { return super.mouseDragged(with: event) }
+        menu.track(windowPoint: event.locationInWindow)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        super.mouseUp(with: event)
+        guard let menu = openMenu else { return }
+        // A quick click leaves the menu open; a press held or dragged onto a space chooses it.
+        let held = ProcessInfo.processInfo.systemUptime - pressedAt > 0.35
+        if held, !bounds.contains(convert(event.locationInWindow, from: nil)) { menu.chooseTracked(windowPoint: event.locationInWindow) }
+    }
+
+    override var offersMenu: Bool { onClick != nil }
+    override func accessibilityPerformShowMenu() -> Bool { accessibilityPerformPress() }
 }
 
 // MARK: - As extensions see it

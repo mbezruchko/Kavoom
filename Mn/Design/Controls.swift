@@ -69,7 +69,7 @@ extension NSView {
             rim.isHidden = !on
             guard on else { return }
             let inset = max(layer.cornerRadius, 3)
-            let px = 1 / (window?.backingScaleFactor ?? 2)
+            let px = 1 / pixelScale
             rim.frame = CGRect(x: inset, y: isFlipped ? 1 : bounds.height - 1 - px, width: max(0, bounds.width - inset * 2), height: px)
             rim.backgroundColor = cgColor(Tokens.Chrome.rim)
         }
@@ -962,7 +962,8 @@ extension NSTextField {
     /// draws caps below the line's middle, more at larger sizes). Fields use the same placement as labels so text
     /// doesn't jump when one replaces the other.
     func centeredY(in height: CGFloat) -> CGFloat {
-        let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+        // The screen's pixels to a point of the field's, at whatever interface size it's drawn.
+        let scale = pixelScale
         let lineHeight = ceil(intrinsicContentSize.height)
         // Flipped views run y down, so the text moves up by the offset.
         let below = Label.capsBelowMiddle(of: font ?? Tokens.Font.body(), lineHeight: lineHeight)
@@ -1854,8 +1855,12 @@ final class MenuPanel: FloatingPanelView {
         menu.onClose = closed
 
         let width = ceil(max(menu.fittingWidth, minWidth + Self.pad * 2))
-        let a = anchor.convert(anchor.bounds, to: nil)
-        let area = host.convert(host.bounds, to: nil).insetBy(dx: Self.margin, dy: Self.margin)
+        // Placed in the window's terms (y up), in the menu's own points: the interface size (`InterfaceScale`) makes
+        // a window's points more or fewer than the content's, and the menu is as large as the views it opens from.
+        let k = host.pointScale
+        func inPoints(_ rect: NSRect) -> NSRect { NSRect(x: rect.minX / k, y: rect.minY / k, width: rect.width / k, height: rect.height / k) }
+        let a = inPoints(anchor.convert(anchor.bounds, to: nil))
+        let area = inPoints(host.convert(host.bounds, to: nil)).insetBy(dx: Self.margin, dy: Self.margin)
         let full = menu.contentHeight
         let height = min(full, area.height)
         var x = a.minX, maxY: CGFloat
@@ -1892,19 +1897,20 @@ final class MenuPanel: FloatingPanelView {
                 maxY = area.maxY
             }
         case .outside(let edge, let toLeft):
-            x = toLeft ? edge - width : edge
+            x = toLeft ? edge / k - width : edge / k
             maxY = fits(a.maxY) ? a.maxY : min(max(a.maxY, area.minY + height), area.maxY)
-        case .at(let point):
+        case .at(let windowPoint):
             // Under the pointer, as a right-click's menu opens; above it where there's no room below.
+            let point = NSPoint(x: windowPoint.x / k, y: windowPoint.y / k)
             x = point.x
             maxY = fits(point.y) ? point.y : fits(point.y + height) ? point.y + height : area.maxY
             growsY = maxY == point.y ? 0 : 1
         }
         x = min(max(x, area.minX), max(area.minX, area.maxX - width))
         let rect = NSRect(x: x, y: maxY - height, width: width, height: height)
-        menu.frame = host.convert(rect, from: nil)
+        menu.frame = host.convert(NSRect(x: rect.minX * k, y: rect.minY * k, width: rect.width * k, height: rect.height * k), from: nil)
         let from: CGFloat
-        if case .at(let point) = placement { from = point.x } else { from = a.midX }
+        if case .at(let point) = placement { from = point.x / k } else { from = a.midX }
         menu.growsFrom = CGPoint(x: min(max((from - x) / width, 0), 1), y: growsY)
         // All of it showing, a scroll over it moves nothing: no give at the ends either.
         menu.scroll.verticalScrollElasticity = full > height ? .automatic : .none

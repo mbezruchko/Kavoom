@@ -12,7 +12,7 @@ final class PasswordsWindowController: NSWindowController, NSWindowDelegate {
     static func show(searching query: String? = nil) {
         if let shared {
             shared.window?.makeKeyAndOrderFront(nil)
-            if let query { (shared.window?.contentView as? PasswordsView)?.search(for: query) }
+            if let query { shared.passwordsView?.search(for: query) }
             return
         }
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1040, height: 640),
@@ -22,14 +22,13 @@ final class PasswordsWindowController: NSWindowController, NSWindowDelegate {
         window.titleVisibility = .hidden
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
-        window.minSize = NSSize(width: 760, height: 480)
         window.backgroundColor = Tokens.Color.surface
         // Passwords on screen stay out of screenshots and screen sharing (a debug copy on its own test vault aside,
         // so its layout can be checked).
         window.sharingType = PasswordStore.isTestVault ? .readOnly : .none
         let view = PasswordsView(frame: window.contentLayoutRect)
-        view.autoresizingMask = [.width, .height]
-        window.contentView = view
+        // Drawn at Settings › Appearance › Interface size, as Settings and History are.
+        window.contentView = InterfaceScaledHost(view, frame: window.contentLayoutRect, minSize: NSSize(width: 760, height: 480))
         let controller = PasswordsWindowController(window: window)
         window.delegate = controller
         window.setFrameAutosaveName("Passwords")
@@ -39,6 +38,9 @@ final class PasswordsWindowController: NSWindowController, NSWindowDelegate {
         if let query { view.search(for: query) }
         view.unlock()
     }
+
+    /// The window's page.
+    var passwordsView: PasswordsView? { (window?.contentView as? InterfaceScaledHost)?.content as? PasswordsView }
 
     func windowWillClose(_ notification: Notification) {
         // Closing doesn't lock: reopening soon after shouldn't ask again. Sleep, screen lock or time does.

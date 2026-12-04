@@ -738,7 +738,7 @@ final class FindMarksView: NSView {
     override var isOpaque: Bool { false }
 
     private var rects: [(index: Int, rect: CGRect)] {
-        FindMarks.tickRects(snapshot, height: bounds.height, width: bounds.width, scale: window?.backingScaleFactor ?? 2)
+        FindMarks.tickRects(snapshot, height: bounds.height, width: bounds.width, scale: pixelScale)
     }
 
     override func draw(_ dirtyRect: NSRect) {

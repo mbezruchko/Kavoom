@@ -9,8 +9,8 @@ enum Haptics {
         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
     }
 
-    /// A page's two-finger gesture reached the point where it acts: a pull reloads, a swipe goes back or forward. Only
-    /// these: nothing else in a scroll taps.
+    /// A page's two-finger gesture reached the point where letting go acts: a pull reloads, a swipe goes back or
+    /// forward. Only these: nothing else in a scroll taps.
     ///
     /// Played on the trackpad's own actuator (MultitouchSupport's `MTActuator`, as Force Click is): AppKit's performer
     /// stays silent during a two-finger scroll. AppKit's where no actuator can be reached. Off with the system's

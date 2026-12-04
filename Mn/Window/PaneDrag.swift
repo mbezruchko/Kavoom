@@ -38,7 +38,8 @@ final class PaneDrag {
         self.card = card
         cardAlpha = card.alphaValue
         let pane = window.convertToScreen(card.convert(card.bounds, to: nil))
-        let size = Self.pictureSize(for: pane.size)
+        // In the interface's points, as the copy is drawn (`CarriedCopy`).
+        let size = Self.pictureSize(for: card.bounds.size)
         // Held where it was pressed across the strip, a little under the picture's top edge.
         let across = pane.width > 0 ? min(max((screenPoint.x - pane.minX) / pane.width, 0.1), 0.9) : 0.5
         let grab = NSPoint(x: round(size.width * across), y: size.height - min(14, size.height / 4))

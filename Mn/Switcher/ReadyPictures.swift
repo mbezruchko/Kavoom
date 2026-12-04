@@ -38,7 +38,8 @@ enum ReadyPictures {
         let wanted = images.filter { !isReady($0, for: size) && seen.insert(ObjectIdentifier($0)).inserted }
         let sources = wanted.map { $0.cgImage(forProposedRect: nil, context: nil, hints: nil) }
         guard sources.contains(where: { $0 != nil }) else { completion(); return }
-        let scale = window?.backingScaleFactor ?? 2
+        // The pixels the cards are drawn at, the interface size counted in.
+        let scale = window?.contentView?.pixelScale ?? window?.backingScaleFactor ?? 2
         let width = size == .full ? nil : Int(ceil(Tokens.Metric.deskCardMaxWidth * scale))
         let space = colorSpace(of: window)
         nonisolated(unsafe) let done = completion

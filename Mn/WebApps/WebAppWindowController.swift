@@ -79,12 +79,13 @@ final class WebAppWindowController: NSWindowController, NSWindowDelegate {
         let size = NSSize(width: min(Tokens.Metric.webAppWindowSize.width, area.width), height: min(Tokens.Metric.webAppWindowSize.height, area.height))
         let frame = MiniWindowController.frame(size: size, in: area, taken: Self.all.compactMap { $0.window?.frame })
         let window = BrowserWindow(contentRect: frame)
-        window.minSize = Tokens.Metric.miniWindowMinSize
+        window.contentPointsMinSize = Tokens.Metric.miniWindowMinSize
         window.tabbingMode = .disallowed
         window.setFrame(frame, display: false)
         super.init(window: window)
         window.delegate = self
         window.contentView = root
+        root.followsInterfaceScale = true
         window.title = app.name
         window.setAccessibilityTitle(app.name)
         // Where you left it last time, and remembered from now on.
@@ -112,8 +113,9 @@ final class WebAppWindowController: NSWindowController, NSWindowDelegate {
         root.attentionClicked = { [weak self] in self?.bringForward() }
         refreshStrip()
         refreshBar(animated: false)
-        strip.trafficLightsWidth = window.trafficLightsWidth
         applyToolbar()
+        // The traffic lights are measured in the content's points, which another interface size makes more or fewer.
+        tokens.append(InterfaceScale.changed.observe { [weak self] in self?.applyToolbar() })
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -128,10 +130,12 @@ final class WebAppWindowController: NSWindowController, NSWindowDelegate {
         guard let window = window as? BrowserWindow else { return }
         let shows = current.showsToolbar
         root.showsToolbar = shows
-        // Centered in the toolbar; without it, where a window's title bar would hold them.
+        // Centered in the toolbar; without it, where a window's title bar would hold them. Not rounded here: the window
+        // puts them on a whole pixel itself, which at another interface size isn't a whole point.
         let top = shows ? Tokens.Metric.miniStripHeight : Tokens.Metric.webAppTitleBarHeight
-        window.trafficLightOrigin = NSPoint(x: Tokens.Sidebar.lightsX, y: round((top - window.trafficLightHeight) / 2))
+        window.trafficLightOrigin = NSPoint(x: Tokens.Sidebar.lightsX, y: (top - window.trafficLightHeight) / 2)
         root.dragStrip.lightsEnd = Tokens.Sidebar.lightsX + window.trafficLightsWidth
+        strip.trafficLightsWidth = window.trafficLightsWidth
     }
 
     /// The toolbar in the page's color, from the site's theme color, the manifest's, or the page's own.
@@ -415,7 +419,7 @@ extension WebAppWindowController: PromptHost {
 /// The toolbar on top in the page's color and the page under it, edge to edge; the window rounds its own corners.
 /// With the toolbar off, the page fills the window and a strip along its top, where a title bar would be, still moves
 /// it.
-final class WebAppRootView: ColorView {
+final class WebAppRootView: ColorView, InterfaceScaled {
     let bar = PageBarView()
     let strip = WebAppStripView()
     let card = PageCardView()
@@ -456,6 +460,28 @@ final class WebAppRootView: ColorView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    // MARK: Interface size
+
+    /// Drawn at Settings › Appearance › Interface size, as a browser window is (`SpaceFrameView`).
+    var followsInterfaceScale = false {
+        didSet {
+            guard followsInterfaceScale != oldValue else { return }
+            InterfaceScale.fit(self)
+            interfaceScaleChanged()
+        }
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        let old = bounds.size
+        let appKitResizes = InterfaceScale.same(bounds.size, frame.size)
+        super.setFrameSize(newSize)
+        if followsInterfaceScale { InterfaceScale.fit(self, from: appKitResizes ? bounds.size : old) }
+    }
+
+    func interfaceScaleChanged() {
+        (window as? BrowserWindow)?.interfaceScaleChanged()
+    }
 
     /// Key state decides show vs glow, so track it along with the questions.
     override func viewDidMoveToWindow() {

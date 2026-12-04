@@ -122,9 +122,8 @@ class ListItem: InteractiveView {
     private let icon = NSImageView()
     private let label: Label
     private let symbol: String
-    /// In the window's sidebar (Settings' sections there): the sidebar's rows' type, icon column and fills, at its
-    /// size (`Tokens.Sidebar.size`).
-    var inSidebar = false { didSet { if inSidebar != oldValue { refreshSidebarSize() } } }
+    /// In the window's sidebar (Settings' sections there): the sidebar's rows' type, icon column and fills.
+    var inSidebar = false { didSet { if inSidebar != oldValue { refreshPlace() } } }
     /// Quiet text at the trailing end: how many are in it.
     private let count = Label("", font: Tokens.Font.body(), color: Tokens.Color.textTertiary)
     let title: String
@@ -164,10 +163,9 @@ class ListItem: InteractiveView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    /// The type and the symbol for where it is: a page's, or the sidebar's at the size chosen for it.
-    func refreshSidebarSize() {
+    /// The type and the corners for where it is: a page's, or the sidebar's.
+    private func refreshPlace() {
         label.font = inSidebar ? Tokens.Font.sidebarRow() : Tokens.Font.row()
-        icon.image = Tokens.Symbol.image(symbol, size: inSidebar ? Tokens.Sidebar.scaled(Tokens.Symbol.row) : Tokens.Symbol.row)
         layer?.cornerRadius = inSidebar ? Tokens.Sidebar.rowRadius : Tokens.Radius.row
         needsLayout = true
         stateDidChange(animated: false)

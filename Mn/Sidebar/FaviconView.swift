@@ -174,7 +174,7 @@ final class FaviconView: NSView {
         path.addRect(reach)
         let round = developerBadge == nil ? Self.originalRadius(side: frame.width) + gap : frame.width / 2 + gap
         path.addRoundedRect(in: frame.insetBy(dx: -gap, dy: -gap), cornerWidth: round, cornerHeight: round)
-        let scale = window?.backingScaleFactor ?? 2
+        let scale = pixelScale
         badgeCut.frame = body.bounds
         badgeCut.path = path
         // Masked layers render offscreen at the mask's scale; at 1 the icon under the badge cut is half resolution on Retina.
@@ -231,7 +231,7 @@ final class FaviconView: NSView {
         guard let color = attentionColor, bounds.width > 0 else { return }
         let frame = Self.attentionFrame(side: bounds.width, overBadge: developerBadge != nil || originalIcon != nil)
         attentionDot.frame = frame
-        let scale = window?.backingScaleFactor ?? 2
+        let scale = pixelScale
         var resolved = color.cgColor
         effectiveAppearance.performAsCurrentDrawingAppearance { resolved = color.cgColor }
         if let last = renderedAttention, last.side == frame.width, last.scale == scale, last.color == resolved { return }
@@ -283,12 +283,17 @@ final class FaviconView: NSView {
         if developerBadge != nil || originalIcon != nil { needsLayout = true }
     }
 
+    /// The icon's square as the picture fills it, on whole pixels of the screen (`onWholePixels`): drawn at exactly
+    /// those (`render`), it's as sharp at any interface size as at 100%.
+    private var pictureSquare: NSRect { onWholePixels(bounds) }
+
     /// The ring an even gap out from the icon, clear of its corners, its dashes dividing the circle exactly.
     private func layoutAsleep() {
         let style = Self.asleepStyle
         let local = NSRect(origin: .zero, size: bounds.size)
-        let shrink = isUnloaded ? bounds.width * (1 - style.iconScale) / 2 : 0
-        imageLayer.frame = bounds.insetBy(dx: shrink, dy: shrink)
+        let square = pictureSquare
+        let shrink = isUnloaded ? square.width * (1 - style.iconScale) / 2 : 0
+        imageLayer.frame = square.insetBy(dx: shrink, dy: shrink)
         guard isUnloaded else { return }
         let ring = local.insetBy(dx: -style.gap - style.lineWidth / 2, dy: -style.gap - style.lineWidth / 2)
         let even = Self.evenDashes(circumference: .pi * ring.width, dash: style.dash, space: style.space)
@@ -303,7 +308,7 @@ final class FaviconView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if developerBadge != nil || originalIcon != nil { needsLayout = true }
-        imageLayer.contentsScale = window?.backingScaleFactor ?? 2
+        imageLayer.contentsScale = pixelScale
         if isLoading { startSpinning() }
     }
 
@@ -316,14 +321,15 @@ final class FaviconView: NSView {
             if fallback.contents == nil || lastGlobeDark != effectiveAppearance.isDark {
                 lastGlobeDark = effectiveAppearance.isDark
                 fallback.contents = Self.tinted(Self.globe, Tokens.Color.textTertiary, appearance: effectiveAppearance)
-                fallback.contentsScale = window?.backingScaleFactor ?? 2
+                fallback.contentsScale = pixelScale
             }
-            asleepRing.contentsScale = window?.backingScaleFactor ?? 2
+            asleepRing.contentsScale = pixelScale
             imageLayer.cornerRadius = isInk || isChosen ? 0 : Tokens.Radius.small - 1
-            let scale = window?.backingScaleFactor ?? 2
+            let scale = pixelScale
+            let side = pictureSquare.width
             // Drawn once at exactly the pixels it fills, with the best filtering, rather than scaled on the fly; again
             // only when the icon, its size or its ink changes.
-            let key = RenderKey(base: image.map(ObjectIdentifier.init), side: bounds.width,
+            let key = RenderKey(base: image.map(ObjectIdentifier.init), side: side,
                                 scale: scale, dark: effectiveAppearance.isDark, ink: isInk)
             if key != lastRender || renderedImage !== image {
                 // A site's icon swapping for another (a better one arriving, the page moving on) cross-fades; a
@@ -333,7 +339,7 @@ final class FaviconView: NSView {
                 renderedImage = image
                 let shown = isSymbol ? image.map { Self.tinted($0, Tokens.Color.textSecondary, appearance: effectiveAppearance) }
                     : isInk ? image.map { Self.inked($0, Tokens.Color.textPrimary, appearance: effectiveAppearance) } : image
-                imageLayer.contents = shown.flatMap { Self.render($0, side: bounds.width, scale: scale) }
+                imageLayer.contents = shown.flatMap { Self.render($0, side: side, scale: scale) }
                 if swaps {
                     let fade = CATransition()
                     fade.type = .fade

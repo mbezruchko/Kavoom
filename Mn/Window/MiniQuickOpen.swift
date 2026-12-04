@@ -97,8 +97,12 @@ final class MiniQuickOpen: NSWindowController, NSWindowDelegate {
         let screen = NSApp.keyWindow?.screen ?? NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
         let area = screen?.visibleFrame ?? NSRect(origin: .zero, size: Tokens.Metric.windowDefaultSize)
         let top = area.maxY - max(Tokens.Space.x12, floor(area.height * 0.18))
-        let size = Self.size
-        window.setFrame(NSRect(x: round(area.midX - size.width / 2), y: top + Self.barTop - size.height, width: size.width, height: size.height), display: false)
+        // At Settings › Appearance › Interface size, as the bar is in a browser window: the panel that much larger, its
+        // content in the bar's own points.
+        let scale = InterfaceScale.current
+        let size = NSSize(width: Self.size.width * scale, height: Self.size.height * scale)
+        window.setFrame(NSRect(x: round(area.midX - size.width / 2), y: top + Self.barTop * scale - size.height, width: size.width, height: size.height), display: false)
+        InterfaceScale.fit(content, scale: scale)
         let mode = Self.space.readableAppearance
         window.appearance = (mode == "light" ? NSAppearance.Name.aqua : mode == "dark" ? .darkAqua : nil).flatMap(NSAppearance.init(named:))
         bar.showsDesktop = true

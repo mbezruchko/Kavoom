@@ -1053,7 +1053,6 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     }
     private lazy var sidebarColumn = SettingsSidebarColumn(owner: self)
     private let sidebarSelection = SelectionCardView()
-    private var sidebarSizeToken: NSObjectProtocol?
     /// The wordmark and "Settings" at the top of the column, where History has its own.
     private let columnTitle = PageTitleView(String(localized: "Settings", comment: "Title of the Settings page, also its tab's name."))
     /// Over the chosen section: its name, and the search at the right, as History's header has them.
@@ -1136,6 +1135,8 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     /// Sites that always open in a space (#286).
     private let routesGroup = FormGroup()
     private let profilesGroup = FormGroup()
+    /// Each profile's Edit…, which its editor drops from.
+    private var profileEditButtons: [UUID: PillButton] = [:]
     private let appearanceGroup = FormGroup()
     private let miniGroup = FormGroup()
     /// Mn Mini's shortcut, as the menu has it now.
@@ -1215,7 +1216,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private let sleepAfter = DropdownButton()
     private let favoritesPerRow = DropdownButton()
     private let pageZoom = DropdownButton()
-    private let sidebarSize = DropdownButton()
+    private let interfaceSize = DropdownButton()
     private let darkPages = DropdownButton()
     private let pureBlackToggle = Toggle()
     private lazy var pureBlackRow: FormRow = {
@@ -1302,6 +1303,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private let sidebarRightToggle = Toggle()
     private let doubleClickTabToggle = Toggle()
     private var sideToken: NSObjectProtocol?
+    private var darkPagesToken: SignalToken?
     private let largeNamesToggle = Toggle()
     private let quitToggle = Toggle()
     private let scriptJavaScriptToggle = Toggle()
@@ -1382,7 +1384,8 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private var languages: [(id: String, name: String)] = []
     private let addSpaceButton = PillButton(title: String(localized: "New Space", comment: "Button beside Your Spaces in Settings › Spaces."))
     private let addRouteButton = PillButton(title: String(localized: "Add Site…", comment: "Button beside Sites in Spaces in Settings › Spaces: opens the sheet that sends a site to a space."))
-    private let addProfileButton = PillButton(title: String(localized: "New Profile…", comment: "Button beside Your Profiles in Settings › Profiles: opens the sheet that makes a profile."))
+    /// Makes a profile at once and opens its editor, as New Space does: it asks nothing first, so no ellipsis.
+    private let addProfileButton = PillButton(title: String(localized: "New Profile", comment: "Button beside Your Profiles in Settings › Profiles: makes a profile and opens its editor under its row."))
     private let getExtensionsButton = PillButton(title: String(localized: "Get Extensions", comment: "Button in Settings › Extensions: opens the Chrome Web Store."))
     private let loadUnpackedButton = PillButton(title: String(localized: "Install from Folder…", comment: "Button in Settings › Extensions: installs an extension from a folder on this Mac, one you're building or one that came with an app."))
     private var spaceRows: [SpaceSettingsRow] = []
@@ -1435,7 +1438,6 @@ final class SettingsView: NSView, NSTextFieldDelegate {
 
     isolated deinit {
         sideToken.map(NotificationCenter.default.removeObserver)
-        sidebarSizeToken.map(NotificationCenter.default.removeObserver)
     }
 
     override var isFlipped: Bool { true }
@@ -1674,23 +1676,12 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         sideToken = NotificationCenter.default.addObserver(forName: BrowserRootView.sidebarSideChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.sidebarRightToggle.isOn = BrowserRootView.sidebarOnRight }
         }
-        // As macOS's System Settings › Appearance › Sidebar icon size: three sizes, Medium as Mn has always been.
-        sidebarSize.options = Tokens.Sidebar.Size.allCases.map { size in
-            let title = switch size {
-            case .small: String(localized: "Small", comment: "A choice for “Sidebar size” in Settings › Appearance.")
-            case .medium: String(localized: "Medium", comment: "A choice for “Sidebar size” in Settings › Appearance: the usual size.")
-            case .large: String(localized: "Large", comment: "A choice for “Sidebar size” in Settings › Appearance.")
-            }
-            return DropdownButton.Option(title: title)
+        // And View › Dark Pages (⇧⌘D) turns dark pages on and off.
+        darkPagesToken = DarkPages.changed.observe { [weak self] in
+            guard let self else { return }
+            self.darkPages.selectedIndex = DarkPages.Mode.allCases.firstIndex(of: DarkPages.mode) ?? 0
+            self.refreshPureBlack()
         }
-        sidebarSize.onSelect = { index in Tokens.Sidebar.size = Tokens.Sidebar.Size.allCases[index] }
-        let sizeRow = FormRow(title: String(localized: "Sidebar size", comment: "A setting in Settings › Appearance: how large the sidebar's tabs, folders, space names, favorites and address are, as macOS's Sidebar icon size."),
-                              detail: String(localized: "The size of the tabs, folders, favorites and address. To make everything on your Mac larger, use Larger Text in System Settings › Displays.",
-                                             comment: "Explanation under “Sidebar size” in Settings › Appearance. Larger Text and System Settings › Displays are macOS's own names."),
-                              control: sidebarSize)
-        // 侧边栏 is what people type, though Mn says 边栏 (docs/i18n/glossary.md): found by it, never shown.
-        sizeRow.keywords = String(localized: "text size font bigger larger smaller scale zoom interface ui", comment: "Words that find the Sidebar size setting with Find a setting in Settings. Not shown.") + " 侧边栏"
-        appearanceGroup.add(sizeRow)
         largeNamesToggle.onChange = { on in SpaceHeaderView.isLarge = on }
         appearanceGroup.add(FormRow(title: String(localized: "Large space names", comment: "A setting in Settings › Appearance."),
                                     detail: String(localized: "Shows the space’s name large and light above its tabs. When off, it’s a plain heading.", comment: "Explanation under “Large space names” in Settings › Appearance."),
@@ -1702,6 +1693,16 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         appearanceGroup.add(FormRow(title: String(localized: "Favorites per row", comment: "A setting in Settings › Appearance: how many favorites' tiles sit side by side in the sidebar."),
                                     detail: String(localized: "Automatic fits fewer, larger ones in a narrow sidebar.", comment: "Explanation under “Favorites per row” in Settings › Appearance."),
                                     control: favoritesPerRow))
+        // All of Mn's own interface at once, pages aside (`InterfaceScale`), right above the zoom pages have of their own.
+        interfaceSize.options = InterfaceScale.steps.map { DropdownButton.Option(title: InterfaceScale.percent($0)) }
+        interfaceSize.onSelect = { index in InterfaceScale.current = InterfaceScale.steps[index] }
+        let sizeRow = FormRow(title: String(localized: "Interface size", comment: "A setting in Settings › Appearance: how large all of Kavoom's own interface is, like 110%: the sidebar, the bar above the page, menus, panels, Settings and History. Websites keep their own zoom."),
+                              detail: String(localized: "Makes the sidebar, the bar above the page, menus, panels, Settings and History larger or smaller together. Websites keep their own zoom.",
+                                             comment: "Explanation under “Interface size” in Settings › Appearance."),
+                              control: interfaceSize)
+        // 侧边栏 is what people type, though Mn says 边栏 (docs/i18n/glossary.md): found by it, never shown.
+        sizeRow.keywords = String(localized: "interface size ui scale zoom bigger larger smaller text font sidebar toolbar menus", comment: "Words that find the Interface size setting with Find a setting in Settings. Not shown.") + " 侧边栏"
+        appearanceGroup.add(sizeRow)
         // Default zoom for sites without their own, as in Chrome and Safari.
         pageZoom.options = ZoomLevels.steps.map { DropdownButton.Option(title: ZoomLevels.percent($0)) }
         pageZoom.onSelect = { index in ZoomLevels.defaultZoom = ZoomLevels.steps[index] }
@@ -1855,7 +1856,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         newSpacesGroup.add(ownProfileRow)
         addSpaceButton.onClick = { [weak self] _ in self?.addSpace() }
         addRouteButton.onClick = { [weak self] _ in if let self { SiteRouteSheet.add(in: self) } }
-        addProfileButton.onClick = { [weak self] _ in if let self { ProfileSheets.new(in: self) } }
+        addProfileButton.onClick = { [weak self] _ in self?.addProfile() }
         profilePicker.onSelect = { [weak self] index in self?.choseProfile(at: index) }
         refreshProfilePicker()
 
@@ -2358,15 +2359,6 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         sidebarSelection.refresh()
         items.forEach { $0.inSidebar = true; $0.isCompact = false }
         styleHeadings()
-        // Settings › Appearance › Sidebar size, chosen here: the sections take it with the sidebar's own rows.
-        sidebarSizeToken = NotificationCenter.default.addObserver(forName: Tokens.Sidebar.sizeChanged, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.items.forEach { $0.refreshSidebarSize() }
-                self.styleHeadings()
-                self.sidebarColumn.needsLayout = true
-            }
-        }
         needsLayout = true
         return sidebarColumn
     }
@@ -2687,6 +2679,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     /// always one profile.
     private func reloadProfiles() {
         profilesGroup.removeAllRows()
+        profileEditButtons = [:]
         let library = Library.shared
         for profile in library.profiles {
             var controls: [NSView] = []
@@ -2698,8 +2691,13 @@ final class SettingsView: NSView, NSTextFieldDelegate {
                 controls.append(delete)
                 trash = delete
             }
-            let edit = PillButton(title: String(localized: "Edit…", comment: "Button on a profile's row in Settings › Profiles: opens the sheet that renames it and changes its color."))
-            edit.onClick = { [weak self] _ in if let self { ProfileSheets.edit(profile.id, in: self) } }
+            let edit = PillButton(title: String(localized: "Edit…", comment: "Button on a profile's row in Settings › Profiles: opens its editor, which renames it and changes its color."))
+            // Its editor drops from the button, as a space's does in Settings › Spaces.
+            edit.onClick = { [weak self, weak edit] _ in
+                guard let self, let edit else { return }
+                ProfileEditorPanel.toggle(profile.id, below: edit, in: self)
+            }
+            profileEditButtons[profile.id] = edit
             edit.setAccessibilityLabel(String(localized: "Edit “\(profile.displayName)”", comment: "VoiceOver label of the Edit button on a profile's row in Settings › Profiles; the profile's name."))
             controls.append(edit)
             let stack = NSStackView(views: controls)
@@ -4221,7 +4219,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         archiveAfter.selectedIndex = TabArchive.After.allCases.firstIndex(of: TabArchive.after) ?? 0
         sleepAfter.selectedIndex = TabSleep.After.allCases.firstIndex(of: TabSleep.after) ?? 0
         favoritesPerRow.selectedIndex = FavoritesView.perRowChoices.firstIndex(of: FavoritesView.perRow) ?? 0
-        sidebarSize.selectedIndex = Tokens.Sidebar.Size.allCases.firstIndex(of: Tokens.Sidebar.size) ?? 1
+        interfaceSize.selectedIndex = InterfaceScale.steps.firstIndex(of: InterfaceScale.current) ?? InterfaceScale.steps.firstIndex(of: 1) ?? 0
         pageZoom.selectedIndex = ZoomLevels.steps.firstIndex { abs($0 - ZoomLevels.defaultZoom) < 0.001 } ?? ZoomLevels.steps.firstIndex(of: 1) ?? 0
         darkPages.selectedIndex = DarkPages.Mode.allCases.firstIndex(of: DarkPages.mode) ?? 0
         pureBlackToggle.isOn = DarkPages.pureBlack
@@ -4376,6 +4374,25 @@ final class SettingsView: NSView, NSTextFieldDelegate {
             if let madeProfile, SpaceEditorPanel.current?.spaceID == made.id { SpaceEditorPanel.current?.follow(madeProfile: madeProfile) }
         }
     }
+
+    /// Made at once, as New Space makes a space, and its editor opens under its row: to name it, choose its colors and
+    /// the extensions it starts with. Esc there before anything's changed takes it away again.
+    private func addProfile() {
+        let made = ProfileEditorPanel.makeProfile()
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let edit = self.profileEditButtons[made.id], edit.window != nil else { return }
+            edit.scrollToVisible(edit.bounds)
+            ProfileEditorPanel.toggle(made.id, below: edit, in: self, isNew: true)
+        }
+    }
+
+    #if DEBUG
+    /// For the debug bridge: a profile's Edit…, or with none New Profile, as a click on it.
+    func debugEditProfile(_ id: UUID?) {
+        guard let id else { addProfile(); return }
+        if let edit = profileEditButtons[id] { ProfileEditorPanel.toggle(id, below: edit, in: self) }
+    }
+    #endif
 
     // MARK: Privacy
 

@@ -111,7 +111,7 @@ enum DebugBridge {
 
     #if DEBUG
     /// mini [url], miniquick [text], miniquickenter, miniquickesc, minibar [text], miniext <url>, minisetting on|off,
-    /// minitype <text>, minimove, miniclose, minifind [text|close], minispace [name], minicopy, miniresize <w> <h>,
+    /// minitype <text>, minimove, miniclose, minifind [text|close], miniopenin [name], minicopy, miniresize <w> <h>,
     /// minimenu <char> [cmd|shift|ctrl|opt...], ministate <path> (JSON), minishot <path> (PNG; web content may be
     /// blank), miniclosebrowsers, minijs <script>, miniesc, miniquit, miniask notifications, minianswer
     /// allow|always|alternate|deny|notnow, minisave save|notnow, minieval <path> <script>, miniswipe <dx> [slow]
@@ -260,8 +260,8 @@ enum DebugBridge {
         case "minisetting": MiniWindowController.opensExternalLinks = arg == "on"
         case "minitype": mini?.debugEnter(arg)
         case "minimove": mini?.openInMn()
+        case "miniopenin": mini?.debugOpenIn(arg)
         case "mininote": mini?.debugLinksNote(arg)
-        case "minispace": mini?.debugSpace(arg)
         case "minicopy": mini?.copyPageURL(nil)
         case "minisite": mini?.showSiteControls()
         case "minifind": mini?.debugFind(arg)
@@ -1043,6 +1043,23 @@ enum DebugBridge {
             let card = controller.root.card, page = card.webView as? BrowserWebView
             debugLog("ntp shows=\(card.showsNewTabPage) web=\(card.webView != nil) owner=\(page?.owner?.displayTitle ?? "nil") url=\(page?.owner?.url?.absoluteString ?? "nil") selected=\(controller.selectedTab?.displayTitle ?? "nil") same=\(page?.owner === controller.selectedTab) \(card.debugNewTabState)")
         case "barframe": debugLog("barframe \(NSStringFromRect(controller.commandBar.debugPanelFrame)) overlay=\(NSStringFromRect(controller.root.overlay.bounds)) page=\(NSStringFromRect(controller.root.cardFrame))")
+        case "barmotion":
+            // barmotion [text]: types into the bar (opening it, as `commandbar` does), then logs its height as it's drawn
+            // every 120th of a second for 0.6s: the list growing or shrinking on its spring, step by step (ms:height).
+            if !controller.commandBar.isVisible { controller.commandBar.show(mode: .newTab) }
+            if !arg.isEmpty { controller.commandBar.debugType(arg) }
+            let bar = controller.commandBar, start = CACurrentMediaTime()
+            var heights: [String] = []
+            Timer.scheduledTimer(withTimeInterval: 1.0 / 120, repeats: true) { timer in
+                let done = MainActor.assumeIsolated {
+                    let t = CACurrentMediaTime() - start
+                    heights.append(String(format: "%.0f:%.1f", t * 1000, bar.debugDrawnSize.height))
+                    guard t > 0.6 else { return false }
+                    debugLog("barmotion frame=\(NSStringFromRect(bar.debugPanelFrame)) drawn \(heights.joined(separator: " "))")
+                    return true
+                }
+                if done { timer.invalidate() }
+            }
         case "permprompt":
             if arg == "app" {
                 Task { _ = await PermissionPrompt.ask(host: "meeting.tencent.com", what: "Calendar", symbol: "arrow.up.forward.app",
@@ -1293,14 +1310,29 @@ enum DebugBridge {
             let id = Library.shared.profiles.first { $0.name == arg }?.id ?? Profile.defaultID
             Library.shared.setProfile(id, forSpace: controller.tabManager.currentSpaceID)
         case "profilesheet":
-            // profilesheet new | edit <name> | delete <name>: the sheet, over this window.
+            // profilesheet new | edit <name>: Settings › Profiles' New Profile, or a profile's Edit…, as a click on it:
+            // its editor drops from the row's Edit… (Settings must be on Profiles: settingspane profiles). profilesheet
+            // delete <name>: the sheet that deletes it, over this window. In the editor that's up: profilesheet custom
+            // (the Custom swatch, as a click), name <text> (typed), picture <path> (that file, as if chosen),
+            // nopicture, start <n> (a new profile's Extensions choice, 0 for Start Empty), close (as Return or a click
+            // outside), cancel (as Esc).
             guard let host = controller.window?.contentView else { break }
             let f = arg.split(separator: " ", maxSplits: 1).map(String.init)
-            let named = Library.shared.profiles.first { $0.displayName == (f.count > 1 ? f[1] : "") }
+            let rest = f.count > 1 ? f[1] : ""
+            let named = Library.shared.profiles.first { $0.displayName == rest }
+            let editor = ProfileEditorPanel.current
             switch f.first {
-            case "new": ProfileSheets.new(in: host)
-            case "edit": if let named { ProfileSheets.edit(named.id, in: host) }
+            case "new", "edit":
+                guard let settings = controller.settingsView else { debugLog("profilesheet: open Settings › Profiles first"); break }
+                if f.first == "new" { settings.debugEditProfile(nil) } else if let named { settings.debugEditProfile(named.id) }
             case "delete": if let named { ProfileSheets.confirmDelete(named.id, in: host) }
+            case "custom": editor?.debugToggleCustom()
+            case "name": editor?.debugType(rest)
+            case "picture": if !rest.isEmpty { editor?.debugUsePicture(URL(fileURLWithPath: rest)) }
+            case "nopicture": editor?.debugRemovePicture()
+            case "start": editor?.debugStart(Int(rest) ?? 0)
+            case "close": editor?.close()
+            case "cancel": editor?.cancel()
             default: break
             }
         case "formsheet":
@@ -1408,6 +1440,25 @@ enum DebugBridge {
         case "hover": controller.debugHover(index: Int(arg) ?? 0)
         case "desk": controller.toggleDeskView(nil)
         case "deskkey": controller.desk.debugKey(arg)
+        case "deskmotion":
+            // deskmotion [text|-]: searches the open Desk for text ("-" clears it), then logs the first card's frame as it's
+            // drawn every 120th of a second for 0.6s: the cards reflowing on their spring, step by step (ms:x,y,w×h).
+            controller.desk.debugKey(arg.isEmpty ? "-" : arg)
+            let desk = controller.desk, start = CACurrentMediaTime()
+            var frames: [String] = []
+            Timer.scheduledTimer(withTimeInterval: 1.0 / 120, repeats: true) { timer in
+                let done = MainActor.assumeIsolated {
+                    let t = CACurrentMediaTime() - start
+                    if let card = desk.debugFirstCard {
+                        let f = card.drawn
+                        frames.append(String(format: "%.0f:%.1f,%.1f,%.1f×%.1f", t * 1000, f.minX, f.minY, f.width, f.height))
+                    }
+                    guard t > 0.6 else { return false }
+                    debugLog("deskmotion laid=\(desk.debugFirstCard.map { NSStringFromRect($0.laid) } ?? "none") drawn \(frames.joined(separator: " "))")
+                    return true
+                }
+                if done { timer.invalidate() }
+            }
         case "private": WindowManager.shared.newWindow(url: URL(string: arg), showCommandBar: false, isPrivate: true)
         case "pageshot": if let webView = controller.selectedWebView { PageScreenshot.debugCapture(webView, to: URL(fileURLWithPath: arg)) }
         case "reader": controller.toggleReader()
@@ -2399,6 +2450,42 @@ enum DebugBridge {
             }
             switchLogTimer = timer
             RunLoop.main.add(timer, forMode: .common)
+        case "coverlog":
+            // coverlog <path> [ms]: per frame (default 3000 ms), Settings' or History's card over the pages as it shows:
+            // its frame and strength, the room it leaves the slid-out sidebar, where what's on it starts and how strongly
+            // it shows, and where the sidebar's edge shows. As the sidebar comes or goes, and as they open and close,
+            // nothing on the card should move by more than a step of a slide between frames. To slow it down, launch with
+            // MN_SLOW_ANIMATIONS rather than slowmo: the card's frames and the room follow the clock (`FrameTween`), as
+            // does its fade's end, and slowmo slows only what the render server animates, the sidebar and the fades.
+            let f = arg.split(separator: " ").map(String.init)
+            guard let path = f.first else { break }
+            let root = controller.root, start = CACurrentMediaTime(), length = (f.count > 1 ? Double(f[1]) : nil) ?? 3000
+            var lines: [String] = []
+            coverLogTimer?.invalidate()
+            let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { _ in
+                MainActor.assumeIsolated {
+                    let ms = (CACurrentMediaTime() - start) * 1000
+                    let card = root.settingsCard, cover: NSView? = card.cover
+                    let shown: CALayer? = card.layer?.presentation() ?? card.layer
+                    let frame: NSRect = shown?.frame ?? card.frame
+                    let room: BrowserRootView.CoverRoom = (cover as? CoverContent)?.sideInsets ?? (0, 0)
+                    let strength = Double(shown?.opacity ?? 1)
+                    let content = Double((cover?.layer?.presentation() ?? cover?.layer)?.opacity ?? 0)
+                    let sidebarLayer: CALayer? = root.sidebarContainer.layer?.presentation() ?? root.sidebarContainer.layer
+                    let side: NSRect = sidebarLayer?.frame ?? root.sidebarContainer.frame
+                    let what = card.isHidden ? "none" : cover is HistoryView ? "history" : cover is SettingsView ? "settings" : "other"
+                    let line = String(format: "%7.1f %@ card x=%.1f y=%.1f w=%.1f a=%.2f room=%.0f/%.0f content x=%.1f-%.1f a=%.2f sidebar x=%.1f-%.1f",
+                                      ms, what, frame.minX, frame.minY, frame.width, strength, room.leading, room.trailing,
+                                      frame.minX + room.leading, frame.maxX - room.trailing, content, side.minX, side.maxX)
+                    lines.append(line)
+                    guard ms >= length else { return }
+                    coverLogTimer?.invalidate()
+                    coverLogTimer = nil
+                    try? lines.joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
+                }
+            }
+            coverLogTimer = timer
+            RunLoop.main.add(timer, forMode: .common)
         case "titlelog":
             // titlelog <path> [ms]: per frame (default 3000 ms), each name the sidebar's top row draws and how strongly:
             // through switches cut short never more than two space names, and once they're home the space's own alone.
@@ -2718,14 +2805,14 @@ enum DebugBridge {
             view.cacheDisplay(in: view.bounds, to: rep)
             try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: arg))
         case "passwordsshow":
-            (PasswordsWindowController.shared?.window?.contentView as? PasswordsView)?.debugShow(arg)
+            PasswordsWindowController.shared?.passwordsView?.debugShow(arg)
         case "passwordswindow":
             // Unlocks without Touch ID and lets the window be captured, for checking it by script. Only on a test
             // vault (MN_TEST_VAULT): never the person's own passwords.
             guard PasswordStore.isTestVault else { debugLog("passwordswindow refused: not a test vault"); break }
             PasswordAuthentication.unlockForTesting()
             PasswordsWindowController.show()
-            (PasswordsWindowController.shared?.window?.contentView as? PasswordsView)?.debugShow("open")
+            PasswordsWindowController.shared?.passwordsView?.debugShow("open")
         // pbsave / pblen / pbrestore: keeps what's on the clipboard, logs how long its text is now, puts it back.
         case "pbsave": DebugKeyWindow.savedClipboard = NSPasteboard.general.pasteboardItems?.map { item in
                 item.types.reduce(into: [NSPasteboard.PasteboardType: Data]()) { $0[$1] = item.data(forType: $1) }
@@ -2947,7 +3034,22 @@ enum DebugBridge {
             let engine = Library.shared.searchEngine
             debugLog("engine \(engine.rawValue) \(engine.name) \(engine.searchURL("mn test").absoluteString) home=\(engine.homeURL.absoluteString) offered=\(ExtensionSearchProvider.available.map(\.name)) before=\(ExtensionSearchProvider.previousEngine.rawValue)")
         case "largenames": SpaceHeaderView.isLarge = arg != "off"
-        case "sidebarsize": if let size = Tokens.Sidebar.Size(rawValue: arg) { Tokens.Sidebar.size = size }
+        // interfacesize <percent>: Settings › Appearance › Interface size, as chosen there (80, 90, 100, 110, 125, 150).
+        case "interfacesize": if let percent = Double(arg) { InterfaceScale.current = CGFloat(percent) / 100 }
+        case "interfacesizeinfo":
+            // The size, the window's content at it, the traffic lights, and each view holding web content at the
+            // screen's own points: its scale, its bounds, whether its (0, 0) is on a whole pixel, and its pages' zoom.
+            guard let window = controller.window, let content = window.contentView else { break }
+            let backing = window.backingScaleFactor
+            let close = window.standardWindowButton(.closeButton).map { NSStringFromRect($0.convert($0.bounds, to: nil)) } ?? "-"
+            var lines = ["interface \(InterfaceScale.current) content frame=\(NSStringFromRect(content.frame)) bounds=\(NSStringFromRect(content.bounds)) minSize=\(NSStringFromSize(window.minSize)) close=\(close) lightsWidth=\((window as? BrowserWindow)?.trafficLightsWidth ?? 0)"]
+            for case let host as ActualSizeView in content.descendants where !host.isHiddenOrHasHiddenAncestor {
+                let zero = host.convert(NSPoint.zero, to: nil)
+                let onPixel = abs(zero.x * backing - (zero.x * backing).rounded()) < 0.01 && abs(zero.y * backing - (zero.y * backing).rounded()) < 0.01
+                let pages = host.subviews.compactMap { $0 as? WKWebView }.map { "web=\(NSStringFromRect($0.frame)) zoom=\($0.pageZoom)" }
+                lines.append("  \(type(of: host)) undone=\(host.undoneScale) frame=\(NSStringFromRect(host.frame)) bounds=\(NSStringFromRect(host.bounds)) zeroOnPixel=\(onPixel) \(pages.joined(separator: " "))")
+            }
+            debugLog(lines.joined(separator: "\n"))
         case "newtabplace": if let place = TabManager.NewTabPlace(rawValue: arg) { TabManager.newTabPlace = place }
         case "sitepanel": SitePanel.toggle(in: controller, from: controller.sidebar.address)
         // sitepanelrow <index> <row title>: picks that choice in the open panel's This Site row.
@@ -3660,6 +3762,10 @@ enum DebugBridge {
                 _ = menu.handleKey(enter)
             }
         case "pullshow": (controller.selectedWebView as? BrowserWebView)?.pullToRefresh.debugShow(CGFloat(Double(arg) ?? 0))
+        case "pullstep":
+            // pullstep <points> | off: the fingers held that far past the front page's top, as a pull shows it (armed,
+            // with its last tick and a tap, from PullMark.reach); off lets go there, reloading if armed.
+            (controller.selectedWebView as? BrowserWebView)?.pullToRefresh.debugPull(Double(arg).map { CGFloat($0) })
         case "haptic":
             // haptic <id>: keeps that waveform for the app's taps from now on, and plays it in 2 s (a finger on the pad).
             if let id = Int32(arg) { Haptics.actuation = id }
@@ -3817,6 +3923,7 @@ enum DebugBridge {
     /// `aichat framelog`'s.
     private static var chatFrameTimer: Timer?
     private static var switchLogTimer: Timer?
+    private static var coverLogTimer: Timer?
     private static var titleLogTimer: Timer?
 
     @available(macOS 15.4, *)

@@ -43,10 +43,11 @@ extension BrowserWindowController {
         showBarAddress(of: selectedTab)
         paintTopBar()
         CATransaction.flush()
-        root.showSettings(view, animated: true)
         // Their sections are in the sidebar, which keeps its own ways: hidden, it slides out over the page, as it does
-        // for the space panel, and stays out while they show (`keepsRevealed`), tucking away once they close.
+        // for the space panel, and stays out while they show (`keepsRevealed`), tucking away once they close. Out before
+        // they're put on their card, so they're laid out once, beside it, rather than under it and then beside it.
         if !root.sidebarVisible && !root.isSidebarFloatingVisible { root.reveal(true) }
+        root.showSettings(view, animated: true)
         window?.makeFirstResponder(view)
         // Esc closes them wherever the keyboard is, not only from Settings themselves: a change of layout made in
         // them (the address moved above the page) can leave it with the window. What has a use for Esc of its own

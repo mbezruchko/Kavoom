@@ -197,7 +197,7 @@ final class SidebarContainer: NSView {
             placeGradient()
             grainLayer.frame = sidebar.bounds
             // The same fine noise as the window: drawn at the screen's resolution, not doubled up.
-            let scale = self.window?.backingScaleFactor ?? 2
+            let scale = self.pixelScale
             backdrop?.contentsScale = scale
             grainLayer.contentsScale = scale
         }
@@ -273,7 +273,8 @@ final class ResizeHandle: NSView {
     var onDrag: ((CGFloat) -> Void)?
     var onEnd: (() -> Void)?
     var onDoubleClick: (() -> Void)?
-    /// Drags up and down (reporting y in window coordinates) instead of sideways.
+    /// Drags up and down (reporting y in window coordinates) instead of sideways. Sideways it reports x in window
+    /// coordinates too.
     var isVertical = false { didSet { window?.invalidateCursorRects(for: self) } }
     private var startX: CGFloat = 0
 
@@ -382,6 +383,79 @@ final class BrowserRootView: SpaceFrameView {
     private var settingsShowing = 0
     /// Where it goes: the page area, up to the bar's top when there's a bar.
     private var settingsFrame: NSRect { showsTopBar ? Self.joined(pageAreaFrame, barTop: topBarFrame.minY) : pageAreaFrame }
+    /// On its way out: the card fades where it was, what's on it laid out as it was. Laid out again meanwhile, it jumped
+    /// as it went: aside, into the room the slid-out sidebar tucking away with it had taken, or up over the bar for the
+    /// split of the tab that came forward (⌘T, ⌘W, a page opened from it). Only the pages' slide still carrying it moves
+    /// it on (`coverLeavesWithSlide`).
+    private var settingsCardLeaves = false
+    /// Settings or History on the card, and staying.
+    private var coverShows: Bool { !settingsCard.isHidden && !settingsCardLeaves }
+    /// Going while the pages' slide carries the card on, closed as the sidebar docks from out over it (⌘S, then Esc or
+    /// a page opened): its frame keeps moving with the pages, so what's on it keeps beside the sidebar's edge with the
+    /// room's glide. With the room held, it rode off with the card's edge, by as much as the sidebar's width.
+    private var coverLeavesWithSlide: Bool {
+        settingsCardLeaves && coverRoomGlide?.tween === cardTween && cardTween?.target(of: settingsCard) != nil
+    }
+    private var coverContent: CoverContent? { settingsCard.cover as? CoverContent }
+
+    /// How much of the card the sidebar slid out over it covers, at either side: what's on it is laid out in the rest.
+    typealias CoverRoom = (leading: CGFloat, trailing: CGFloat)
+
+    /// The room the card at `card` leaves the sidebar slid out over it at `sidebar`; docked or out of sight (nil), none.
+    static func coverRoom(card: NSRect, sidebar: NSRect?, onRight: Bool) -> CoverRoom {
+        guard let sidebar else { return (0, 0) }
+        return onRight ? (0, max(0, card.maxX - sidebar.minX)) : (max(0, sidebar.maxX - card.minX), 0)
+    }
+
+    /// `share` of the way from one room to another, in whole points.
+    static func coverRoom(_ from: CoverRoom, _ to: CoverRoom, at share: CGFloat) -> CoverRoom {
+        (round(from.leading + (to.leading - from.leading) * share), round(from.trailing + (to.trailing - from.trailing) * share))
+    }
+
+    /// The room changing with a slide of the sidebar, from what it was to what it'll be, as far as `tween` has come: the
+    /// pages' slide as the sidebar docks from out over them, or one of its own as it comes out over the card or goes
+    /// back. What's on the card keeps beside the sidebar's edge the whole way; set at once, it jumped aside as the slide
+    /// started and the sidebar caught up with it after.
+    private(set) var coverRoomGlide: (from: CoverRoom, to: CoverRoom, tween: FrameTween)?
+
+    /// The room as things stand, the sidebar where it's going.
+    private var coverRoomAtRest: CoverRoom {
+        Self.coverRoom(card: settingsFrame, sidebar: isSidebarFloatingVisible ? sidebarFrame : nil, onRight: sidebarOnRight)
+    }
+
+    /// The room now: as far as a glide has come, or at rest.
+    private var coverRoomNow: CoverRoom {
+        guard let glide = coverRoomGlide, glide.tween.isRunning else { return coverRoomAtRest }
+        return Self.coverRoom(glide.from, glide.to, at: glide.tween.fraction)
+    }
+
+    /// What's on the card laid out in the room it has now, on each step of a glide: staying, or going on the pages' slide.
+    private func placeCoverRoom() {
+        guard coverShows || coverLeavesWithSlide else { return }
+        coverContent?.sideInsets = coverRoomNow
+    }
+
+    /// What's on the card moves aside for the sidebar sliding out over it, or back as it goes, from `before`, in step
+    /// with the sidebar's slide (`duration` on `timing`); with no slide (Reduce Motion, ⌘T), at once.
+    private func glideCoverRoom(from before: CoverRoom, duration: TimeInterval, timing: CAMediaTimingFunction) {
+        dropCoverRoomGlide()
+        needsLayout = true
+        guard duration > 0, window != nil else { return }
+        let tween = FrameTween(moves: [], duration: duration, timing: timing)
+        coverRoomGlide = (before, coverRoomAtRest, tween)
+        tween.onStep = { [weak self] in self?.placeCoverRoom() }
+        tween.start(on: self) { [weak self] in
+            guard let self, self.coverRoomGlide?.tween === tween else { return }
+            self.coverRoomGlide = nil
+            self.needsLayout = true
+        }
+    }
+
+    /// The room's glide ends; a slide of the pages it rode on goes on without it.
+    private func dropCoverRoomGlide() {
+        if let tween = coverRoomGlide?.tween, tween !== cardTween { tween.stop() }
+        coverRoomGlide = nil
+    }
 
     /// Shows `view` on the Settings card, or takes the card away. It changes as the page does when you switch spaces
     /// (`PageCardView.slideSpaces`), in depth, with only what's on top moving and never past its place: going in, the
@@ -396,6 +470,10 @@ final class BrowserRootView: SpaceFrameView {
         settingsShowing += 1
         let showing = settingsShowing
         let entering = view != nil
+        // Going, it stays as it is, the room it leaves the sidebar where it had got to (`settingsCardLeaves`); carried on
+        // by the pages' slide, the room keeps gliding with it (`coverLeavesWithSlide`).
+        settingsCardLeaves = !entering
+        if !entering, coverRoomGlide?.tween !== cardTween { dropCoverRoomGlide() }
         // Settings taking History's place on it, or History Settings': the card is there already, and only what's on it
         // changes.
         let swapping = entering && !settingsCard.isHidden && settingsCard.cover != nil && settingsCard.cover !== view
@@ -422,6 +500,7 @@ final class BrowserRootView: SpaceFrameView {
             if !entering {
                 self.settingsCard.isHidden = true
                 self.settingsCard.cover = nil
+                self.settingsCardLeaves = false
             }
             completion?()
         }
@@ -479,7 +558,7 @@ final class BrowserRootView: SpaceFrameView {
     /// Docking from floating out, until the page has slid out from under it (`setSidebarVisible`).
     private var arrivesDocked = false
     /// The pages' frames moving with the sidebar as it slides; layout leaves them to it meanwhile.
-    private var cardTween: FrameTween?
+    private(set) var cardTween: FrameTween?
     /// The cards beside the first, there only in split view.
     private var extraCards: [PageCardView] { [secondCard, thirdCard, fourthCard] }
     /// The strips between panes you drag to resize them: the line between the columns, and between the rows.
@@ -960,9 +1039,10 @@ final class BrowserRootView: SpaceFrameView {
         addSubview(topBar)
 
         // Never so narrow (or short) that a pane's header loses its buttons: a share of the window, and points too.
-        columnHandle.onDrag = { [weak self] x in
+        columnHandle.onDrag = { [weak self] windowX in
             guard let self, var shape = self.tiles else { return }
             let area = self.cardFrame
+            let x = self.convert(NSPoint(x: windowX, y: 0), from: nil).x
             shape.column = TileShape.clamped((x - area.minX) / area.width, length: area.width, minimum: Self.minimumPaneWidth)
             self.tiles = shape
             self.layoutSubtreeIfNeeded()
@@ -1001,9 +1081,10 @@ final class BrowserRootView: SpaceFrameView {
         chatResizeHandle.isHidden = true
         addSubview(chatResizeHandle)
         chatResizeHandle.onBegin = { [weak self] in self?.isDraggingChatEdge = true }
-        chatResizeHandle.onDrag = { [weak self] x in
+        chatResizeHandle.onDrag = { [weak self] windowX in
             guard let self, self.showsChatPanel else { return }
             let area = self.pageAreaFrame
+            let x = self.convert(NSPoint(x: windowX, y: 0), from: nil).x
             // From the page area's far edge to the pointer, less half the gap the handle sits in.
             let reach = self.sidebarOnRight ? x - area.minX - self.paneGap / 2 : area.maxX - x - self.paneGap / 2
             let width = Tokens.Space.snap(min(max(reach, Tokens.Metric.chatPanelMinWidth), Tokens.Metric.chatPanelMaxWidth))
@@ -1055,8 +1136,10 @@ final class BrowserRootView: SpaceFrameView {
             self.isDraggingSidebarEdge = true
             self.isDraggingFloatingEdge = self.isSidebarFloatingVisible
         }
-        resizeHandle.onDrag = { [weak self] point in
+        resizeHandle.onDrag = { [weak self] windowX in
             guard let self else { return }
+            // The window's x in this view's points: the interface size (`InterfaceScale`) makes them differ.
+            let point = self.convert(NSPoint(x: windowX, y: 0), from: nil).x
             let x = Self.reach(of: point, in: self.bounds, onRight: self.sidebarOnRight)
             // Slid out over the page, its edge follows the pointer as the docked one's does, between its narrowest and
             // widest; the page beside it stays where it is.
@@ -1285,8 +1368,8 @@ final class BrowserRootView: SpaceFrameView {
 
     /// The page area as a whole, before a side panel takes its share.
     private var pageAreaFrame: NSRect {
-        Self.pageArea(in: bounds, sidebarVisible: sidebarVisible, sidebarWidth: sidebarWidth, edgeToEdge: isEdgeToEdge,
-                      borderless: Self.isBorderless, topBar: showsTopBar, barInset: topBarInset, onRight: sidebarOnRight)
+        onPixelEdges(Self.pageArea(in: bounds, sidebarVisible: sidebarVisible, sidebarWidth: sidebarWidth, edgeToEdge: isEdgeToEdge,
+                                   borderless: Self.isBorderless, topBar: showsTopBar, barInset: topBarInset, onRight: sidebarOnRight))
     }
 
     /// Where the pages go. With the bar above the page, they start under it: framed, the bar stands in for the gap
@@ -1401,7 +1484,7 @@ final class BrowserRootView: SpaceFrameView {
     /// the bar's top.
     private func cardViewFrame(_ pane: NSRect, at index: Int) -> NSRect {
         guard joinsBar(index) else { return pane }
-        return Self.joined(pane, barTop: topBarFrame.minY)
+        return onPixelEdges(Self.joined(pane, barTop: topBarFrame.minY))
     }
 
     /// `pane` reaching up to `barTop`, the top of the bar it's one card with.
@@ -1448,25 +1531,23 @@ final class BrowserRootView: SpaceFrameView {
             paneCards[zoomed].frame = zoomFrame
             zoomScrim.frame = cardFrame
         }
-        if !settingsCard.isHidden {
+        // Going, the card is left as it was, or to the pages' slide carrying it (`settingsCardLeaves`).
+        if coverShows {
             settingsCard.isEdgeToEdge = isEdgeToEdge
             squareCorners(of: settingsCard)
             settingsCard.isAttached = sidebarVisible && Self.isBorderless
             let frame = settingsFrame
-            settingsCard.frame = frame
+            // Moving with the pages as the docked sidebar comes or goes, it's left to their slide (`setSidebarVisible`):
+            // put in its place by a layout partway, as a tab opened or closed then brings, it jumped there.
+            if cardTween?.target(of: settingsCard) == nil { settingsCard.frame = frame }
             settingsCard.band = settingsCoversBar ? 0 : frame.height - pageAreaFrame.height
             let above = settingsCoversBar
             if let card = subviews.firstIndex(of: settingsCard), let bar = subviews.firstIndex(of: topBar), (card > bar) != above {
                 addSubview(settingsCard, positioned: above ? .above : .below, relativeTo: topBar)
             }
             // Out over the page, the sidebar holds Settings' sections the whole time they show: what they open is laid
-            // out in the room beside it rather than under it.
-            var beside = (leading: CGFloat(0), trailing: CGFloat(0))
-            if isSidebarFloatingVisible {
-                let sidebar = sidebarFrame
-                if sidebarOnRight { beside.trailing = max(0, frame.maxX - sidebar.minX) } else { beside.leading = max(0, sidebar.maxX - frame.minX) }
-            }
-            (settingsCard.cover as? CoverContent)?.sideInsets = beside
+            // out in the room beside it rather than under it, as far as a slide of the sidebar has come.
+            coverContent?.sideInsets = coverRoomNow
         }
         // Shaped like a page pane: all four corners at its radius.
         let panelRadius = isEdgeToEdge ? 0 : sidebarVisible && Self.isBorderless ? PageCardView.attachedRadius(in: window) : Tokens.Radius.card
@@ -2123,6 +2204,10 @@ final class BrowserRootView: SpaceFrameView {
         let oldBar = topBar.frame, oldControls = topBar.controlPositions
         topBarSlides += 1
         let slide = topBarSlides
+        // Settings over the pages, where they are now and the room they leave the sidebar out over them: they move on
+        // from there with the pages.
+        dropCoverRoomGlide()
+        let coverFrom = coverShows ? (frame: settingsCard.frame, room: coverContent?.sideInsets ?? (0, 0)) : nil
         sidebarVisible = visible
         sidebarRevealed = false
         watchPointer(false)
@@ -2166,7 +2251,7 @@ final class BrowserRootView: SpaceFrameView {
         onSlide?(duration, curve.timing)
         // Borderless: the corners square off as the page grows to the window's edges, and round again as it shrinks.
         // Beside the sidebar, borderless, the page rounds like the window's corner; floating, like a card.
-        for pageCard in paneCards {
+        for pageCard in paneCards + (coverFrom != nil ? [settingsCard] : []) {
             squareCorners(of: pageCard)
             pageCard.isAttached = visible && Self.isBorderless
             pageCard.setEdgeToEdge(isEdgeToEdge, duration: duration)
@@ -2178,10 +2263,22 @@ final class BrowserRootView: SpaceFrameView {
         // width on the way and keeps up with the sidebar instead of jumping when it lands.
         let frames = tileFrames
         cardTween?.stop()
-        let tween = FrameTween(moves: frames.indices.map { (paneCards[$0], paneCards[$0].frame, cardViewFrame(frames[$0], at: $0)) },
-                               duration: curve.duration * Tokens.Motion.debugSlowdown, timing: curve.timing)
+        var moves: [(NSView, NSRect, NSRect)] = frames.indices.map { (paneCards[$0], paneCards[$0].frame, cardViewFrame(frames[$0], at: $0)) }
+        // Settings' card over them moves with them, Settings laid out at each width on the way as a page is. Left to
+        // layout, it jumped to its new place whenever a layout came: partway, when a tab was opened or closed meanwhile,
+        // or as the slide ended.
+        if let coverFrom { moves.append((settingsCard, coverFrom.frame, settingsFrame)) }
+        let tween = FrameTween(moves: moves, duration: curve.duration * Tokens.Motion.debugSlowdown, timing: curve.timing)
         cardTween = tween
-        if Self.slideWaitsForPage, tiles == nil, card.showsPlainPage, let page = card.webView { tween.followsPage(of: card, page) }
+        if let coverFrom {
+            // Docked from out over them, what's on the card keeps to the sidebar's edge as it slides the little way to
+            // the window's, the card shrinking out from under it. The page under the card can't be seen: it moves on
+            // every frame with the card rather than waiting for its draws.
+            coverRoomGlide = (coverFrom.room, coverRoomAtRest, tween)
+            tween.onStep = { [weak self] in self?.placeCoverRoom() }
+        } else if Self.slideWaitsForPage, tiles == nil, card.showsPlainPage, let page = card.webView {
+            tween.followsPage(of: card, page)
+        }
         // The sidebar held under the page goes back above it only once the page has finished moving, which can
         // outlast the curve while WebKit catches up.
         tween.start(on: self) { [weak self] in
@@ -2227,6 +2324,8 @@ final class BrowserRootView: SpaceFrameView {
         let oldCards = paneCards.map(\.frame)
         let farPanel: NSView? = showsChatPanel ? chatPanel : showsSidePanel ? sidePanel : nil
         let oldFar = farPanel?.frame
+        // Settings over the pages, chosen there, cross with them rather than jumping to the other side ahead of them.
+        let oldCover = coverShows ? settingsCard.frame : nil
         let oldBar = topBar.frame, oldControls = topBar.controlPositions
         topBarSlides += 1
         let slide = topBarSlides
@@ -2247,14 +2346,17 @@ final class BrowserRootView: SpaceFrameView {
         }
         let cards = paneCards, frames = cards.map(\.frame)
         let farFrame = farPanel?.frame
+        let coverFrame = settingsCard.frame
         Tokens.Motion.withoutAnimation {
             for (card, old) in zip(cards, oldCards) where !card.isHidden && !old.isEmpty { card.frame = old }
             if let farPanel, let oldFar { farPanel.frame = oldFar }
+            if let oldCover { settingsCard.frame = oldCover }
         }
         Tokens.Motion.animate(curve, evenFromKeyboard: true, moves: true, {
             for (card, frame) in zip(cards, frames) where !card.isHidden { card.animator().frame = frame }
             // The panel on the far side crosses to the new far side with them.
             if let farPanel, let farFrame { farPanel.animator().frame = farFrame }
+            if oldCover != nil { self.settingsCard.animator().frame = coverFrame }
         }, completion: {
             if self.topBarSlideFrame != nil, self.topBarSlides == slide { self.topBarSlideFrame = nil }
             self.needsLayout = true
@@ -2464,6 +2566,9 @@ final class BrowserRootView: SpaceFrameView {
         #if DEBUG
         revealMeter.begin(show ? "out" : "in", in: self)
         #endif
+        // Settings make room beside it as it comes out over them, and take it back as it goes, from the room they have
+        // now (`glideCoverRoom`). Closing with them, it's theirs no more: they fade where they were.
+        let roomBefore = coverShows ? coverContent?.sideInsets : nil
         sidebarRevealed = show
         // Its edge can be dragged out there too, as the docked one's: the handle comes out and goes with it.
         placeResizeHandle()
@@ -2476,8 +2581,6 @@ final class BrowserRootView: SpaceFrameView {
         // Once its frame is where it's going: what it now covers under a pointer that hasn't moved goes dark, and what
         // it leaves lights up again.
         defer { if let pointer { refreshHoverUnderSidebar(at: convert(pointer, to: nil)) } }
-        // Settings make room beside it as it comes out over them, and take it back as it goes.
-        if !settingsCard.isHidden { needsLayout = true }
         // Frames are final at once; only the drawing slides, the card whole (its glass, color, shadow and rows) as one
         // layer, with nothing laid out on the way. The real traffic lights can't follow, so a picture of them rides
         // inside the sidebar until the slide ends.
@@ -2487,6 +2590,7 @@ final class BrowserRootView: SpaceFrameView {
                 Tokens.Motion.withoutAnimation { sidebarContainer.frame = target }
                 Self.crossfadeReveal(sidebarContainer, show: show, from: offset)
             }
+            if let roomBefore { glideCoverRoom(from: roomBefore, duration: 0, timing: curve.timing) }
             onSlide?(0, curve.timing)
             return
         }
@@ -2495,6 +2599,7 @@ final class BrowserRootView: SpaceFrameView {
             Tokens.Motion.withoutAnimation { sidebarContainer.frame = target }
             return Tokens.Motion.slide(sidebarContainer, fromOffsetX: offset, curve: curve)
         }
+        if let roomBefore { glideCoverRoom(from: roomBefore, duration: duration, timing: curve.timing) }
         onSlide?(duration, curve.timing)
     }
 
@@ -3001,7 +3106,7 @@ final class EmptySpaceMark: NSView {
 @MainActor
 final class FrameTween: NSObject {
     private let moves: [(view: NSView, from: NSRect, to: NSRect)]
-    private let duration: TimeInterval
+    let duration: TimeInterval
     private let curve: (x1: Double, y1: Double, x2: Double, y2: Double)
     private var startTime: CFTimeInterval?
     private var link: CADisplayLink?
@@ -3012,6 +3117,9 @@ final class FrameTween: NSObject {
     /// The card's next frame, waiting for its page to be drawn at that width, and since when.
     private var pending: (frame: NSRect, since: CFTimeInterval)?
     private var reachedEnd = false
+    /// How far along its curve the move has come, 0 to 1, as of its last step: for what changes with it without being
+    /// a frame (the room Settings leave the sidebar, `BrowserRootView.coverRoomGlide`).
+    private(set) var fraction: CGFloat = 0
     /// Cleared once the page misses `drawDeadline`: for the rest of the slide the card moves on every frame and the
     /// page catches up, as Chrome's does. A light page draws a width in about 9 ms; a heavy one (a long Wikipedia
     /// article) takes over 100, and waiting for it moved the card in a few big jumps.
@@ -3025,6 +3133,13 @@ final class FrameTween: NSObject {
     /// ahead with the card's edge and swinging back. Here the page gets each width first, inside the card as it is
     /// (from its leading edge, so what's drawn doesn't move), and the card follows once WebKit has drawn it.
     func followsPage(of card: PageCardView, _ view: WKWebView) { page = (card, view) }
+
+    /// Where it takes `view` while it runs; nil once it has stopped, or for a view it doesn't move. Layout leaves such a
+    /// view's frame to it.
+    func target(of view: NSView) -> NSRect? {
+        guard isRunning else { return nil }
+        return moves.first { $0.view === view }?.to
+    }
 
     init(moves: [(NSView, NSRect, NSRect)], duration: TimeInterval, timing: CAMediaTimingFunction) {
         self.moves = moves.map { (view: $0.0, from: $0.1, to: $0.2) }
@@ -3049,8 +3164,10 @@ final class FrameTween: NSObject {
         pending = nil
     }
 
-    @objc private func step(_ link: CADisplayLink) {
-        let now = CACurrentMediaTime()
+    @objc private func step(_ link: CADisplayLink) { step(at: CACurrentMediaTime()) }
+
+    /// One step, at `now`: the display link's on each frame, or one a test takes it to.
+    func step(at now: CFTimeInterval) {
         if startTime == nil { startTime = now }
         if page != nil, moves.count == 1 {
             if let pending {
@@ -3062,6 +3179,7 @@ final class FrameTween: NSObject {
             return
         }
         let time = elapsed(at: now)
+        fraction = CGFloat(progress(at: time))
         for move in moves { move.view.frame = frame(move, at: time) }
         onStep?()
         guard time >= 1 else { return }
@@ -3072,14 +3190,24 @@ final class FrameTween: NSObject {
 
     private func frame(_ move: (view: NSView, from: NSRect, to: NSRect), at time: Double) -> NSRect {
         let p = CGFloat(progress(at: time)), f = move.from, t = move.to
-        return NSRect(x: round(f.minX + (t.minX - f.minX) * p), y: round(f.minY + (t.minY - f.minY) * p),
-                      width: round(f.width + (t.width - f.width) * p), height: round(f.height + (t.height - f.height) * p))
+        // On whole points at 100%, as always; at another interface size a point isn't whole pixels (2.2 at 110%), and
+        // a frame rounded to points sat off the pixels the window's own layout puts it on: each step the page was
+        // sized twice, by the slide and by the layout, a fraction of a pixel apart, and laid out again for each.
+        let grid = abs((move.view.superview?.pointScale ?? 1) - 1) < 0.001 ? 1 : (move.view.superview?.pixelScale ?? 1)
+        // What doesn't move is left exactly as the layout has it (the page's height as the sidebar slides): rounded
+        // here, it came out a fraction of a pixel off the layout's and the page was sized back and forth every step.
+        func step(_ from: CGFloat, _ to: CGFloat) -> CGFloat {
+            if from == to { return grid == 1 ? from.rounded() : to }
+            return ((from + (to - from) * p) * grid).rounded() / grid
+        }
+        return NSRect(x: step(f.minX, t.minX), y: step(f.minY, t.minY), width: step(f.width, t.width), height: step(f.height, t.height))
     }
 
     /// The page's card toward where it should be now: at once, or once its page is drawn at that width.
     private func advancePage(at now: CFTimeInterval) {
         guard let page else { return }
         let time = elapsed(at: now)
+        fraction = CGFloat(progress(at: time))
         let target = frame(moves[0], at: time)
         if !followsDraws || abs(target.width - page.card.frame.width) < 0.5 {
             page.card.frame = target

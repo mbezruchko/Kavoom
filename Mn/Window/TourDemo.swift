@@ -166,7 +166,7 @@ final class TourDemo {
             label.fontSize = 13
             label.alignmentMode = .center
             label.foregroundColor = .white
-            label.contentsScale = view.window?.backingScaleFactor ?? 2
+            label.contentsScale = view.pixelScale
             let cap = CALayer()
             cap.frame = CGRect(x: 16, y: 18, width: 24, height: 22)
             cap.backgroundColor = NSColor(white: 0.1, alpha: 0.92).cgColor
@@ -224,7 +224,7 @@ final class TourDemo {
         let image = NSCursor.arrow.image
         let layer = CALayer()
         layer.contents = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
-        layer.contentsScale = view.window?.backingScaleFactor ?? 2
+        layer.contentsScale = view.pixelScale
         let hot = NSCursor.arrow.hotSpot
         layer.frame = CGRect(x: tip.x - hot.x, y: tip.y - hot.y, width: image.size.width, height: image.size.height)
         // Pressed, it shrinks toward its tip, as a finger presses the pad.

@@ -178,59 +178,28 @@ enum Tokens {
     /// role needs. Light structure, always visible: faint fills and 1px edges on the address and the favorites, a
     /// clear fill on the row you're on. One left edge runs down it: the traffic lights and every icon at 14pt, every
     /// title at 40pt.
+    ///
+    /// The whole interface, the sidebar with it, is drawn larger or smaller by Settings › Appearance › Interface
+    /// size (`InterfaceScale`): the sizes here are its 100%.
     enum Sidebar {
-        /// Settings › Appearance › Sidebar size (#183), as macOS's own Sidebar icon size: the rows' text, icons and
-        /// heights, the space's name, the favorites' tiles and the address, all together. Medium is the sizes written
-        /// here; the toolbar's buttons, the traffic lights and the gaps between things stay as they are.
-        enum Size: String, CaseIterable {
-            case small, medium, large
-            var scale: CGFloat {
-                switch self {
-                case .small: 0.9
-                case .medium: 1
-                case .large: 1.15
-                }
-            }
-        }
-
-        static var size: Size {
-            get { current }
-            set {
-                guard newValue != current else { return }
-                current = newValue
-                UserDefaults.standard.set(newValue.rawValue, forKey: "SidebarSize")
-                NotificationCenter.default.post(name: sizeChanged, object: nil)
-            }
-        }
-        /// Posted after `size` changes: the sidebar and the addresses set their rows again.
-        static let sizeChanged = Notification.Name("SidebarSizeChanged")
-        /// Read once: the sidebar asks for its sizes on every layout.
-        private static var current: Size = UserDefaults.standard.string(forKey: "SidebarSize").flatMap(Size.init(rawValue:)) ?? .medium
-
-        /// A Medium size at the size chosen, in whole points.
-        static func scaled(_ value: CGFloat, for size: Size? = nil) -> CGFloat { (value * (size ?? current).scale).rounded() }
-        /// The same for a height or an icon, in even points, so what's centered in it lands on whole points.
-        static func scaledEven(_ value: CGFloat, for size: Size? = nil) -> CGFloat { (value * (size ?? current).scale / 2).rounded() * 2 }
-
         /// From the sidebar's edges to its rows, favorites and address.
         static let edge: CGFloat = 6
         /// The icon column (12), from the sidebar's leading edge.
         static var iconColumn: CGFloat { edge + rowInset }
         /// A row's title (tabs, pinned pages, folders, New Tab): a page's row title (`TypeSize.row`).
-        static var rowText: CGFloat { scaled(TypeSize.row) }
+        static let rowText: CGFloat = TypeSize.row
         /// The address's host, and what you type over it: a field's text, a size under a row's.
-        static var addressText: CGFloat { scaled(TypeSize.body) }
+        static let addressText: CGFloat = TypeSize.body
         /// A section's label ("Personal", "Tabs", Clear): small, medium, muted.
-        static var labelText: CGFloat { scaled(TypeSize.small) }
+        static let labelText: CGFloat = TypeSize.small
         /// A row, and the gap between two: rows sit 42pt apart, a little roomier than a page's list
         /// (`Metric.rowHeight`), as Dia sets its tabs, so a row and the card of the tab you're on breathe.
-        static var rowHeight: CGFloat { scaledEven(38) }
+        static let rowHeight: CGFloat = 38
         static let rowGap: CGFloat = 4
         /// A row's favicon, or the symbol in its place.
-        static var favicon: CGFloat { scaledEven(18) }
-        static func favicon(for size: Size) -> CGFloat { scaledEven(18, for: size) }
+        static let favicon: CGFloat = 18
         /// Minimum title width in a split row; narrower shows only the icon.
-        static func splitTitleMin(for size: Size? = nil) -> CGFloat { scaled(20, for: size) }
+        static let splitTitleMin: CGFloat = 20
         /// From a row's edge to its icon, and from the icon to its title's first letter.
         static let rowInset: CGFloat = 8
         static let iconGap: CGFloat = Space.x2
@@ -247,10 +216,10 @@ enum Tokens {
         /// between a folder's row and an area that opens right under it, inside it.
         static let areaGap: CGFloat = Space.x1
         /// A row's own small buttons (a tab's close and mute): a 20pt target, an 11pt glyph.
-        static var rowButton: CGFloat { scaledEven(20) }
-        static var rowGlyph: CGFloat { scaled(11) }
+        static let rowButton: CGFloat = 20
+        static let rowGlyph: CGFloat = 11
         /// Developer Mode's mark on a tab's icon (#141): a round chip on the icon's bottom-trailing corner, its side a
-        /// share of the icon's (so it scales with every sidebar size and a favorite's larger icon), reaching
+        /// share of the icon's (so it scales with a favorite's larger icon), reaching
         /// `developerBadgeOverhang` of its side past the icon's corner, with the mode's hammer knocked out of it at
         /// `developerGlyphShare` of the chip. The icon (and its ring, its loader) is cut away round it by
         /// `developerBadgeGap`, so the chip stands clear on any ground.
@@ -259,10 +228,10 @@ enum Tokens {
         static let developerGlyphShare: CGFloat = 0.72
         static let developerBadgeGap: CGFloat = 1
         /// A section label's slot, the label low in it.
-        static var labelHeight: CGFloat { scaledEven(24) }
+        static let labelHeight: CGFloat = 24
         /// The space's name over its pinned tabs: larger and light, the one heading in the sidebar, with room above it.
-        static var spaceNameText: CGFloat { scaled(26) }
-        static var spaceNameHeight: CGFloat { scaledEven(36) }
+        static let spaceNameText: CGFloat = 26
+        static let spaceNameHeight: CGFloat = 36
         /// Tracking for the space's name, in points: display type sits tighter.
         /// The name's first letter's side bearing at that size, so its ink lands on the icon column.
         static let spaceNameBearing: CGFloat = 1
@@ -273,13 +242,13 @@ enum Tokens {
 
         /// Favorites: as many to a row as fit at least `favoriteMinWidth` wide (three at the sidebar's usual width,
         /// four from about 255, up to `favoriteMaxColumns`), or as many as chosen in Settings; soft tiles.
-        static var favoriteMinWidth: CGFloat { scaled(56) }
+        static let favoriteMinWidth: CGFloat = 56
         /// The narrowest a favorite gets so its row comes out whole instead of leaving one tile alone below.
-        static var favoriteTightWidth: CGFloat { scaled(46) }
+        static let favoriteTightWidth: CGFloat = 46
         static let favoriteMaxColumns = 6
         /// Tall enough that a favorite's icon sits with room round it, as Dia's do.
-        static var favoriteHeight: CGFloat { scaledEven(44) }
-        static var favoriteIcon: CGFloat { scaledEven(18) }
+        static let favoriteHeight: CGFloat = 44
+        static let favoriteIcon: CGFloat = 18
         static let favoriteGap: CGFloat = Space.x2
         /// A favorite's tile: a folder's area's corners (`areaRadius`), so the soft shapes on the sidebar round alike.
         static let favoriteRadius: CGFloat = areaRadius
@@ -301,12 +270,12 @@ enum Tokens {
         /// The address: a 30pt field with 8pt corners, the favorites' faint fill and 1px edge, the host 10pt in; its
         /// own buttons the toolbar's 26pt with 14pt glyphs, inset evenly, so they're as easy to hit as the ones above.
         static let addressTop: CGFloat = 40
-        static var addressHeight: CGFloat { scaledEven(30) }
+        static let addressHeight: CGFloat = 30
         static let addressRadius: CGFloat = Radius.field
         static let addressButton: CGFloat = button
         static let addressGlyph: CGFloat = glyph
         /// The room the site's name always keeps: pinned extensions give way before it gets narrower.
-        static var addressMinText: CGFloat { scaled(72) }
+        static let addressMinText: CGFloat = 72
         /// An extension's icon in the address: a site's icon's size, so it reads as big as the field's glyphs.
         static let addressIcon: CGFloat = 16
         /// The pin button on a corner of an extension's tile in Site Controls: a 16pt round chip like a favorite's
@@ -319,27 +288,24 @@ enum Tokens {
 
         /// The bottom bar: 26pt buttons, 4pt from its edges, a space key (`spaceKey`) for each space.
         static let bottomBarHeight: CGFloat = 34
-        /// A space's icon in the bottom bar (#210, #238), scaled like favorite icons (16, 18, 20).
-        static var spaceIcon: CGFloat { spaceIcon(for: current) }
-        static func spaceIcon(for size: Size) -> CGFloat { (18 * size.scale / 2).rounded() * 2 }
-        /// Each space's target in the bottom bar: a toolbar button, and at Large a little more round its larger icon,
-        /// as tall as the bar leaves room for.
-        static var spaceTarget: CGFloat { spaceTarget(for: current) }
-        static func spaceTarget(for size: Size) -> CGFloat { size == .large ? 28 : button }
+        /// A space's icon in the bottom bar (#210, #238): a favorite's icon.
+        static let spaceIcon: CGFloat = favoriteIcon
+        /// Each space's target in the bottom bar: a toolbar button.
+        static let spaceTarget: CGFloat = button
         /// Padding around a space icon; the row scrolls before icons shrink (#238).
         static let spaceIconRoom: CGFloat = 4
         /// Each space target's width for `count` spaces: `spaceTarget` when they fit, narrower down to the icon (or
         /// `smallest` for dots), then the row scrolls.
-        static func spaceKeyWidth(available: CGFloat, count: Int, hasIcons: Bool, smallest: CGFloat, size: Size) -> CGFloat {
-            let least = hasIcons ? max(smallest, spaceIcon(for: size) + spaceIconRoom) : smallest
-            return max(least, min(spaceTarget(for: size), floor(available / CGFloat(max(count, 1)))))
+        static func spaceKeyWidth(available: CGFloat, count: Int, hasIcons: Bool, smallest: CGFloat) -> CGFloat {
+            let least = hasIcons ? max(smallest, spaceIcon + spaceIconRoom) : smallest
+            return max(least, min(spaceTarget, floor(available / CGFloat(max(count, 1)))))
         }
-        /// The now-playing card above the bottom bar: a row's height, at every size.
-        static var nowPlayingHeight: CGFloat { rowHeight }
+        /// The now-playing card above the bottom bar: a row's height.
+        static let nowPlayingHeight: CGFloat = rowHeight
         /// Two lines with row padding.
-        static var updateCardHeight: CGFloat { scaledEven(44) }
+        static let updateCardHeight: CGFloat = 44
         /// Plus the progress bar.
-        static var updateCardBusyHeight: CGFloat { scaledEven(56) }
+        static let updateCardBusyHeight: CGFloat = 56
     }
 
     /// The strip on top of each pane in split view: 30 tall, 24pt buttons with 13pt glyphs, the address in a 22pt
@@ -348,7 +314,7 @@ enum Tokens {
         static let height: CGFloat = 30
         static let button: CGFloat = 24
         static let glyph: CGFloat = 13
-        /// The page's icon in a strip (Peek's): a favicon at the sidebar's Medium size, whatever size the sidebar is.
+        /// The page's icon in a strip (Peek's): a favicon, a little smaller than a sidebar row's.
         static let favicon: CGFloat = 16
         static let addressText: CGFloat = TypeSize.label
         static let addressHeight: CGFloat = 22
@@ -703,6 +669,17 @@ enum Tokens {
         static let large: TimeInterval = 0.28
         /// Reduce Motion: what moved or grew only crossfades in place, this quickly.
         static let crossfade: TimeInterval = 0.12
+        /// Search results fitting what's found as you type: the command bar's list growing on a spring with no bounce
+        /// of this response, and giving the room back a little slower (`FloatingPanelView.resize`), and the Desk's
+        /// cards growing as fewer match or getting smaller as more do (`DeskController.reflowSpring`), as Pastemind's
+        /// search panel moves (its `Motion.results` and `Motion.shrink`). The one spring set off from rest: it gathers
+        /// speed over its first frames and settles softly, where the house ease-out covers half the way in the first
+        /// two frames and then crawls, which reads as a jump on something that changes with every letter; and turned
+        /// mid-way by the next letter, it carries its speed into the new way.
+        static let resultsGrow: TimeInterval = 0.2
+        static let resultsShrink: TimeInterval = 0.22
+        /// Edges moving on a spring are drawn at the display's full rate, up to 120 a second, as Pastemind's are.
+        static let fluidFrameRate = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
 
         // The roles under the names the app grew up with.
 
@@ -1335,7 +1312,8 @@ enum Tokens {
 
         /// A critically damped spring: it never overshoots, and runs until it has settled. Only for something already
         /// moving: let go of by the fingers mid-move (a swipe), so it carries on at their speed. (A glide turned
-        /// mid-way gets its own, `carryingOn`.)
+        /// mid-way gets its own, `carryingOn`.) The one use from rest: search results fitting what's found as you type
+        /// (`resultsGrow`).
         static func springAnimation(keyPath: String, duration: TimeInterval = standard) -> CASpringAnimation {
             let spring = CASpringAnimation(perceptualDuration: duration * debugSlowdown, bounce: 0)
             spring.keyPath = keyPath

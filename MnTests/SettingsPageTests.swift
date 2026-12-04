@@ -212,6 +212,22 @@ struct SettingsSearchTests {
         #expect(settings.debugResultHeadings.isEmpty)
     }
 
+    /// A shortcut new in an update, on keys you gave another item before it, comes without them: yours stands.
+    @Test func aNewShortcutYouGaveAwayStaysYours() {
+        let shiftD = Shortcuts.Combo(key: "d", modifiers: NSEvent.ModifierFlags([.command, .shift]).rawValue)
+        let pin = Shortcuts.Combo(key: "d", modifiers: NSEvent.ModifierFlags.command.rawValue)
+        let items: [(id: String, combo: Shortcuts.Combo)] = [
+            ("duplicateTab:#0", shiftD),   // yours, saved
+            ("toggleBookmark:#0", pin),    // shipped, untouched
+            ("toggleDarkPages:#0", shiftD), // shipped in this version
+        ]
+        #expect(Shortcuts.keysYouGaveAway(items, saved: ["duplicateTab:#0": shiftD]) == ["toggleDarkPages:#0"])
+        // Nothing of yours on them: every shipped key stays.
+        #expect(Shortcuts.keysYouGaveAway(items, saved: [:]).isEmpty)
+        // Your own choice for the new item is kept as it is.
+        #expect(Shortcuts.keysYouGaveAway(items, saved: ["duplicateTab:#0": shiftD, "toggleDarkPages:#0": shiftD]).isEmpty)
+    }
+
     /// Globe key shortcuts (Enter Full Screen) show the Globe first.
     @Test func globeKeyShowsInAShortcut() {
         let fullScreen = Shortcuts.Combo(key: "f", modifiers: NSEvent.ModifierFlags.function.rawValue)

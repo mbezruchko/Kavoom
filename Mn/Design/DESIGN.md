@@ -97,6 +97,18 @@ One scale for pages and panels, in `Tokens`: the same role is the same size ever
 Mac-like. The browser window's chrome (the sidebar and a split pane's header) is a compact scale of its own,
 `Tokens.Sidebar` and `Tokens.Pane`, in the table after these. Nothing else picks a size.
 
+Every size here is the interface at 100%. Settings › Appearance › Interface size (`InterfaceScale`, 80% to 150%)
+draws the whole window larger or smaller at once: its content view's bounds are that much smaller than its frame,
+so views keep laying out in these points and AppKit draws them at the scale they're shown at, crisp. No view scales
+a size of its own for it. Web content is never part of it: a page, Reader's article and an extension's panel sit in
+an `ActualSizeView`, which undoes the interface size (only that: the mini player drawing a page larger stays so) so
+WebKit lays them out and draws them 1:1, a page keeping its own zoom (History, Mn's own page, zooms by the interface
+size to match Settings). A layer drawn by hand takes `pixelScale`, not the backing scale, for its `contentsScale`,
+and a bitmap drawn at exactly its pixels (a favicon) takes its frame from `onWholePixels`: at 110% a point is 2.2
+pixels on Retina, and a picture between pixels is resampled, soft. The traffic lights, the window's own, are put on
+whole pixels the same way. Fingers' travel and speed are divided by `pointScale`, so what follows them stays under
+them at any size.
+
 SF Pro, one weight per role. Secondary text is light gray and never bold; selection never changes weight. The
 space's name in the sidebar is the one heading there, in the case you typed it and the space's own ink
 (`Brand.Theme.ink`): 13 semibold in a row's 30pt slot (`SpaceHeaderView.nameFont`), the start for a new install, a plain
@@ -273,7 +285,21 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
 - Animate from where it came from: a popover grows out of its control, never from its middle or from nothing.
 - What you do many times an hour, from the keyboard most of all, is instant or nearly so.
 - Springs only for what's already moving, so it carries on at its speed: what the fingers threw (a swipe let go
-  mid-move), and a glide turned mid-way. Never a bounce, and never from rest.
+  mid-move), and a glide turned mid-way. Never a bounce, and never from rest, with one exception: search results
+  fitting what's found as you type, which move as Pastemind's search panel does, on a critically damped spring of
+  response `resultsGrow` (200ms) growing and `resultsShrink` (220ms) giving the room back, drawn at up to 120 frames
+  a second (`fluidFrameRate`). From rest it gathers speed over its first frames and settles softly, where the house
+  ease-out covers half the way in two frames and then crawls, a jump on something that changes with every letter;
+  turned by the next letter it carries its speed into the new way.
+  - The command bar's list (`FloatingPanelView.resize`): its frame is there at once and what's in it is laid out
+    once, pinned to the top; the render server moves the rounded edges, hairline, corners and shadow over a glass and
+    material laid out large enough for the whole way.
+  - The Desk's cards as you search its tabs (`DeskController.move`), and as tabs close or a dragged card makes room,
+    on the same spring so the Desk reflows one way: the matches grow bigger and close up as fewer match, one spring
+    for each card's left and top edges, width and height, each carrying its own speed into the next letter's reflow;
+    the cards that no longer match fold to 90% from where they're drawn as they fade in `exit`, and the ones that
+    match again grow in from `enterScale`, fading in on the same spring. A space's heading only moves: its count
+    changes its width. A letter that matches the same tabs leaves every card going as it was.
 - Interruptible: a new change starts from what's on screen now, at the speed it's moving there, never jumps or surges.
 - Reduce Motion is respected everywhere, with a crossfade or nothing.
 
@@ -321,7 +347,8 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   movement says where it is. What you summon to type in or flick through many times an hour is simply there and
   simply gone: the command bar (⌘T, ⌘L), the tab and space switchers (⌃Tab), the link under the pointer, and anything
   shown while ⌘T is handled (`Arrival.instant`, `Motion.isKeyboardDriven`). Typing, moving through a list with the
-  arrows, and switching tabs never animate; the find bar following its tab comes and goes with the page, at once.
+  arrows, and switching tabs never animate, but for search results fitting what's found (the command bar's list and
+  the Desk's cards, above); the find bar following its tab comes and goes with the page, at once.
   Changes made with `Motion.animate` (layout, hovers) are still instant from a key, except the window's layout (the
   sidebar, splits, switching spaces), which moves so you see where things went (`evenFromKeyboard`), and the
   sidebar's rows coming and going, which move the same from a key as from the pointer.
@@ -680,7 +707,15 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   only on the page's side of light and dark, else the page's own background; the plain card ground until the page
   says. No space color or grain on it. Its ink is light or dark by contrast (`PageBar.inkAppearance`), its
   controls take the neutral fills (`isOnPage`), and a 1px hairline marks its foot only when the page under it is
-  within `PageBar.hairlineContrast` of it. Mn Mini keeps its space as the chip that says where Open in goes.
+  within `PageBar.hairlineContrast` of it. Mn Mini's strip: back, forward and reload after the traffic lights, the
+  site in the middle of the window, and Site Controls, Keep on Top, Copy Link and Open in at its end; narrow, Open
+  in's shortcut gives way first, so the site keeps `Pane.addressMinWidth`, then the site steps aside. Open in alone
+  names the space the page goes to, the one you were in as it opened. It is a split pill: its round right end, after
+  a hairline, is a chevron of its own (`MiniOpenArrow`) whose menu, the spaces with the named one checked, opens the
+  page straight in any of them; a press held on the words opens it too, and its end takes a wash a step deeper than
+  the pill under the pointer or with its menu open. The menu lists the spaces in the sidebar's order, a profile's
+  name over its spaces only where the space switcher would say it (`ProfileDirectory.shownName`), never over a space
+  alone on a profile called what it is.
 - **A site installed as an app** (`WebAppWindowController`, #165): that bar, `Metric.miniStripHeight` tall: the
   traffic lights, back, forward and reload in `Tokens.Pane` sizes on the lights' center line, and the app's name in
   the middle in the window title's font (`titleBarFont`), dimmed while the window isn't key (the host instead, on
@@ -715,15 +750,17 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   sidebar, ⌘W or ⌘[, or any
   page coming forward (a tab, ⌘T, a link from another app, another space). The sidebar keeps its own ways with them
   in it: docked, hidden or sliding out, ⌘S as ever; hidden, it slides out as they open and stays out while they
-  show, the section laid out beside it. The bar above the page names them, and the card joins it as a page's does; in split view, whose strips
+  show, the section laid out beside it. They never jump as the sidebar moves: they slide with the pages as it docks
+  or goes, what's on them keeps to its edge as it slides out over them or docks from there, and going, they fade
+  where they were while it tucks away. The bar above the page names them, and the card joins it as a page's does; in split view, whose strips
   are up in the bar, the card covers the bar too.
 - **Floating panel** (`FloatingPanelView`): the window's frame color, as the space lays it under the sidebar
   (`Brand.Theme.panel`, `frame`), over the popover material, so a panel opened from the sidebar is the sidebar's color;
   graphite in a private window. Windows outside a space: near white by day and a deep gray at night, leaning just
   perceptibly toward the hue.
   Panel radius, a crisp hairline edge, one soft small shadow, 12pt padding, `CardRow`-style rows inset 4pt. It grows
-  out of what opened it. Command bar, space editor, icon picker, site panel, find, downloads, previews, Peek, and the
-  Control-Tab switcher, which centers on the page beside the sidebar.
+  out of what opened it. Command bar, space and profile editors, icon picker, site panel, find, downloads, previews,
+  Peek, and the Control-Tab switcher, which centers on the page beside the sidebar.
 - **Space editor** (`SpaceEditorPanel`, `SpaceLookEditor`): the space's name, then one row of swatches: Default (the
   colors it was made with), six presets in light and deep pairs, Background (the empty page's picture, a dashed slot
   until there is one, then its thumbnail with a × on hover) and Custom, ringed when the colors are none of the
@@ -736,6 +773,12 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   Spaces), so the choice is there from the start. With one profile nothing else names profiles; with more, the
   space's header, the space switcher's rows and the top of a space's menu show its profile's name, quiet, unless
   it's the space's own name.
+- **Profile editor** (`ProfileEditorPanel`): the same popover, dropping from a profile's Edit… in Settings ›
+  Profiles as a space's drops from its own in Settings › Spaces: the name, the profile's tile where a space shows
+  its icon, then the space editor's swatches without Effects, its picture in the Background swatch's place. Kept as
+  you go; Return, Esc or a click outside closes it, and one ⌘Z puts back what it changed. New Profile makes one at
+  once, called by its number, and opens it there with that name selected; under a hairline it then chooses which
+  extensions the profile starts with, when another has any. Esc before anything's changed takes it away again.
 - **Menu** (`MenuPanel`): Mn draws its own; only right-click menus are the system's, except the sidebar's empty
   space, whose menu is the +'s. The floating panel's
   surface and its one shadow, `Radius.panel`, a hairline `panelEdge`. `body` items
@@ -769,9 +812,8 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   it), the explaining text, then `DialogButtons` (the answers at the trailing end, the main one last and filled; a
   quiet choice alone at the leading end). Confirmations, page dialogs, extension and save-password prompts use it.
   A form (`FormSheet`) is the same dialog with rows between the text and the buttons: a field, or a control after
-  its label, the labels sharing a column. For what needs more than yes or no: a profile's name and color (the
-  space editor's `LookSwatch`), or its name typed to remove it. Return confirms once it can be, never what's
-  destructive; Tab stays within it.
+  its label, the labels sharing a column. For what needs more than yes or no: a site to add, or a profile's name
+  typed to remove it. Return confirms once it can be, never what's destructive; Tab stays within it.
 - **Buttons** (`ButtonLook`, `applyButtonLook`), capsules `Metric.controlHeight` (28) tall, `Font.control()`:
   - Secondary (`PillButton` `.plain`, `TextButton.form`): `controlFill` (white; a lighter step of the surface in
     dark mode), a hairline `controlEdge` and a faint `controlShadow` (1.5pt, 0.5 down). A symbol may lead the title.

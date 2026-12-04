@@ -220,7 +220,8 @@ Must keep:
 - **Extensions** from the Chrome Web Store, the APIs WebKit lacks answered by Kavoom; three pin by the address. An
   extension's side panel docks beside the page on the side away from the sidebar, where the chat goes.
 - **Peek**: a page in a floating card over yours; one click makes it a tab.
-- **Kavoom Mini**: one page in a small window for links from other apps; Open in moves the live page into a window.
+- **Kavoom Mini**: one page in a small window for links from other apps; Open in moves the live page into a window,
+  in its space or, from the button's arrow, any other.
 - **Web apps**: a site installed as an app of its own, running in Kavoom with your sign-ins and extensions.
 - **Show All Tabs** (the Desk): every tab as a card, by space, on the window's own frame.
 - **Windows**: each with its own tabs, or all sharing a space's tabs as in Arc.

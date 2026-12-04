@@ -821,13 +821,15 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         considerPreload()
         let frame = panelFrame()
         // While you type, the list never bounces: it grows at once to fit more, and gives back room only once the
-        // results have stayed fewer for a moment (web suggestions arrive a beat after what's local).
+        // results have stayed fewer for a moment (web suggestions arrive a beat after what's local). Either way its
+        // edges go there on a spring, as Pastemind's search panel does (`FloatingPanelView.resize`): set off softly,
+        // carried on at their speed when more results turn them mid-way.
         shrinkWork?.cancel()
         if animated, isVisible, frame.height < panel.frame.height, frame.minY == panel.frame.minY, frame.width == panel.frame.width {
             let work = DispatchWorkItem { [weak self] in
                 MainActor.assumeIsolated {
                     guard let self, self.isVisible else { return }
-                    self.panel.frame = self.panelFrame()
+                    self.panel.resize(to: self.panelFrame())
                     self.panel.needsLayout = true
                 }
             }
@@ -837,7 +839,7 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
             panel.needsLayout = true
             return
         }
-        panel.frame = frame
+        if animated, isVisible { panel.resize(to: frame) } else { panel.frame = frame }
         panel.needsLayout = true
     }
 
@@ -993,6 +995,8 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
             history.stopSites()
         }
         refreshHint()
+        // The first row's page waits for typing to pause (`TopHitPreload.typed`).
+        preload.typed()
         refreshResults(animated: true)
         // Searching history stays on this Mac: nothing you type there goes to the search engine.
         guard mode != .history else { fetcher.cancel(); return }
@@ -1294,6 +1298,8 @@ extension CommandBarController {
     func debugResetPosition() { if isMovable { resetPosition() } }
 
     var debugPanelFrame: NSRect { panel.frame }
+    /// The bar's size as drawn this moment, mid-resize too (`barmotion`).
+    var debugDrawnSize: NSSize { panel.debugDrawnSize }
 
     /// Esc in the field, as the key would press it.
     func debugEscape() {

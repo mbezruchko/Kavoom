@@ -22,7 +22,6 @@ final class UpdateCard: InteractiveView {
     /// Over the page with the sidebar hidden: the panel is its background, so no field of its own.
     var isFloating = false { didSet { stateDidChange(animated: false) } }
     private(set) var state: UpdateCardState?
-    private var sizeObserver: NSObjectProtocol?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -40,17 +39,6 @@ final class UpdateCard: InteractiveView {
         }
         restartButton.onClick = { [weak self] _ in self?.onRestart?() }
         hideButton.onClick = { [weak self] _ in self?.onHide?() }
-        sizeObserver = NotificationCenter.default.addObserver(forName: Tokens.Sidebar.sizeChanged, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.title.font = Tokens.Font.sidebarRow()
-                self.version.font = UpdateCard.detailFont
-                self.amount.font = UpdateCard.amountFont
-                self.hideButton.symbolSize = Tokens.Sidebar.rowGlyph
-                self.restartButton.sizeChanged()
-                self.needsLayout = true
-            }
-        }
         setAccessibilityRole(.group)
     }
 
@@ -186,8 +174,9 @@ final class UpdateCard: InteractiveView {
         version.fadeTail()
     }
 
+    /// On a whole pixel of the screen, at whatever interface size the card is drawn.
     private func pixel(_ value: CGFloat) -> CGFloat {
-        let scale = window?.backingScaleFactor ?? 2
+        let scale = pixelScale
         return (value * scale).rounded() / scale
     }
 
@@ -328,11 +317,6 @@ final class RestartPill: InteractiveView {
     required init?(coder: NSCoder) { fatalError() }
 
     private static var font: NSFont { .systemFont(ofSize: Tokens.Sidebar.labelText, weight: .medium) }
-
-    func sizeChanged() {
-        label.font = Self.font
-        needsLayout = true
-    }
 
     /// Equal padding around the word: sides match space above caps and below baseline.
     var fittingWidth: CGFloat {

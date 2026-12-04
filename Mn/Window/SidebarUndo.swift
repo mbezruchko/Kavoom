@@ -39,6 +39,18 @@ extension BrowserWindowController {
         registerLibraryUndo(name, restoring: before, redo: Library.shared.snapshot)
     }
 
+    /// For a profile's editor: one ⌘Z puts its name, colors and picture back as they were when it opened. Only changing
+    /// a profile is undone this way; making or removing one isn't (`Library.Snapshot`).
+    func recordProfileUndo(_ name: String, restoring before: ProfileInfo, redo after: ProfileInfo) {
+        sidebarUndo.registerUndo(withTarget: self) { controller in
+            // Changed since (its editor again, in another window) or gone: putting back the old copy would undo that too.
+            guard Library.shared.directory.profile(after.id) == after else { return }
+            Library.shared.updateProfile(before.id, name: before.name, color: before.color, look: before.look, picture: before.picture)
+            controller.recordProfileUndo(name, restoring: after, redo: before)
+        }
+        sidebarUndo.setActionName(name)
+    }
+
     private func registerLibraryUndo(_ name: String, restoring before: Library.Snapshot, redo after: Library.Snapshot) {
         sidebarUndo.registerUndo(withTarget: self) { controller in
             // Changed since (an import, another window): putting back the old copy would undo those too.

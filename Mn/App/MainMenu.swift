@@ -171,6 +171,11 @@ enum MainMenu {
             item(String(localized: "New Space", comment: "View menu item."), #selector(C.newSpace(_:)), "n", [.command, .option]),
             item(String(localized: "Edit Space…", comment: "View menu item."), #selector(C.renameSpace(_:)), ""),
             .separator(),
+            // The interface's size, ahead of the page's own: ⇧⌘= gives "+" on most keyboards, which Zoom In's ⌘+ would
+            // take too, and the first item that matches has it.
+            item(String(localized: "menu.view.interface-bigger", defaultValue: "Make Interface Bigger", comment: "View menu item: one step up of Settings › Appearance › Interface size (the sidebar, bars, menus and Settings; not web pages, which Zoom In makes larger)."), #selector(AppDelegate.makeInterfaceBigger(_:)), "+", [.command, .shift]),
+            item(String(localized: "menu.view.interface-smaller", defaultValue: "Make Interface Smaller", comment: "View menu item: one step down of Settings › Appearance › Interface size (the sidebar, bars, menus and Settings; not web pages, which Zoom Out makes smaller)."), #selector(AppDelegate.makeInterfaceSmaller(_:)), "-", [.command, .shift]),
+            item(String(localized: "menu.view.interface-actual", defaultValue: "Interface at Actual Size", comment: "View menu item: Settings › Appearance › Interface size back to 100%."), #selector(AppDelegate.actualInterfaceSize(_:)), "0", [.command, .shift]),
             item(String(localized: "Actual Size", comment: "View menu item."), #selector(C.actualSize(_:)), "0"),
             item(String(localized: "Zoom In", comment: "View menu item."), #selector(C.zoomIn(_:)), "+"),
             item(String(localized: "Zoom Out", comment: "View menu item."), #selector(C.zoomOut(_:)), "-"),
@@ -178,6 +183,7 @@ enum MainMenu {
             item(String(localized: "Picture in Picture", comment: "View menu item."), #selector(C.togglePictureInPicture(_:)), "p", [.command, .option]),
             item(String(localized: "Show Reader", comment: "View menu item."), #selector(C.toggleReader(_:)), "r", [.command, .option]),
             item(String(localized: "Translate Page", comment: "View menu item."), #selector(C.translatePage(_:)), "t", [.command, .option]),
+            item(String(localized: "menu.view.dark-pages", defaultValue: "Dark Pages", comment: "View menu item, checked while it's on: turns Settings › Appearance › Dark pages on or off, so websites without a dark look of their own are drawn dark."), #selector(AppDelegate.toggleDarkPages(_:)), "d", [.command, .shift]),
             .separator(),
             submenu(String(localized: "Developer", comment: "Submenu of the View menu."), [
                 item(String(localized: "Web Inspector", comment: "View › Developer menu item."), #selector(C.showWebInspector(_:)), "i", [.command, .option]),
@@ -192,6 +198,8 @@ enum MainMenu {
         // Shortcuts that don't need a visible menu line: they work, they just don't clutter the menu.
         viewItems += [
             alternate(item(String(localized: "Zoom In", comment: "Hidden View menu item, named in Settings › Shortcuts."), #selector(C.zoomIn(_:)), "=")),
+            alternate(item(String(localized: "menu.view.interface-bigger", defaultValue: "Make Interface Bigger", comment: "View menu item: one step up of Settings › Appearance › Interface size (the sidebar, bars, menus and Settings; not web pages, which Zoom In makes larger)."), #selector(AppDelegate.makeInterfaceBigger(_:)), "=", [.command, .shift])),
+            alternate(item(String(localized: "menu.view.interface-smaller", defaultValue: "Make Interface Smaller", comment: "View menu item: one step down of Settings › Appearance › Interface size (the sidebar, bars, menus and Settings; not web pages, which Zoom Out makes smaller)."), #selector(AppDelegate.makeInterfaceSmaller(_:)), "_", [.command, .shift])),
             alternate(item(String(localized: "Back", comment: "Hidden View menu item, named in Settings › Shortcuts."), #selector(C.goBack(_:)), String(UnicodeScalar(NSLeftArrowFunctionKey)!))),
             alternate(item(String(localized: "Forward", comment: "Hidden View menu item, named in Settings › Shortcuts."), #selector(C.goForward(_:)), String(UnicodeScalar(NSRightArrowFunctionKey)!))),
             alternate(item(String(localized: "Next Tab", comment: "Hidden View menu item, named in Settings › Shortcuts."), #selector(C.selectNextTab(_:)), "}", [.command, .shift])),
@@ -297,6 +305,11 @@ enum MainMenu {
             item(String(localized: "Reload Ignoring Cache", comment: "View menu item."), #selector(W.reloadPageFromOrigin(_:)), "r", [.command, .shift]),
             item(String(localized: "Stop", comment: "View menu item."), #selector(W.stopLoading(_:)), "."),
             .separator(),
+            // The interface's size, ahead of the page's own: ⇧⌘= gives "+" on most keyboards, which Zoom In's ⌘+ would
+            // take too, and the first item that matches has it.
+            item(String(localized: "menu.view.interface-bigger", defaultValue: "Make Interface Bigger", comment: "View menu item: one step up of Settings › Appearance › Interface size (the sidebar, bars, menus and Settings; not web pages, which Zoom In makes larger)."), #selector(AppDelegate.makeInterfaceBigger(_:)), "+", [.command, .shift]),
+            item(String(localized: "menu.view.interface-smaller", defaultValue: "Make Interface Smaller", comment: "View menu item: one step down of Settings › Appearance › Interface size (the sidebar, bars, menus and Settings; not web pages, which Zoom Out makes smaller)."), #selector(AppDelegate.makeInterfaceSmaller(_:)), "-", [.command, .shift]),
+            item(String(localized: "menu.view.interface-actual", defaultValue: "Interface at Actual Size", comment: "View menu item: Settings › Appearance › Interface size back to 100%."), #selector(AppDelegate.actualInterfaceSize(_:)), "0", [.command, .shift]),
             item(String(localized: "Actual Size", comment: "View menu item."), #selector(W.actualSize(_:)), "0"),
             item(String(localized: "Zoom In", comment: "View menu item."), #selector(W.zoomIn(_:)), "+"),
             item(String(localized: "Zoom Out", comment: "View menu item."), #selector(W.zoomOut(_:)), "-"),

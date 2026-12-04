@@ -135,36 +135,26 @@ import Testing
     }
 }
 
-/// Space icons in the bottom bar follow the sidebar size setting and keep it with many spaces (#238).
+/// Space icons in the bottom bar keep their size with many spaces (#238).
 struct SpaceIconSizeTests {
-    @Test func scalesWithTheSidebar() {
-        #expect(Tokens.Sidebar.spaceIcon(for: .small) == 16)
-        #expect(Tokens.Sidebar.spaceIcon(for: .medium) == 18)
-        #expect(Tokens.Sidebar.spaceIcon(for: .large) == 20)
-        // Same as the favorite icon, even points at every size.
-        #expect(Tokens.Sidebar.spaceIcon(for: .medium) == Tokens.Sidebar.favoriteIcon)
-        for size in Tokens.Sidebar.Size.allCases { #expect(Tokens.Sidebar.spaceIcon(for: size).truncatingRemainder(dividingBy: 2) == 0) }
+    @Test func isAFavoritesIcon() {
+        #expect(Tokens.Sidebar.spaceIcon == 18)
+        #expect(Tokens.Sidebar.spaceIcon == Tokens.Sidebar.favoriteIcon)
     }
 
     @Test func iconFitsItsKey() {
-        for size in Tokens.Sidebar.Size.allCases {
-            #expect(Tokens.Sidebar.spaceIcon(for: size) + Tokens.Sidebar.spaceIconRoom <= Tokens.Sidebar.spaceTarget(for: size))
-            #expect(Tokens.Sidebar.spaceTarget(for: size) <= Tokens.Sidebar.bottomBarHeight)
-        }
+        #expect(Tokens.Sidebar.spaceIcon + Tokens.Sidebar.spaceIconRoom <= Tokens.Sidebar.spaceTarget)
+        #expect(Tokens.Sidebar.spaceTarget <= Tokens.Sidebar.bottomBarHeight)
     }
 
     @Test func manySpacesScrollBeforeIconsShrink() {
         let smallest: CGFloat = 16
         // Room for all: full width.
-        #expect(Tokens.Sidebar.spaceKeyWidth(available: 166, count: 4, hasIcons: true, smallest: smallest, size: .medium) == 26)
-        #expect(Tokens.Sidebar.spaceKeyWidth(available: 166, count: 4, hasIcons: true, smallest: smallest, size: .large) == 28)
+        #expect(Tokens.Sidebar.spaceKeyWidth(available: 166, count: 4, hasIcons: true, smallest: smallest) == 26)
         // Crowded: narrower, never below the icon plus padding.
-        #expect(Tokens.Sidebar.spaceKeyWidth(available: 166, count: 7, hasIcons: true, smallest: smallest, size: .medium) == 23)
-        for size in Tokens.Sidebar.Size.allCases {
-            let width = Tokens.Sidebar.spaceKeyWidth(available: 166, count: 12, hasIcons: true, smallest: smallest, size: size)
-            #expect(width == Tokens.Sidebar.spaceIcon(for: size) + Tokens.Sidebar.spaceIconRoom)
-        }
+        #expect(Tokens.Sidebar.spaceKeyWidth(available: 166, count: 7, hasIcons: true, smallest: smallest) == 23)
+        #expect(Tokens.Sidebar.spaceKeyWidth(available: 166, count: 12, hasIcons: true, smallest: smallest) == Tokens.Sidebar.spaceIcon + Tokens.Sidebar.spaceIconRoom)
         // Dots alone shrink to the smallest target.
-        #expect(Tokens.Sidebar.spaceKeyWidth(available: 166, count: 12, hasIcons: false, smallest: smallest, size: .large) == 16)
+        #expect(Tokens.Sidebar.spaceKeyWidth(available: 166, count: 12, hasIcons: false, smallest: smallest) == 16)
     }
 }

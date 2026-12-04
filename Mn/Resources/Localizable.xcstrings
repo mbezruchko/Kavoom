@@ -10255,53 +10255,6 @@
         }
       }
     },
-    "A profile has its own extensions, sign-ins, history and favorites. Spaces on the same profile share them." : {
-      "comment" : "Under the title of the sheet that makes a profile.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ein Profil hat eigene Erweiterungen, Anmeldungen, Favoriten und einen eigenen Verlauf. Spaces im selben Profil teilen sie sich."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Un perfil tiene sus propias extensiones, sesiones iniciadas, historial y favoritos. Los espacios del mismo perfil los comparten."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Un profil a ses propres extensions, connexions, historique et favoris. Les espaces d’un même profil les partagent."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Um perfil tem suas próprias extensões, sessões iniciadas, histórico e favoritos. Os espaços no mesmo perfil compartilham tudo isso."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "У профиля свои расширения, входы на сайты, история и избранное. Пространства в одном профиле используют их совместно."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Профіль має власні розширення, сеанси входу, історію та улюблені сторінки. Простори одного профілю користуються ними спільно."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "个人资料有自己的扩展、登录状态、历史记录和收藏。同一份个人资料中的空间共用这些内容。"
-          }
-        }
-      }
-    },
     "A quick look, without losing your place" : {
       "comment" : "Under what's said once a step is done, in the getting-started guide, a card in the window. Peek is a Kavoom feature's name.",
       "localizations" : {
@@ -19239,6 +19192,53 @@
         }
       }
     },
+    "Choose a picture for this profile." : {
+      "comment" : "Message of the panel that picks a picture for a profile, from the last swatch in its editor.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle ein Bild für dieses Profil."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige una imagen para este perfil."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez une image pour ce profil."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha uma imagem para este perfil."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите изображение для этого профиля."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Виберіть зображення для цього профілю."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "为此个人资料选取一张图像。"
+          }
+        }
+      }
+    },
     "Choose an image to use as this folder’s icon." : {
       "comment" : "Message of the panel that picks an image file (SVG, PNG and others) as a folder's icon in the sidebar, from Choose Image… under its icon choices.",
       "localizations" : {
@@ -19470,6 +19470,100 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "自定义开发者工具主题"
+          }
+        }
+      }
+    },
+    "Dark pages off" : {
+      "comment" : "Toast after View › Dark Pages (Shift-Command-D) turned Settings › Appearance › Dark pages off: websites are drawn as they are.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dunkle Seiten aus"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Páginas oscuras desactivadas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pages sombres désactivées"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Páginas escuras desativadas"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Темные страницы выключены"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Темні сторінки вимкнено"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "深色网页已关闭"
+          }
+        }
+      }
+    },
+    "Dark pages on" : {
+      "comment" : "Toast after View › Dark Pages (Shift-Command-D) turned Settings › Appearance › Dark pages on: websites without a dark look of their own are drawn dark.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dunkle Seiten ein"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Páginas oscuras activadas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pages sombres activées"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Páginas escuras ativadas"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Темные страницы включены"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Темні сторінки увімкнено"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "深色网页已打开"
           }
         }
       }
@@ -19846,6 +19940,288 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "来自链接…"
+          }
+        }
+      }
+    },
+    "Interface size" : {
+      "comment" : "A setting in Settings › Appearance: how large all of Kavoom's own interface is, like 110%: the sidebar, the bar above the page, menus, panels, Settings and History. Websites keep their own zoom.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Größe der Oberfläche"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tamaño de la interfaz"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taille de l’interface"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tamanho da interface"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Размер интерфейса"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Розмір інтерфейсу"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "界面大小"
+          }
+        }
+      }
+    },
+    "Interface size %@" : {
+      "comment" : "Toast after View › Make Interface Bigger or Smaller (Shift-Command-plus or minus) changed Settings › Appearance › Interface size. The placeholder is the new size, like 110%.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Größe der Oberfläche: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tamaño de la interfaz: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taille de l’interface : %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tamanho da interface: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Размер интерфейса: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Розмір інтерфейсу: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "界面大小：%@"
+          }
+        }
+      }
+    },
+    "Lists the spaces the page can open in" : {
+      "comment" : "VoiceOver hint of the arrow at the right end of the Open in button in Kavoom Mini's top strip.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listet die Spaces auf, in denen die Seite geöffnet werden kann"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muestra los espacios en los que se puede abrir la página"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Affiche les espaces dans lesquels la page peut s’ouvrir"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra os espaços em que a página pode abrir"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывает пространства, в которых можно открыть страницу"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показує простори, у яких можна відкрити сторінку"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "列出可以打开此页的空间"
+          }
+        }
+      }
+    },
+    "Makes the sidebar, the bar above the page, menus, panels, Settings and History larger or smaller together. Websites keep their own zoom." : {
+      "comment" : "Explanation under “Interface size” in Settings › Appearance.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vergrößert oder verkleinert Seitenleiste, Leiste über der Seite, Menüs, Bereiche, Einstellungen und Verlauf gemeinsam. Websites behalten ihren eigenen Zoom."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agranda o reduce a la vez la barra lateral, la barra sobre la página, los menús, los paneles, Ajustes e Historial. Los sitios web mantienen su propio zoom."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agrandit ou réduit ensemble la barre latérale, la barre au-dessus de la page, les menus, les panneaux, les Réglages et l’Historique. Les sites web gardent leur propre zoom."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aumenta ou diminui juntos a barra lateral, a barra acima da página, os menus, os painéis, os Ajustes e o Histórico. Os sites mantêm o próprio zoom."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увеличивает или уменьшает вместе боковую панель, панель над страницей, меню, панели, настройки и историю. У сайтов остается свой масштаб."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Збільшує або зменшує разом бічну панель, панель над сторінкою, меню, панелі, параметри та історію. Вебсайти зберігають власний масштаб."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一起放大或缩小边栏、页面上方的一栏、菜单、面板、设置和历史记录。网站保留它们自己的缩放。"
+          }
+        }
+      }
+    },
+    "Open in Another Space" : {
+      "comment" : "Tooltip and VoiceOver name of the arrow at the right end of the Open in button in Kavoom Mini's top strip: lists the spaces, to open the page in any of them instead of the one the button names.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In anderem Space öffnen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir en otro espacio"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir dans un autre espace"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir em outro espaço"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть в другом пространстве"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкрити в іншому просторі"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在其他空间中打开"
+          }
+        }
+      }
+    },
+    "Picture" : {
+      "comment" : "Tooltip and accessibility label of the last swatch in a profile's editor: chooses a picture its tile shows in place of its color.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bild"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imagen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Image"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imagem"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изображение"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зображення"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "图像"
           }
         }
       }
@@ -20692,6 +21068,269 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "色调"
+          }
+        }
+      }
+    },
+    "interface size ui scale zoom bigger larger smaller text font sidebar toolbar menus" : {
+      "comment" : "Words that find the Interface size setting with Find a setting in Settings. Not shown.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "oberfläche benutzeroberfläche größe skalieren zoom größer kleiner text schrift seitenleiste symbolleiste menüs interface size ui scale bigger larger smaller font sidebar toolbar menus"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "interfaz tamaño escala zoom más grande más pequeño texto fuente tipo de letra barra lateral barra de herramientas menús interface size ui scale"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "interface taille échelle zoom plus grand agrandir plus petit texte police barre latérale barre d’outils menus ui size scale"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "interface tamanho escala zoom maior menor texto fonte barra lateral barra de ferramentas menus ui size scale"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "interface size ui scale zoom bigger larger smaller text font sidebar toolbar menus интерфейс размер масштаб крупнее больше меньше текст шрифт боковая панель меню"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "interface size ui scale zoom bigger larger smaller text font sidebar toolbar menus інтерфейс розмір масштаб більший менший текст шрифт бічна панель меню"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "界面 大小 缩放 放大 缩小 文字 字体 边栏 工具栏 菜单 interface size ui scale"
+          }
+        }
+      }
+    },
+    "menu.view.dark-pages" : {
+      "comment" : "View menu item, checked while it's on: turns Settings › Appearance › Dark pages on or off, so websites without a dark look of their own are drawn dark.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dunkle Seiten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Dark Pages"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Páginas oscuras"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pages sombres"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Páginas Escuras"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Темные страницы"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Темні сторінки"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "深色网页"
+          }
+        }
+      }
+    },
+    "menu.view.interface-actual" : {
+      "comment" : "View menu item: Settings › Appearance › Interface size back to 100%.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oberfläche in Originalgröße"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Interface at Actual Size"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Interfaz a tamaño real"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Interface en taille réelle"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Interface em Tamanho Real"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Интерфейс в реальном размере"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Інтерфейс у фактичному розмірі"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "界面实际大小"
+          }
+        }
+      }
+    },
+    "menu.view.interface-bigger" : {
+      "comment" : "View menu item: one step up of Settings › Appearance › Interface size (the sidebar, bars, menus and Settings; not web pages, which Zoom In makes larger).",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oberfläche vergrößern"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Make Interface Bigger"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agrandar la interfaz"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agrandir l’interface"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aumentar Interface"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увеличить интерфейс"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Збільшити інтерфейс"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "放大界面"
+          }
+        }
+      }
+    },
+    "menu.view.interface-smaller" : {
+      "comment" : "View menu item: one step down of Settings › Appearance › Interface size (the sidebar, bars, menus and Settings; not web pages, which Zoom Out makes smaller).",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oberfläche verkleinern"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Make Interface Smaller"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reducir la interfaz"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réduire l’interface"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reduzir Interface"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уменьшить интерфейс"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зменшити інтерфейс"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缩小界面"
           }
         }
       }
@@ -25705,53 +26344,6 @@
         }
       }
     },
-    "Chooses the space the page opens in" : {
-      "comment" : "VoiceOver hint of the space in Kavoom Mini's top strip.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wählt den Space, in dem die Seite geöffnet wird"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Elige el espacio en el que se abre la página"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choisit l’espace dans lequel la page s’ouvre"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escolhe o espaço em que a página abre"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Выбирает пространство, в котором откроется страница"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вибирає простір, у якому відкриється сторінка"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "选择此页要在哪个空间中打开"
-          }
-        }
-      }
-    },
     "Choose…" : {
       "comment" : "Button beside a path in a download rule's sheet: opens the open panel.",
       "localizations" : {
@@ -29545,7 +30137,7 @@
       }
     },
     "Color" : {
-      "comment" : "Accessibility label of the chip of the space's color, in the space editor.\nAccessibility label of the color wheel in the space editor.\nLabel of the row of colors in the sheet that makes or edits a profile.\nVoiceOver, in the space editor's color wheel: the knob of the space's color.\nAccessibility title of the row of color dots at the top of a folder's or a group's context menu in the sidebar.",
+      "comment" : "Accessibility label of the chip of the space's color, in the space editor.\nAccessibility label of the color wheel in the space editor.\nLabel of the row of colors in a profile's editor.\nVoiceOver, in the space editor's color wheel: the knob of the space's color.\nAccessibility title of the row of color dots at the top of a folder's or a group's context menu in the sidebar.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -32601,53 +33193,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未能写入报告"
-          }
-        }
-      }
-    },
-    "Create" : {
-      "comment" : "Button that makes the profile, in the sheet that asks for its name.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Erstellen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Crear"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Créer"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Criar"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Создать"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Створити"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "创建"
           }
         }
       }
@@ -40173,7 +40718,7 @@
       }
     },
     "Edit Profile" : {
-      "comment" : "Title of the sheet that renames a profile and changes its color.",
+      "comment" : "Undo action name, shown in Edit › Undo.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -40184,7 +40729,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Editar perfil"
+            "value" : "Edición de perfil"
           }
         },
         "fr" : {
@@ -40202,7 +40747,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Изменить профиль"
+            "value" : "изменение профиля"
           }
         },
         "uk" : {
@@ -40502,7 +41047,7 @@
       }
     },
     "Edit…" : {
-      "comment" : "At the end of the Custom style row in the site panel: opens the sheet to change the site's CSS.\nButton on a profile's row in Settings › Profiles: opens the sheet that renames it and changes its color.\nButton on a space's row in Settings › Spaces: opens its editor.",
+      "comment" : "At the end of the Custom style row in the site panel: opens the sheet to change the site's CSS.\nButton on a profile's row in Settings › Profiles: opens its editor, which renames it and changes its color.\nButton on a space's row in Settings › Spaces: opens its editor.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -42476,7 +43021,7 @@
       }
     },
     "Extensions" : {
-      "comment" : "A section of Settings.\nChoice in the Import window: bring extensions over from the Chrome Web Store.\nHeading in the site panel, in the welcome window’s picture of Kavoom.\nLabel in the sheet that makes a profile: which extensions it starts with.\nRow in the site panel's This Site group.\nSection label in Site Controls over your extensions, which folds them away; also the title of the panel on a new tab.",
+      "comment" : "A section of Settings.\nChoice in the Import window: bring extensions over from the Chrome Web Store.\nHeading in the site panel, in the welcome window’s picture of Kavoom.\nLabel in the editor of a profile just made with New Profile: which extensions it starts with.\nRow in the site panel's This Site group.\nSection label in Site Controls over your extensions, which folds them away; also the title of the panel on a new tab.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -42523,7 +43068,7 @@
       }
     },
     "Extensions are added fresh. Nothing they’ve stored in another profile comes along." : {
-      "comment" : "Note in the sheet that makes a profile, under the choice of which extensions it starts with.",
+      "comment" : "Tooltip of the Extensions row in the editor of a profile just made with New Profile, where it chooses which extensions it starts with.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -51588,53 +52133,6 @@
         }
       }
     },
-    "Large" : {
-      "comment" : "A choice for “Sidebar size” in Settings › Appearance.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Groß"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Grande"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Grande"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Grande"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Большой"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Великий"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "大"
-          }
-        }
-      }
-    },
     "Large Space Names" : {
       "comment" : "Item in a space's context menu. A checkmark item: shows every space's name large at the top of the sidebar.",
       "localizations" : {
@@ -53328,7 +53826,7 @@
       }
     },
     "Medium" : {
-      "comment" : "A choice for “Sidebar size” in Settings › Appearance: the usual size.\nChoice of column width in Reader's text and color choices.",
+      "comment" : "Choice of column width in Reader's text and color choices.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -56446,7 +56944,7 @@
       }
     },
     "Name this profile" : {
-      "comment" : "Placeholder of the name field in the sheet that makes or edits a profile.",
+      "comment" : "Placeholder of the name field in a profile's editor.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -57292,7 +57790,7 @@
       }
     },
     "New Profile" : {
-      "comment" : "Item at the end of the Profile menu in a space's editor: makes a profile named after the space and puts the space on it, in one step.\nTitle of the sheet that makes a profile.",
+      "comment" : "Button beside Your Profiles in Settings › Profiles: makes a profile and opens its editor under its row.\nItem at the end of the Profile menu in a space's editor: makes a profile named after the space and puts the space on it, in one step.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -57334,53 +57832,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "新建个人资料"
-          }
-        }
-      }
-    },
-    "New Profile…" : {
-      "comment" : "Button beside Your Profiles in Settings › Profiles: opens the sheet that makes a profile.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Neues Profil …"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nuevo perfil…"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nouveau profil…"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Novo Perfil…"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Новый профиль…"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Новий профіль…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "新建个人资料…"
           }
         }
       }
@@ -69239,7 +69690,7 @@
       }
     },
     "Profile %lld" : {
-      "comment" : "Name of an Orion profile whose name couldn't be found, in the Import window: Orion (Profile 2).",
+      "comment" : "Name of an Orion profile whose name couldn't be found, in the Import window: Orion (Profile 2).\nThe name of a profile just made with New Profile in Settings › Profiles: its number. People rename it in the editor that opens with it.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -76406,7 +76857,7 @@
       }
     },
     "Same as %@" : {
-      "comment" : "Choice in the sheet that makes a profile: it starts with the extensions another profile has. The placeholder is that profile's name.",
+      "comment" : "Choice in the editor of a profile just made with New Profile: it starts with the extensions another profile has. The placeholder is that profile's name.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -76547,7 +76998,7 @@
       }
     },
     "Save" : {
-      "comment" : "Button in the save-password prompt.\nButton in the toast after taking a screenshot: saves it as a file.\nButton of the Edit Style sheet: keeps the CSS for the site.\nButton that saves a profile's new name and color.\nButton that saves the changes to a login in the Passwords window.",
+      "comment" : "Button in the save-password prompt.\nButton in the toast after taking a screenshot: saves it as a file.\nButton of the Edit Style sheet: keeps the CSS for the site.\nButton that saves the changes to a login in the Passwords window.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -82451,53 +82902,6 @@
         }
       }
     },
-    "Sidebar size" : {
-      "comment" : "A setting in Settings › Appearance: how large the sidebar's tabs, folders, space names, favorites and address are, as macOS's Sidebar icon size.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Größe der Seitenleiste"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tamaño de la barra lateral"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Taille de la barre latérale"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tamanho da barra lateral"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Размер боковой панели"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Розмір бічної панелі"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "边栏大小"
-          }
-        }
-      }
-    },
     "Sign In" : {
       "comment" : "Button in a site's HTTP sign-in sheet.",
       "localizations" : {
@@ -83485,53 +83889,6 @@
         }
       }
     },
-    "Small" : {
-      "comment" : "A choice for “Sidebar size” in Settings › Appearance.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Klein"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pequeño"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Petite"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pequeno"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Маленький"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Малий"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "小"
-          }
-        }
-      }
-    },
     "Smaller Text" : {
       "comment" : "VoiceOver label of the button in Reader's text choices that makes the text smaller.",
       "localizations" : {
@@ -84332,7 +84689,7 @@
       }
     },
     "Space" : {
-      "comment" : "Label of the space menu in the sheet that sends a site to a space, from Settings › Spaces.\nVoiceOver name of the space in Kavoom Mini's top strip, the one Open in moves the page to. Its value is the space's name.",
+      "comment" : "Label of the space menu in the sheet that sends a site to a space, from Settings › Spaces.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -84896,7 +85253,7 @@
       }
     },
     "Start Empty" : {
-      "comment" : "Choice in the sheet that makes a profile: it starts with no extensions.",
+      "comment" : "Choice in the editor of a profile just made with New Profile: it starts with no extensions.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -90455,53 +90812,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "该网站的证书不是由你的 Mac 信任的机构颁发的。你自己网络上的网站（比如路由器）常常是这样。"
-          }
-        }
-      }
-    },
-    "The size of the tabs, folders, favorites and address. To make everything on your Mac larger, use Larger Text in System Settings › Displays." : {
-      "comment" : "Explanation under “Sidebar size” in Settings › Appearance. Larger Text and System Settings › Displays are macOS's own names.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die Größe von Tabs, Ordnern, Favoriten und Adresse. Um alles auf deinem Mac größer darzustellen, verwende „Größerer Text“ unter „Systemeinstellungen › Displays“."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El tamaño de las pestañas, las carpetas, los favoritos y la dirección. Para agrandar todo en tu Mac, usa “Texto más grande” en Ajustes del Sistema › Pantallas."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La taille des onglets, des dossiers, des favoris et de l’adresse. Pour tout agrandir sur votre Mac, utilisez « Police plus grande » dans Réglages Système › Moniteurs."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O tamanho das abas, das pastas, dos favoritos e do endereço. Para aumentar tudo no seu Mac, use Texto Maior em Ajustes do Sistema › Telas."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Размер вкладок, папок, избранного и адреса. Чтобы увеличить все на Mac, используйте «Более крупный текст» в разделе «Системные настройки › Дисплеи»."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Розмір вкладок, папок, улюблених сторінок і адреси. Щоб збільшити все на вашому Mac, скористайтеся параметром «Більший текст» у розділі «Системні параметри › Дисплеї»."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "标签页、文件夹、收藏和地址栏的大小。若要放大 Mac 上的所有内容，请使用“系统设置 › 显示器”中的“更大字体”。"
           }
         }
       }
@@ -109668,53 +109978,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "启动 开机 打开时 恢复 重新打开 会话 关闭 退出 startup launch"
-          }
-        }
-      }
-    },
-    "text size font bigger larger smaller scale zoom interface ui" : {
-      "comment" : "Words that find the Sidebar size setting with Find a setting in Settings. Not shown.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "textgröße schrift schriftgröße größer kleiner skalieren zoom oberfläche benutzeroberfläche text size font bigger larger smaller scale interface ui"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "tamaño texto fuente tipo de letra más grande más pequeño escala zoom interfaz ui"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "taille texte police plus grand agrandir plus petit échelle zoom interface ui"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "tamanho do texto fonte maior menor escala zoom interface ui"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "text size font bigger larger smaller scale zoom interface ui размер текста шрифт крупнее больше меньше масштаб интерфейс"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "text size font bigger larger smaller scale zoom interface ui розмір тексту шрифт більший менший масштаб інтерфейс"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文字大小 字体 字号 放大 缩小 更大 缩放 界面 text size font bigger scale"
           }
         }
       }

@@ -357,9 +357,9 @@ struct TileLayoutTests {
         }
         #expect(TabRowView.splitParts(count: 1, end: 220).count == 1)
         // Titles show while a part fits a few letters: thirds and quarters of a usual sidebar.
-        #expect(TabRowView.segmentShowsTitle(width: 228 / 3, size: .medium))
-        #expect(TabRowView.segmentShowsTitle(width: 228 / 4, size: .medium))
-        #expect(!TabRowView.segmentShowsTitle(width: 200 / 4, size: .medium))
+        #expect(TabRowView.segmentShowsTitle(width: 228 / 3))
+        #expect(TabRowView.segmentShowsTitle(width: 228 / 4))
+        #expect(!TabRowView.segmentShowsTitle(width: 200 / 4))
     }
 
     @MainActor @Test func theHintSaysWhereThePageGoes() {

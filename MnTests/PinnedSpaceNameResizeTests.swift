@@ -2,7 +2,7 @@ import AppKit
 import Testing
 @testable import Mn
 
-/// The space name stays pinned at the top of a scrolled list through resizes and row rebuilds (sidebar size change), never hidden.
+/// The space name stays pinned at the top of a scrolled list through resizes and reloads, never hidden.
 @MainActor
 struct PinnedSpaceNameResizeTests {
     private final class Host: SidebarListDelegate {
@@ -100,9 +100,6 @@ struct PinnedSpaceNameResizeTests {
         list.setFrameSize(NSSize(width: 200, height: list.frame.height))
         expectPinned(list, in: scroll, "narrower")
 
-        // Sidebar size changed: every row is rebuilt.
-        NotificationCenter.default.post(name: Tokens.Sidebar.sizeChanged, object: nil)
-        expectPinned(list, in: scroll, "rows made again")
         list.reload(animated: false)
         expectPinned(list, in: scroll, "reloaded")
 

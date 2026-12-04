@@ -7,13 +7,16 @@ import AppKit
 /// (`Tab.isPreloading`). Settings › Privacy › Load pages ahead turns it off with link prefetch (`LinkPrefetch`).
 @MainActor
 final class TopHitPreload {
-    /// How long the first row stays the same before its page loads: typing on changes it before then.
+    /// How long the first row stays the same, and typing stops, before its page loads.
     static let settle: TimeInterval = 0.3
 
     /// The address asked for, and the page loading or loaded for it.
     private(set) var requested: URL?
     private(set) var tab: Tab?
     private var pending: DispatchWorkItem?
+    /// What `pending` starts, so typing can put it off (`typed`).
+    private var due: (url: URL, httpFallback: Bool)?
+    private weak var controller: BrowserWindowController?
 
     /// The first row is now `url` (nil: none worth loading): loads it once it stays a moment, and lets go of a page
     /// for anything else.
@@ -22,10 +25,28 @@ final class TopHitPreload {
         discard()
         guard let url, let controller else { return }
         requested = url
-        let work = DispatchWorkItem { [weak self, weak controller] in
-            guard let self, let controller else { return }
+        due = (url, httpFallback)
+        self.controller = controller
+        schedule()
+    }
+
+    /// A key typed in the bar: a page not started yet waits until typing pauses. The first row often stays the same
+    /// as you type on (the completion fills in "youtube.com" from "yo"), and starting its page in between keys held
+    /// them up: a new web view's first load hands its process the page scripts and blocking lists on the main thread
+    /// (37–140 ms in Debug).
+    func typed() {
+        guard pending != nil else { return }
+        schedule()
+    }
+
+    private func schedule() {
+        pending?.cancel()
+        guard let due else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, let controller = self.controller else { return }
             self.pending = nil
-            self.start(url, httpFallback: httpFallback, in: controller)
+            self.due = nil
+            self.start(due.url, httpFallback: due.httpFallback, in: controller)
         }
         pending = work
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.settle, execute: work)
@@ -60,6 +81,7 @@ final class TopHitPreload {
     func discard() {
         pending?.cancel()
         pending = nil
+        due = nil
         requested = nil
         guard let tab else { return }
         self.tab = nil

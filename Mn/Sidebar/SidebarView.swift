@@ -31,7 +31,6 @@ final class AddressView: InteractiveView {
     /// In the bar above the page, on the page's own color: a page's neutral field rather than the frame's wash.
     var isOnPage = false { didSet { if isOnPage != oldValue { stateDidChange(animated: false) } } }
     private let label = Label("", font: Tokens.Font.sidebarAddress(), color: Tokens.Color.textSecondary)
-    private var sizeObserver: NSObjectProtocol?
     private let lock = NSImageView()
     /// Shows while the page uses the camera or microphone; click for options.
     /// Buttons inside the field: the same size, the same gap all round, corners that follow the field's.
@@ -410,14 +409,6 @@ final class AddressView: InteractiveView {
         super.init(frame: frame)
         layer?.cornerRadius = Tokens.Sidebar.addressRadius
         layer?.cornerCurve = .continuous
-        // Settings › Appearance › Sidebar size: the host at the new size, the field the new height (its holder lays it).
-        sizeObserver = NotificationCenter.default.addObserver(forName: Tokens.Sidebar.sizeChanged, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.label.font = Tokens.Font.sidebarAddress()
-                self.needsLayout = true
-            }
-        }
         // Keyboard focus: the accent ring, as a field's.
         lock.imageScaling = .scaleNone
         lock.contentTintColor = Tokens.Color.textTertiary
@@ -748,7 +739,7 @@ final class SpaceDotView: InteractiveView {
             stateDidChange(animated: false)
         }
     }
-    /// The side the icon's image was drawn for: drawn again when Settings › Appearance › Sidebar size changes it.
+    /// The side the icon's image was drawn for: drawn again only when its key's room changes it.
     private var iconSize: CGFloat = 0
     var color: NSColor = .gray { didSet { stateDidChange(animated: false) } }
     var isDropTarget = false { didSet { stateDidChange(animated: true) } }
@@ -796,7 +787,7 @@ final class SpaceDotView: InteractiveView {
     private lazy var numberLayer: CATextLayer = {
         let text = CATextLayer()
         text.alignmentMode = .center
-        text.contentsScale = window?.backingScaleFactor ?? 2
+        text.contentsScale = pixelScale
         text.font = Tokens.Font.figures(10, weight: .regular)
         text.fontSize = 10
         layer?.addSublayer(text)
@@ -821,7 +812,7 @@ final class SpaceDotView: InteractiveView {
         // the dot's tooltip names the space and its ⌃ key.
         // A space with an icon shows the icon, small, in place of its dot; the one you're in is simply the brightest.
         _ = side
-        // The icon follows Settings › Appearance › Sidebar size; never larger than its key leaves room for.
+        // Never larger than its key leaves room for.
         let iconSide = min(Tokens.Sidebar.spaceIcon, max(10, min(bounds.width, bounds.height) - Tokens.Sidebar.spaceIconRoom))
         if let icon, iconSize != iconSide {
             iconSize = iconSide
@@ -849,7 +840,7 @@ final class SpaceDotView: InteractiveView {
         }
         if tick.superlayer == nil { layer?.addSublayer(tick) }
         numberLayer.isHidden = true
-        numberLayer.contentsScale = window?.backingScaleFactor ?? 2
+        numberLayer.contentsScale = pixelScale
         iconView.frame = NSRect(x: bounds.midX - iconSide / 2, y: bounds.midY - iconSide / 2, width: iconSide, height: iconSide)
         iconView.isHidden = icon == nil
         iconView.contentTintColor = tint
@@ -1027,7 +1018,6 @@ final class SidebarView: NSView {
     /// What moves to the bar above the page: the three buttons in order, then the address.
     var addressButtons: [IconButton] { [backButton, forwardButton, reloadButton] }
     private var addressViews: [NSView] { addressButtons + [address, address.shelf] }
-    private var sizeObserver: NSObjectProtocol?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -1049,14 +1039,6 @@ final class SidebarView: NSView {
         addSubview(address.shelf)
         addSubview(favorites)
         favorites.onHeightChange = { [weak self] in self?.needsLayout = true }
-        // Settings › Appearance › Sidebar size: the address and favorites take their new heights, the list moves.
-        sizeObserver = NotificationCenter.default.addObserver(forName: Tokens.Sidebar.sizeChanged, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.needsLayout = true
-                // The spaces' icons take their new size even where their keys keep theirs.
-                self?.dots.forEach { $0.needsLayout = true }
-            }
-        }
 
         Self.setUpScroll(scrollView)
         scrollView.documentView = list
@@ -1387,7 +1369,7 @@ final class SidebarView: NSView {
     /// The + as it looks now.
     private func plusPicture() -> NSImage? {
         let bounds = newSpaceButton.bounds
-        let scale = window?.backingScaleFactor ?? 2
+        let scale = newSpaceButton.pixelScale
         guard bounds.width > 0, bounds.height > 0, let layer = newSpaceButton.layer,
               let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(bounds.width * scale), pixelsHigh: Int(bounds.height * scale),
                                          bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
@@ -1439,7 +1421,7 @@ final class SidebarView: NSView {
         dotStrip.frame = NSRect(x: settingsButton.frame.maxX + Tokens.Space.x1, y: 0, width: max(0, available), height: h)
         // Never smaller than a comfortable target; past that, the row scrolls.
         let dotSize = Tokens.Sidebar.spaceKeyWidth(available: available, count: dots.count, hasIcons: dots.contains { $0.icon != nil },
-                                                   smallest: DotStrip.smallest, size: Tokens.Sidebar.size)
+                                                   smallest: DotStrip.smallest)
         let total = CGFloat(dots.count) * dotSize
         dotStrip.contentWidth = total
         var x = max(0, (available - total) / 2)
@@ -2899,7 +2881,7 @@ final class SidebarView: NSView {
             case .sideways:
                 break
             }
-            settingsSwipe.x = settingsUndecided.x
+            settingsSwipe.x = settingsUndecided.x / pointScale
             settingsSwipe.y = settingsUndecided.y
             settingsSwipe.state = .tracking
         } else if event.phase == .ended || event.phase == .cancelled {
@@ -2913,9 +2895,11 @@ final class SidebarView: NSView {
             settleSettings()
             return true
         } else {
-            settingsSwipe.x += event.scrollingDeltaX
+            // The fingers' travel in the sidebar's points, so what follows them keeps up at any interface size.
+            settingsSwipe.x += event.scrollingDeltaX / pointScale
         }
-        settingsSwipe.samples.append((now, event.scrollingDeltaX))
+        // Their speed in the same points, so letting go carries on as fast as the fingers went, not faster or slower.
+        settingsSwipe.samples.append((now, event.scrollingDeltaX / pointScale))
         settingsSwipe.samples.removeAll { now - $0.time > SpaceSwipe.velocityWindow }
         // Toward the space's rows one to one; the other way, held back: there's nothing further in.
         let travel = settingsSwipe.x
@@ -3037,8 +3021,8 @@ final class SidebarView: NSView {
                 break
             }
             startTracking()
-            swipeTravel += undecided.x
-            swipeSamples.append((now, undecided.x))
+            swipeTravel += undecided.x / pointScale
+            swipeSamples.append((now, undecided.x / pointScale))
             moveSwipe()
             scheduleSwipeEnd()
             return true
@@ -3050,8 +3034,10 @@ final class SidebarView: NSView {
             finishSwipe(velocity: event.phase == .ended ? SpaceSwipe.velocity(swipeSamples, at: now) : 0, cancelled: event.phase == .cancelled)
             return true
         }
-        swipeTravel += event.scrollingDeltaX
-        swipeSamples.append((now, event.scrollingDeltaX))
+        // The fingers' travel in the sidebar's points, so the rows keep up with them at any interface size, and their
+        // speed in the same points, so the rows carry on as fast as the fingers went once they let go.
+        swipeTravel += event.scrollingDeltaX / pointScale
+        swipeSamples.append((now, event.scrollingDeltaX / pointScale))
         swipeSamples.removeAll { now - $0.time > SpaceSwipe.velocityWindow }
         moveSwipe()
         scheduleSwipeEnd()
@@ -3669,7 +3655,8 @@ private final class DotStrip: NSView {
         guard contentWidth > bounds.width else { super.scrollWheel(with: event); return }
         // Sideways or up and down, both move along the row.
         let delta = abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) ? event.scrollingDeltaX : event.scrollingDeltaY
-        scroll(to: offset - delta * (event.hasPreciseScrollingDeltas ? 1 : Tokens.Space.x4), animated: false)
+        // Fingers in the row's points, so it keeps up with them at any interface size; a wheel's notch a step of it.
+        scroll(to: offset - (event.hasPreciseScrollingDeltas ? delta / pointScale : delta * Tokens.Space.x4), animated: false)
     }
 
     /// More dots than fit: the row scrolls.

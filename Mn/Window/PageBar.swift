@@ -70,7 +70,7 @@ final class PageBarView: ColorView {
 
     override func layout() {
         super.layout()
-        let line = 1 / (window?.backingScaleFactor ?? 2)
+        let line = 1 / pixelScale
         hairline.frame = NSRect(x: 0, y: bounds.height - line, width: bounds.width, height: line)
     }
 

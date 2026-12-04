@@ -352,4 +352,246 @@ struct MotionTests {
         let springFirst = 1 - (1 + omega * frame) * exp(-omega * frame)
         #expect(springFirst > curveFirst * 0.75)
     }
+
+    // MARK: The command bar's list resizing (`FloatingPanelView.resize`)
+
+    /// A panel in a window off to the side of the screen, so what it draws is committed and can be read back as drawn.
+    @MainActor private func panelOnScreen(_ frame: NSRect) -> (FloatingPanelView, NSWindow) {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.setFrameOrigin(NSPoint(x: -6000, y: 200))
+        let host = FlippedView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        host.wantsLayer = true
+        window.contentView = host
+        let panel = FloatingPanelView(frame: frame)
+        host.addSubview(panel)
+        window.orderFrontRegardless()
+        panel.layoutSubtreeIfNeeded()
+        return (panel, window)
+    }
+
+    /// Pastemind's spring for a response: critically damped, ω = 2π / response.
+    private func pastemind(_ response: Double) -> (stiffness: CGFloat, damping: CGFloat) {
+        let omega = 2 * Double.pi / response
+        return (CGFloat(omega * omega), CGFloat(2 * omega))
+    }
+
+    /// The list growing to fit what's found: the frame is there at once, for layout and clicks, and the edges go there
+    /// on Pastemind's growing spring from where they're drawn. Turned back mid-way to fewer rows, they carry on from where
+    /// they're drawn on its shrinking spring, at the speed they had, and once there nothing is left moving or held.
+    @MainActor @Test func aListResizesOnPastemindsSpringsFromWhereItsDrawn() async throws {
+        let (panel, window) = panelOnScreen(NSRect(x: 80, y: 60, width: 640, height: 56))
+        defer { window.close() }
+        try await Task.sleep(for: .milliseconds(50))
+        let surface = try #require(panel.subviews.first { $0.layer?.zPosition == 1 })
+        let material = try #require(panel.subviews.first { $0 is NSVisualEffectView })
+        let tall = NSRect(x: 80, y: 60, width: 640, height: 400)
+        panel.resize(to: tall)
+        #expect(panel.frame == tall && surface.frame.size == tall.size)
+        let grow = try #require(surface.layer?.animation(forKey: "resize.size") as? CASpringAnimation)
+        #expect((grow.fromValue as? NSValue)?.sizeValue == NSSize(width: 640, height: 56))
+        #expect((grow.toValue as? NSValue)?.sizeValue == tall.size)
+        #expect(grow.mass == 1 && abs(grow.stiffness - pastemind(0.2).stiffness) < 0.01 && abs(grow.damping - pastemind(0.2).damping) < 0.01)
+        #expect(grow.initialVelocity == 0 && grow.duration == grow.settlingDuration)
+        #expect(grow.preferredFrameRateRange.preferred == 120)
+        // The material clips with it, and the shadow follows; what's under the edges is laid out for the whole way.
+        #expect(material.layer?.animation(forKey: "resize.size") != nil)
+        #expect(panel.layer?.animation(forKey: "resize.shadow") != nil)
+        #expect(material.frame.size == tall.size)
+        // Partway: drawn between where it set off and where it's going.
+        try await Task.sleep(for: .milliseconds(80))
+        let drawn = panel.debugDrawnSize.height
+        #expect(drawn > 56 && drawn < 400)
+        let short = NSRect(x: 80, y: 60, width: 640, height: 56)
+        panel.resize(to: short)
+        #expect(panel.frame == short)
+        let shrink = try #require(surface.layer?.animation(forKey: "resize.size") as? CASpringAnimation)
+        let from = try #require((shrink.fromValue as? NSValue)?.sizeValue.height)
+        #expect(abs(from - drawn) < 8)
+        #expect(abs(shrink.stiffness - pastemind(0.22).stiffness) < 0.01)
+        // Still growing as it turned: it carries on a little the way it was going before it comes round.
+        #expect(shrink.initialVelocity < 0)
+        // The material stays laid out taller than it's drawn, as far as the edge carries on before it comes round, so
+        // the edge never finds it short.
+        #expect(material.frame.height > from)
+        try await Task.sleep(for: .milliseconds(900))
+        #expect(surface.layer?.animation(forKey: "resize.size") == nil)
+        #expect(material.layer?.animation(forKey: "resize.size") == nil)
+        #expect(material.frame == panel.bounds)
+        #expect(abs(panel.debugDrawnSize.height - 56) < 0.5)
+    }
+
+    /// Opening from a field into a wider list, its left edge moving too (the address on the window's right): the
+    /// rounded edges, corners and shadow set off from where the field was drawn and go together.
+    @MainActor @Test func aFieldOpensIntoItsListFromWhereItWas() async throws {
+        let (panel, window) = panelOnScreen(NSRect(x: 300, y: 60, width: 200, height: 30))
+        defer { window.close() }
+        // A capsule while it's a field, the panel's corners with its list.
+        panel.onLayout = { [weak panel] in
+            guard let panel else { return }
+            panel.radius = panel.bounds.height > 30 ? Tokens.Radius.panel : 15
+        }
+        panel.needsLayout = true
+        panel.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(50))
+        let surface = try #require(panel.subviews.first { $0.layer?.zPosition == 1 })
+        let open = NSRect(x: 200, y: 60, width: 448, height: 300)
+        panel.resize(to: open)
+        #expect(panel.frame == open)
+        let move = try #require(surface.layer?.animation(forKey: "resize.offset") as? CASpringAnimation)
+        #expect(move.isAdditive && (move.fromValue as? NSValue)?.pointValue == NSPoint(x: 100, y: 0))
+        let corners = try #require(surface.layer?.animation(forKey: "resize.radius") as? CASpringAnimation)
+        #expect(corners.fromValue as? CGFloat == 15 && corners.toValue as? CGFloat == Tokens.Radius.panel)
+        let shadow = try #require(panel.layer?.animation(forKey: "resize.shadow") as? CASpringAnimation)
+        #expect((shadow.fromValue as! CGPath).boundingBoxOfPath == CGRect(x: 100, y: 0, width: 200, height: 30))
+        #expect((shadow.toValue as! CGPath).boundingBoxOfPath == CGRect(x: 0, y: 0, width: 448, height: 300))
+        // Every part on the same spring, so they stay together.
+        for key in ["resize.size", "resize.offset", "resize.radius"] {
+            let part = try #require(surface.layer?.animation(forKey: key) as? CASpringAnimation)
+            #expect(part.stiffness == shadow.stiffness && part.initialVelocity == shadow.initialVelocity)
+        }
+    }
+
+    /// Sized again by something else mid-resize (the window got smaller), it's simply that size: nothing left moving,
+    /// nothing laid out larger than it.
+    @MainActor @Test func aResizeGivesWayToAFrameSetOutright() async throws {
+        let (panel, window) = panelOnScreen(NSRect(x: 80, y: 60, width: 640, height: 56))
+        defer { window.close() }
+        try await Task.sleep(for: .milliseconds(50))
+        let surface = try #require(panel.subviews.first { $0.layer?.zPosition == 1 })
+        let material = try #require(panel.subviews.first { $0 is NSVisualEffectView })
+        panel.resize(to: NSRect(x: 80, y: 60, width: 640, height: 400))
+        panel.frame = NSRect(x: 80, y: 60, width: 640, height: 200)
+        panel.layoutSubtreeIfNeeded()
+        #expect(surface.layer?.animation(forKey: "resize.size") == nil)
+        #expect(material.layer?.animation(forKey: "resize.size") == nil)
+        #expect(panel.layer?.animation(forKey: "resize.shadow") == nil)
+        #expect(material.frame == panel.bounds)
+    }
+
+    /// Asked again to go where it's going (a letter that finds as many rows): nothing is laid out again, and a resize
+    /// under way carries on untouched rather than setting off afresh.
+    @MainActor @Test func aListAskedForTheSameSizeCarriesOn() async throws {
+        let (panel, window) = panelOnScreen(NSRect(x: 80, y: 60, width: 640, height: 56))
+        defer { window.close() }
+        try await Task.sleep(for: .milliseconds(50))
+        let surface = try #require(panel.subviews.first { $0.layer?.zPosition == 1 })
+        panel.resize(to: panel.frame)
+        #expect(!panel.needsLayout)
+        #expect(surface.layer?.animation(forKey: "resize.size") == nil)
+        let tall = NSRect(x: 80, y: 60, width: 640, height: 400)
+        panel.resize(to: tall)
+        CATransaction.flush()
+        try await Task.sleep(for: .milliseconds(40))
+        let running = try #require(surface.layer?.animation(forKey: "resize.size") as? CASpringAnimation)
+        panel.resize(to: tall)
+        #expect(!panel.needsLayout)
+        let after = try #require(surface.layer?.animation(forKey: "resize.size") as? CASpringAnimation)
+        #expect(after.beginTime == running.beginTime && after.fromValue as? NSValue == running.fromValue as? NSValue)
+    }
+
+    // MARK: The Desk's cards reflowing as you search (`DeskController.glide`)
+
+    /// A card in a window off to the side of the screen, laid out at `frame` in a flipped canvas, as the Desk's are.
+    @MainActor private func cardOnScreen(_ frame: NSRect) -> (NSView, NSWindow) {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.setFrameOrigin(NSPoint(x: -6000, y: 200))
+        let canvas = FlippedView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        canvas.wantsLayer = true
+        window.contentView = canvas
+        let card = NSView(frame: frame)
+        card.wantsLayer = true
+        canvas.addSubview(card)
+        window.orderFrontRegardless()
+        return (card, window)
+    }
+
+    /// Fewer tabs match and a card grows into its new place: laid out there at once, drawn going there from where it
+    /// was on Pastemind's results spring, its edges, width and height each on their own spring set off together, so
+    /// partway it's drawn scaled from its corner and moved as one rectangle.
+    @MainActor @Test func aDeskCardGrowsIntoItsPlaceOnPastemindsSpring() async throws {
+        let small = NSRect(x: 100, y: 100, width: 200, height: 150), big = NSRect(x: 40, y: 60, width: 300, height: 225)
+        let (card, window) = cardOnScreen(small)
+        defer { window.close() }
+        let layer = try #require(card.layer)
+        card.frame = big
+        DeskController.glide(layer, over: big, from: small, to: big, speed: [0, 0, 0, 0], response: Motion.resultsGrow)
+        let parts: [(String, CGFloat, CGFloat)] = [("transform.translation.x", 60, 0), ("transform.translation.y", 40, 0),
+                                                   ("transform.scale.x", 200.0 / 300, 1), ("transform.scale.y", 150.0 / 225, 1)]
+        for (i, (key, from, to)) in parts.enumerated() {
+            let spring = try #require(layer.animation(forKey: "reflow.\(i)") as? CASpringAnimation)
+            #expect(spring.keyPath == key)
+            #expect(abs((spring.fromValue as? CGFloat ?? .nan) - from) < 0.0001 && spring.toValue as? CGFloat == to)
+            #expect(spring.mass == 1 && abs(spring.stiffness - pastemind(0.2).stiffness) < 0.01 && abs(spring.damping - pastemind(0.2).damping) < 0.01)
+            #expect(spring.initialVelocity == 0 && spring.duration == spring.settlingDuration)
+            #expect(spring.preferredFrameRateRange.preferred == 120)
+        }
+        try await Task.sleep(for: .milliseconds(60))
+        let drawn = try #require(layer.presentation()?.frame)
+        let progress = [(drawn.minX - small.minX) / (big.minX - small.minX), (drawn.minY - small.minY) / (big.minY - small.minY),
+                        (drawn.width - small.width) / (big.width - small.width), (drawn.height - small.height) / (big.height - small.height)]
+        #expect(progress.allSatisfy { $0 > 0.05 && $0 < 0.995 })
+        #expect(progress.allSatisfy { abs($0 - progress[0]) < 0.01 })
+        try await Task.sleep(for: .milliseconds(500))
+        #expect((0..<4).allSatisfy { layer.animation(forKey: "reflow.\($0)") == nil })
+        #expect(layer.presentation()?.frame == big)
+    }
+
+    /// The next letter turns a card mid-way (more match again, it heads back smaller): it sets off from where it's
+    /// drawn at the speed each edge has, so it carries on a little the way it was going before it comes round, never
+    /// jumping or stopping dead; once there, nothing is left moving.
+    @MainActor @Test func aDeskCardTurnedMidwayCarriesItsSpeed() async throws {
+        let small = NSRect(x: 100, y: 100, width: 200, height: 150), big = NSRect(x: 40, y: 60, width: 300, height: 225)
+        let (card, window) = cardOnScreen(small)
+        defer { window.close() }
+        let layer = try #require(card.layer)
+        card.frame = big
+        DeskController.glide(layer, over: big, from: small, to: big, speed: [0, 0, 0, 0], response: Motion.resultsGrow)
+        CATransaction.flush()
+        try await Task.sleep(for: .milliseconds(50))
+        let shown = try #require(layer.presentation()?.frame), turned = CACurrentMediaTime()
+        let speed = DeskController.reflowSpeed(of: layer, over: big)
+        // Mid-way it's moving left and up, and getting wider and taller.
+        #expect(speed[0] < -50 && speed[1] < -50 && speed[2] > 50 && speed[3] > 50)
+        card.frame = small
+        DeskController.glide(layer, over: small, from: shown, to: small, speed: speed, response: Motion.resultsShrink)
+        let edges = [shown.minX, shown.minY, shown.width, shown.height], back = [small.minX, small.minY, small.width, small.height]
+        let units: [CGFloat] = [1, 1, small.width, small.height]
+        for i in 0..<4 {
+            let spring = try #require(layer.animation(forKey: "reflow.\(i)") as? CASpringAnimation)
+            #expect(abs(spring.stiffness - pastemind(0.22).stiffness) < 0.01)
+            // From where it's drawn, at the speed it has, still heading away from where it now goes.
+            let from = try #require(spring.fromValue as? CGFloat)
+            let base: CGFloat = i < 2 ? (i == 0 ? small.minX : small.minY) : 0
+            #expect(abs(from * units[i] + base - edges[i]) < 0.01)
+            #expect(spring.initialVelocity < 0)
+            #expect(abs(spring.initialVelocity * (back[i] - edges[i]) - speed[i]) < 0.01)
+        }
+        // Read back once it's under way, the speed is the one it had.
+        CATransaction.flush()
+        let carried = DeskController.reflowSpeed(of: layer, over: small)
+        #expect(zip(carried, speed).allSatisfy { abs($0 - $1) < max(30, abs($1) * 0.15) })
+        // A frame on, it's moved on from where it was drawn no further than its speed took it: no jump.
+        try await Task.sleep(for: .milliseconds(8))
+        let next = try #require(layer.presentation()?.frame), since = CACurrentMediaTime() - turned
+        #expect(abs(next.minX - shown.minX) <= abs(speed[0]) * since + 1)
+        #expect(abs(next.width - shown.width) <= abs(speed[2]) * since + 1)
+        try await Task.sleep(for: .milliseconds(700))
+        #expect((0..<4).allSatisfy { layer.animation(forKey: "reflow.\($0)") == nil })
+        #expect(layer.presentation()?.frame == small)
+    }
+
+    /// A space's heading only moves: its count changes its width as you type, and stretched to fit, its words smeared.
+    @MainActor @Test func aDeskHeadingMovesWithoutStretching() async throws {
+        let (heading, window) = cardOnScreen(NSRect(x: 40, y: 200, width: 120, height: 32))
+        defer { window.close() }
+        let layer = try #require(heading.layer)
+        let to = NSRect(x: 40, y: 80, width: 160, height: 32)
+        heading.frame = to
+        DeskController.glide(layer, over: to, from: NSRect(x: 40, y: 200, width: 120, height: 32), to: to, speed: [0, 0, 0, 0],
+                             response: Motion.resultsGrow, scales: false)
+        #expect(layer.animation(forKey: "reflow.1") != nil)
+        #expect(layer.animation(forKey: "reflow.0") == nil && layer.animation(forKey: "reflow.2") == nil && layer.animation(forKey: "reflow.3") == nil)
+    }
 }

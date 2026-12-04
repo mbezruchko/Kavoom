@@ -294,6 +294,8 @@ final class DeskController {
     private let gap = Tokens.Space.x6
     private let spaceGap = Tokens.Space.x8
     private let margin = Tokens.Space.x10
+    /// The cards' size as last laid out: a reflow grows them or gives the room back (`reflowSpring`).
+    private var cardSize = NSSize.zero
 
     init(window: BrowserWindowController) {
         controller = window
@@ -975,9 +977,12 @@ final class DeskController {
         guard manager != nil else { return }
         let allTabs = Library.shared.spaces.flatMap { cardTabs(in: $0.id) }
         let ids = Set(allTabs.map(\.id))
+        // Where everything goes, and the one spring the cards leaving, coming and moving all go there on.
+        let layout = animated ? layoutFrames() : nil
+        let response = reflowSpring(to: layout?.cardSize ?? cardSize)
         for (id, view) in cards where !ids.contains(id) {
             cards[id] = nil
-            if animated { collapse(view) } else { view.removeFromSuperview() }
+            if animated { collapse(view, response: response) } else { view.removeFromSuperview() }
         }
         var fresh: [TabThumbnailView] = []
         selection = selection.intersection(ids)
@@ -1041,10 +1046,9 @@ final class DeskController {
         for card in cards.values { card.isCurrent = card === current }
         // New cards (a search cleared, a tab opened) start where they belong and grow in there, rather than flying
         // in from a corner.
-        if animated {
-            let frames = layoutFrames().cards
+        if let frames = layout?.cards {
             for card in fresh { card.frame = frames[cards.first { $0.value === card }?.key ?? UUID()] ?? .zero }
-            appear(fresh)
+            appear(fresh, response: response)
         }
         applyLayout(animated: animated)
         updateSelection()
@@ -1054,6 +1058,8 @@ final class DeskController {
 
     private func applyLayout(animated: Bool, dragging: (id: UUID, space: UUID, index: Int)? = nil) {
         let layout = layoutFrames(dragging: dragging)
+        let response = reflowSpring(to: layout.cardSize)
+        cardSize = layout.cardSize
         canvas.frame = NSRect(x: 0, y: 0, width: scrollView.contentSize.width, height: max(layout.height, scrollView.contentSize.height))
         for (id, header) in headers {
             guard let space = Library.shared.space(id) else { continue }
@@ -1079,7 +1085,7 @@ final class DeskController {
                 header.isHidden = false
                 var f = frame
                 f.size.width = min(header.fittingWidth, frame.width)
-                if animated && !header.isHidden && header.frame != .zero { move(header, to: f) } else { header.frame = f }
+                if animated && !header.isHidden && header.frame != .zero { move(header, to: f, response: response, scales: false) } else { header.frame = f }
             } else {
                 header.isHidden = true
             }
@@ -1093,69 +1099,118 @@ final class DeskController {
         }
         for (id, card) in cards {
             guard let frame = layout.cards[id], id != dragging?.id else { continue }
-            if animated { move(card, to: frame) } else { card.frame = frame }
+            if animated { move(card, to: frame, response: response) } else { card.frame = frame }
         }
     }
 
     // MARK: Reflow
 
-    /// Moves a card or heading to `frame` on a spring. The view is there at once, for clicks and layout; what's
-    /// drawn slides over from wherever it is on screen, growing or shrinking to fit, so a move that's taken over
-    /// mid-way carries on from there.
-    private func move(_ view: NSView, to frame: NSRect) {
-        guard let layer = view.layer else { view.frame = frame; return }
-        let shown = layer.presentation()?.frame ?? view.frame
-        view.frame = frame
-        guard !Tokens.Motion.reduceMotion, frame.width > 0, frame.height > 0, shown.width > 0,
-              abs(shown.minX - frame.minX) + abs(shown.minY - frame.minY) + abs(shown.width - frame.width) > 0.5 else { return }
-        // A view's layer is anchored at its corner: scale from there, then move.
-        let from = CATransform3DConcat(CATransform3DMakeScale(shown.width / frame.width, shown.height / frame.height, 1),
-                                       CATransform3DMakeTranslation(shown.minX - frame.minX, shown.minY - frame.minY, 0))
-        let spring = Tokens.Motion.easeAnimation(keyPath: "transform", duration: Tokens.Motion.standard, timing: Tokens.Motion.drawer)
-        spring.fromValue = NSValue(caTransform3D: from)
-        spring.toValue = NSValue(caTransform3D: CATransform3DIdentity)
-        layer.add(spring, forKey: "reflow")
+    /// The spring a reflow goes on, the same for every card and heading in it so they move as one: as Pastemind's search
+    /// panel fits its results, its results spring as the cards grow (fewer match, a tab closed), its slightly slower one
+    /// as they give the room back (more match as a letter is deleted). From rest it gathers speed over its first frames
+    /// and settles softly, where the drawer's ease-out covered half the way in its first two frames and then crawled,
+    /// which read as the cards jumping with every letter.
+    private func reflowSpring(to size: NSSize) -> TimeInterval {
+        size.width < cardSize.width ? Tokens.Motion.resultsShrink : Tokens.Motion.resultsGrow
     }
 
-    /// A closed (or filtered out) card folds away into its own middle while it fades, and the others close the gap.
-    private func collapse(_ view: NSView) {
+    /// What a card's or heading's drawing is made of in a reflow, each on a spring of its own so each carries its own
+    /// speed into the next reflow, as Pastemind's panel edges do: how far it's drawn across and down from where it's
+    /// laid out, and how many times wider and taller. (Its layer is anchored at its corner: scaled from there, then moved.)
+    private static let reflowParts = ["transform.translation.x", "transform.translation.y", "transform.scale.x", "transform.scale.y"]
+
+    /// A rectangle's left and top edges, its width and its height: the reflow's parts in points.
+    private static func edges(_ rect: NSRect) -> [CGFloat] { [rect.minX, rect.minY, rect.width, rect.height] }
+
+    /// How fast what's drawn of a card or heading laid out at `frame` is moving each of those ways now, in points a
+    /// second: still, unless it's reflowing.
+    static func reflowSpeed(of layer: CALayer, over frame: NSRect) -> [CGFloat] {
+        let now = layer.convertTime(CACurrentMediaTime(), from: nil)
+        let points: [CGFloat] = [1, 1, frame.width, frame.height]
+        return reflowParts.indices.map { i in
+            guard let spring = layer.animation(forKey: "reflow.\(i)") as? CASpringAnimation,
+                  let from = spring.fromValue as? CGFloat, let to = spring.toValue as? CGFloat else { return 0 }
+            // Added this turn and not drawn yet, it's at the speed it was to set off at.
+            let rate = spring.beginTime > 0 ? Tokens.Motion.progressRate(of: spring, at: now - spring.beginTime) : spring.initialVelocity
+            return (to - from) * rate * points[i]
+        }
+    }
+
+    /// Draws what's laid out at `frame` going from `shown` to `target` (where it's laid out, or where a card folds away
+    /// to) on critically damped springs, each part setting off at the speed it has (`speed`, points a second), as
+    /// Pastemind's panel carries on toward new results mid-way. A heading only moves (`scales` off): its count changes
+    /// its width as you type, and stretched to fit, its words would smear.
+    static func glide(_ layer: CALayer, over frame: NSRect, from shown: NSRect, to target: NSRect, speed: [CGFloat],
+                      response: TimeInterval, scales: Bool = true) {
+        let start = Self.edges(shown), end = Self.edges(target), laid = Self.edges(frame)
+        for (i, key) in Self.reflowParts.enumerated() {
+            layer.removeAnimation(forKey: "reflow.\(i)")
+            let way = end[i] - start[i]
+            guard scales || i < 2, abs(way) > 0.01 else { continue }
+            // As the transform has it: points from where it's laid out, or times its laid-out size.
+            let part = { (edge: CGFloat) in i < 2 ? edge - laid[i] : edge / laid[i] }
+            let spring = Tokens.Motion.springAnimation(keyPath: key, duration: response)
+            spring.fromValue = part(start[i])
+            spring.toValue = part(end[i])
+            spring.initialVelocity = speed[i] / way
+            spring.duration = spring.settlingDuration
+            spring.preferredFrameRateRange = Tokens.Motion.fluidFrameRate
+            layer.add(spring, forKey: "reflow.\(i)")
+        }
+    }
+
+    /// Moves a card or heading to `frame` on the reflow's spring. The view is there at once, for clicks and layout;
+    /// what's drawn goes over from wherever it is on screen, growing or shrinking to fit, at the speed it's moving, so a
+    /// reflow taken over mid-way (another letter typed) bends toward the new place without a jolt.
+    private func move(_ view: NSView, to frame: NSRect, response: TimeInterval, scales: Bool = true) {
+        guard let layer = view.layer else { view.frame = frame; return }
+        // Already headed there (a letter that matches the same tabs): it carries on as it was.
+        guard view.frame != frame else { return }
+        let was = view.frame
+        let shown = layer.presentation()?.frame ?? was
+        let speed = Self.reflowSpeed(of: layer, over: was)
+        view.frame = frame
+        guard !Tokens.Motion.reduceMotion, frame.width > 0, frame.height > 0, shown.width > 0, shown.height > 0 else {
+            Self.reflowParts.indices.forEach { layer.removeAnimation(forKey: "reflow.\($0)") }
+            return
+        }
+        Self.glide(layer, over: frame, from: shown, to: frame, speed: speed, response: response, scales: scales)
+    }
+
+    /// A closed (or filtered out) card folds away into its own middle while it fades, from where it's drawn and at the
+    /// speed it's moving, and the others close the gap.
+    private func collapse(_ view: NSView, response: TimeInterval) {
         guard let layer = view.layer, !Tokens.Motion.reduceMotion else { view.removeFromSuperview(); return }
-        let size = view.bounds.size, k: CGFloat = 0.9
-        let shrink = Tokens.Motion.easeAnimation(keyPath: "transform", duration: Tokens.Motion.standard, timing: Tokens.Motion.drawer)
-        shrink.fromValue = NSValue(caTransform3D: layer.presentation()?.transform ?? CATransform3DIdentity)
-        shrink.toValue = NSValue(caTransform3D: CATransform3DConcat(CATransform3DMakeScale(k, k, 1),
-                                                                    CATransform3DMakeTranslation(size.width * (1 - k) / 2, size.height * (1 - k) / 2, 0)))
+        let frame = view.frame, k: CGFloat = 0.9
+        let folded = frame.insetBy(dx: frame.width * (1 - k) / 2, dy: frame.height * (1 - k) / 2)
+        Self.glide(layer, over: frame, from: layer.presentation()?.frame ?? frame, to: folded,
+                   speed: Self.reflowSpeed(of: layer, over: frame), response: response)
+        // Gone quicker than it came, as Pastemind's panels fade out; once it has faded it's put away, the fold unseen.
         let fade = Tokens.Motion.easeAnimation(keyPath: "opacity", duration: Tokens.Motion.exit)
         fade.fromValue = layer.presentation()?.opacity ?? 1
         fade.toValue = 0
-        let group = CAAnimationGroup()
-        group.animations = [shrink, fade]
-        group.duration = shrink.duration
         CATransaction.begin()
         CATransaction.setCompletionBlock { view.removeFromSuperview() }
         Tokens.Motion.withoutAnimation { view.alphaValue = 0 }
-        layer.add(group, forKey: "collapse")
+        layer.add(fade, forKey: "collapse")
         CATransaction.commit()
     }
 
-    /// Cards that come back as a search clears grow in where they belong, as they do when the desk opens.
-    private func appear(_ cards: [TabThumbnailView]) {
+    /// Cards that come back as a search clears grow in where they belong from a touch smaller, fading in on the same
+    /// spring as the cards making room for them, so all of it moves as one (as Pastemind's body fades in on the spring
+    /// of the edges uncovering it).
+    private func appear(_ cards: [TabThumbnailView], response: TimeInterval) {
         guard !Tokens.Motion.reduceMotion else { return }
         for card in cards {
             guard let layer = card.layer else { continue }
-            let k: CGFloat = 0.96, size = card.bounds.size
-            let grow = Tokens.Motion.easeAnimation(keyPath: "transform", duration: Tokens.Motion.standard, timing: Tokens.Motion.drawer)
-            grow.fromValue = NSValue(caTransform3D: CATransform3DConcat(CATransform3DMakeScale(k, k, 1),
-                                                                        CATransform3DMakeTranslation(size.width * (1 - k) / 2, size.height * (1 - k) / 2, 0)))
-            grow.toValue = NSValue(caTransform3D: CATransform3DIdentity)
-            let fade = Tokens.Motion.easeAnimation(keyPath: "opacity", duration: Tokens.Motion.enter)
+            let frame = card.frame, k = Tokens.Motion.enterScale
+            let small = frame.insetBy(dx: frame.width * (1 - k) / 2, dy: frame.height * (1 - k) / 2)
+            Self.glide(layer, over: frame, from: small, to: frame, speed: [0, 0, 0, 0], response: response)
+            let fade = Tokens.Motion.springAnimation(keyPath: "opacity", duration: response)
             fade.fromValue = 0
             fade.toValue = 1
-            let group = CAAnimationGroup()
-            group.animations = [grow, fade]
-            group.duration = grow.duration
-            group.fillMode = .backwards
-            layer.add(group, forKey: "settle")
+            fade.preferredFrameRateRange = Tokens.Motion.fluidFrameRate
+            layer.add(fade, forKey: "settle")
         }
     }
 
@@ -1473,6 +1528,12 @@ final class DeskController {
             searchField.stringValue = name == "-" ? "" : name
             search(searchField.stringValue)
         }
+    }
+
+    /// The first card in reading order: where it's laid out, and where it's drawn this moment, mid-reflow too.
+    var debugFirstCard: (laid: NSRect, drawn: NSRect)? {
+        guard let id = orderedCardIDs.first, let card = cards[id] else { return nil }
+        return (card.frame, card.layer?.presentation()?.frame ?? card.frame)
     }
     #endif
 }

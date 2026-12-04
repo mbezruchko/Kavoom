@@ -482,7 +482,7 @@ final class MnPDFView: NSView, NSMenuItemValidation {
     static let thumbnailWidth: CGFloat = 132
 
     private var level: Int {
-        let backing = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+        let backing = pixelScale
         return max(1, Int((scale * backing * 64).rounded()))
     }
 
@@ -685,7 +685,7 @@ final class MnPDFView: NSView, NSMenuItemValidation {
             refreshLayers(pages: [page])
         case let .thumbnail(page, dark):
             let size = pageSizes[page]
-            let backing = window?.backingScaleFactor ?? 2
+            let backing = pixelScale
             let pixels = min(Self.thumbnailWidth * backing / size.width, 1024 / max(size.width, size.height) * backing, PDFLimits.maxScale)
             guard let image = await document.render(page: page, rect: CGRect(origin: .zero, size: size), scale: pixels, dark: dark) else {
                 emptyJobs.insert(job)
@@ -875,7 +875,7 @@ final class MnPDFView: NSView, NSMenuItemValidation {
     /// What's on screen, for the tab's picture in the switcher and all-tabs view, and the crossfade to dark pages.
     func snapshot() -> NSImage? {
         guard let layer, bounds.width >= 1, bounds.height >= 1 else { return nil }
-        let backing = window?.backingScaleFactor ?? 2
+        let backing = pixelScale
         let width = Int(bounds.width * backing), height = Int(bounds.height * backing)
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,

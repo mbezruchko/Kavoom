@@ -10,7 +10,10 @@ import WebKit
 /// attachment view), so it takes the card's edge at its full height or width, as Chrome's device mode has it, and the
 /// page keeps its size in the middle of what the slot leaves. WebKit won't dock beside a page narrower than 500
 /// points by itself; against the slot it measures the slot.
-final class PageHolder: NSView {
+///
+/// Whatever the interface size, the page is at the screen's own points (`ActualSizeView`): the holder's frame is in
+/// the card's points, everything inside it in the page's.
+final class PageHolder: ActualSizeView {
     /// The page it holds.
     private(set) weak var page: WKWebView?
     private var pageObserver: NSObjectProtocol?
@@ -72,7 +75,7 @@ final class PageHolder: NSView {
             room.size.height = max(0, room.height - topInset)
             return room
         }
-        return page.map { $0.superview === self ? $0.frame : bounds } ?? bounds
+        return page.map { $0.superview === self ? $0.frame : room } ?? room
     }
 
     isolated deinit {
@@ -89,9 +92,9 @@ final class PageHolder: NSView {
     /// Takes the page in, filling the holder.
     func hold(_ webView: WKWebView) {
         guard webView.superview !== self else { return }
-        webView.frame = bounds
-        webView.autoresizingMask = [.width, .height]
+        webView.frame = room
         addSubview(webView)
+        setAutoresizingMask([.width, .height], of: webView)
         page = webView
         if let pageObserver { NotificationCenter.default.removeObserver(pageObserver) }
         // WebKit moves the page as the inspector docks, leaves or is dragged wider: said once the room really changed.
@@ -119,8 +122,8 @@ final class PageHolder: NSView {
     private func updateSlot() {
         if pageSize != nil {
             if slot == nil {
-                let slot = DockSlot(frame: page.map { $0.superview === self ? $0.frame : bounds } ?? bounds)
-                slot.autoresizingMask = [.width, .height]
+                let slot = DockSlot(frame: page.map { $0.superview === self ? $0.frame : room } ?? room)
+                setAutoresizingMask([.width, .height], of: slot)
                 addSubview(slot, positioned: .below, relativeTo: nil)
                 slot.postsFrameChangedNotifications = true
                 slotObserver = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: slot, queue: .main) { [weak self] _ in
@@ -136,7 +139,7 @@ final class PageHolder: NSView {
         } else if let slot {
             if let page, page.superview === self {
                 page.frame = slot.frame
-                page.autoresizingMask = [.width, .height]
+                setAutoresizingMask([.width, .height], of: page)
                 PageCardView.apply(scale: 1, to: page)
             }
             if let page, page.responds(to: Self.setAttachmentView) { page.perform(Self.setAttachmentView, with: nil) }
@@ -150,7 +153,7 @@ final class PageHolder: NSView {
     }
 
     private func dock(_ page: WKWebView, against slot: DockSlot) {
-        page.autoresizingMask = []
+        setAutoresizingMask([], of: page)
         if page.responds(to: Self.setAttachmentView) { page.perform(Self.setAttachmentView, with: slot) }
     }
 
@@ -168,10 +171,10 @@ final class PageHolder: NSView {
     /// player, a swipe's picture) stayed for good, the page a few points taller or shorter than the holder, its top
     /// under the bar or below it, and the page jumped by as much as its picture gave way to it after a switch.
     func fillIfAlone() {
-        guard let page, page.superview === self, slot == nil, page.fullscreenState == .notInFullscreen, page.frame != bounds,
+        guard let page, page.superview === self, slot == nil, page.fullscreenState == .notInFullscreen, page.frame != room,
               !subviews.contains(where: { $0 !== page && $0 !== expandButton && !$0.isHidden }) else { return }
-        page.frame = bounds
-        page.autoresizingMask = [.width, .height]
+        page.frame = room
+        setAutoresizingMask([.width, .height], of: page)
     }
 
     /// Says the docked room changed, if it did.
@@ -210,8 +213,8 @@ final class PageHolder: NSView {
             superview?.needsLayout = true
             return
         }
-        if !bounds.contains(page.frame) || page.frame.isEmpty { page.frame = bounds }
-        page.autoresizingMask = [.width, .height]
+        if !room.insetBy(dx: -1, dy: -1).contains(page.frame) || page.frame.isEmpty { page.frame = room }
+        setAutoresizingMask([.width, .height], of: page)
         superview?.needsLayout = true
         guard relayout else { return }
         let size = page.frame.size

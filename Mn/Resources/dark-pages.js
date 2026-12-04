@@ -278,7 +278,26 @@
   const lightness = (c) => (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255;
 
   // Dark Reader's own test for a site with a dark theme of its own (its detector.ts, MIT): points across the window,
-  // each one's background light or not (its text, where the background is see-through), then the root and body.
+  // each one's background light or not, then the root and body. Where the background is see-through, Dark Reader
+  // judges by the element's text; here only an element with text of its own is, and one without (a box around other
+  // things) by the ground it's drawn on. Its text color is only inherited and may never be drawn: YouTube's dark theme
+  // colors its text, not the boxes around it, which kept the black they inherit, so YouTube read as light and Dark
+  // Reader went over the whole of its own dark (a heavy page, all the more so for that).
+  const hasOwnText = (el) => {
+    for (const n of el.childNodes) if (n.nodeType === 3 && n.textContent.trim()) return true;
+    return false;
+  };
+  // The ground a box is drawn on: the nearest background color around it, unless a picture or gradient comes first
+  // (a light one over a dark root would read as the root's dark), then not known (null).
+  const groundUnder = (el) => {
+    for (; el && el.nodeType === 1; el = el.parentElement) {
+      const style = getComputedStyle(el);
+      if (style.backgroundImage && style.backgroundImage !== 'none') return null;
+      const c = rgba(style.backgroundColor);
+      if (c && c.a > 0.6) return c;
+    }
+    return null;
+  };
   const drawsDark = () => {
     const rootStyle = getComputedStyle(document.documentElement);
     if (rootStyle.filter.includes('invert(1)') || rootStyle.colorScheme === 'dark') return true;
@@ -296,8 +315,13 @@
         if (bg.a === 1) {
           if (lightness(bg) > 0.6) return false;
         } else {
-          const text = rgba(style.color);
-          if (!text || lightness(text) < 0.4) return false;
+          const under = hasOwnText(el) ? null : groundUnder(el);
+          if (under) {
+            if (lightness(under) > 0.6) return false;
+          } else {
+            const text = rgba(style.color);
+            if (!text || lightness(text) < 0.4) return false;
+          }
         }
       }
     }

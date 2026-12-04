@@ -494,6 +494,9 @@ enum Reader {
 /// of the article and whenever you scroll back up, out of the way while you read on.
 final class ReaderView: NSView, CardOverlay {
     let webView: WKWebView
+    /// The article at the screen's own points whatever the interface size (`ActualSizeView`): it reads at its own
+    /// text size (⌘+ and ⌘−), as a page keeps its zoom; Aa over it follows the interface.
+    private let articleHost = ActualSizeView()
     /// Under the bar above the page: the top this tall is the bar's, on the article's paper; the article and Aa start
     /// under it, so neither runs under the address.
     var barInset: CGFloat = 0 { didSet { if barInset != oldValue { needsLayout = true } } }
@@ -515,7 +518,10 @@ final class ReaderView: NSView, CardOverlay {
         super.init(frame: .zero)
         wantsLayer = true
         webView.setValue(false, forKey: "drawsBackground")
-        addSubview(webView)
+        webView.frame = articleHost.room
+        webView.autoresizingMask = [.width, .height]
+        articleHost.addSubview(webView)
+        addSubview(articleHost)
         addSubview(controls)
         controls.onChange = { [weak self] preferences in self?.apply(preferences) }
         refreshPaper()
@@ -589,7 +595,7 @@ final class ReaderView: NSView, CardOverlay {
     override func layout() {
         super.layout()
         let inset = min(barInset, bounds.height)
-        webView.frame = NSRect(x: 0, y: inset, width: bounds.width, height: bounds.height - inset)
+        articleHost.frame = NSRect(x: 0, y: inset, width: bounds.width, height: bounds.height - inset)
         let side = ReaderControls.side
         controls.frame = NSRect(x: bounds.width - side - Tokens.Space.x4, y: inset + Tokens.Space.x4, width: side, height: side)
     }
@@ -932,6 +938,9 @@ private final class ThemeTile: InteractiveView {
         super.layout()
         Tokens.Motion.withoutAnimation {
             let h = bounds.height, textH: CGFloat = 18
+            // As sharp as the type around it at any interface size.
+            lightInk.contentsScale = pixelScale
+            darkInk.contentsScale = pixelScale
             darkHalf.frame = CGRect(x: bounds.midX, y: 0, width: bounds.width / 2, height: h)
             if theme == .auto {
                 // "A" on the light half, "a" on the dark: the same word, both ways.
