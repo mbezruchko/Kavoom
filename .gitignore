@@ -1,5 +1,6 @@
 # Build output
 build/
+build.noindex/
 DerivedData/
 *.xcarchive
 *.dSYM/
@@ -64,3 +65,6 @@ CLAUDE.local.md
 /Vendor/llama.cpp/
 /Vendor/llama-build/
 /Vendor/llama/
+
+# Claude Code's own files here: backups, worktrees
+.claude/
