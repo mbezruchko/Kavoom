@@ -691,7 +691,9 @@ final class DownloadsPanelView: FloatingPanelView {
             return
         }
         // Beside the sidebar, over the page, as a space's editor opens: right of it, or left of a sidebar on the right,
-        // so it covers none of the tabs. Level with the space's name its button ends, or with a button at the foot.
+        // so it covers none of the tabs. Out of Downloads at the sidebar's foot it rises, its foot by the button's and
+        // kept off the window's bottom edge; out of a button near the top it opens downward, level with the space's
+        // name.
         let overlay = controller.root.overlay
         let anchorFrame = anchor.convert(anchor.bounds, to: overlay)
         var top = anchorFrame.maxY - height
@@ -709,8 +711,8 @@ final class DownloadsPanelView: FloatingPanelView {
     /// As wide as a space's editor and the site panel beside the sidebar.
     static let width: CGFloat = 300
 
-    /// Whether its button is in the window's top half (the sidebar's Downloads, at the end of the space's name), so it
-    /// opens downward from it.
+    /// Whether its button is in the window's top half, so it opens downward from it. The sidebar's Downloads is at its
+    /// foot, so the panel rises from there.
     private var opensDown: Bool {
         guard let controller, let anchor, controller.root.sidebarVisible || controller.root.isSidebarFloatingVisible else { return false }
         let overlay = controller.root.overlay

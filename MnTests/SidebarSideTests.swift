@@ -256,6 +256,73 @@ struct SidebarSideTests {
     }
 }
 
+/// The + stands at the end of the space name's line and Downloads at the end of the bar at the bottom, Settings'
+/// mirror image, as far in from the sidebar's edge as each other: the same with the sidebar on either side, and with
+/// the address in the sidebar or above the page.
+@MainActor
+struct SidebarPlusAndDownloadsTests {
+    private func sidebar(onRight: Bool = false, holdsAddress: Bool = true) -> SidebarView {
+        let sidebar = SidebarView(frame: NSRect(x: 0, y: 0, width: 260, height: 700))
+        sidebar.isOnRight = onRight
+        sidebar.holdsAddress = holdsAddress
+        // With the address above the page, the bar above it keeps the sidebar's toggle, as the window has it.
+        sidebar.sidebarButton.isHidden = !holdsAddress
+        sidebar.needsLayout = true
+        sidebar.layoutSubtreeIfNeeded()
+        return sidebar
+    }
+
+    private func frame(_ view: NSView, in sidebar: SidebarView) -> NSRect { view.convert(view.bounds, to: sidebar) }
+
+    @Test func downloadsEndsTheBarAtTheBottomThatSettingsStarts() {
+        for onRight in [false, true] {
+            for holdsAddress in [true, false] {
+                let sidebar = sidebar(onRight: onRight, holdsAddress: holdsAddress)
+                let downloads = frame(sidebar.downloadsButton, in: sidebar), settings = frame(sidebar.settingsButton, in: sidebar)
+                #expect(downloads.size == settings.size && downloads.minY == settings.minY)
+                #expect(sidebar.bounds.width - downloads.maxX == settings.minX)
+                // As far from the bottom edge as from the side.
+                #expect(downloads.maxY == sidebar.bounds.height - Tokens.Sidebar.edge)
+            }
+        }
+    }
+
+    @Test func thePlusEndsTheSpaceNamesLineOverTheList() {
+        for onRight in [false, true] {
+            let sidebar = sidebar(onRight: onRight)
+            let plus = frame(sidebar.newSpaceButton, in: sidebar), downloads = frame(sidebar.downloadsButton, in: sidebar)
+            // As far in from the sidebar's edge as Downloads is below.
+            #expect(plus.size == downloads.size && plus.maxX == downloads.maxX)
+            // On the line of the space's name, pinned at the top of the list, under the address.
+            let nameMiddle = sidebar.scrollView.frame.minY + sidebar.list.headerHeight / 2
+            #expect(abs(plus.midY - nameMiddle) <= 0.5)
+            #expect(plus.minY > sidebar.address.frame.maxY)
+        }
+    }
+
+    @Test func withTheAddressAboveThePageThePlusIsOnTheTopRow() {
+        for onRight in [false, true] {
+            let sidebar = sidebar(onRight: onRight, holdsAddress: false)
+            let plus = frame(sidebar.newSpaceButton, in: sidebar), downloads = frame(sidebar.downloadsButton, in: sidebar)
+            #expect(plus.maxX == downloads.maxX)
+            // On the window's buttons' line, and down with it where the bar above the page starts lower.
+            #expect(abs(plus.midY - sidebar.trafficLightCenterY) <= 0.5)
+            sidebar.topRowDrop = 10
+            sidebar.layoutSubtreeIfNeeded()
+            #expect(abs(frame(sidebar.newSpaceButton, in: sidebar).midY - (Tokens.Sidebar.lightsCenter + 10)) <= 0.5)
+            #expect(frame(sidebar.downloadsButton, in: sidebar) == downloads)
+        }
+    }
+
+    @Test func aPrivateWindowHasNoPlusButKeepsDownloads() {
+        let sidebar = sidebar()
+        sidebar.isPrivate = true
+        sidebar.updateDownloads(active: 0, hasAny: false)
+        #expect(sidebar.newSpaceButton.isHidden)
+        #expect(!sidebar.downloadsButton.isHidden)
+    }
+}
+
 /// The space name stays at the top while scrolling, as in Arc.
 struct PinnedSpaceNameTests {
     @Test func atTheTopTheNameIsTheFirstRow() {

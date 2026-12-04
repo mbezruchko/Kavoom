@@ -174,8 +174,8 @@ enum Tutorial {
     static func ringRect(visible: NSRect?, outset: CGFloat, within bounds: NSRect, margin: CGFloat, roundBelow: CGFloat = 44) -> NSRect? {
         guard let visible, visible.width >= 4, visible.height >= 4 else { return nil }
         let area = bounds.insetBy(dx: margin, dy: margin)
-        // Something small at an edge (the + in the bottom corner): a smaller ring, still whole and centered on it,
-        // rather than one cut flat by the edge.
+        // Something small at an edge (the + up in the top row's corner): a smaller ring, still whole and centered on
+        // it, rather than one cut flat by the edge.
         if max(visible.width, visible.height) < roundBelow {
             let center = CGPoint(x: visible.midX, y: visible.midY)
             guard area.contains(center) else { return nil }

@@ -190,6 +190,28 @@ struct SettingsSearchTests {
         #expect(settings.debugFound.contains("How it works"))
     }
 
+    /// A section's name over what a search found opens that section with the search emptied, as its place in the
+    /// column does, and the tab's address follows; VoiceOver reads it as a button that says where it goes.
+    @Test func aSectionsNameInTheResultsOpensIt() throws {
+        let settings = SettingsView(pane: .general)
+        settings.frame = NSRect(x: 0, y: 0, width: 1040, height: 776)
+        settings.layoutSubtreeIfNeeded()
+        var opened: SettingsPane?
+        settings.onPaneChange = { opened = $0 }
+        settings.debugFind("dark mode")
+        let headings = settings.debugResultHeadings
+        let pane = try #require(SettingsPane.allCases.first { $0 != .general && headings[$0] != nil })
+        let heading = try #require(headings[pane])
+        #expect(heading.accessibilityRole() == .button)
+        let said = heading.accessibilityLabel() ?? ""
+        #expect(said.contains(pane.title) && said != pane.title, "\(said)")
+        #expect(heading.accessibilityPerformPress())
+        #expect(settings.pane == pane)
+        #expect(opened == pane)
+        #expect(settings.debugSearchText.isEmpty)
+        #expect(settings.debugResultHeadings.isEmpty)
+    }
+
     /// Globe key shortcuts (Enter Full Screen) show the Globe first.
     @Test func globeKeyShowsInAShortcut() {
         let fullScreen = Shortcuts.Combo(key: "f", modifiers: NSEvent.ModifierFlags.function.rawValue)

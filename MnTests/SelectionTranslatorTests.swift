@@ -57,6 +57,37 @@ struct SelectionTranslatorTests {
         #expect(!page.pageIsCovered(at: NSPoint(x: 550, y: 50)))
     }
 
+    /// WebKit follows the pointer through tracking areas of its own, owned by an object of its own, so the page's
+    /// `mouseMoved` never sees those moves: over something covering the page (the floating chat, the slid-out sidebar)
+    /// they're put aside, and the page doesn't light up under it; back over the page, they're back.
+    @Test func overSomethingCoveringItThePageStopsFollowingThePointer() throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
+        let content = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        window.contentView = content
+        let page = BrowserWebView(frame: content.bounds, configuration: WKWebViewConfiguration())
+        content.addSubview(page)
+        content.addSubview(NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 600)))
+        func isWatch(_ area: NSTrackingArea) -> Bool { area.owner.map { String(describing: type(of: $0)) } == "CoverWatch" }
+        // WebKit's: not a view's (its cursor's is the page's own), not the watch.
+        func webKits() -> [NSTrackingArea] { page.trackingAreas.filter { !($0.owner is NSView) && !isWatch($0) } }
+        let all = webKits().count
+        try #require(all > 0)
+        try #require(page.trackingAreas.contains(where: isWatch))
+        func move(to point: NSPoint) {
+            guard let event = NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                                                 context: nil, eventNumber: 0, clickCount: 0, pressure: 0) else { return }
+            for area in page.trackingAreas where isWatch(area) { (area.owner as? NSResponder)?.mouseMoved(with: event) }
+        }
+        move(to: NSPoint(x: 600, y: 300))
+        #expect(webKits().count == all)
+        move(to: NSPoint(x: 200, y: 300))
+        #expect(webKits().isEmpty)
+        move(to: NSPoint(x: 250, y: 320))
+        #expect(webKits().isEmpty)
+        move(to: NSPoint(x: 600, y: 300))
+        #expect(webKits().count == all)
+    }
+
     // MARK: Where it goes
 
     private static let page = NSRect(x: 0, y: 0, width: 800, height: 600)

@@ -19,6 +19,16 @@ struct SpaceSwitchLookTests {
 
     private func close(_ a: [CGFloat], _ b: [CGFloat]) -> Bool { zip(a, b).allSatisfy { abs($0 - $1) < 0.01 } }
 
+    /// A page's picture stands in for it (in a swipe, as a switch lands) only if it was taken at the shape the page has
+    /// there: one from before the chat opened or closed beside it, or the sidebar or window changed, would show it
+    /// stretched and then jumping to the page as it's really drawn. Its size alone doesn't matter: it's taken smaller.
+    @Test func aPicturesShapeHasToBeThePagesThere() {
+        let wide = NSImage(size: NSSize(width: 1280, height: 909))
+        #expect(PageCardView.picture(wide, fits: NSSize(width: 1452, height: 1032)))
+        #expect(!PageCardView.picture(wide, fits: NSSize(width: 1064, height: 1032)))
+        #expect(!PageCardView.picture(NSImage(size: .zero), fits: NSSize(width: 1064, height: 1032)))
+    }
+
     @Test func mixGoesPartWayInLightAndDark() {
         let red = NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)
         let blue = NSColor(srgbRed: 0, green: 0, blue: 1, alpha: 0.5)
@@ -148,14 +158,14 @@ struct SpaceSwitchLookTests {
         #expect(zip(coast, coast.dropFirst()).allSatisfy { $1.dx <= $0.dx })
     }
 
-    @Test func goingBackThePageLeavingStaysItsSize() {
+    @Test func thePageLeavingOnlyFadesBothWays() {
         typealias Peek = PageCardView.SpacePeek
         for t in [0, 0.1, 0.25, 0.5, 0.8, 1] as [CGFloat] {
-            // Drawn smaller about its middle, its top sank below the bar while the fingers held the swipe.
+            // Never larger or smaller: drawn larger it read as the page swelling; smaller, its top sank below the bar.
             #expect(Peek.look(at: t, onward: false).leaving.scale == 1, "at \(t)")
+            #expect(Peek.look(at: t, onward: true).leaving.scale == 1, "at \(t)")
+            #expect(Peek.look(at: t, onward: true).coming.scale == 1, "at \(t)")
         }
-        // Going on, it still comes toward you.
-        #expect(Peek.look(at: 0.25, onward: true).leaving.scale > 1)
         // It still goes, the same way both ways.
         #expect(Peek.look(at: 0.25, onward: false).leaving.opacity == Peek.look(at: 0.25, onward: true).leaving.opacity)
     }

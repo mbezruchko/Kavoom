@@ -25,7 +25,7 @@ enum Words {
     }
 
     /// Joins two sentences with this language's spacing (none after a full-width stop). Either may be empty.
-    static func sentences(_ first: String, _ second: String?) -> String {
+    nonisolated static func sentences(_ first: String, _ second: String?) -> String {
         guard let second, !second.isEmpty else { return first }
         guard !first.isEmpty else { return second }
         // Full-width stops carry their own space. A closing quote counts only after one (“好。”), since English uses it
@@ -38,7 +38,7 @@ enum Words {
     }
 
     /// Full-width sentence-ending marks in Chinese and Japanese.
-    private static let fullWidthStops: Set<Character> = ["。", "！", "？", "；", "：", "」", "』", "）", "．"]
+    nonisolated private static let fullWidthStops: Set<Character> = ["。", "！", "？", "；", "：", "」", "』", "）", "．"]
 
     /// A count in each form the language gives it, for a page's script to pick from with the same rules
     /// (`Intl.PluralRules`): "1 page", "2 pages" in English; "1 страница", "2 страницы", "5 страниц" in Russian. Each

@@ -148,6 +148,7 @@ enum MainMenu {
         var viewItems: [NSMenuItem] = [
             item(String(localized: "Hide Sidebar", comment: "View menu item."), #selector(C.toggleBrowserSidebar(_:)), "s"),
             item(String(localized: "Move Sidebar to Right", comment: "View menu item: puts the sidebar along the window's right edge."), #selector(C.toggleSidebarSide(_:)), ""),
+            item(String(localized: "Show Chat", comment: "View menu item: opens the chat beside the page, where you talk with the AI you connected about the page."), #selector(C.toggleAIChat(_:)), "e"),
             item(String(localized: "Show All Tabs", comment: "View menu item."), #selector(C.toggleDeskView(_:)), "\\", [.command, .shift]),
             item(String(localized: "Stack Vertically", comment: "View menu item."), #selector(C.toggleSplitOrientation(_:)), ""),
             item(String(localized: "Separate Tabs", comment: "View menu item."), #selector(C.closeSplitView(_:)), "\\", [.command, .option]),
@@ -156,7 +157,8 @@ enum MainMenu {
             item(String(localized: "Back", comment: "View menu item."), #selector(C.goBack(_:)), "["),
             item(String(localized: "Forward", comment: "View menu item."), #selector(C.goForward(_:)), "]"),
             item(String(localized: "Reload Page", comment: "View menu item."), #selector(C.reloadPage(_:)), "r"),
-            item(DeveloperTool.reloadIgnoringCache.title, #selector(C.reloadPageFromOrigin(_:)), "r", [.command, .option]),
+            // ⇧⌘R, as Chrome's and Firefox's hard reload; Reader, which had it, is ⌥⌘R.
+            item(DeveloperTool.reloadIgnoringCache.title, #selector(C.reloadPageFromOrigin(_:)), "r", [.command, .shift]),
             item(String(localized: "Stop", comment: "View menu item."), #selector(C.stopLoading(_:)), "."),
             .separator(),
             item(String(localized: "Next Tab", comment: "View menu item."), #selector(C.selectNextTab(_:)), String(UnicodeScalar(NSDownArrowFunctionKey)!), [.command, .option]),
@@ -174,7 +176,7 @@ enum MainMenu {
             item(String(localized: "Zoom Out", comment: "View menu item."), #selector(C.zoomOut(_:)), "-"),
             item(String(localized: "Mute Tab", comment: "View menu item."), #selector(C.toggleMute(_:)), "m", [.command, .shift]),
             item(String(localized: "Picture in Picture", comment: "View menu item."), #selector(C.togglePictureInPicture(_:)), "p", [.command, .option]),
-            item(String(localized: "Show Reader", comment: "View menu item."), #selector(C.toggleReader(_:)), "r", [.command, .shift]),
+            item(String(localized: "Show Reader", comment: "View menu item."), #selector(C.toggleReader(_:)), "r", [.command, .option]),
             item(String(localized: "Translate Page", comment: "View menu item."), #selector(C.translatePage(_:)), "t", [.command, .option]),
             .separator(),
             submenu(String(localized: "Developer", comment: "Submenu of the View menu."), [
@@ -246,7 +248,17 @@ enum MainMenu {
         main.addItem(help)
         NSApp.helpMenu = help.submenu
         setDeveloperTools(DeveloperTools.isOn, in: main)
+        setAIChat(AIChat.isOn, in: main)
         return main
+    }
+
+    /// View › Show Chat is there only while the chat is turned on (Settings › AI Features): hidden, ⌘E does nothing.
+    static func setAIChat(_ on: Bool, in main: NSMenu?) {
+        func find(_ menu: NSMenu) -> NSMenuItem? {
+            if let item = menu.items.first(where: { $0.action == #selector(BrowserWindowController.toggleAIChat(_:)) }) { return item }
+            return menu.items.lazy.compactMap { $0.submenu.flatMap(find) }.first
+        }
+        main.flatMap(find)?.isHidden = !on
     }
 
     /// The menu bar while an installed app's window is in front (#165): the app's own, as in any Mac app, so ⌘Q quits
@@ -282,7 +294,7 @@ enum MainMenu {
             item(String(localized: "Back", comment: "View menu item."), #selector(W.goBack(_:)), "["),
             item(String(localized: "Forward", comment: "View menu item."), #selector(W.goForward(_:)), "]"),
             item(String(localized: "Reload Page", comment: "View menu item."), #selector(W.reloadPage(_:)), "r"),
-            item(String(localized: "Reload Ignoring Cache", comment: "View menu item."), #selector(W.reloadPageFromOrigin(_:)), "r", [.command, .option]),
+            item(String(localized: "Reload Ignoring Cache", comment: "View menu item."), #selector(W.reloadPageFromOrigin(_:)), "r", [.command, .shift]),
             item(String(localized: "Stop", comment: "View menu item."), #selector(W.stopLoading(_:)), "."),
             .separator(),
             item(String(localized: "Actual Size", comment: "View menu item."), #selector(W.actualSize(_:)), "0"),
@@ -325,7 +337,8 @@ enum MainMenu {
                 item(String(localized: "Find…", comment: "Edit › Find menu item."), #selector(C.showFindBar(_:)), "f"),
                 item(String(localized: "Find Next", comment: "Edit › Find menu item."), #selector(C.findNextMatch(_:)), "g"),
                 item(String(localized: "Find Previous", comment: "Edit › Find menu item."), #selector(C.findPreviousMatch(_:)), "g", [.command, .shift]),
-                item(String(localized: "Use Selection for Find", comment: "Edit › Find menu item."), #selector(C.useSelectionForFind(_:)), "e"),
+                // ⌥⌘E: ⌘E opens the chat beside the page.
+                item(String(localized: "Use Selection for Find", comment: "Edit › Find menu item."), #selector(C.useSelectionForFind(_:)), "e", [.command, .option]),
                 item(String(localized: "Jump to Selection", comment: "Edit › Find menu item."), #selector(C.jumpToSelection(_:)), "j"),
             ]),
             submenu(String(localized: "Spelling and Grammar", comment: "Submenu of the Edit menu."), [

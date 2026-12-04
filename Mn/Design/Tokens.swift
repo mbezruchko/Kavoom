@@ -68,6 +68,13 @@ enum Tokens {
         /// The narrowest the sidebar gets: room for the traffic lights and the toolbar's four icon buttons.
         static let sidebarMinWidth: CGFloat = 216
         static let sidebarMaxWidth: CGFloat = 400
+        /// The chat beside the page (⌘E), on the side away from the sidebar: as wide as an extension's side panel to
+        /// start, its edge dragged between room for a short reply and half a laptop's page.
+        static let chatPanelWidth: CGFloat = 380
+        static let chatPanelMinWidth: CGFloat = 300
+        static let chatPanelMaxWidth: CGFloat = 600
+        /// The chat's field grows with what's typed up to this many lines, then scrolls.
+        static let chatFieldMaxLines: CGFloat = 6
         static let sidebarPadding: CGFloat = Space.x2
         /// A sidebar row: relaxed, with room around 14pt text. With `rowGap` the rows sit 36pt apart.
         static let rowHeight: CGFloat = Space.x8 + 2
@@ -769,12 +776,14 @@ enum Tokens {
         /// A download thrown into its button: a slow, high lob you can follow, the one movement past `large`.
         static let flight: TimeInterval = 1.1
         static let enterScale: CGFloat = 0.96
-        /// How far the page you leave lifts out of the stack as you go on to the next space (`PageCardView.slideSpaces`),
-        /// felt rather than seen. Going back it doesn't step back: drawn smaller about its middle, its top sank below the
-        /// bar while the fingers held the swipe. `spaceLeaving` and `spaceComing`: Settings' card
-        /// ground coming over the page (about `exit` of `large`), and their section coming over it as the last of the
-        /// page goes (`BrowserRootView.showSettings`).
-        static let spaceDepth: CGFloat = 0.015
+        /// How far the page you leave lifts out of the stack as you go on to the next space (`PageCardView.slideSpaces`):
+        /// none. It only fades off the next one, where it is; drawn larger as it went, it read as the page swelling, and
+        /// going back, drawn smaller about its middle, its top sank below the bar while the fingers held the swipe.
+        static let spaceDepth: CGFloat = 0
+        /// How far Settings' section comes from as it settles onto its card, and goes back to (`BrowserRootView
+        /// .showSettings`), felt rather than seen. `spaceLeaving` and `spaceComing`: Settings' card ground coming over
+        /// the page (about `exit` of `large`), and their section coming over it as the last of the page goes.
+        static let settingsDepth: CGFloat = 0.015
         /// Whether the page that comes moves too, or stands in its place as the one leaving goes off it.
         static let spaceComingMoves = false
         /// The share of the switch the page that leaves takes to go off the new one: gone by its middle, leaving the new

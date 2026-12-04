@@ -372,9 +372,10 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   shows once and one row is lit. Pointing at a part names its page, and a double-click renames that page (over its
   title, or the row for the moment when the part shows no title).
   A pinned page that has wandered reads "<its name> / <the page it's on>". Then
-  the bottom bar: Settings, space dots, +. Downloads stands at the end of the space name's line, as far in from the
-  sidebar's edge as + is below: on the top row beside the window's buttons, or over the list's pinned name when the
-  address holds the top row; its panel opens downward out of it. A space with an icon shows it in place of its dot, at the sidebar's size
+  the bottom bar: Settings, space dots, Downloads, whose panel rises out of it. The + stands at the end of the space
+  name's line, as far in from the sidebar's edge as Downloads is below: on the top row beside the window's buttons,
+  or over the list's pinned name when the address holds the top row, going with the name as the lists slide; its
+  menu opens below it. A space with an icon shows it in place of its dot, at the sidebar's size
   (`Sidebar.spaceIcon`: a favorite's icon, 16, 18, 20), each in a 26pt key (28 at Large, `Sidebar.spaceTarget`).
   With many spaces the keys narrow, but never past the icon and 4pt (`Sidebar.spaceKeyWidth`): the row scrolls first.
 - **Sidebar on the right** (#166, Settings › Appearance, View › Move Sidebar to Right): the whole layout is the
@@ -476,6 +477,44 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   meeting the window's edges it meets the frame cleanly: all four corners at the window's radius as macOS draws it
   (`PageCardView.attachedRadius`, `Radius.attached` where it can't be read), square in full screen, where the window
   has no corners, no outline, no shadow.
+- **Chat beside the page** (`AIChatPanelView`, ⌘E, Settings › AI Features › Chat about pages): a second pane on the
+  side away from the sidebar (on the left when the sidebar is on the right), `Metric.cardInset` from the page, shaped
+  and filled like it (`Color.cardBackground`, `panelEdge`, `Radius.card`), 380 wide to start (`Metric.chatPanelWidth`),
+  its edge by the page dragged between 300 and 600 and kept. An extension's side panel docks in the same place; one
+  shows at a time, the chat in front. Under the bar above the page it reaches up to the bar's top as the page's card
+  does, and the bar ends where it starts, so the bar's ground (the page's color) runs across the page alone; its
+  header is then the bar's row, the title on the address's line (with the sidebar on the right, the traffic lights
+  sit at its leading end). Header 40 tall on its own: "Chat" in body semibold, the model in a `.quiet` dropdown (the
+  service's models; this chat's own choice, Settings' being the default new chats start with), then New Chat (only once there's a conversation) and close, both compact. Open
+  or closed per tab (a split's pages share it): another tab shows its own as it left it, simply there, no motion;
+  a switch between spaces where it's open on one side and not the other changes the layout as a split's does: the
+  swipe shows the next space's pages at their own width and the chat coming in or going off as far as the fingers
+  have come; they land at that width (drawn ahead at it, laid out for the chat from the start, never at the other one
+  for a frame) under the panes going off as one, and the chat (itself, fading on the render server, nothing drawn
+  again for it) and what ends the bar above the page (the address's buttons, its pinned extensions, a page's tools) go
+  off where they were and come in where they land on the panes' fade; nothing changes width after the landing. What
+  ends the bar does the same whenever it would be otherwise in the next space (other extensions pinned there too),
+  going off with the page as far as a swipe has come. The pages either side are drawn ahead again whenever the room the
+  chat leaves them changes (docked or floating, its width), and pictured again there if their picture was of another
+  shape; any page drawn ahead (the one you've just left, a row under the pointer) is at the width its own chat leaves
+  it, never the card's as it is now; a swipe never shows a picture stretched to a shape it wasn't taken at, only the page's color.
+  Floating (its header's sidebar button, then a pin to dock it):
+  the slid-out sidebar's card on the far side, `floatingSidebarInset` from the window's edges, over the bar and the
+  pages with the panel shadow; out on `edgeSlide` when the pointer meets the far edge (a strip the frame's width,
+  below the bar), back on `edgeTuck` once it leaves (`SidebarEdgeReveal`'s rules), held out while you type in it.
+  Pictures in a reply are tiles 112 square, `Radius.tile`, the picture filling them, the site small in white along
+  their foot over a shade; tables are hairline cells with the head on `fieldFill` in its semibold. While a tool works,
+  the reply's tertiary line says what it does ("Searching the web for …"). A question sits at the trailing side on
+  `fieldFill` in `Radius.row`, as wide as its words (at most 85%), the page it carried a small tertiary line over it;
+  a reply is plain selectable text across the pane (`AIReplyText`: headings in heading and row semibold, lists with
+  hanging bullets, code in SF Mono a point smaller, links in the space's accent and only web links), how it ended in
+  a tertiary line under it, Try Again for one that failed or was declined. Empty: one quiet line and three `.quiet`
+  suggestions; not connected: one line and Open Settings. The field (`MultilineField`) grows to six lines, Return
+  sends and ⇧Return breaks the line, Esc goes back to the page; beside it the `.prominent` send (a `.plain` stop
+  while a reply comes), above it the page that goes with the next question (a compact × keeps it out, Add Page brings
+  it back) and the quoted selection. Motion: it comes in from the window's edge as the page gives it room, on
+  `edgeSlide` (and back on `edgeTuck`), the page's edge moving at widths WebKit has drawn (`FrameTween.followsPage`),
+  the chat keeping to it; it crosses with the pages when the sidebar changes sides.
 - **Reader** (`Reader.swift`): the article on the page card, scripts off, crossfading in and out in `crossfade`. One
   column of 34em (the text's own size, so about 70 characters a line; Narrow 29em, Wide 40em), and everything in it
   on that column's left edge: the header (the site's icon and name at 14pt, the title in the body face at 2.1em,
@@ -486,7 +525,7 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   color on hover; quotes behind a 2pt rule; code and tables scroll sideways. Light (warm off-white), Sepia, Dark
   (`Color.surface` at night) and Auto, from `Reader.Palette`. Its one control, Aa, sits on the article's paper at
   the top right, there at the top and when you scroll back up, away while you read on; its panel holds size, face,
-  width and colors. Reader itself comes and goes with the address's Reader button, ⌘⇧R or Esc.
+  width and colors. Reader itself comes and goes with the address's Reader button, ⌥⌘R or Esc.
 - **A page coming into its card** (`PageCardView.cover`): WebKit is told not to hold the window still until a page
   that comes into it has drawn (`WebKitSetup`, `_waitsForPaintAfterViewDidMoveToWindow`): a heavy page put away a
   while took a quarter of a second, and every animation in the window stopped meanwhile, so switching spaces froze and
@@ -670,7 +709,7 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   the sidebar's own rows (its size, its card on the chosen one, its section labels), "Settings" where the space's
   name is, and the chosen section on one card over the pages and the bar above them, whatever panes are under it.
   The sections slide in as the next space's rows do, a whole width from the right as the space's go off to the left
-  (the space switch's curve), and the chosen section changes in depth as a page does on a space switch: the card's
+  (the space switch's curve), and the chosen section changes in depth (`settingsDepth`): the card's
   ground comes over the page and Settings settle down onto it; with Reduce Motion they only fade. In: the gear at
   the bottom bar's start, or ⌘,. Out again: Esc, the back arrow in the gear's place, two fingers back over the
   sidebar, ⌘W or ⌘[, or any
@@ -703,7 +742,8 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   `Metric.controlHeight` tall with `Radius.row`, inset 4pt; every item has its picture slot, a neutral globe where a
   site's icon is missing; the chosen item has a check at its trailing end in the window's accent. An item's shortcut,
   as the menu bar has it now, sits at the trailing end in `textTertiary`, as the Mac's menus set it. The sidebar's +
-  opens its menu (New Tab, New Folder, New Space) 4pt above it, the trailing edges lined up; a right-click on the
+  opens its menu (New Tab, New Folder, New Space) outside the sidebar, as Downloads opens: `Space.x2` off its edge,
+  over the page, its top level with the +, growing from that side; a right-click on the
   sidebar's empty space opens the same items, with Edit Space…, under the pointer. Keys: Up and Down,
   Home and End, Return or Space to choose, Esc or Tab to close, typing to jump to a name. VoiceOver reads it as a menu
   of menu items and speaks the item the keys reach. A click outside closes it and goes no further. Panels under it
@@ -810,7 +850,8 @@ The floating panels (Downloads, Site Controls, the address bar opened over the p
 - **One accent:** only what's on or chosen (a switch that's on, the main button) takes the space's accent.
 - **Empty states are one quiet line**, never a big icon and sentence ("Nothing downloaded yet").
 - **Beside the sidebar, never over it.** Downloads opens as a space's editor does: 300pt wide, right of the sidebar
-  (left of one on the right), over the page, its top level with the space's name, so it hides none of the tabs.
+  (left of one on the right), over the page, rising from its button at the sidebar's foot, its foot by the button's,
+  so it hides none of the tabs.
 - **A file that's gone swipes off the list** as a row in an iOS list does: two fingers to the left bring out Delete
   (a red capsule, the trash and the word in white) from behind the row, following them; let go past half of it and
   it stays out, past 60% of the row and the row goes. A click on the row or anywhere else puts it back.

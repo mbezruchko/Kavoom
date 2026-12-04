@@ -450,7 +450,7 @@ final class BrowserRootView: SpaceFrameView {
             return CATransform3DMakeAffineTransform(CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
                                                                       tx: middle.x * (1 - scale), ty: middle.y * (1 - scale)))
         }
-        let near = 1 + Tokens.Motion.spaceDepth
+        let near = 1 + Tokens.Motion.settingsDepth
         if !entering, withSwitch {
             let fade = still ? PageCardView.leavingFade(whole: duration) : duration
             animate(settingsCard, "opacity", from: 1, to: 0, delay: 0, length: fade, timing: Tokens.Motion.drawer)
@@ -555,8 +555,8 @@ final class BrowserRootView: SpaceFrameView {
     /// Where each page of a space laid out as `shape` (nil: one page) would be in this window now, as `layoutCards`
     /// places their cards: each card's frame, and how far down it its page starts (under the bar's band, and the
     /// pane's strip where that stays on the card).
-    func paneLayout(for shape: TileShape?) -> [(card: NSRect, top: CGFloat)] {
-        let area = cardFrame
+    func paneLayout(for shape: TileShape?, chatOpen: Bool? = nil) -> [(card: NSRect, top: CGFloat)] {
+        let area = pagesArea(chatOpen: chatOpen)
         guard let shape else {
             let card = showsTopBar ? Self.joined(area, barTop: topBarFrame.minY) : area
             return [(card, card.height - area.height)]
@@ -570,8 +570,17 @@ final class BrowserRootView: SpaceFrameView {
     }
 
     /// The size each page of a space laid out as `shape` would have here: what it's drawn ahead at (`PageWarmer`).
-    func pageSizes(for shape: TileShape?) -> [NSSize] {
-        paneLayout(for: shape).map { NSSize(width: $0.card.width, height: max(0, $0.card.height - $0.top)) }
+    /// `chatOpen`: whether that space's tab has its chat open, which another space's may have and this one's not.
+    func pageSizes(for shape: TileShape?, chatOpen: Bool? = nil) -> [NSSize] {
+        paneLayout(for: shape, chatOpen: chatOpen).map { NSSize(width: $0.card.width, height: max(0, $0.card.height - $0.top)) }
+    }
+
+    /// The pages' room with the chat open or not beside them (nil: as it is here now).
+    private func pagesArea(chatOpen: Bool?) -> NSRect {
+        guard let chatOpen else { return cardFrame }
+        let panel: CGFloat? = chatOpen && !chatFloats ? chatPanelWidth : showsSidePanel ? ExtensionSidePanelView.width : nil
+        guard let panel else { return pageAreaFrame }
+        return Self.farPanelSplit(of: pageAreaFrame, width: panel, gap: paneGap, minimumPage: Self.minimumPaneWidth, onLeft: sidebarOnRight).page
     }
 
     /// The panes of the space you've left, going off the next space's (`leavePanes`). What waits for a switch to land
@@ -675,9 +684,9 @@ final class BrowserRootView: SpaceFrameView {
 
     /// The look `share` of the way to space `space`, its pages `pages` (each its picture and color) laid out as
     /// `shape`. A share of nothing calls it off. `comesEmpty`: that space has no page, and its empty page comes, its
-    /// wordmark on it.
+    /// wordmark on it. `chatOpen`: whether that space's chat is open beside its pages, which takes their room.
     func peekPanes(toward space: UUID, pages: [(picture: NSImage?, ground: NSColor)], shape: TileShape?, share: CGFloat,
-                   comesEmpty: Bool = false) {
+                   comesEmpty: Bool = false, chatOpen: Bool? = nil) {
         guard share > 0, !Tokens.Motion.reduceMotion, leavingPanes == nil,
               let bottom = subviews.first(where: { view in paneCards.contains { $0 === view } }) else { endPanesPeek(animated: true); return }
         let view: NSView
@@ -690,10 +699,13 @@ final class BrowserRootView: SpaceFrameView {
             view = PanesLook(frame: bounds)
             view.wantsLayer = true
             let colorSpace = window?.colorSpace?.cgColorSpace
-            for (page, place) in zip(pages, paneLayout(for: shape)) {
+            for (page, place) in zip(pages, paneLayout(for: shape, chatOpen: chatOpen)) {
                 let pane = PageCardView.PeekPicture(frame: place.card)
                 pane.top = place.top
-                pane.show(page.picture, colorSpace: colorSpace)
+                // A picture taken at another shape would show the page stretched, and give way to it drawn otherwise
+                // as the switch lands: only its color, then.
+                let room = NSSize(width: place.card.width, height: place.card.height - place.top)
+                pane.show(page.picture.flatMap { PageCardView.picture($0, fits: room) ? $0 : nil }, colorSpace: colorSpace)
                 if comesEmpty { pane.mark = EmptySpaceMark.picture(in: effectiveAppearance) }
                 Tokens.Motion.withoutAnimation {
                     pane.layer?.backgroundColor = page.ground.cgColor
@@ -855,15 +867,45 @@ final class BrowserRootView: SpaceFrameView {
     private var attentionToken: SignalToken?
     /// Floating surfaces (command bar, previews, peek) live here, above everything.
     let overlay = PassthroughView()
-    /// An extension's side panel, docked right of the page while open.
+    /// An extension's side panel, docked beside the page on the side away from the sidebar while open.
     let sidePanel = ExtensionSidePanelView()
     var showsSidePanel = false {
         didSet {
             guard oldValue != showsSidePanel else { return }
-            sidePanel.isHidden = !showsSidePanel
+            // One panel at a time on that side: an extension's opening closes the chat.
+            if showsSidePanel, chatDocked { setChatShown(false, animated: false) }
+            sidePanel.isHidden = !showsSidePanel || chatDocked
             needsLayout = true
+            onFarPanelChange?()
         }
     }
+    /// The chat (⌘E), docked in the same place. While it shows, an extension's panel waits hidden behind it.
+    let chatPanel = AIChatPanelView()
+    private(set) var showsChatPanel = false
+    /// The chat's width, as its edge was last dragged; the same in every window.
+    var chatPanelWidth: CGFloat {
+        get {
+            let saved = UserDefaults.standard.double(forKey: "AIChatWidth")
+            return saved > 0 ? min(max(saved, Tokens.Metric.chatPanelMinWidth), Tokens.Metric.chatPanelMaxWidth) : Tokens.Metric.chatPanelWidth
+        }
+        set { UserDefaults.standard.set(Double(newValue), forKey: "AIChatWidth") }
+    }
+    /// The chat floats instead of docking (its header's button, `AIChat.floats`): tucked away past the window's far
+    /// edge, it slides out over the page as the hidden sidebar does, the page keeping its whole width.
+    private(set) var chatFloats = AIChat.floats
+    /// Floating, it's out over the page now.
+    private(set) var chatRevealed = false
+    /// The chat beside the page, taking its room.
+    var chatDocked: Bool { showsChatPanel && !chatFloats }
+    /// The pointer at the far edge, over time, for the floating chat as for the hidden sidebar (`SidebarEdgeReveal`).
+    private var chatEdgeReveal = SidebarEdgeReveal()
+    private var chatEdgeTimer: Timer?
+    private var chatPointerTimer: Timer?
+    /// What keeps the floating chat out wherever the pointer goes: typing in it, a menu from it.
+    var chatHeld: (() -> Bool)?
+    /// Between the page and the chat: drags the chat's width.
+    private let chatResizeHandle = ResizeHandle()
+    private var isDraggingChatEdge = false
 
     var sidebarVisible = true
     var sidebarWidth: CGFloat = Tokens.Metric.sidebarWidth
@@ -898,6 +940,8 @@ final class BrowserRootView: SpaceFrameView {
         addSubview(card)
         sidePanel.isHidden = true
         addSubview(sidePanel)
+        chatPanel.isHidden = true
+        addSubview(chatPanel)
         addSubview(emptyField)
         emptyBackdrop.alphaValue = 0
         card.setBackdrop(emptyBackdrop)
@@ -954,6 +998,26 @@ final class BrowserRootView: SpaceFrameView {
             self.onTilesChange?(shape, true)
         }
         addSubview(resizeHandle)
+        chatResizeHandle.isHidden = true
+        addSubview(chatResizeHandle)
+        chatResizeHandle.onBegin = { [weak self] in self?.isDraggingChatEdge = true }
+        chatResizeHandle.onDrag = { [weak self] x in
+            guard let self, self.showsChatPanel else { return }
+            let area = self.pageAreaFrame
+            // From the page area's far edge to the pointer, less half the gap the handle sits in.
+            let reach = self.sidebarOnRight ? x - area.minX - self.paneGap / 2 : area.maxX - x - self.paneGap / 2
+            let width = Tokens.Space.snap(min(max(reach, Tokens.Metric.chatPanelMinWidth), Tokens.Metric.chatPanelMaxWidth))
+            guard width != self.chatPanelWidth else { return }
+            self.chatPanelWidth = width
+            self.needsLayout = true
+            self.layoutSubtreeIfNeeded()
+        }
+        chatResizeHandle.onEnd = { [weak self] in
+            guard let self else { return }
+            self.isDraggingChatEdge = false
+            self.needsLayout = true
+            self.onFarPanelChange?()
+        }
         attentionEdge.isHidden = true
         attentionEdge.onClick = { [weak self] in
             guard let self else { return }
@@ -969,6 +1033,11 @@ final class BrowserRootView: SpaceFrameView {
         sidebarContainer.onPointerCrossed = { [weak self] point in self?.refreshHoverUnderSidebar(at: point) }
         addSubview(splitDropHint)
         addSubview(overlay)
+        // Floating from the start, the chat lies over the bar and the pages.
+        if chatFloats {
+            chatPanel.floats = true
+            addSubview(chatPanel, positioned: .below, relativeTo: overlay)
+        }
         borderlessToken = NotificationCenter.default.addObserver(forName: Self.borderlessChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
@@ -1125,27 +1194,93 @@ final class BrowserRootView: SpaceFrameView {
     }
 
     var topBarFrame: NSRect {
-        Self.topBarFrame(in: bounds, sidebarVisible: sidebarVisible, sidebarWidth: sidebarWidth, inset: topBarInset, onRight: sidebarOnRight)
+        let bar = Self.topBarFrame(in: bounds, sidebarVisible: sidebarVisible, sidebarWidth: sidebarWidth, inset: topBarInset, onRight: sidebarOnRight)
+        guard farPanelReachesBar, let panel = shownFarPanel?.frame else { return bar }
+        return Self.barBeside(panel, bar: bar, panelOnLeft: sidebarOnRight)
+    }
+
+    /// The bar over the page beside a panel that reaches up to the bar's top: it ends where the panel starts, so the
+    /// bar is the top of the page's card alone and the panel has its column from top to bottom. A panel still out
+    /// past the window's edge (coming in or going) leaves the bar whole.
+    static func barBeside(_ panel: NSRect, bar: NSRect, panelOnLeft: Bool) -> NSRect {
+        var bar = bar
+        if panelOnLeft {
+            let edge = min(max(panel.maxX, bar.minX), bar.maxX)
+            bar.size.width = bar.maxX - edge
+            bar.origin.x = edge
+        } else {
+            bar.size.width = max(min(panel.minX, bar.maxX), bar.minX) - bar.minX
+        }
+        return bar
+    }
+
+    /// A panel docked beside the page (the chat, or an extension's) reaches up to the bar's top as the page's card
+    /// does, so the two are one row of cards under the window's frame: the bar's ground, the page's color, runs
+    /// across the page alone instead of stopping short over the panel.
+    var farPanelReachesBar: Bool { showsTopBar && (paintsTopBar || splitJoinsBar) }
+
+    /// The panel on the side away from the sidebar as it's on screen now, mid-move too.
+    private var shownFarPanel: NSView? {
+        // Fading off with a switch, or only a swipe's look of it coming, it isn't in the bar's way.
+        if !chatPanel.isHidden, !chatFloats, !chatLeavesWithSwitch, chatPeek?.comes != true { return chatPanel }
+        if showsSidePanel, !sidePanel.isHidden { return sidePanel }
+        return nil
+    }
+
+    /// The window's top corner on the sidebar's other side is the far panel's while it reaches up beside the bar: with
+    /// the sidebar on the right and the address above the page, the traffic lights sit in the panel's top row.
+    var farPanelHoldsWindowCorner: Bool {
+        sidebarOnRight && ((farPanelReachesBar && (chatDocked || showsSidePanel)) || (chatFloats && showsChatPanel))
+    }
+
+    /// What's docked on the far side came or went: the traffic lights may move between the bar and the panel.
+    var onFarPanelChange: (() -> Void)?
+
+    /// A docked panel's frame on screen: up to the bar's top when it reaches there.
+    private func farPanelViewFrame(_ panel: NSRect) -> NSRect {
+        guard farPanelReachesBar else { return panel }
+        let barTop = Self.topBarFrame(in: bounds, sidebarVisible: sidebarVisible, sidebarWidth: sidebarWidth, inset: topBarInset, onRight: sidebarOnRight).minY
+        return Self.joined(panel, barTop: barTop)
     }
 
     /// Framed, the bar is the top of the page's card; borderless or edge to edge, it starts at the window's top.
     private var topBarInset: CGFloat { isEdgeToEdge || Self.isBorderless ? 0 : Tokens.Metric.frameInset }
 
     var cardFrame: NSRect {
-        let whole = pageAreaFrame
-        guard showsSidePanel else { return whole }
-        // The side panel takes the right, a gap away; the page keeps at least a pane's worth.
-        let width = min(ExtensionSidePanelView.width, max(0, whole.width - Self.minimumPaneWidth - Tokens.Metric.cardInset))
-        let gap = isEdgeToEdge ? 1 : Tokens.Metric.cardInset
-        return NSRect(x: whole.minX, y: whole.minY, width: whole.width - width - gap, height: whole.height)
+        guard let width = farPanelWidth else { return pageAreaFrame }
+        return Self.farPanelSplit(of: pageAreaFrame, width: width, gap: paneGap, minimumPage: Self.minimumPaneWidth, onLeft: sidebarOnRight).page
     }
 
-    /// Where the side panel sits: beside the page, a gap away, over the same height, reaching as far right as the page
-    /// would have. It reads as a second pane, like a split's.
+    /// Where the side panel or the chat sits: beside the page, a gap away, over the same height, reaching as far as the
+    /// page would have on the side away from the sidebar. It reads as a second pane, like a split's.
     var sidePanelFrame: NSRect {
-        let whole = pageAreaFrame, page = cardFrame
-        let gap = isEdgeToEdge ? 1 : Tokens.Metric.cardInset
-        return NSRect(x: page.maxX + gap, y: whole.minY, width: max(0, whole.maxX - page.maxX - gap), height: whole.height)
+        Self.farPanelSplit(of: pageAreaFrame, width: farPanelWidth ?? 0, gap: paneGap, minimumPage: Self.minimumPaneWidth, onLeft: sidebarOnRight).panel
+    }
+
+    /// The width of what's docked on the side away from the sidebar, nil when nothing is.
+    private var farPanelWidth: CGFloat? {
+        chatDocked ? chatPanelWidth : showsSidePanel ? ExtensionSidePanelView.width : nil
+    }
+
+    /// The page area shared between the page and a panel docked on its far side (away from the sidebar): the panel
+    /// takes `width` there, `gap` from the page, which keeps at least `minimumPage`. `onLeft`: the sidebar is on the
+    /// right, so the panel goes on the left.
+    static func farPanelSplit(of area: NSRect, width: CGFloat, gap: CGFloat, minimumPage: CGFloat, onLeft: Bool) -> (page: NSRect, panel: NSRect) {
+        let panelWidth = max(0, min(width, area.width - minimumPage - gap))
+        let pageWidth = max(0, area.width - panelWidth - gap)
+        if onLeft {
+            let panel = NSRect(x: area.minX, y: area.minY, width: panelWidth, height: area.height)
+            return (NSRect(x: area.maxX - pageWidth, y: area.minY, width: pageWidth, height: area.height), panel)
+        }
+        let page = NSRect(x: area.minX, y: area.minY, width: pageWidth, height: area.height)
+        return (page, NSRect(x: area.maxX - panelWidth, y: area.minY, width: panelWidth, height: area.height))
+    }
+
+    /// The handle on the chat's edge by the page, in the gap between them.
+    private var chatResizeHandleFrame: NSRect {
+        let panel = chatPanel.frame, width = Tokens.Metric.resizeHandleWidth
+        let x = sidebarOnRight ? panel.maxX + paneGap / 2 - width / 2 : panel.minX - paneGap / 2 - width / 2
+        return NSRect(x: x, y: panel.minY, width: width, height: panel.height)
     }
 
     /// The page area as a whole, before a side panel takes its share.
@@ -1333,13 +1468,378 @@ final class BrowserRootView: SpaceFrameView {
             }
             (settingsCard.cover as? CoverContent)?.sideInsets = beside
         }
-        if showsSidePanel {
-            let frame = sidePanelFrame
-            sidePanel.frame = frame
-            // Shaped like a page pane: all four corners at its radius.
-            let attached = sidebarVisible && Self.isBorderless
-            sidePanel.setShape(radius: isEdgeToEdge ? 0 : attached ? PageCardView.attachedRadius(in: window) : Tokens.Radius.card, squareRight: (false, false))
+        // Shaped like a page pane: all four corners at its radius.
+        let panelRadius = isEdgeToEdge ? 0 : sidebarVisible && Self.isBorderless ? PageCardView.attachedRadius(in: window) : Tokens.Radius.card
+        // Reaching up beside the bar, a panel's top row is the bar's row: its title on the address's line.
+        let topRow = farPanelReachesBar ? TopBarView.height : nil
+        if showsSidePanel, !chatDocked {
+            sidePanel.frame = farPanelViewFrame(sidePanelFrame)
+            sidePanel.setShape(radius: panelRadius, squareRight: (false, false))
+            sidePanel.topRowHeight = topRow ?? ExtensionSidePanelView.headerHeight
         }
+        chatPanel.setShape(radius: panelRadius)
+        chatPanel.topRowHeight = topRow ?? AIChatPanelView.headerHeight
+        if !tweening {
+            if chatFloats {
+                // Out over the page, or waiting past the far edge; hidden only once it's out of sight there.
+                chatPanel.isHidden = !showsChatPanel || (!chatRevealed && !chatTucking)
+                if showsChatPanel, !chatTucking { chatPanel.frame = chatRevealed ? floatingChatFrame : tuckedChatFrame }
+            } else {
+                // Coming with a swipe toward a space where it's open (`peekChat`), it's there already, in its place.
+                chatPanel.isHidden = !showsChatPanel && chatPeek?.comes != true && !chatLeavesWithSwitch
+                if showsChatPanel { chatPanel.frame = farPanelViewFrame(sidePanelFrame) } else if chatPeek?.comes == true { chatPanel.frame = dockedChatFrame }
+            }
+        }
+        chatResizeHandle.isHidden = !chatDocked || tweening
+        if !chatResizeHandle.isHidden {
+            chatResizeHandle.frame = chatResizeHandleFrame
+            window?.invalidateCursorRects(for: chatResizeHandle)
+        }
+    }
+
+    /// Shows or hides the chat beside the page. The page gives it room (or takes it back) as the sidebar's does: its
+    /// edge moves on every frame, at widths WebKit has drawn, and the chat comes in from the window's edge beside it.
+    func setChatShown(_ shown: Bool, animated: Bool, laysOutNow: Bool = true) {
+        guard shown != showsChatPanel else { return }
+        if chatFloats {
+            // Floating, the page keeps its room: the chat comes out over it from the edge (asked for), or waits
+            // there tucked away (a tab coming forward with its chat open), or goes.
+            defer { onFarPanelChange?() }
+            if shown {
+                showsChatPanel = true
+                chatRevealed = false
+                Tokens.Motion.withoutAnimation { chatPanel.frame = tuckedChatFrame }
+                if animated { setChatRevealed(true) } else { needsLayout = true }
+            } else {
+                if chatRevealed, animated { setChatRevealed(false) }
+                showsChatPanel = false
+                chatRevealed = false
+                watchChatPointer(false)
+                needsLayout = true
+            }
+            return
+        }
+        let opened = dockedChatFrame
+        showsChatPanel = shown
+        sidePanel.isHidden = !showsSidePanel || chatDocked
+        defer { onFarPanelChange?() }
+        guard animated, !Tokens.Motion.reduceMotion, window != nil else {
+            cardTween?.stop()
+            cardTween = nil
+            needsLayout = true
+            if laysOutNow { layoutSubtreeIfNeeded() }
+            return
+        }
+        // Out past the page area's edge: where it comes in from and goes back to.
+        let outside = opened.offsetBy(dx: (sidebarOnRight ? -1 : 1) * (opened.width + paneGap), dy: 0)
+        Tokens.Motion.withoutAnimation {
+            if shown { chatPanel.frame = outside }
+            chatPanel.isHidden = false
+        }
+        let curve = shown ? Tokens.Motion.edgeSlide : Tokens.Motion.edgeTuck
+        let frames = tileFrames
+        cardTween?.stop()
+        let tween = FrameTween(moves: frames.indices.map { (paneCards[$0], paneCards[$0].frame, cardViewFrame(frames[$0], at: $0)) },
+                               duration: curve.duration * Tokens.Motion.debugSlowdown, timing: curve.timing)
+        // The chat keeps to the page's edge, wherever the page has got to, and the bar over the page ends where it does.
+        tween.onStep = { [weak self] in
+            self?.placeChatBesidePage(opened)
+            if self?.showsTopBar == true { self?.placeTopBar() }
+        }
+        cardTween = tween
+        if Self.slideWaitsForPage, tiles == nil, card.showsPlainPage, let page = card.webView { tween.followsPage(of: card, page) }
+        chatResizeHandle.isHidden = true
+        tween.start(on: self) { [weak self] in
+            guard let self, self.cardTween === tween else { return }
+            self.cardTween = nil
+            self.needsLayout = true
+        }
+    }
+
+    // MARK: The floating chat
+
+    /// Out over the page: as far in from the window's edges as the slid-out sidebar, at its own width.
+    var floatingChatFrame: NSRect {
+        let inset = Self.floatingSidebarInset
+        let width = min(chatPanelWidth, max(0, bounds.width - inset * 2))
+        let out = NSRect(x: bounds.maxX - inset - width, y: bounds.minY + inset, width: width, height: max(0, bounds.height - inset * 2))
+        return Self.mirrored(out, in: bounds, if: sidebarOnRight)
+    }
+
+    /// Waiting past the far edge, out of sight.
+    private var tuckedChatFrame: NSRect {
+        let out = floatingChatFrame
+        return out.offsetBy(dx: (sidebarOnRight ? -1 : 1) * (out.width + Self.floatingSidebarInset), dy: 0)
+    }
+
+    /// The floating chat on its way back past the edge, still drawn until it's there.
+    private var chatTucking = false
+
+    /// Docks the chat beside the page or lets it float: the page takes its room back or gives it, and the chat moves to
+    /// its new place with it, out over the page while the pointer's on it.
+    func setChatFloats(_ floats: Bool) {
+        guard floats != chatFloats else { return }
+        let typing = chatPanel.isTyping
+        chatFloats = floats
+        chatPanel.floats = floats
+        // Floating, it lies over the bar and the pages; docked, it's a pane among them.
+        addSubview(chatPanel, positioned: floats ? .below : .above, relativeTo: floats ? overlay : sidePanel)
+        if typing { chatPanel.focus(quoting: nil) }
+        onFarPanelChange?()
+        guard showsChatPanel, window != nil else { needsLayout = true; return }
+        chatRevealed = floats
+        if floats {
+            chatEdgeReveal.shown(true, at: ProcessInfo.processInfo.systemUptime, settling: Tokens.Motion.edgeSlide.duration)
+            watchChatPointer(true)
+        } else {
+            chatEdgeReveal.shown(false, at: 0, settling: 0)
+            watchChatPointer(false)
+        }
+        let target = floats ? floatingChatFrame : dockedChatFrame
+        let curve = floats ? Tokens.Motion.edgeTuck : Tokens.Motion.edgeSlide
+        guard !Tokens.Motion.reduceMotion else { needsLayout = true; layoutSubtreeIfNeeded(); return }
+        let frames = tileFrames
+        cardTween?.stop()
+        let tween = FrameTween(moves: frames.indices.map { (paneCards[$0], paneCards[$0].frame, cardViewFrame(frames[$0], at: $0)) },
+                               duration: curve.duration * Tokens.Motion.debugSlowdown, timing: curve.timing)
+        tween.onStep = { [weak self] in if self?.showsTopBar == true { self?.placeTopBar() } }
+        cardTween = tween
+        if Self.slideWaitsForPage, tiles == nil, card.showsPlainPage, let page = card.webView { tween.followsPage(of: card, page) }
+        chatResizeHandle.isHidden = true
+        tween.start(on: self) { [weak self] in
+            guard let self, self.cardTween === tween else { return }
+            self.cardTween = nil
+            self.needsLayout = true
+        }
+        let chat = chatPanel
+        Tokens.Motion.animate(curve, evenFromKeyboard: true, moves: true) { chat.animator().frame = target }
+    }
+
+    /// The floating chat out over the page, or back past the edge: frames final at once, the drawing sliding, as the
+    /// slid-out sidebar does.
+    func setChatRevealed(_ show: Bool) {
+        guard chatFloats, showsChatPanel, show != chatRevealed else { return }
+        chatRevealed = show
+        let curve = show ? Tokens.Motion.edgeSlide : Tokens.Motion.edgeTuck
+        let settling = Tokens.Motion.reduceMotion ? 0 : curve.duration * Tokens.Motion.debugSlowdown
+        chatEdgeReveal.shown(show, at: ProcessInfo.processInfo.systemUptime, settling: settling)
+        watchChatPointer(show)
+        let target = show ? floatingChatFrame : tuckedChatFrame
+        let offset = chatPanel.frame.minX - target.minX
+        chatPanel.isHidden = false
+        chatTucking = !show
+        let duration = Self.together {
+            Tokens.Motion.withoutAnimation { chatPanel.frame = target }
+            return Tokens.Motion.slide(chatPanel, fromOffsetX: offset, curve: curve, fromKeyboard: true)
+        }
+        guard !show else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self] in
+            guard let self, !self.chatRevealed else { return }
+            self.chatTucking = false
+            self.needsLayout = true
+        }
+    }
+
+    /// The far edge, where the floating chat waits: a strip as narrow as the window's frame there (the page's own
+    /// scroll bar runs just inside it), and out past it, below the bar above the page.
+    private var chatEdgeZone: SidebarEdgeZone {
+        SidebarEdgeZone(bounds: bounds, sidebar: floatingChatFrame, onRight: !sidebarOnRight,
+                        reservedTop: showsTopBar ? topBarFrame.maxY - bounds.minY : 0, strip: Tokens.Metric.frameInset)
+    }
+
+    private var chatCanComeOut: Bool { chatFloats && showsChatPanel && !chatRevealed && blocksEdgeReveal?() != true }
+
+    /// The pointer met the far edge: decided a breath later, as for the sidebar (`SidebarEdgeReveal`).
+    private func pointerAtChatEdge(at time: TimeInterval, speed: CGFloat) {
+        guard chatCanComeOut else { return }
+        chatEdgeReveal.met(at: time, speed: speed)
+        guard chatEdgeTimer == nil else { return }
+        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
+            guard let self else { timer.invalidate(); return }
+            MainActor.assumeIsolated { self.decideChatEdge() }
+        }
+        timer.tolerance = 0.004
+        RunLoop.main.add(timer, forMode: .common)
+        chatEdgeTimer = timer
+    }
+
+    private func decideChatEdge() {
+        let open: Bool?
+        if let point = pointer, chatCanComeOut {
+            open = chatEdgeReveal.decide(at: point, time: ProcessInfo.processInfo.systemUptime, in: chatEdgeZone)
+        } else {
+            open = false
+        }
+        guard let open else { return }
+        chatEdgeTimer?.invalidate()
+        chatEdgeTimer = nil
+        if open { setChatRevealed(true) } else { chatEdgeReveal.dismiss() }
+    }
+
+    /// While the floating chat is out: the pointer looked at a tenth of a second apart (every frame once it has
+    /// left), since a page swallows the moves over it, and back past the edge it goes once the pointer's gone from it.
+    private func watchChatPointer(_ on: Bool) {
+        chatPointerTimer?.invalidate()
+        chatPointerTimer = nil
+        guard on else { return }
+        let interval = chatEdgeReveal.isLeaving ? 1.0 / 60 : 0.1
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] timer in
+            guard let self else { timer.invalidate(); return }
+            MainActor.assumeIsolated { self.followChatPointer() }
+        }
+        timer.tolerance = interval < 0.05 ? 0.004 : interval / 2
+        RunLoop.main.add(timer, forMode: .common)
+        chatPointerTimer = timer
+    }
+
+    private func followChatPointer() {
+        guard let point = pointer, chatFloats, chatRevealed else { watchChatPointer(false); return }
+        let wasLeaving = chatEdgeReveal.isLeaving
+        let held = chatHeld?() == true || NSEvent.pressedMouseButtons != 0 || RunLoop.current.currentMode == .eventTracking
+        if chatEdgeReveal.follow(at: point, time: ProcessInfo.processInfo.systemUptime, in: chatEdgeZone, held: held) {
+            setChatRevealed(false)
+        } else if chatEdgeReveal.isLeaving != wasLeaving {
+            watchChatPointer(true)
+        }
+    }
+
+    /// Docked beside the pages and open: where it is, or would be.
+    private var dockedChatFrame: NSRect {
+        farPanelViewFrame(Self.farPanelSplit(of: pageAreaFrame, width: chatPanelWidth, gap: paneGap, minimumPage: Self.minimumPaneWidth,
+                                             onLeft: sidebarOnRight).panel)
+    }
+
+    // MARK: The chat in a switch between spaces
+
+    /// Mid-swipe toward a space where the chat is open and not here, or here and not there (`peekChat`): whether it
+    /// comes, and how strongly it shows.
+    private var chatPeek: (comes: Bool, opacity: Float)?
+    private let chatFadeKey = "chat.switch.opacity"
+
+    /// The chat mid-swipe toward a space where it's open and not here (`comes`: in its place there, that space's
+    /// conversation in it), or here and not there: it comes in or goes off as far as the fingers have come, as the
+    /// pages do (`peekPanes`). A share of nothing calls it off.
+    func peekChat(comes: Bool, share: CGFloat) {
+        guard share > 0, !Tokens.Motion.reduceMotion, !chatFloats, comes != showsChatPanel else { endChatPeek(animated: true); return }
+        let leaving = PageCardView.SpacePeek.look(at: share, onward: true).leaving.opacity
+        let opacity = comes ? 1 - leaving : leaving
+        chatPeek = (comes, opacity)
+        chatHasLeft()
+        Tokens.Motion.withoutAnimation {
+            chatPanel.layer?.removeAnimation(forKey: chatFadeKey)
+            chatPanel.layer?.opacity = opacity
+            if comes {
+                chatPanel.frame = dockedChatFrame
+                chatPanel.isHidden = false
+            }
+        }
+    }
+
+    /// Whether a swipe has the chat coming (`peekChat`), the conversation it shows already that space's.
+    var chatPeekComes: Bool { chatPeek?.comes == true }
+
+    /// The swipe called off: the chat back as it was, there or out of sight, from as far as its look had got.
+    func endChatPeek(animated: Bool) {
+        guard let peek = chatPeek else { return }
+        chatPeek = nil
+        let target: Float = peek.comes ? 0 : 1
+        let settle = { [weak self] in
+            guard let self, self.chatPeek == nil, let layer = self.chatPanel.layer else { return }
+            Tokens.Motion.withoutAnimation {
+                layer.removeAnimation(forKey: self.chatFadeKey)
+                layer.opacity = 1
+                if !self.showsChatPanel { self.chatPanel.isHidden = true }
+            }
+        }
+        guard animated, !Tokens.Motion.reduceMotion, let layer = chatPanel.layer else { settle(); return }
+        let curve = Tokens.Motion.swipeSettle
+        let length = curve.duration * Tokens.Motion.debugSlowdown * Double(max(abs(target - peek.opacity), 0.2))
+        let back = CABasicAnimation(keyPath: "opacity")
+        back.fromValue = peek.opacity
+        back.toValue = target
+        back.duration = length
+        back.timingFunction = curve.timing
+        back.fillMode = .both
+        back.isRemovedOnCompletion = false
+        Tokens.Motion.withoutAnimation { layer.opacity = target }
+        layer.add(back, forKey: chatFadeKey)
+        DispatchQueue.main.asyncAfter(deadline: .now() + length, execute: settle)
+    }
+
+    /// The chat going off with a switch between spaces that takes it away: it stays where it was, over the page that
+    /// has its room already, until it has faded (`chatGoesWithSwitch`), never in the pages' layout or the bar's.
+    private var chatLeavesWithSwitch = false
+
+    /// The chat going with a switch between spaces that takes it away, as the switch starts: from as strong as a
+    /// swipe's look had left it, off where it was over what's left of the panes' fade (`leavePanes`). The chat itself
+    /// fades, on the render server: nothing is drawn again for it, so the landing costs no frame.
+    func chatGoesWithSwitch(whole: TimeInterval) {
+        let opacity = chatPeek.map { $0.comes ? 0 : $0.opacity } ?? 1
+        chatPeek = nil
+        guard let layer = chatPanel.layer else { return }
+        layer.removeAnimation(forKey: chatFadeKey)
+        guard !Tokens.Motion.reduceMotion, opacity > 0, !chatPanel.isHidden, chatPanel.bounds.width > 0 else {
+            Tokens.Motion.withoutAnimation { layer.opacity = 1 }
+            return
+        }
+        chatLeavesWithSwitch = true
+        let length = max(PageCardView.leavingFade(whole: whole) * Double(opacity), 0.001)
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = opacity
+        fade.toValue = 0
+        fade.duration = length
+        fade.timingFunction = Tokens.Motion.drawer
+        Tokens.Motion.withoutAnimation { layer.opacity = 0 }
+        layer.add(fade, forKey: chatFadeKey)
+        DispatchQueue.main.asyncAfter(deadline: .now() + length) { [weak self] in self?.chatHasLeft() }
+    }
+
+    /// The chat has faded off with a switch: out of sight, whole again for the next time it shows.
+    private func chatHasLeft() {
+        guard chatLeavesWithSwitch else { return }
+        chatLeavesWithSwitch = false
+        Tokens.Motion.withoutAnimation {
+            chatPanel.layer?.removeAnimation(forKey: chatFadeKey)
+            chatPanel.layer?.opacity = 1
+            if !showsChatPanel, chatPeek == nil { chatPanel.isHidden = true }
+        }
+    }
+
+    /// The chat coming with a switch between spaces, once it's there: from as strong as a swipe's look had it (none,
+    /// for a switch with no swipe), in over what's left of the panes' fade (`leavePanes`).
+    func chatComesWithSwitch(whole: TimeInterval) {
+        let opacity = chatPeek.map { $0.comes ? $0.opacity : 0 } ?? 0
+        chatPeek = nil
+        chatLeavesWithSwitch = false
+        guard let layer = chatPanel.layer else { return }
+        layer.removeAnimation(forKey: chatFadeKey)
+        Tokens.Motion.withoutAnimation { layer.opacity = 1 }
+        guard !Tokens.Motion.reduceMotion, opacity < 1 else { return }
+        let length = max(PageCardView.leavingFade(whole: whole) * Double(1 - opacity), 0.001)
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = opacity
+        fade.toValue = 1
+        fade.duration = length
+        fade.timingFunction = Tokens.Motion.drawer
+        layer.add(fade, forKey: chatFadeKey)
+    }
+
+    /// A picture of the chat going with a switch: only a look, never in the way of the pointer.
+    private final class SwitchLook: NSImageView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+
+    /// The chat beside the pages as they are now, mid-move: a gap from their far edge, at its open size.
+    private func placeChatBesidePage(_ opened: NSRect) {
+        let shown = paneCards.filter { !$0.isHidden }.map(\.frame)
+        guard !shown.isEmpty else { return }
+        var frame = opened
+        if sidebarOnRight {
+            frame.origin.x = (shown.map(\.minX).min() ?? opened.maxX) - paneGap - opened.width
+        } else {
+            frame.origin.x = (shown.map(\.maxX).max() ?? opened.minX) + paneGap
+        }
+        chatPanel.frame = frame
     }
 
     /// How far the sidebar floats in from the window's edges while it's slid out over the page.
@@ -1472,10 +1972,11 @@ final class BrowserRootView: SpaceFrameView {
         if sidebarVisible { sidebarContainer.sidebar.contentTop = page.minY - sidebarFrame.minY }
     }
 
-    /// The address's end is over the page's card, the bar being its top: not beside an extension's side panel, where
-    /// it runs on over the panel. In split view framed, the panes' cards are the bar's top as a single page's is: the
-    /// sidebar's toggle keeps as far in from the first one's edge as from a single page's, and stays put between them.
-    private var addressEndsOnCard: Bool { (paintsTopBar || splitJoinsBar) && !showsSidePanel }
+    /// The address's end is over the page's card, the bar being its top, beside a docked panel too (the bar ends
+    /// where it starts, `farPanelReachesBar`). In split view framed, the panes' cards are the bar's top as a single
+    /// page's is: the sidebar's toggle keeps as far in from the first one's edge as from a single page's, and stays
+    /// put between them.
+    private var addressEndsOnCard: Bool { paintsTopBar || splitJoinsBar }
 
     /// In split view framed, the sidebar's toggle lies on the card of the pane at its end of the bar: its ink reads on
     /// that card's ground, the page's color or the card's own.
@@ -1490,9 +1991,19 @@ final class BrowserRootView: SpaceFrameView {
         let bar = topBarSlideFrame ?? topBarFrame
         topBar.frame = bar
         topBar.rowTop = topBarFrame.minY - bar.minY
-        (topBar.leadingInset, topBar.trailingInset) = TopBarView.insets(bar: bar, page: pageAreaFrame, window: bounds, onCard: addressEndsOnCard)
+        // Beside a panel reaching up next to the bar, the page ends a gap before the bar does (mid-move too).
+        var page = pageAreaFrame
+        if farPanelReachesBar, shownFarPanel != nil, topBarSlideFrame == nil {
+            if sidebarOnRight {
+                page.size.width = page.maxX - min(page.maxX, bar.minX + paneGap)
+                page.origin.x = min(page.maxX, bar.minX + paneGap)
+            } else {
+                page.size.width = max(0, min(page.maxX, bar.maxX - paneGap) - page.minX)
+            }
+        }
+        (topBar.leadingInset, topBar.trailingInset) = TopBarView.insets(bar: bar, page: page, window: bounds, onCard: addressEndsOnCard)
         // Center the site pill over the page, as in split panes.
-        topBar.addressCenter = pageAreaFrame.midX - bar.minX
+        topBar.addressCenter = page.midX - bar.minX
         let frames = tileFrames
         let over = liftedCards.map { lifted in paneCards.firstIndex { $0 === lifted }.flatMap { frames.indices.contains($0) ? frames[$0] : nil } ?? frames[0] }
         topBar.setStrips(liftedCards.map(\.header), panes: over.map { ($0.minX - bar.minX)...max($0.minX, $0.maxX) - bar.minX })
@@ -1714,6 +2225,8 @@ final class BrowserRootView: SpaceFrameView {
         if sidebarRevealed { reveal(false) }
         let oldSidebar = sidebarContainer.frame
         let oldCards = paneCards.map(\.frame)
+        let farPanel: NSView? = showsChatPanel ? chatPanel : showsSidePanel ? sidePanel : nil
+        let oldFar = farPanel?.frame
         let oldBar = topBar.frame, oldControls = topBar.controlPositions
         topBarSlides += 1
         let slide = topBarSlides
@@ -1733,11 +2246,15 @@ final class BrowserRootView: SpaceFrameView {
             topBar.slideControls(from: oldControls, curve: curve)
         }
         let cards = paneCards, frames = cards.map(\.frame)
+        let farFrame = farPanel?.frame
         Tokens.Motion.withoutAnimation {
             for (card, old) in zip(cards, oldCards) where !card.isHidden && !old.isEmpty { card.frame = old }
+            if let farPanel, let oldFar { farPanel.frame = oldFar }
         }
         Tokens.Motion.animate(curve, evenFromKeyboard: true, moves: true, {
             for (card, frame) in zip(cards, frames) where !card.isHidden { card.animator().frame = frame }
+            // The panel on the far side crosses to the new far side with them.
+            if let farPanel, let farFrame { farPanel.animator().frame = farFrame }
         }, completion: {
             if self.topBarSlideFrame != nil, self.topBarSlides == slide { self.topBarSlideFrame = nil }
             self.needsLayout = true
@@ -1788,7 +2305,13 @@ final class BrowserRootView: SpaceFrameView {
         let elapsed = event.timestamp - lastMoveTime
         lastMoveSpeed = elapsed > 0 && elapsed < 0.1 ? (sidebarOnRight ? event.deltaX : -event.deltaX) / max(elapsed, 1.0 / 240) : 0
         lastMoveTime = event.timestamp
-        if edgeZone.opens(at: convert(event.locationInWindow, from: nil)) { pointerAtEdge(at: event.timestamp, speed: lastMoveSpeed) }
+        let point = convert(event.locationInWindow, from: nil)
+        if edgeZone.opens(at: point) { pointerAtEdge(at: event.timestamp, speed: lastMoveSpeed) }
+        // The far edge, for the floating chat: toward it is the other way.
+        if chatFloats, chatEdgeZone.opens(at: point) {
+            let speed = elapsed > 0 && elapsed < 0.1 ? (sidebarOnRight ? -event.deltaX : event.deltaX) / max(elapsed, 1.0 / 240) : 0
+            pointerAtChatEdge(at: event.timestamp, speed: speed)
+        }
     }
 
     /// The speed of the last moved event, if it came just now: entering and leaving carry none of their own.
@@ -1800,11 +2323,13 @@ final class BrowserRootView: SpaceFrameView {
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
         if edgeZone.meetsLeaving(at: convert(event.locationInWindow, from: nil)) { pointerAtEdge(at: event.timestamp, speed: recentSpeed(at: event.timestamp)) }
+        if chatFloats, chatEdgeZone.meetsLeaving(at: convert(event.locationInWindow, from: nil)) { pointerAtChatEdge(at: event.timestamp, speed: 0) }
     }
 
     override func mouseEntered(with event: NSEvent) {
         super.mouseEntered(with: event)
         if edgeZone.opens(at: convert(event.locationInWindow, from: nil)) { pointerAtEdge(at: event.timestamp, speed: recentSpeed(at: event.timestamp)) }
+        if chatFloats, chatEdgeZone.opens(at: convert(event.locationInWindow, from: nil)) { pointerAtChatEdge(at: event.timestamp, speed: 0) }
     }
 
     /// Looks at the pointer every frame in the moment after it meets the edge, outside the window too, where no
@@ -1899,6 +2424,8 @@ final class BrowserRootView: SpaceFrameView {
     isolated deinit {
         pointerTimer?.invalidate()
         edgeTimer?.invalidate()
+        chatEdgeTimer?.invalidate()
+        chatPointerTimer?.invalidate()
         pointerObservers.forEach(NotificationCenter.default.removeObserver)
         if let borderlessToken { NotificationCenter.default.removeObserver(borderlessToken) }
     }
@@ -2053,6 +2580,8 @@ final class BrowserRootView: SpaceFrameView {
         if let point, edgeZone.opens(at: point) || (leaves && !bounds.contains(point) && edgeZone.meetsLeaving(at: point)) {
             pointerAtEdge(at: now, speed: speed)
         }
+        // The floating chat's edge, on the far side.
+        if chatFloats, let point, chatEdgeZone.opens(at: point) { pointerAtChatEdge(at: now, speed: 0) }
     }
     private var debugPointerTime: TimeInterval = 0
 
@@ -2085,6 +2614,8 @@ struct SidebarEdgeZone: Equatable {
     /// How far out past the window's edge the pointer still counts as at it. Further out it's somewhere else: on
     /// the desktop, or on the display beside this one.
     var reach: CGFloat = Tokens.Metric.edgeRevealReach
+    /// How far in from the window's edge the strip that opens it reaches.
+    var strip: CGFloat = Tokens.Metric.edgeRevealWidth
 
     /// The point, and the sidebar, as they'd be with the sidebar on the left.
     private func turned(_ point: NSPoint) -> NSPoint {
@@ -2093,7 +2624,7 @@ struct SidebarEdgeZone: Equatable {
     private var turnedSidebar: NSRect { BrowserRootView.mirrored(sidebar, in: bounds, if: onRight) }
 
     /// The strip just inside the window's edge ends here.
-    private var stripEnd: CGFloat { bounds.minX + Tokens.Metric.edgeRevealWidth }
+    private var stripEnd: CGFloat { bounds.minX + strip }
 
     /// Level with the window, and no further out past its edge than the reach.
     private func isBeside(_ point: NSPoint) -> Bool {
@@ -2486,6 +3017,8 @@ final class FrameTween: NSObject {
     /// article) takes over 100, and waiting for it moved the card in a few big jumps.
     private var followsDraws = true
     private static let drawDeadline: CFTimeInterval = 0.012
+    /// After each move of the views: what keeps to them (the chat beside the page) is placed again.
+    var onStep: (() -> Void)?
 
     /// The card moves only to widths its page has been drawn at. WebKit lays a page out a frame or two after its
     /// view changes size; a card resized on every frame showed the page drawn for an older width, its content running
@@ -2530,6 +3063,7 @@ final class FrameTween: NSObject {
         }
         let time = elapsed(at: now)
         for move in moves { move.view.frame = frame(move, at: time) }
+        onStep?()
         guard time >= 1 else { return }
         finish()
     }
@@ -2549,6 +3083,7 @@ final class FrameTween: NSObject {
         let target = frame(moves[0], at: time)
         if !followsDraws || abs(target.width - page.card.frame.width) < 0.5 {
             page.card.frame = target
+            onStep?()
         } else {
             page.card.heldWidth = target.width
             page.card.layoutSubtreeIfNeeded()
@@ -2568,6 +3103,7 @@ final class FrameTween: NSObject {
         page.card.frame = next.frame
         page.card.heldWidth = nil
         page.card.layoutSubtreeIfNeeded()
+        onStep?()
         if reachedEnd { finish(); return }
         if askingNext, followsDraws, link != nil { advancePage(at: CACurrentMediaTime()) }
     }

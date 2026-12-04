@@ -962,6 +962,64 @@ private final class SectionItem: ListItem {
 
     required init?(coder: NSCoder) { fatalError() }
 }
+
+/// A section's name over what Find a setting found in it: a click opens the section, as its place in the column
+/// does. Words that go somewhere, with no box: a quiet chevron after them at rest, and the space's accent on both
+/// under the pointer.
+private final class ResultsHeading: InteractiveView {
+    private static let chevronName = "chevron.right"
+    private let label: Label
+    private let chevron = NSImageView()
+
+    init(_ pane: SettingsPane) {
+        label = Label(pane.title, font: Tokens.Font.heading(), color: Tokens.Color.textPrimary)
+        super.init(frame: .zero)
+        // Nothing is drawn round it: the corners are only for the keyboard's focus ring to follow.
+        layer?.cornerRadius = Tokens.Radius.small
+        chevron.image = Tokens.Symbol.image(Self.chevronName, size: Tokens.Symbol.inline)
+        chevron.imageScaling = .scaleNone
+        addSubview(label)
+        addSubview(chevron)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(String(localized: "settings.results.go-to-section", defaultValue: "Go to \(pane.title)",
+                                     comment: "VoiceOver name of a section's name over what Find a setting found in Settings: opens that section. The placeholder is the section, like “Privacy”."))
+        stateDidChange(animated: false)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    private var chevronInk: CGSize { Tokens.Symbol.inkSize(Self.chevronName, size: Tokens.Symbol.inline) }
+
+    /// Its name and the chevron after it, and no more: only the words take the pointer.
+    var fittingWidth: CGFloat { ceil(Label.inset + label.inkWidth + Tokens.Space.x1 + chevronInk.width + Label.inset) }
+    var lineHeight: CGFloat { label.lineHeight }
+
+    override func layout() {
+        super.layout()
+        let ink = chevronInk, offset = Tokens.Symbol.inkOffset(Self.chevronName, size: Tokens.Symbol.inline)
+        // The words where a plain heading's would be, cut short only on a page too narrow for them and the chevron.
+        let wordsEnd = min(Label.inset + label.inkWidth, bounds.width - Label.inset - ink.width - Tokens.Space.x1)
+        label.frame = NSRect(x: 0, y: 0, width: max(0, wordsEnd + Label.inset), height: label.lineHeight)
+        // The chevron's ink a step after the words', on the middle of their caps, whatever room its image keeps.
+        let mark = chevron.image?.size ?? ink
+        let capsMiddle = label.lineHeight / 2 + Label.capsBelowMiddle(of: label.font ?? Tokens.Font.heading(), lineHeight: label.lineHeight)
+        chevron.frame = NSRect(x: round(wordsEnd + Tokens.Space.x1 - (mark.width / 2 + offset.width - ink.width / 2)),
+                               y: round(capsMiddle - mark.height / 2 + offset.height), width: mark.width, height: mark.height)
+    }
+
+    override func stateDidChange(animated: Bool) {
+        let lit = isHovered || isPressed
+        label.textColor = lit ? Brand.Theme.for(self).accent : Tokens.Color.textPrimary
+        chevron.contentTintColor = lit ? label.textColor : Tokens.Color.textTertiary
+    }
+
+    /// Its own click takes the results, and it, off the page: under the pointer no more when a search brings it back.
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil { isHovered = false }
+        super.viewWillMove(toWindow: newWindow)
+    }
+}
+
 /// Settings: the chosen section built from Mn's own controls and laid out as every Mn page is (`Tokens.Page`), its
 /// title at the top left and the search at the top right. In a browser window the sections are in the sidebar
 /// (`columnForSidebar`, `BrowserWindowController.showSettings`) and this covers the pages; on its own it has them in
@@ -1110,6 +1168,9 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private let translationGroup = FormGroup()
     /// Settings › AI Features: what's done with models and the graphics chip, and whatever AI work comes to the browser.
     private let aiFeaturesGroup = FormGroup()
+    /// AI Features' chat beside the page (⌘E), under a heading of its own: turning it on, the service, the key, the
+    /// model and what the AI may do with pictures and the web.
+    private let aiChatGroup = FormGroup()
     private let alwaysGroup = FormGroup()
     private let extensionsGroup = FormGroup()
     /// Extensions that come inside apps on this Mac (#194), each with Install. Looked for when the page opens.
@@ -1187,6 +1248,51 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private let leavePipToggle = Toggle()
     private let fullScreenFill = DropdownButton()
     private let upscaleToggle = Toggle()
+    // AI Features › Chat about pages: the switch, then the connection, shown while it's on.
+    private let chatToggle = Toggle()
+    private let chatProvider = DropdownButton()
+    private let chatServer = SettingsView.connectionField(placeholder: AIChat.defaultServer, secure: false)
+    private let chatKey = SettingsView.connectionField(placeholder: "", secure: true)
+    private let chatForgetKey = PillButton(title: String(localized: "Remove", comment: "Button in Settings › AI Features beside the API key: deletes the saved key from the Keychain."))
+    private let chatModel = DropdownButton()
+    private var chatModels: [String] = []
+    private let chatSeesToggle = Toggle()
+    private let chatFindsToggle = Toggle()
+    private let chatSearchesToggle = Toggle()
+    private lazy var chatSeesRow = FormRow(title: String(localized: "See pictures", comment: "A setting in Settings › AI Features, under Chat about pages: the page's pictures go with a question for the AI to look at."),
+                                           detail: String(localized: "The page’s pictures go with your question, so the AI can look at them.", comment: "Explanation under “See pictures” in Settings › AI Features."),
+                                           control: chatSeesToggle)
+    private lazy var chatFindsRow = FormRow(title: String(localized: "Find pictures", comment: "A setting in Settings › AI Features, under Chat about pages: the AI may look for pictures and show them."),
+                                            detail: String(localized: "The AI can look for pictures on Wikimedia Commons and show them. Only what it looks for goes there.", comment: "Explanation under “Find pictures” in Settings › AI Features. Wikimedia Commons is a name, keep it as is."),
+                                            control: chatFindsToggle)
+    private lazy var chatSearchesRow = FormRow(title: String(localized: "Search the web", comment: "A setting in Settings › AI Features, under Chat about pages, for Anthropic: Claude may search the web and read pages."),
+                                               detail: String(localized: "Claude can search the web and read pages to answer. Anthropic charges for searches on your key.", comment: "Explanation under “Search the web” in Settings › AI Features. Claude and Anthropic are names, keep them as they are."),
+                                               control: chatSearchesToggle)
+    /// The service was asked for its models since the connection last changed.
+    private var chatModelsAsked = false
+    private var chatModelsTask: Task<Void, Never>?
+    private let chatModelsDebounce = Debouncer(delay: 0.5)
+    private var chatToken: SignalToken?
+    private lazy var chatProviderRow = FormRow(title: String(localized: "AI service", comment: "A setting in Settings › AI Features, under Chat about pages: whose API the chat talks to."),
+                                               detail: String(localized: "OpenAI-compatible works with OpenAI, OpenRouter, Groq, Mistral, and Ollama or LM Studio on this Mac.",
+                                                              comment: "Explanation under “AI service” in Settings › AI Features. The names are products, keep them as they are."),
+                                               control: chatProvider)
+    private lazy var chatServerRow = FormRow(title: String(localized: "Server address", comment: "A setting in Settings › AI Features, for an OpenAI-compatible service: its API's address."),
+                                             detail: String(localized: "The API’s address up to its version. Ollama on this Mac: http://localhost:11434/v1",
+                                                            comment: "Explanation under “Server address” in Settings › AI Features. Keep the address as it is."),
+                                             control: chatServer)
+    private lazy var chatKeyRow: FormRow = {
+        let controls = NSStackView(views: [chatKey, chatForgetKey])
+        controls.spacing = Tokens.Space.x2
+        return FormRow(title: String(localized: "API key", comment: "A setting in Settings › AI Features: the key of the AI service the chat uses."),
+                       detail: "", control: controls)
+    }()
+    private lazy var chatModelRow = FormRow(title: String(localized: "Default model", comment: "A setting in Settings › AI Features: the AI service's model each new chat starts with."),
+                                            detail: Self.chatModelDetail, control: chatModel)
+    /// What the default model is for, then how the connection is (`chatStatus`).
+    private static let chatModelDetail = String(localized: "Each new chat starts with it. A chat can switch to another in its header.",
+                                                comment: "Explanation under “Default model” in Settings › AI Features.")
+    private var chatStatus = "" { didSet { chatModelRow.detailText = chatStatus.isEmpty ? Self.chatModelDetail : Self.chatModelDetail + "\n" + chatStatus } }
     private let suggestionsToggle = Toggle()
     private let meaningToggle = Toggle()
     private var meaningRow: FormRow?
@@ -1800,6 +1906,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
                                  control: upscaleToggle)
         upscaleRow.keywords = String(localized: "upscale upscaling super resolution fsr sharpen sharper crisp video quality youtube enhance resolution", comment: "Words that find the Upscale videos setting with Find a setting in Settings. Not shown.")
         aiFeaturesGroup.add(upscaleRow)
+        buildAIChatRows()
 
         // Mn Mini: what it is and how to open it, then where links from other apps go.
         miniGroup.add(FormRow(title: String(localized: "New Kavoom Mini", comment: "A row in Settings › Kavoom Mini, showing its keyboard shortcut. Kavoom Mini is a name, kept in Latin letters."),
@@ -3027,6 +3134,12 @@ final class SettingsView: NSView, NSTextFieldDelegate {
             .compactMap { $0.isHidden ? nil : ($0 as? FormRow)?.debugTitle }
     }
 
+    /// The sections' names over what a search shows, which open their sections, and what Find a setting says.
+    var debugResultHeadings: [SettingsPane: InteractiveView] {
+        resultHeadings.filter { $0.value.superview === documentView }.mapValues { $0 as InteractiveView }
+    }
+    var debugSearchText: String { settingSearch.stringValue }
+
     var debugScroll: NSScrollView? { scroll }
     var debugSiteDataReady: Bool { siteDataList.model?.state == .loaded && siteDataList.debugListed > 0 }
     var debugSiteDataCount: Int { siteDataList.model?.entries.count ?? 0 }
@@ -3128,6 +3241,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private static var downloadRulesHeading: String { String(localized: "Hand Off Downloads and Links", comment: "A heading in Settings › Downloads, over the rules that send a download or a link to another app.") }
     private static var downloadTypesHeading: String { String(localized: "File Types", comment: "A heading in Settings › Downloads, over the file types and where their downloads go.") }
     private static var downloadTestHeading: String { String(localized: "Test a Rule", comment: "A heading in Settings › Downloads, over the address field that shows which rule would take it.") }
+    private static var aiChatHeading: String { String(localized: "AI Chat", comment: "A heading in Settings › AI Features: the settings of the chat beside the page (⌘E) with the AI you connect by its API key.") }
     private static var connectHeading: String { String(localized: "Connect an App", comment: "A heading in Settings › Automation: how to connect an AI app to Kavoom over MCP.") }
     private static var localServersHeading: String { String(localized: "Local Servers", comment: "A heading in Settings › Developer: development servers running on this Mac.") }
     private static var pageSizesHeading: String { String(localized: "Page Sizes", comment: "A heading in Settings › Developer: the sizes the developer tools offer for a page.") }
@@ -3185,7 +3299,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         case .privacy: [(nil, blockingGroup), (Self.sitesHeading, sitesGroup)] + (SettingsPane.websiteData(manyProfiles: hasManyProfiles) == .privacy ? websiteDataGroups : [])
         case .websiteData: SettingsPane.websiteData(manyProfiles: hasManyProfiles) == .websiteData ? websiteDataGroups : []
         case .translation: [(nil, translationGroup), (Self.alwaysTranslateHeading, alwaysGroup)]
-        case .aiFeatures: [(nil, aiFeaturesGroup)]
+        case .aiFeatures: [(nil, aiFeaturesGroup), (Self.aiChatHeading, aiChatGroup)]
         case .extensions: [(installedHeading, extensionsGroup), (Self.appExtensionsHeading, appExtensionsGroup), (Self.otherProfilesHeading, otherProfilesGroup)]
         case .shortcuts: shortcutGroups.map { ($0.0, $0.1) }
         case .automation: [(nil, aiGroup), (Self.connectHeading, connectGroup), (Self.scriptsHeading, scriptsGroup)]
@@ -3309,8 +3423,15 @@ final class SettingsView: NSView, NSTextFieldDelegate {
                 let shown = groups(of: pane).filter { $0.group.rows.contains { !$0.isHidden } }
                 guard !shown.isEmpty else { continue }
                 found = true
-                let heading = made(pane.title) { Label(pane.title, font: Tokens.Font.heading(), color: Tokens.Color.textPrimary) }
-                heading.frame = NSRect(x: pad + Tokens.Page.groupPad - Label.inset, y: y, width: contentWidth - Tokens.Page.groupPad, height: heading.lineHeight)
+                // The section's name opens it, the search emptied, as its place in the column does.
+                let heading = resultHeadings[pane] ?? {
+                    let heading = ResultsHeading(pane)
+                    heading.onClick = { [weak self] _ in self?.pick(pane) }
+                    resultHeadings[pane] = heading
+                    return heading
+                }()
+                heading.frame = NSRect(x: pad + Tokens.Page.groupPad - Label.inset, y: y,
+                                       width: max(0, min(heading.fittingWidth, contentWidth - Tokens.Page.groupPad)), height: heading.lineHeight)
                 place(heading)
                 y = heading.frame.maxY + Tokens.Space.x3
                 for (title, group) in shown { section(title, group) }
@@ -3478,6 +3599,9 @@ final class SettingsView: NSView, NSTextFieldDelegate {
 
     /// The labels and buttons the last layout made for the page, by where they go and what they say.
     private var madeParts: [String: NSView] = [:]
+    /// The sections' names over a search's results, made once each and kept: a click on one takes the results off
+    /// the page while that click is still being handled.
+    private var resultHeadings: [SettingsPane: ResultsHeading] = [:]
 
     private var hasExtensions: Bool {
         if #available(macOS 15.4, *) { return !profile.extensions.installed.isEmpty }
@@ -3838,6 +3962,185 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         needsLayout = true
     }
 
+    // MARK: AI chat
+
+    /// A field for the chat's connection, sized as a row's control: a fixed width, wide enough for an address or a key.
+    private static func connectionField(placeholder: String, secure: Bool) -> FilledField {
+        let field = FilledField(placeholder: placeholder, secure: secure)
+        field.translatesAutoresizingMaskIntoConstraints = false
+        field.widthAnchor.constraint(equalToConstant: 300).isActive = true
+        field.heightAnchor.constraint(equalToConstant: Tokens.Page.controlHeight).isActive = true
+        // Saved when Return is pressed or the field is left.
+        field.field.cell?.sendsActionOnEndEditing = true
+        return field
+    }
+
+    private static let chatKeywords = String(localized: "chat ai assistant claude anthropic gpt openai chatgpt ollama llm api key model summarize ask page",
+                                             comment: "Words that find the Chat about pages settings with Find a setting in Settings. Not shown.")
+
+    private func buildAIChatRows() {
+        chatToggle.onChange = { [weak self] on in
+            AIChat.isOn = on
+            if on { self?.chatModelsAsked = false }
+            self?.refreshAIChat()
+        }
+        let toggleRow = FormRow(title: String(localized: "Chat about pages", comment: "A setting in Settings › AI Features: ⌘E opens a chat beside the page with an AI service you connect with its API key."),
+                                detail: String(localized: "⌘E opens a chat beside the page with the AI you connect by its API key. What you ask, with the page’s text, goes to that service when you send it.",
+                                               comment: "Explanation under “Chat about pages” in Settings › AI Features."),
+                                control: chatToggle)
+        chatProvider.options = AIChat.Provider.allCases.map { DropdownButton.Option(title: Self.title(of: $0)) }
+        chatProvider.onSelect = { [weak self] index in
+            AIChat.provider = AIChat.Provider.allCases[index]
+            self?.chatModels = []
+            self?.chatModelsAsked = false
+            self?.refreshAIChat()
+        }
+        chatServer.field.target = self
+        chatServer.field.action = #selector(chatServerChanged)
+        chatKey.field.target = self
+        chatKey.field.action = #selector(chatKeyChanged)
+        chatKey.toolTip = String(localized: "Kept in the Keychain", comment: "Tooltip of the API key field in Settings › AI Features.")
+        chatForgetKey.onClick = { [weak self] _ in
+            AIChat.setKey("", for: AIChat.provider)
+            self?.chatModels = []
+            self?.chatModelsAsked = false
+            self?.refreshAIChat()
+        }
+        chatModel.onSelect = { [weak self] index in
+            guard let self, self.chatModels.indices.contains(index) else { return }
+            AIChat.setModel(self.chatModels[index], for: AIChat.provider)
+        }
+        chatSeesToggle.onChange = { on in AIChat.seesPictures = on }
+        chatFindsToggle.onChange = { on in AIChat.findsPictures = on }
+        chatSearchesToggle.onChange = { on in AIChat.searchesWeb = on }
+        for row in [toggleRow, chatProviderRow, chatServerRow, chatKeyRow, chatModelRow, chatSeesRow, chatFindsRow, chatSearchesRow] {
+            row.keywords = Self.chatKeywords
+            aiChatGroup.add(row)
+        }
+        // Changed from the chat or another window: shown as it is.
+        chatToken = AIChat.changed.observe { [weak self] in self?.refreshAIChatRows() }
+    }
+
+    private static func title(of provider: AIChat.Provider) -> String {
+        switch provider {
+        case .anthropic: "Anthropic"
+        case .openAICompatible: String(localized: "OpenAI-compatible", comment: "A choice for “AI service” in Settings › AI Features: any service that speaks OpenAI's API (OpenAI, OpenRouter, Ollama…).")
+        }
+    }
+
+    @objc private func chatServerChanged() {
+        let text = chatServer.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.isEmpty || OpenAICompatibleClient.base(text) != nil else {
+            chatServer.isInvalid = true
+            return
+        }
+        chatServer.isInvalid = false
+        guard text != AIChat.serverAddress else { return }
+        AIChat.serverAddress = text
+        chatModels = []
+        chatModelsAsked = false
+        refreshAIChat()
+    }
+
+    @objc private func chatKeyChanged() {
+        let text = chatKey.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Left empty, the saved key stays: Remove takes it away.
+        guard !text.isEmpty else { return }
+        AIChat.setKey(text, for: AIChat.provider)
+        chatKey.stringValue = ""
+        chatModels = []
+        chatModelsAsked = false
+        refreshAIChat()
+    }
+
+    /// The rows as the settings are, and the service's models looked up if they weren't for this connection.
+    private func refreshAIChat() {
+        refreshAIChatRows()
+        if !chatModelsAsked { lookUpChatModels() }
+    }
+
+    private func refreshAIChatRows() {
+        let on = AIChat.isOn, provider = AIChat.provider
+        chatToggle.isOn = on
+        chatProvider.selectedIndex = AIChat.Provider.allCases.firstIndex(of: provider) ?? 0
+        let rows = [chatProviderRow, chatServerRow, chatKeyRow, chatModelRow, chatSeesRow, chatFindsRow, chatSearchesRow]
+        let wasShown = rows.map(\.isAvailable)
+        chatProviderRow.isAvailable = on
+        chatServerRow.isAvailable = on && provider == .openAICompatible
+        chatKeyRow.isAvailable = on
+        chatModelRow.isAvailable = on
+        chatSeesRow.isAvailable = on
+        chatFindsRow.isAvailable = on
+        // Web search is Anthropic's own: other services have none to turn on here.
+        chatSearchesRow.isAvailable = on && provider == .anthropic
+        chatSeesToggle.isOn = AIChat.seesPictures
+        chatFindsToggle.isOn = AIChat.findsPictures
+        chatSearchesToggle.isOn = AIChat.searchesWeb
+        if chatServer.field.currentEditor() == nil {
+            chatServer.stringValue = AIChat.serverAddress == AIChat.defaultServer ? "" : AIChat.serverAddress
+        }
+        let hasKey = AIChat.key?.isEmpty == false
+        chatForgetKey.isHidden = !hasKey
+        let placeholder = hasKey ? String(localized: "Saved in the Keychain", comment: "Placeholder of the API key field in Settings › AI Features while a key is saved. Typing replaces it.")
+            : provider == .anthropic ? "sk-ant-…" : String(localized: "Not needed on this Mac", comment: "Placeholder of the API key field in Settings › AI Features for an OpenAI-compatible service, which may need no key (Ollama).")
+        (chatKey.field.cell as? NSTextFieldCell)?.placeholderAttributedString = NSAttributedString(
+            string: placeholder, attributes: [.font: chatKey.field.font ?? Tokens.Font.body(), .foregroundColor: Tokens.Color.textTertiary])
+        chatKeyRow.detailText = provider == .anthropic
+            ? String(localized: "From console.anthropic.com. Kept in the Keychain.", comment: "Explanation under “API key” in Settings › AI Features for Anthropic. Keep the address as it is.")
+            : String(localized: "Kept in the Keychain. A server on this Mac may need none.", comment: "Explanation under “API key” in Settings › AI Features for an OpenAI-compatible service.")
+        refreshChatModelChoice()
+        if wasShown != rows.map(\.isAvailable) {
+            // Rows came or went: the page lays out again, not just stretched.
+            laidOutWidth = -1
+            needsLayout = true
+        }
+    }
+
+    /// The model menu: the service's models, with the chosen one first if the service doesn't list it.
+    private func refreshChatModelChoice() {
+        let model = AIChat.model
+        var choices = chatModels
+        if !model.isEmpty, !choices.contains(model) { choices.insert(model, at: 0) }
+        chatModels = choices
+        chatModel.options = choices.isEmpty
+            ? [DropdownButton.Option(title: String(localized: "None yet", comment: "The model menu in Settings › AI Features before the service's models are known."))]
+            : choices.map { DropdownButton.Option(title: $0) }
+        chatModel.selectedIndex = choices.firstIndex(of: model) ?? 0
+        chatModel.isEnabled = !choices.isEmpty
+    }
+
+    /// Asks the service for its models, a moment after the last change: the list for the menu, and whether the
+    /// connection works, said under the model.
+    private func lookUpChatModels() {
+        chatModelsTask?.cancel()
+        guard AIChat.isOn else { return }
+        chatModelsAsked = true
+        let provider = AIChat.provider
+        if provider == .anthropic, AIChat.key?.isEmpty != false {
+            chatStatus = String(localized: "Add the key to see the models.", comment: "Under “Model” in Settings › AI Features while no Anthropic API key is saved.")
+            return
+        }
+        chatStatus = String(localized: "Connecting…", comment: "Under “Model” in Settings › AI Features while Kavoom asks the AI service for its models.")
+        chatModelsDebounce.call { [weak self] in
+            guard let self else { return }
+            self.chatModelsTask = Task { [weak self] in
+                do {
+                    let models = try await AIChat.listModels()
+                    guard let self, !Task.isCancelled, AIChat.provider == provider else { return }
+                    self.chatModels = models
+                    // A service that hasn't been given a model yet takes its first.
+                    if AIChat.model.isEmpty, let first = models.first { AIChat.setModel(first, for: provider) }
+                    self.refreshChatModelChoice()
+                    self.chatStatus = String(localized: "Connected.", comment: "Under “Model” in Settings › AI Features once the AI service answered with its models.")
+                } catch is CancellationError {
+                } catch {
+                    guard let self, !Task.isCancelled else { return }
+                    self.chatStatus = (error as? AIChatError)?.message ?? AIChatError(.network).message
+                }
+            }
+        }
+    }
+
     /// The custom address row shows only with Custom chosen.
     private func refreshCustomSearch() {
         let shown = Library.shared.searchEngine == .custom
@@ -3883,6 +4186,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         pipToggle.isOn = PictureInPicture.followsTabs
         leavePipToggle.isOn = AutoPictureInPicture.isOn
         upscaleToggle.isOn = VideoUpscale.isOn
+        refreshAIChat()
         fullScreenFill.selectedIndex = PageFullScreen.Fill.allCases.firstIndex(of: PageFullScreen.fill) ?? 0
         suggestionsToggle.isOn = SuggestionFetcher.isOn
         meaningToggle.isOn = MeaningSearch.isOn

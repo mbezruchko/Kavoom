@@ -3,7 +3,7 @@ import AppKit
 protocol SidebarDelegate: SidebarListDelegate {
     func sidebarOpenCommandBar()
     func sidebarSwitchSpace(_ id: UUID)
-    /// The + at the bottom: what it can add.
+    /// The + at the end of the space's name: what it can add.
     func sidebarAddMenu() -> [MenuPanel.Entry]
     /// Right-click on the sidebar where there's no row or button of its own.
     func sidebarBlankMenu() -> [MenuPanel.Entry]
@@ -152,7 +152,8 @@ final class AddressView: InteractiveView {
             return
         }
         let kept = Set(pins.map(\.id))
-        for gone in pinEntries where !kept.contains(gone.pin.id) { takeAway(gone.button, animated: animated, removing: true) }
+        // Landing with a switch, the last page's pins simply go: the next page's come with what ends the bar.
+        for gone in pinEntries where !kept.contains(gone.pin.id) { takeAway(gone.button, animated: animated && !changesAtOnce, removing: true) }
         let existing = Dictionary(uniqueKeysWithValues: pinEntries.map { ($0.pin.id, $0) })
         pinEntries = pins.map { pin in
             let entry = existing[pin.id] ?? makeEntry(pin)
@@ -556,6 +557,11 @@ final class AddressView: InteractiveView {
 
     /// Works out what fits and puts everything in its place. The one place the field is laid out, so a button and the
     /// text beside it never disagree; when nothing changed it does nothing, as it runs throughout a page load.
+    /// A switch between spaces is landing: what the next page wants here (its Reader and Translate buttons, its
+    /// extensions' pins) takes its place at once, under what ends the bar coming in with the pages
+    /// (`TopBarView.crossfadeTrailingWithSwitch`), rather than gliding there or fading off somewhere it no longer is.
+    var changesAtOnce = false
+
     private func reflow(animated requested: Bool) {
         // Buttons alone: the bar sets their width and the shelf's, which change as buttons come and go.
         if buttonsOnly, abs(buttonsWidth - bounds.width) > 0.5 || abs(shelfWidth - shelf.bounds.width) > 0.5 { superview?.needsLayout = true }
@@ -564,7 +570,7 @@ final class AddressView: InteractiveView {
         if !buttonsOnly, row == nil, frame.width > 0 { row = frame }
         let width = buttonsOnly ? bounds.width : row?.width ?? 0
         guard width > 0 else { return }
-        let animated = requested && window != nil && !Tokens.Motion.isFromKey
+        let animated = requested && window != nil && !Tokens.Motion.isFromKey && !changesAtOnce
         let height = buttonsOnly ? bounds.height : row?.height ?? 0
         let side = AddressView.buttonSide, inset = (height - side) / 2
         // Unframed, the buttons reach the ends, like the bar's other buttons.
@@ -672,6 +678,16 @@ final class AddressView: InteractiveView {
             if removing { button.removeFromSuperview() }
         }
         guard wasDrawn, animated else { finish(); return }
+        // A pin taken away in the bar goes off where it was: the bar closes its shelf at once, and the button, left in
+        // it, would go off past the shelf's end, over the page's edge and whatever is beside it.
+        if removing, buttonsOnly, button.superview === shelf, let bar = shelf.superview {
+            // Out of sight with its shelf (a switch holding what ends the bar until it's the next page's), it simply
+            // goes: moved out of the shelf, it would show, whole, as it went.
+            guard ((shelf.layer?.presentation() ?? shelf.layer)?.opacity ?? 1) > 0.5 else { finish(); return }
+            let place = bar.convert(button.frame, from: shelf)
+            bar.addSubview(button)
+            button.frame = place
+        }
         Tokens.Motion.present(button, from: Self.buttonOrigin, entering: false, completion: finish)
     }
 
@@ -892,7 +908,7 @@ final class SidebarView: NSView {
     private func pane(_ side: CGFloat) -> SpacePane { side < 0 ? panes.left : panes.right }
 
     private let bottomBar = NSView()
-    /// The dots, between Settings and +. Too many to fit at a size you can click, they scroll sideways, keeping
+    /// The dots, between Settings and Downloads. Too many to fit at a size you can click, they scroll sideways, keeping
     /// the space you're in in view, with their ends faded.
     private let dotStrip = DotStrip()
     /// Now Playing cards, newest first, one per background tab playing (`NowPlayingChoice`), including fading ones.
@@ -920,12 +936,13 @@ final class SidebarView: NSView {
     let settingsButton = SidebarView.chromeButton("gearshape", toolTip: String(localized: "Settings", comment: "Tooltip of the sidebar's Settings button."))
     var onOpenSettings: (() -> Void)?
     /// A circle with an arrow, drawn in code so the progress ring lies exactly on the circle: one center, one size.
-    /// It stands at the end of the space name's line (`placeDownloads`).
+    /// It stands at the end of the bar at the bottom, Settings' mirror image (`layoutBottomBar`).
     let downloadsButton: IconButton = {
         let button = SidebarView.chromeButton("arrow.down.circle", toolTip: String(localized: "Downloads", comment: "Tooltip of the sidebar's downloads button."))
         button.glyph = DownloadGlyph.image(.arrow)
         return button
     }()
+    /// The +: a tab, a folder or a space. It stands at the end of the space name's line (`placePlus`).
     let newSpaceButton: IconButton = {
         let button = SidebarView.chromeButton("plus", toolTip: SidebarView.addTip)
         // VoiceOver: a button that opens a menu.
@@ -1069,8 +1086,8 @@ final class SidebarView: NSView {
 
         bottomBar.addSubview(dotStrip)
         bottomBar.addSubview(settingsButton)
-        bottomBar.addSubview(newSpaceButton)
-        addSubview(downloadsButton)
+        bottomBar.addSubview(downloadsButton)
+        addSubview(newSpaceButton)
         settingsBackButton.alphaValue = 0
         settingsBackButton.isHidden = true
         settingsBackButton.onClick = { [weak self] _ in self?.onCloseSettings?() }
@@ -1111,29 +1128,32 @@ final class SidebarView: NSView {
 
     /// What the + says it does, for its tooltip and VoiceOver.
     static var addTip: String {
-        String(localized: "New Tab, Folder or Space", comment: "Tooltip of the + button at the bottom of the sidebar: opens a menu to add a tab, a folder or a space.")
+        String(localized: "New Tab, Folder or Space", comment: "Tooltip of the + button at the end of the space's name at the top of the sidebar: opens a menu to add a tab, a folder or a space.")
     }
 
-    /// Opens just above the +, its trailing edge on the button's, so it covers neither the button nor the spaces.
-    /// Clicked again while it's open, the + closes it.
+    /// Opens beside the sidebar, over the page, its top level with the +, as Downloads opens from its button: out of
+    /// the sidebar, so it covers none of the space's favorites and rows. Clicked again while it's open, the + closes it.
     func showAddMenu() {
         if let open = MenuPanel.current, open.anchor === newSpaceButton { open.close(); return }
         guard let entries = delegate?.sidebarAddMenu(), !entries.isEmpty else { return }
         let button = newSpaceButton
         button.isSelected = true
-        MenuPanel.show(entries, from: button, placement: .aboveTrailing) { [weak button] in button?.isSelected = false }
+        let sidebar = convert(bounds, to: nil)
+        let edge = isOnRight ? sidebar.minX - Tokens.Space.x2 : sidebar.maxX + Tokens.Space.x2
+        MenuPanel.show(entries, from: button, placement: .outside(edge: edge, toLeft: isOnRight)) { [weak button] in button?.isSelected = false }
     }
 
     /// Right-click where no row or button has a menu of its own (below the tabs, between the favorites, the bar at
     /// the bottom): what you'd make here, in the same menu as the +. Not on the address or the buttons above it,
-    /// which belong to the page. On the + itself, its own menu.
+    /// which belong to the page. On the + itself, its own menu, on the top row too, unless Settings have put it
+    /// away.
     func showBlankMenu(for event: NSEvent) -> Bool {
         let point = convert(event.locationInWindow, from: nil)
-        guard point.y >= (holdsAddress ? address.frame.maxY : contentTop) else { return false }
-        if !newSpaceButton.isHidden, newSpaceButton.bounds.contains(newSpaceButton.convert(event.locationInWindow, from: nil)) {
+        if !newSpaceButton.isHidden, !showsSettings, newSpaceButton.bounds.contains(newSpaceButton.convert(event.locationInWindow, from: nil)) {
             showAddMenu()
             return true
         }
+        guard point.y >= (holdsAddress ? address.frame.maxY : contentTop) else { return false }
         guard let entries = delegate?.sidebarBlankMenu(), !entries.isEmpty else { return false }
         MenuPanel.show(entries, from: self, placement: .at(event.locationInWindow))
         return true
@@ -1233,7 +1253,7 @@ final class SidebarView: NSView {
         let pad = Tokens.Sidebar.edge
         let width = bounds.width
         // On the window's lights, wherever they stand off the row's usual line (docked, as far in as on the floating
-        // sidebar), as the space's name and Downloads are.
+        // sidebar), as the space's name and the + are.
         let rowCenter = trafficLightCenterY + lightsShift.dy
         placeTrafficLightsPicture()
         let button = Self.toolbarButton
@@ -1270,7 +1290,7 @@ final class SidebarView: NSView {
         }
         layoutBottomBar()
         placePanes()
-        placeDownloads()
+        placePlus()
         updateBottomFade()
         layoutSettings()
     }
@@ -1302,10 +1322,10 @@ final class SidebarView: NSView {
         pane.favorites.reload(favorites: shown.favorites, selectedID: shown.selectedID, tabs: shown.tabs, animated: false)
     }
 
-    /// Where Downloads stands: at the end of the space name's line, as far in from the sidebar's edge as + is at the
-    /// bottom. On the top row beside the window's buttons (left of the sidebar's toggle, when that's at this end), or
-    /// over the list's own name, pinned at its top, where the address holds the top row.
-    private var downloadsX: CGFloat {
+    /// Where the + stands: at the end of the space name's line, as far in from the sidebar's edge as Downloads is at
+    /// the bottom. On the top row beside the window's buttons (left of the sidebar's toggle, when that's at this end),
+    /// or over the list's own name, pinned at its top, where the address holds the top row.
+    private var plusX: CGFloat {
         let button = Tokens.Sidebar.button
         let inset = round(Tokens.Sidebar.iconColumn + Tokens.Sidebar.favicon / 2 - button / 2)
         var x = bounds.width - inset - button
@@ -1315,10 +1335,10 @@ final class SidebarView: NSView {
         return x
     }
 
-    /// The room a space's name leaves at the end of its line for Downloads.
-    private var downloadsRoom: CGFloat { bounds.width - downloadsX + Tokens.Space.x1 }
+    /// The room a space's name leaves at the end of its line for the +.
+    private var plusRoom: CGFloat { bounds.width - plusX + Tokens.Space.x1 }
 
-    private func placeDownloads() {
+    private func placePlus() {
         let button = Tokens.Sidebar.button
         let middle: CGFloat
         if list.headerInTopRow {
@@ -1327,53 +1347,54 @@ final class SidebarView: NSView {
             // Mid-switch, at the name of the space coming in, as the top row already says it, gliding there with it.
             middle = (handOff?.pane.scroll.frame.minY ?? scrollView.frame.minY) + list.headerHeight / 2
         }
-        let frame = NSRect(x: downloadsX, y: round(middle - button / 2), width: button, height: button)
-        if handOff != nil, window != nil, abs(downloadsButton.frame.minY - frame.minY) > 0.5, !Tokens.Motion.reduceMotion {
-            Tokens.Motion.glide(downloadsButton, to: frame)
+        let frame = NSRect(x: plusX, y: round(middle - button / 2), width: button, height: button)
+        if handOff != nil, window != nil, abs(newSpaceButton.frame.minY - frame.minY) > 0.5, !Tokens.Motion.reduceMotion {
+            Tokens.Motion.glide(newSpaceButton, to: frame)
         } else {
-            downloadsButton.frame = frame
+            newSpaceButton.frame = frame
         }
         // A name in the list runs under it otherwise; one on the top row is set short of it (`topRowNameFrame`).
-        let room = list.headerInTopRow ? 0 : max(0, downloadsRoom - (bounds.width - scrollView.frame.maxX))
+        let room = list.headerInTopRow ? 0 : max(0, plusRoom - (bounds.width - scrollView.frame.maxX))
         for list in allLists { (list.headerView as? SpaceHeaderView)?.trailingRoom = room }
-        updateDownloadsRide()
+        updatePlusRide()
     }
 
     /// The picture each space's name carries while the lists slide; made as they start.
-    private var downloadsRidePicture: NSImage?
+    private var plusRidePicture: NSImage?
 
-    /// Over the list's own name, Downloads goes with the lists while they slide (a swipe, its settling, a switch
-    /// coming in): each name carries a picture of it, and the button steps out until they're still again.
-    private func updateDownloadsRide() {
-        let rides = !list.headerInTopRow && !downloadsButton.isHidden
+    /// Over the list's own name, the + goes with the lists while they slide (a swipe, its settling, a switch coming
+    /// in): each name carries a picture of it, and the button steps out until they're still again. Settings keep it
+    /// put away while they show.
+    private func updatePlusRide() {
+        let rides = !list.headerInTopRow && !newSpaceButton.isHidden
             && (swipeOffset != 0 || handOff != nil || !panes.left.scroll.isHidden || !panes.right.scroll.isHidden)
-        if rides, downloadsRidePicture == nil { downloadsRidePicture = downloadsPicture() }
-        if !rides { downloadsRidePicture = nil }
-        let picture = downloadsRidePicture
-        Tokens.Motion.withoutAnimation { downloadsButton.alphaValue = picture == nil ? 1 : 0 }
+        if rides, plusRidePicture == nil { plusRidePicture = plusPicture() }
+        if !rides { plusRidePicture = nil }
+        let picture = plusRidePicture
+        Tokens.Motion.withoutAnimation { newSpaceButton.alphaValue = picture == nil && !showsSettings ? 1 : 0 }
         let button = Tokens.Sidebar.button
         for header in allLists.compactMap({ $0.headerView as? SpaceHeaderView }) {
             guard let picture, let scroll = header.enclosingScrollView, let holder = header.superview else {
-                header.showDownloadsMark(nil, at: .zero)
+                header.showPlusMark(nil, at: .zero)
                 continue
             }
             // Where the button stands over the list at rest, in the name's own place.
-            let x = downloadsX - Tokens.Sidebar.edge - holder.convert(header.frame, to: scroll).minX
-            header.showDownloadsMark(picture, at: NSRect(x: x, y: round((header.bounds.height - button) / 2), width: button, height: button))
+            let x = plusX - Tokens.Sidebar.edge - holder.convert(header.frame, to: scroll).minX
+            header.showPlusMark(picture, at: NSRect(x: x, y: round((header.bounds.height - button) / 2), width: button, height: button))
         }
     }
 
-    /// The button as it looks now, ring and all.
-    private func downloadsPicture() -> NSImage? {
-        let bounds = downloadsButton.bounds
+    /// The + as it looks now.
+    private func plusPicture() -> NSImage? {
+        let bounds = newSpaceButton.bounds
         let scale = window?.backingScaleFactor ?? 2
-        guard bounds.width > 0, bounds.height > 0, let layer = downloadsButton.layer,
+        guard bounds.width > 0, bounds.height > 0, let layer = newSpaceButton.layer,
               let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(bounds.width * scale), pixelsHigh: Int(bounds.height * scale),
                                          bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
                                          bytesPerRow: 0, bitsPerPixel: 0),
               let context = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
         context.cgContext.scaleBy(x: scale, y: scale)
-        if downloadsButton.isFlipped {
+        if newSpaceButton.isFlipped {
             context.cgContext.translateBy(x: 0, y: bounds.height)
             context.cgContext.scaleBy(x: 1, y: -1)
         }
@@ -1409,12 +1430,12 @@ final class SidebarView: NSView {
 
     private func layoutBottomBar() {
         let button = Tokens.Sidebar.button
-        // Settings' glyph centered on the icon column, + mirrored at the other end.
+        // Settings' glyph centered on the icon column, Downloads mirrored at the other end.
         let pad = round(Tokens.Sidebar.iconColumn + Tokens.Sidebar.favicon / 2 - button / 2)
         let h = bottomBar.bounds.height
         settingsButton.frame = NSRect(x: pad, y: (h - button) / 2, width: button, height: button)
-        newSpaceButton.frame = NSRect(x: bottomBar.bounds.width - pad - button, y: (h - button) / 2, width: button, height: button)
-        let available = newSpaceButton.frame.minX - settingsButton.frame.maxX - Tokens.Space.x2
+        downloadsButton.frame = NSRect(x: bottomBar.bounds.width - pad - button, y: (h - button) / 2, width: button, height: button)
+        let available = downloadsButton.frame.minX - settingsButton.frame.maxX - Tokens.Space.x2
         dotStrip.frame = NSRect(x: settingsButton.frame.maxX + Tokens.Space.x1, y: 0, width: max(0, available), height: h)
         // Never smaller than a comfortable target; past that, the row scrolls.
         let dotSize = Tokens.Sidebar.spaceKeyWidth(available: available, count: dots.count, hasIcons: dots.contains { $0.icon != nil },
@@ -1455,8 +1476,8 @@ final class SidebarView: NSView {
         let height = SpaceHeaderView.rowHeight
         let center = trafficLightCenterY + lightsShift.dy
         let x = round(lead - inset)
-        // Short of Downloads at the line's end.
-        return NSRect(x: x, y: round(center - height / 2), width: max(0, downloadsX - Tokens.Space.x1 - x), height: height)
+        // Short of the + at the line's end.
+        return NSRect(x: x, y: round(center - height / 2), width: max(0, plusX - Tokens.Space.x1 - x), height: height)
     }
 
     /// The name of the space a swipe pulls in, or a switch brings, over the top row's own while it changes.
@@ -2298,7 +2319,7 @@ final class SidebarView: NSView {
             mark("layout")
             placePanes()
         }
-        placeDownloads()
+        placePlus()
         mark("place")
 
         if Tokens.Motion.reduceMotion {
@@ -2566,7 +2587,7 @@ final class SidebarView: NSView {
         }
         pane.scroll.isHidden = true
         pane.favoritesHolder.isHidden = true
-        updateDownloadsRide()
+        updatePlusRide()
     }
 
     private var neighborWork: DispatchWorkItem?
@@ -2641,16 +2662,16 @@ final class SidebarView: NSView {
     // MARK: Settings
 
     /// Settings' sections, or History's days, in the space's rows' place while the window shows them
-    /// (`BrowserWindowController.showSettings`, `showHistory`). Esc, the back arrow in Downloads' place or a swipe back
+    /// (`BrowserWindowController.showSettings`, `showHistory`). Esc, the back arrow in the gear's place or a swipe back
     /// puts the space's rows back.
     private(set) var settingsColumn: NSView?
     var showsSettings: Bool { settingsColumn != nil }
     /// "Settings" or "History" over them, where the space's name is: on the top row's line, or in the address's place.
     private let settingsTitle = SpaceHeaderView()
     private var nameStyleToken: NSObjectProtocol?
-    /// Back to the tabs, in Downloads' place, drawn as Downloads' circle is.
+    /// Back to the tabs, in the gear's place, drawn as Downloads' circle is.
     let settingsBackButton: IconButton = {
-        let button = SidebarView.chromeButton("arrow.backward.circle", toolTip: String(localized: "Back to Tabs", comment: "Tooltip of the sidebar's button that closes Settings, in the place of Downloads while Settings shows."))
+        let button = SidebarView.chromeButton("arrow.backward.circle", toolTip: String(localized: "Back to Tabs", comment: "Tooltip of the sidebar's button that closes Settings, in the place of the Settings button while Settings shows."))
         button.glyph = DownloadGlyph.image(.back)
         return button
     }()
@@ -2669,8 +2690,8 @@ final class SidebarView: NSView {
 
     /// What moves aside for Settings' sections: the space's pages.
     private var spaceContent: [NSView] { [favorites, scrollView, updateCard] + nowPlayingCards + nowPlayingEdges }
-    /// What fades for Settings' title and back arrow: the space's name, the address, Downloads, Settings, the spaces
-    /// and +.
+    /// What fades for Settings' title and back arrow: the space's name and its +, the address, Settings, the spaces
+    /// and Downloads.
     private var spaceChrome: [NSView] {
         var views: [NSView] = [dotStrip, downloadsButton, settingsButton, newSpaceButton, topSeparator]
         if holdsAddress { views += addressViews }
@@ -2682,7 +2703,7 @@ final class SidebarView: NSView {
 
     /// Shows Settings' sections in place of the space's, or (nil) the space's again. They slide in as the next space's
     /// rows do, a whole width from the right as the space's go off to the left, on the space switch's curve, and back
-    /// out the same way; the title and the back arrow fade in for the space's name and Downloads. With Reduce Motion
+    /// out the same way; the title and the back arrow fade in for the space's name and the gear. With Reduce Motion
     /// they only fade. From the keyboard too it moves: the sidebar changing what it holds is the window's layout
     /// changing, as a split is.
     func showSettings(_ column: NSView?, named title: String? = nil, animated: Bool) {
@@ -2798,7 +2819,7 @@ final class SidebarView: NSView {
         layer.add(slide, forKey: "settings.slide")
     }
 
-    /// Settings' title and sections where the space's name and rows are, and the back arrow on Downloads' place.
+    /// Settings' title and sections where the space's name and rows are, and the back arrow in the gear's place.
     private func layoutSettings() {
         guard let column = settingsColumn ?? (settingsTitle.isHidden ? nil : subviews.first { $0 is SidebarModeColumn }) else { return }
         let pad = Tokens.Sidebar.edge
@@ -3159,7 +3180,7 @@ final class SidebarView: NSView {
             scrollView.frame.origin.x = Tokens.Sidebar.edge + swipeOffset
             favorites.frame.origin.x = Tokens.Sidebar.edge + swipeOffset
             showNeighbor()
-            updateDownloadsRide()
+            updatePlusRide()
         }
         // The dots follow too: the pill shrinks on this space and grows on the one coming in.
         let width = bounds.width

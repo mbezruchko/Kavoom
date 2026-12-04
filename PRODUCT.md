@@ -30,7 +30,7 @@ page, are to be reworked: until then they stay as they were.)
 
 1. **Motion feels native, as on iOS, and stays in the background.** Natural, smooth and continuous, but quiet: it
    says where a change comes from and gets out of the way, never a show you have to watch. The sidebar slides out as
-   one card; a space's page changes in depth. Nothing jumps from one state to the next, and nothing big moves when a
+   one card; a space's page fades into the next, in place. Nothing jumps from one state to the next, and nothing big moves when a
    hint will do.
    *In practice:* every movement starts from what's on screen, can be turned mid-way at its speed and never bounces;
    before reaching for a fade, ask what the thing would do as an object (DESIGN.md › Motion).
@@ -79,7 +79,7 @@ Must keep:
 - Switching (the dots, ⌃1 to ⌃9, ⌥⌘S, two fingers sideways over the sidebar) moves the lists, the favorites and
   the page together; mid-swipe the lists and the space's colors follow the fingers while the page stays as it is,
   and let go, the switch carries on from there (the page changing then, briefly) or comes back.
-- The page changes in depth, never sideways; between a light page and a dark one it fades longer and softer, so
+- The page fades into the next in place, never sideways and never growing or shrinking; between a light page and a dark one it fades longer and softer, so
   the light never flashes; the window's light and dark cross-fade with the color, with no flicker.
 - A switch to a space with many pinned tabs is as quick as to an empty one.
 - The panels' glass holds on battery, gives way to the frosting only in Low Power Mode, and turns solid with
@@ -187,9 +187,38 @@ Must keep:
 - Nothing leaves the Mac beyond the connections README.md › Privacy lists; a private window keeps nothing.
 - Imported folders start folded, and the welcome doesn't ask to pin sites an import already brought.
 
+### Chat about the page
+
+⌘E opens a chat beside the page, on the side away from the sidebar, with an AI the person connects by its API key in
+Settings › AI Features › Chat about pages: Anthropic's, or any service that speaks OpenAI's API (OpenAI, OpenRouter,
+Groq, Mistral, Ollama or LM Studio on the Mac). Ask about the page, have it summarized or explained, or ask anything.
+Off until turned on. Details: DESIGN.md › Surfaces › Chat beside the page. Tests: `AIChatLayoutTests`,
+`AIRequestTests`, `AIEventStreamTests`, `AIChatSettingsTests`, `AIConversationTests`, `AIChatMenuTests`.
+
+Must keep:
+- It docks on the side away from the sidebar, on either side, and the page narrows for it; with an extension's side
+  panel there too, one shows at a time, the chat in front. Under the bar above the page it reaches up beside the bar,
+  which ends where it starts: the bar's ground is never cut short over it.
+- It's the page's: ⌘E opens and closes it for the tab you're on, and each tab keeps it open or closed as you left it
+  (a split's pages share one), and a space with no page has its own. Settings sets the default model new chats start
+  with; a chat's header picks another for that chat alone, and New Chat starts again from the default.
+- It can float instead (its header's button): tucked away at the far edge, it slides out over the page when the
+  pointer comes for it, as the hidden sidebar does, and stays out while you type in it.
+- Replies draw Markdown as text: tables as tables, pictures as tiles (read in the sandboxed picture helper). The model
+  can look at the page's pictures, find pictures (Wikimedia Commons) and, with Anthropic, search the web: each has
+  its switch in Settings, and a model that turns pictures or tools down is asked again without them.
+- A long chat stays quick: only the reply on its way is drawn and measured again, and only what's near the view is
+  in it.
+- Nothing is sent until a message is: then the question, the page's text (unless kept out) and the quoted selection
+  go to the service chosen, and nowhere else. The page's text is fenced off as the site's words, not instructions.
+- Each tab has its own conversation, in memory only: it goes with the tab, when the chat is turned off, or at quit,
+  and is never written anywhere. The key is a Keychain item.
+- Turned off, ⌘E and View › Show Chat are gone; ⌥⌘E is Use Selection for Find.
+
 ### Other areas
 
-- **Extensions** from the Chrome Web Store, the APIs WebKit lacks answered by Kavoom; three pin by the address.
+- **Extensions** from the Chrome Web Store, the APIs WebKit lacks answered by Kavoom; three pin by the address. An
+  extension's side panel docks beside the page on the side away from the sidebar, where the chat goes.
 - **Peek**: a page in a floating card over yours; one click makes it a tab.
 - **Kavoom Mini**: one page in a small window for links from other apps; Open in moves the live page into a window.
 - **Web apps**: a site installed as an app of its own, running in Kavoom with your sign-ins and extensions.

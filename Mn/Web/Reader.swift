@@ -623,7 +623,7 @@ final class ReaderView: NSView, CardOverlay {
 }
 
 /// Aa, alone at the top right on the article's own paper: how it reads opens in a small panel underneath. Reader
-/// itself goes with the address's Reader button, Esc or ⌘⇧R, as it came.
+/// itself goes with the address's Reader button, Esc or ⌥⌘R, as it came.
 final class ReaderControls: NSView {
     var onChange: ((Reader.Preferences) -> Void)?
     var preferences = Reader.Preferences.saved { didSet { options.preferences = preferences } }

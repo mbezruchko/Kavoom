@@ -23,18 +23,24 @@ final class PageWarmer {
         self.card = card
     }
 
+    /// The size a tab's page would show at, if not the card's as it is now (its chat open beside it and not beside
+    /// the page now, or the other way round): drawn ahead at that, it shows at once as it'll stay, rather than drawn
+    /// at the card's and laid out again as it comes.
+    var size: ((Tab) -> NSSize?)?
+
     /// Draws `tab`'s page ahead. False where it can't be (its page is still shown, or the card can't take it now).
     @discardableResult
     func warm(_ tab: Tab) -> Bool {
         guard let card, let holder = tab.pageHolder, tab.webView != nil else { return false }
         prune()
+        let size = size?(tab)
         if let i = entries.firstIndex(where: { $0.holder === holder }) {
             entries[i].release?.cancel()
             entries[i].release = nil
-            card.warm(holder)
+            card.warm(holder, size: size)
             return true
         }
-        guard card.warm(holder) else { return false }
+        guard card.warm(holder, size: size) else { return false }
         entries.append(Entry(tab: tab, holder: holder))
         while entries.count > Self.limit + (kept == nil ? 0 : 1) {
             // One you've moved on from goes before one you're still on; the one kept never.
@@ -60,6 +66,31 @@ final class PageWarmer {
             return Entry(tab: page.tab, holder: holder)
         }
         before.filter { entry in !forSpaces.contains { $0.holder === entry.holder } }.forEach(cool)
+        // A page whose picture was taken at another shape (the chat opened or closed beside it, the sidebar or the
+        // window changed since) is pictured again once it has drawn at this size, so a swipe toward it shows it as it
+        // will land rather than stretched, or as only its color.
+        for page in pages where forSpaces.contains(where: { $0.tab === page.tab })
+            && !(page.tab.snapshot.map { PageCardView.picture($0, fits: page.size) } ?? false) {
+            retakePicture(of: page.tab, at: page.size)
+        }
+    }
+
+    /// Pages waiting to be pictured again where they're drawn ahead (`keepForSpaces`).
+    private var retaking: Set<ObjectIdentifier> = []
+
+    private func retakePicture(of tab: Tab, at size: NSSize) {
+        let key = ObjectIdentifier(tab)
+        guard !retaking.contains(key) else { return }
+        retaking.insert(key)
+        // A moment for WebKit to draw it at its new size first.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self, weak tab] in
+            guard let self else { return }
+            self.retaking.remove(key)
+            guard let tab, self.forSpaces.contains(where: { $0.tab === tab }), tab.pageHolder?.frame.size == size else { return }
+            tab.retakeSnapshotDrawnAhead { [weak self] image in
+                PageCardView.PeekPicture.prepareAhead([image], colorSpace: self?.card?.window?.colorSpace?.cgColorSpace)
+            }
+        }
     }
 
     /// The tab whose page stays drawn ahead whatever the pointer does (`keep`).

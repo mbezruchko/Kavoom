@@ -265,6 +265,79 @@ extension BrowserWindowController: NSMenuItemValidation {
         BrowserRootView.sidebarOnRight.toggle()
     }
 
+    /// View › Show Chat (⌘E): the chat beside the page, on the side away from the sidebar, with what's selected on the
+    /// page ready to quote. Again, it closes and typing goes back to the page. It's the page's: another tab shows its
+    /// own chat if it has it open, and nothing if not (`chatIsOpen`).
+    @objc func toggleAIChat(_ sender: Any?) {
+        if Self.isKeyRepeat { return }
+        // Floating and tucked away at the edge: it comes out for typing, rather than closing.
+        if root.showsChatPanel, root.chatFloats, !root.chatRevealed {
+            root.setChatRevealed(true)
+            focusAIChat()
+            return
+        }
+        setAIChatOpen(!root.showsChatPanel)
+    }
+
+    /// Opens or closes the chat for the tab you're on (with a split's other pages, which share one), or for the
+    /// space you're in while it has no page open.
+    func setAIChatOpen(_ open: Bool, animated: Bool = true) {
+        guard !open || AIChat.isOn else { return }
+        let owners = selectedTab.map { tabManager.panes(of: $0).map(\.id) } ?? [tabManager.currentSpaceID]
+        if open {
+            AIChatStore.setOpen(true, for: chatOwner)
+        } else {
+            owners.forEach { AIChatStore.setOpen(false, for: $0) }
+        }
+        showAIChat(open, animated: animated, focus: open)
+    }
+
+    /// Whether the chat takes a different room beside the pages for `tab` (in `space`) than here now: docked there and
+    /// not here, or here and not there. Floating, it takes none either way.
+    func chatTakesOtherRoom(for tab: Tab?, space: UUID) -> Bool {
+        !root.chatFloats && chatIsOpen(for: tab, space: space) != root.showsChatPanel
+    }
+
+    /// Whose chat shows: the tab you're on, or with no page open, the space's own.
+    var chatOwner: UUID { selectedTab?.id ?? tabManager.currentSpaceID }
+
+    /// Whether the tab's chat is open: its own, or any of its split's pages'. No tab: the space's (`space`, or the one
+    /// you're in).
+    func chatIsOpen(for tab: Tab?, space: UUID? = nil) -> Bool {
+        guard AIChat.isOn else { return false }
+        guard let tab else { return AIChatStore.isOpen(space ?? tabManager.currentSpaceID) }
+        return tabManager.panes(of: tab).contains { AIChatStore.isOpen($0.id) }
+    }
+
+    /// The chat comes or goes beside the page. `focus`: typing goes to it, with the page's selection quoted.
+    func showAIChat(_ open: Bool, animated: Bool, focus: Bool) {
+        guard open != root.showsChatPanel else {
+            if open, focus { focusAIChat() }
+            return
+        }
+        if open {
+            root.chatPanel.show(selectedTab, owner: chatOwner)
+            root.setChatShown(true, animated: animated)
+            if focus { focusAIChat() }
+        } else {
+            let wasTyping = root.chatPanel.isTyping
+            root.setChatShown(false, animated: animated)
+            if wasTyping, let selectedWebView { window?.makeFirstResponder(selectedWebView) }
+        }
+        pagesRoomChanged()
+    }
+
+    /// Typing goes to the chat's field, with the page's selection quoted.
+    private func focusAIChat() {
+        let tab = selectedTab
+        root.chatPanel.focus(quoting: nil)
+        Task { [weak self] in
+            let selection = await AIPageContext.selection(in: tab)
+            guard let self, let selection, self.selectedTab === tab, self.root.showsChatPanel else { return }
+            self.root.chatPanel.focus(quoting: selection)
+        }
+    }
+
     @objc func reloadPage(_ sender: Any?) {
         // Over the pages, History shows itself again; Settings have nothing to reload.
         if let history = historyView { history.refresh(); return }
@@ -709,6 +782,10 @@ extension BrowserWindowController: NSMenuItemValidation {
             item.title = root.sidebarVisible ? String(localized: "Hide Sidebar", comment: "Menu bar item: hides the sidebar.")
                                               : String(localized: "Show Sidebar", comment: "Menu bar item: shows the sidebar.")
             return true
+        case #selector(toggleAIChat(_:)):
+            item.title = root.showsChatPanel ? String(localized: "Hide Chat", comment: "View menu item: closes the chat beside the page.")
+                                             : String(localized: "Show Chat", comment: "View menu item: opens the chat beside the page, where you talk with the AI you connected about the page.")
+            return AIChat.isOn
         case #selector(toggleSidebarSide(_:)):
             item.title = BrowserRootView.sidebarOnRight
                 ? String(localized: "Move Sidebar to Left", comment: "View menu item: puts the sidebar back along the window's left edge.")

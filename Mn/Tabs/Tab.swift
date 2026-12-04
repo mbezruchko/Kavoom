@@ -1200,6 +1200,8 @@ final class Tab: NSObject {
         letGoOfCameFrom()
         isClosed = true
         pageState = nil
+        // Its chat goes with it: never kept, never sent again.
+        AIChatStore.remove(id)
         for tab in openedHere.allObjects where !tab.canGoBack { tab.changed.send(.navigation) }
         // Sound stops the moment it closes, whatever may still hold the page for a moment.
         webView?.pauseAllMediaPlayback(completionHandler: nil)
@@ -1780,6 +1782,26 @@ final class Tab: NSObject {
                 self.changed.send(.snapshot)
             }
             completion?()
+        }
+    }
+
+    /// The page drawn ahead out of sight (`PageWarmer`) at a shape its picture wasn't taken at: pictured again there,
+    /// as it will show, in memory and for the next launch.
+    func retakeSnapshotDrawnAhead(_ completion: @escaping (NSImage) -> Void) {
+        guard let webView, webView.window != nil, webView.bounds.width > 0, hasLoadedOnce, !isInMiniPlayer, pdfViewer == nil,
+              readerWebView == nil else { return }
+        let config = WKSnapshotConfiguration()
+        config.afterScreenUpdates = true
+        config.snapshotWidth = NSNumber(value: Double(min(webView.bounds.width, 1280)))
+        webView.takeSnapshot(with: config) { [weak self] image, _ in
+            guard let self, let image, !TabThumbnailView.isBlank(image) else { return }
+            #if DEBUG
+            debugLog("retake picture \(self.url?.host() ?? "?") \(Int(image.size.width))x\(Int(image.size.height)) was \(self.snapshot.map { "\(Int($0.size.width))x\(Int($0.size.height))" } ?? "none")")
+            #endif
+            self.snapshot = image
+            if !self.isPrivate { SnapshotStore.save(image, for: self.id) }
+            self.changed.send(.snapshot)
+            completion(image)
         }
     }
 

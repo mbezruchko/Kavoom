@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var blockerToken: SignalToken?
     private var extensionsToken: SignalToken?
     private var developerToken: SignalToken?
+    private var aiChatToken: SignalToken?
 
     /// What you type into a web page stays as you typed it, as in Chrome and Safari: WebKit would otherwise follow
     /// the Mac's text substitutions, turning `--` into `—` (breaking GitHub's `<!-- Uploading … -->` placeholders
@@ -122,6 +123,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if let webView = tab.webView, !Tab.isExtensionPage(tab.url) { ContentBlocker.apply(to: webView, for: tab.url) }
             }
         }
+        // The chat beside the page turned on or off: its menu item and key come and go with it.
+        aiChatToken = AIChat.changed.observe { MainMenu.setAIChat(AIChat.isOn, in: NSApp.mainMenu) }
         // Developer tools turned on or off, or a site put on its list or taken off: open tabs are told at once.
         developerToken = DeveloperTools.changed.observe {
             // Before the tabs, so a listed page waits for its no-images rule.

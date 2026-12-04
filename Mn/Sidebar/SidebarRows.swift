@@ -1294,7 +1294,7 @@ final class SpaceHeaderView: InteractiveView {
     static let styleChanged = Notification.Name("SpaceNameStyleChanged")
     /// The space it names.
     var spaceID: UUID?
-    /// Room left at the end of its line for what stands over it there: Downloads, over the list's own name.
+    /// Room left at the end of its line for what stands over it there: the +, over the list's own name.
     var trailingRoom: CGFloat = 0 { didSet { if trailingRoom != oldValue { needsLayout = true } } }
     /// The name's font for the style in use.
     static var nameFont: NSFont { isLarge ? Tokens.Font.spaceName() : .systemFont(ofSize: Tokens.Sidebar.rowText, weight: .semibold) }
@@ -1319,13 +1319,13 @@ final class SpaceHeaderView: InteractiveView {
     /// It gives way to the name: where the two don't both fit, it isn't shown, nor in the top row (`showsProfile`).
     private let profileLabel = Label("", font: Tokens.Font.sidebarLabel(), color: Tokens.Color.textTertiary)
     var showsProfile = true { didSet { if showsProfile != oldValue { needsLayout = true } } }
-    /// Downloads, drawn at the end of the line while the lists slide, so it goes with its space's name rather than
-    /// standing still as the names pass under it (`SidebarView.updateDownloadsRide`).
-    private let downloadsMark = NSImageView()
-    func showDownloadsMark(_ picture: NSImage?, at frame: NSRect) {
-        downloadsMark.image = picture
-        downloadsMark.frame = frame
-        downloadsMark.isHidden = picture == nil
+    /// The +, drawn at the end of the line while the lists slide, so it goes with its space's name rather than
+    /// standing still as the names pass under it (`SidebarView.updatePlusRide`).
+    private let plusMark = NSImageView()
+    func showPlusMark(_ picture: NSImage?, at frame: NSRect) {
+        plusMark.image = picture
+        plusMark.frame = frame
+        plusMark.isHidden = picture == nil
     }
     var profileName: String? {
         didSet {
@@ -1364,10 +1364,10 @@ final class SpaceHeaderView: InteractiveView {
         profileLabel.lineBreakMode = .byTruncatingTail
         profileLabel.alignment = .right
         addSubview(profileLabel)
-        downloadsMark.imageScaling = .scaleNone
-        downloadsMark.isHidden = true
-        downloadsMark.setAccessibilityElement(false)
-        addSubview(downloadsMark)
+        plusMark.imageScaling = .scaleNone
+        plusMark.isHidden = true
+        plusMark.setAccessibilityElement(false)
+        addSubview(plusMark)
         setAccessibilityRole(.button)
     }
 
@@ -1400,7 +1400,7 @@ final class SpaceHeaderView: InteractiveView {
             iconView.frame = NSRect(x: round(column - side / 2), y: round(capMiddle - side / 2), width: side, height: side)
             x = iconView.frame.maxX + Tokens.Space.x2 - Label.inset - bearing - (Self.isLarge ? 2 : 0)
         }
-        // Short of what stands at the line's end over it (Downloads).
+        // Short of what stands at the line's end over it (the +).
         let end = bounds.width - trailingRoom
         label.frame = NSRect(x: x, y: y, width: min(label.textWidth, end - x - Tokens.Space.x6), height: h)
         let side = Tokens.Space.x4

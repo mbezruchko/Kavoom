@@ -505,6 +505,121 @@ final class TopBarView: NSView {
         refreshAddressButtons()
     }
 
+    // MARK: What ends the bar in a switch between spaces
+
+    private static let switchFadeKey = "switch.fade"
+    /// How strongly what ends the bar shows mid-swipe (`peekTrailing`); nil when no swipe has it going.
+    private(set) var trailingPeek: Float?
+
+    /// What ends the bar: the address's buttons, its pinned extensions, the page's tools.
+    private var trailingViews: [NSView] {
+        [address, shelf, accessory].compactMap { $0 }.filter { $0.superview === self && !$0.isHidden }
+    }
+
+    /// Mid-swipe toward a space where what ends the bar would be otherwise (in another place, the chat beside the page
+    /// there and not here, or other extensions pinned): it goes off as the page does, `opacity` as strong as it shows
+    /// otherwise (the address's buttons over the spanning address show only under the pointer: hidden, they stay so).
+    /// Nil: the swipe was called off, and it comes back.
+    func peekTrailing(opacity: Float?) {
+        guard let opacity, !Tokens.Motion.reduceMotion else { endTrailingPeek(); return }
+        trailingPeek = opacity
+        Tokens.Motion.withoutAnimation {
+            for view in trailingViews {
+                view.layer?.removeAnimation(forKey: Self.switchFadeKey)
+                view.layer?.opacity = opacity * Float(view.alphaValue)
+            }
+        }
+    }
+
+    private func endTrailingPeek() {
+        guard let peek = trailingPeek else { return }
+        trailingPeek = nil
+        let curve = Tokens.Motion.swipeSettle
+        let length = curve.duration * Tokens.Motion.debugSlowdown * Double(max(1 - peek, 0.2))
+        for view in trailingViews {
+            guard let layer = view.layer else { continue }
+            let shown = Float(view.alphaValue)
+            let back = CABasicAnimation(keyPath: "opacity")
+            back.fromValue = peek * shown
+            back.toValue = shown
+            back.duration = length
+            back.timingFunction = curve.timing
+            Tokens.Motion.withoutAnimation { layer.opacity = shown }
+            layer.add(back, forKey: Self.switchFadeKey)
+        }
+    }
+
+    /// How long what ends the bar takes to come in once it's the next page's (`trailingComesWithSwitch`); nil when a
+    /// switch isn't holding it out of sight.
+    private var trailingWaitsToCome: TimeInterval?
+
+    /// A switch between spaces lands where what ends the bar is otherwise: it goes off where it was, as its picture,
+    /// from as strong as a swipe had left it, and stays out of sight in its new place until it's the next page's (its
+    /// pins and buttons come a moment later), then comes in (`trailingComesWithSwitch`): come in at once, it showed the
+    /// last page's pins there for a frame or two first. Each only as strong as it shows otherwise: the address's
+    /// buttons hidden until the pointer's on the address stay hidden. Called before anything of the next space is laid
+    /// out.
+    func crossfadeTrailingWithSwitch(length: TimeInterval) {
+        let from = trailingPeek ?? 1
+        trailingPeek = nil
+        let views = trailingViews
+        Tokens.Motion.withoutAnimation {
+            for view in views {
+                view.layer?.removeAnimation(forKey: Self.switchFadeKey)
+                view.layer?.opacity = Float(view.alphaValue)
+            }
+        }
+        guard !Tokens.Motion.reduceMotion, !isHidden, window != nil else { return }
+        if from > 0.01 {
+            for view in views where view.frame.width > 0 && view.alphaValue > 0 {
+                guard let image = CarriedCopy.picture(of: view) else { continue }
+                let picture = SwitchLook(frame: view.frame)
+                picture.image = image
+                picture.imageScaling = .scaleAxesIndependently
+                picture.wantsLayer = true
+                addSubview(picture, positioned: .above, relativeTo: view)
+                let going = CABasicAnimation(keyPath: "opacity")
+                going.fromValue = from * Float(view.alphaValue)
+                going.toValue = 0
+                going.duration = length * Double(from)
+                going.timingFunction = Tokens.Motion.drawer
+                Tokens.Motion.withoutAnimation { picture.layer?.opacity = 0 }
+                picture.layer?.add(going, forKey: Self.switchFadeKey)
+                DispatchQueue.main.asyncAfter(deadline: .now() + length) { picture.removeFromSuperview() }
+            }
+        }
+        // What comes in had no look in the swipe (only what goes did): it takes a crossfade's time at least, even when
+        // a swipe held almost all the way leaves the switch next to none of its own.
+        trailingWaitsToCome = max(length, Tokens.Motion.crossfade * Tokens.Motion.debugSlowdown)
+        Tokens.Motion.withoutAnimation { for view in views { view.layer?.opacity = 0 } }
+    }
+
+    /// What ends the bar is the next page's now (its pins, its buttons): in it comes, held out of sight by a switch
+    /// (`crossfadeTrailingWithSwitch`).
+    func trailingComesWithSwitch() {
+        guard let length = trailingWaitsToCome else { return }
+        trailingWaitsToCome = nil
+        for view in trailingViews {
+            guard let layer = view.layer else { continue }
+            let shown = Float(view.alphaValue)
+            layer.removeAnimation(forKey: Self.switchFadeKey)
+            Tokens.Motion.withoutAnimation { layer.opacity = shown }
+            guard shown > 0, !Tokens.Motion.reduceMotion else { continue }
+            let coming = CABasicAnimation(keyPath: "opacity")
+            coming.fromValue = 0
+            coming.toValue = shown
+            coming.duration = length
+            coming.timingFunction = Tokens.Motion.drawer
+            coming.fillMode = .backwards
+            layer.add(coming, forKey: Self.switchFadeKey)
+        }
+    }
+
+    /// A control's picture going off with a switch: only a look, never in the way of the pointer.
+    private final class SwitchLook: NSImageView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+
     /// The pill shows while the address is here and it fits; with pane strips in the row, it fades with the bar's other
     /// controls (`ownControls`).
     override func willRemoveSubview(_ subview: NSView) {

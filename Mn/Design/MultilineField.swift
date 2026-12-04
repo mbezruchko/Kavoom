@@ -9,11 +9,42 @@ final class MultilineField: NSView, NSTextViewDelegate {
 
     var text: String {
         get { textView.string }
-        set { textView.string = newValue; needsLayout = true }
+        set {
+            textView.string = newValue
+            if !placeholder.isEmpty { placeholderLabel.isHidden = !newValue.isEmpty }
+            needsLayout = true
+        }
     }
 
     /// Called on every edit with the current text.
     var onChange: ((String) -> Void)?
+
+    /// A key's command while typing (`insertNewline:`, `cancelOperation:`): true when it was handled here. The chat
+    /// sends on Return this way; ⇧Return and ⌥Return still break the line.
+    var onCommand: ((Selector) -> Bool)?
+
+    /// Shown while it's empty.
+    var placeholder = "" {
+        didSet { placeholderLabel.stringValue = placeholder; placeholderLabel.isHidden = placeholder.isEmpty || !text.isEmpty }
+    }
+    private lazy var placeholderLabel: Label = {
+        let label = Label(placeholder, font: textView.font ?? Tokens.Font.body(), color: Tokens.Color.textTertiary)
+        addSubview(label)
+        return label
+    }()
+
+    /// The height that shows all it holds, for a field that grows as it's typed in.
+    var contentHeight: CGFloat {
+        guard let container = textView.textContainer, let layout = textView.layoutManager else { return 0 }
+        layout.ensureLayout(for: container)
+        return ceil(layout.usedRect(for: container).height) + textView.textContainerInset.height * 2 + 3
+    }
+
+    /// One line's height, for a field's least and most.
+    var lineHeight: CGFloat { ceil(textView.layoutManager?.defaultLineHeight(for: textView.font ?? Tokens.Font.body()) ?? 16) }
+
+    /// Typing goes here now.
+    var isFocused: Bool { isEditing }
 
     /// `font`: body by default (monospaced for code).
     init(text: String, font: NSFont = Tokens.Font.body()) {
@@ -60,7 +91,17 @@ final class MultilineField: NSView, NSTextViewDelegate {
 
     func textDidChange(_ notification: Notification) {
         needsLayout = true
+        placeholderLabel.isHidden = placeholder.isEmpty || !textView.string.isEmpty
         onChange?(textView.string)
+    }
+
+    func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        if selector == #selector(NSResponder.insertNewline(_:)),
+           let flags = NSApp.currentEvent?.modifierFlags, flags.contains(.shift) || flags.contains(.option) {
+            textView.insertNewlineIgnoringFieldEditor(nil)
+            return true
+        }
+        return onCommand?(selector) ?? false
     }
 
     /// Focuses it once in a window.
@@ -85,12 +126,20 @@ final class MultilineField: NSView, NSTextViewDelegate {
         updateColors()
     }
 
+    /// Its window's space's accent again, for the ring, the caret and what's selected: when the space in front
+    /// changes, whoever holds the field calls this.
+    func refreshAccent() { updateColors() }
+
     private func updateColors() {
+        let accent = Brand.Theme.for(self).accent
         effectiveAppearance.performAsCurrentDrawingAppearance {
             layer?.backgroundColor = Tokens.Color.fieldFill.cgColor
-            let ring = Brand.Theme.for(self).accent.withAlphaComponent(Tokens.Color.focusAlpha)
+            let ring = accent.withAlphaComponent(Tokens.Color.focusAlpha)
             layer?.borderColor = (isEditing ? ring : .clear).cgColor
         }
+        // The caret and the selection in the same accent, never the system's blue.
+        textView.insertionPointColor = accent
+        textView.selectedTextAttributes = [.backgroundColor: accent.withAlphaComponent(Tokens.Color.textSelectionAlpha)]
     }
 
     override func layout() {
@@ -99,5 +148,13 @@ final class MultilineField: NSView, NSTextViewDelegate {
         let used = textView.textContainer.flatMap { textView.layoutManager?.usedRect(for: $0).height } ?? 0
         textView.frame = NSRect(origin: .zero, size: NSSize(width: scroll.contentSize.width,
                                                            height: max(scroll.contentSize.height, ceil(used) + textView.textContainerInset.height * 2)))
+        if !placeholder.isEmpty {
+            // Where the first line's text starts.
+            let inset = textView.textContainerInset, padding = textView.textContainer?.lineFragmentPadding ?? 0
+            let height = ceil(placeholderLabel.intrinsicContentSize.height)
+            placeholderLabel.frame = NSRect(x: scroll.frame.minX + inset.width + padding - Label.inset,
+                                            y: isFlipped ? scroll.frame.minY + inset.height : scroll.frame.maxY - inset.height - height,
+                                            width: max(0, scroll.frame.width - inset.width * 2 - padding), height: height)
+        }
     }
 }

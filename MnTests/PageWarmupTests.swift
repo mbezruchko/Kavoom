@@ -132,6 +132,23 @@ struct PageWarmupTests {
         tabs.forEach { $0.close() }
     }
 
+    /// A tab whose chat is open beside its page and not beside the page now (or the other way round) is drawn ahead
+    /// at the width it'll show at, not the card's: drawn at the card's, it came in laid out for that and was laid out
+    /// again as it showed (the page you'd just left, kept drawn ahead in a space without the chat).
+    @Test func aTabIsDrawnAheadAtItsOwnSizeWhenItHasOne() {
+        let card = PageCardView(frame: NSRect(x: 0, y: 0, width: 1000, height: 700))
+        let warmer = PageWarmer(card: card)
+        let narrow = Tab(url: nil, spaceID: UUID()), plain = Tab(url: nil, spaceID: UUID())
+        [narrow, plain].forEach { _ = $0.ensureWebView() }
+        warmer.size = { $0 === narrow ? NSSize(width: 612, height: 700) : nil }
+        warmer.warm(narrow)
+        warmer.warm(plain)
+        #expect(narrow.pageHolder?.frame.size == NSSize(width: 612, height: 700))
+        #expect(plain.pageHolder?.frame.width == 1000)
+        warmer.letGoAll()
+        [narrow, plain].forEach { $0.close() }
+    }
+
     @Test func atMostThreeAreDrawnAheadTheOldestLetGoFirst() {
         let card = PageCardView(frame: NSRect(x: 0, y: 0, width: 1000, height: 700))
         let warmer = PageWarmer(card: card)

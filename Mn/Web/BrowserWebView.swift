@@ -56,6 +56,13 @@ final class BrowserWebView: WKWebView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        #if DEBUG
+        if Self.logsWindowMoves { debugLog("page \(owner?.url?.host() ?? "?") \(window == nil ? "left the window" : "in the window")") }
+        #endif
+        // WebKit hears the pointer again wherever it's shown next, until something covers it there.
+        bringPageTrackingBack()
+        pointerOnCover = false
+        if window != nil { watchCovers() }
         if window == nil { pullRefresh?.cancel() }
         // Its tab went to the back mid-swipe: the swipe can't finish here any more.
         if window == nil { swipe.leftWindow() }
@@ -142,14 +149,85 @@ final class BrowserWebView: WKWebView {
     /// The pointer is over something lying on the page, and the page has heard it left.
     private var pointerOnCover = false
 
-    /// A move to far outside the page, once: what it lit up under the pointer goes out.
+    /// WebKit follows the pointer through tracking areas of its own, owned by an object of its own and not this view,
+    /// so the moves above never see them: under the floating chat, the slid-out sidebar or a panel, the page went on
+    /// lighting up its links, turning the cursor to a hand and showing a link's address at the window's foot, as if
+    /// what covered it weren't there. This view's own area follows the pointer over the page (`CoverWatch`): over
+    /// something covering it, WebKit's areas are put aside, after it hears once that the pointer left; back over the
+    /// page, they're back, and it follows the pointer again from its next move.
+    private lazy var coverWatch = CoverWatch(page: self)
+    private var coverWatchArea: NSTrackingArea?
+    /// WebKit's areas, put aside while the pointer is over something covering the page.
+    private var pageTrackingAside: [NSTrackingArea] = []
+
+    private final class CoverWatch: NSResponder {
+        weak var page: BrowserWebView?
+        init(page: BrowserWebView) {
+            self.page = page
+            super.init()
+        }
+        required init?(coder: NSCoder) { fatalError() }
+        override func mouseMoved(with event: NSEvent) { page?.followCover(event) }
+        override func mouseEntered(with event: NSEvent) { page?.followCover(event) }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        watchCovers()
+        // WebKit may have set its own up again meanwhile: they stay aside while the pointer's on a cover.
+        if pointerOnCover { putPageTrackingAside() }
+    }
+
+    /// This view's own area, following the pointer over the page for what covers it (`followCover`).
+    private func watchCovers() {
+        if let coverWatchArea, trackingAreas.contains(where: { $0 === coverWatchArea }) { return }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
+                                  owner: coverWatch, userInfo: nil)
+        addTrackingArea(area)
+        coverWatchArea = area
+    }
+
+    /// The pointer moved over the page's place: is the page what's there?
+    private func followCover(_ event: NSEvent) {
+        if pageIsCovered(at: event.locationInWindow) {
+            putPageTrackingAside()
+            pointerLeftForCover(event)
+        } else if pointerOnCover {
+            bringPageTrackingBack()
+            pointerOnCover = false
+        }
+    }
+
+    /// WebKit's own areas, the ones that follow the pointer, out of the view: none but this view's own and those of
+    /// views of its own (WebKit's, for the cursor) stay.
+    private func putPageTrackingAside() {
+        for area in trackingAreas where area !== coverWatchArea && !(area.owner is NSView)
+            && !area.options.isDisjoint(with: [.mouseMoved, .mouseEnteredAndExited]) {
+            removeTrackingArea(area)
+            if !pageTrackingAside.contains(where: { $0 === area }) { pageTrackingAside.append(area) }
+        }
+    }
+
+    private func bringPageTrackingBack() {
+        guard !pageTrackingAside.isEmpty else { return }
+        for area in pageTrackingAside where !trackingAreas.contains(where: { $0 === area }) { addTrackingArea(area) }
+        pageTrackingAside = []
+    }
+
+    /// A move to far outside the page, once, and the pointer leaving it there, as WebKit hears it leave the page
+    /// (a move far out alone goes unheard while the page has the keyboard): what it lit up under the pointer goes out.
     private func pointerLeftForCover(_ event: NSEvent) {
         guard !pointerOnCover else { return }
         pointerOnCover = true
-        guard let away = NSEvent.mouseEvent(with: .mouseMoved, location: NSPoint(x: -10_000, y: -10_000), modifierFlags: event.modifierFlags,
-                                            timestamp: event.timestamp, windowNumber: event.windowNumber, context: nil,
-                                            eventNumber: 0, clickCount: 0, pressure: 0) else { return }
-        super.mouseMoved(with: away)
+        let far = NSPoint(x: -10_000, y: -10_000)
+        if let away = NSEvent.mouseEvent(with: .mouseMoved, location: far, modifierFlags: event.modifierFlags, timestamp: event.timestamp,
+                                         windowNumber: event.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0) {
+            super.mouseMoved(with: away)
+        }
+        if let gone = NSEvent.enterExitEvent(with: .mouseExited, location: far, modifierFlags: event.modifierFlags, timestamp: event.timestamp,
+                                             windowNumber: event.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil) {
+            super.mouseExited(with: gone)
+        }
     }
 
     /// Whether something else of the window lies over the page at this point (what a click there would reach), or
@@ -502,6 +580,8 @@ final class BrowserWebView: WKWebView {
     // on reached the window, which sets the arrow: the hand over a link flickered to an arrow until the pointer moved.
     #if DEBUG
     static var debugCursorUpdates = 0
+    /// Testing builds: each page leaving or coming into a window, logged (`pagemoves on`).
+    static var logsWindowMoves = false
     #endif
     override func cursorUpdate(with event: NSEvent) {
         #if DEBUG

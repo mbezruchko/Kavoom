@@ -1706,10 +1706,12 @@ final class MenuPanel: FloatingPanelView {
     }
 
     /// Where it opens: with item `index` right over the control, its text `textInset` from the control's edge, as a
-    /// pop-up button's menu does (below it when there's no room); under the control, as a button's menu does; above
-    /// it with their trailing edges lined up, for a button at the bottom of the window (the sidebar's +); or with its
-    /// top left corner at a point in the window, as a right-click's menu opens under the pointer.
-    enum Placement { case over(Int, textInset: CGFloat), below, aboveTrailing, at(NSPoint) }
+    /// pop-up button's menu does (below it when there's no room); under the control, as a button's menu does; outside
+    /// what the control is on, from `edge` (in the window's terms) on its side away from it, `toLeft` for one on the
+    /// left of it, its top level with the control's, as the Downloads panel opens beside the sidebar (the sidebar's +),
+    /// moved up as far as the window needs; or with its top left corner at a point in the window, as a right-click's
+    /// menu opens under the pointer.
+    enum Placement { case over(Int, textInset: CGFloat), below, outside(edge: CGFloat, toLeft: Bool), at(NSPoint) }
 
     /// The menu that's open, if any. Panels that close on Esc or a click elsewhere leave those to it while it's open.
     static weak var current: MenuPanel?
@@ -1721,6 +1723,10 @@ final class MenuPanel: FloatingPanelView {
     private let entries: [Entry]
     private var rows: [Row] = []
     private let scroll = NSScrollView()
+    /// Whether a scroll over it gives at the ends: only when there's more than shows.
+    var bouncesAtTheEnds: Bool { scroll.verticalScrollElasticity != .none }
+    /// How far its items start below its top edge, past its own padding (none: the window's title bar never adds any).
+    var contentInsetTop: CGFloat { scroll.contentInsets.top }
     private let list = FlippedView()
     /// One soft gray pill that glides from row to row under the pointer, rather than each row lighting on its own.
     private let pill = ColorView(color: Tokens.Color.highlight)
@@ -1757,6 +1763,10 @@ final class MenuPanel: FloatingPanelView {
         super.init(frame: .zero)
         radius = Tokens.Radius.panel
         scroll.drawsBackground = false
+        // Never pushed down under the window's title bar: opening up there (the sidebar's +, level with its button),
+        // AppKit's inset for it shifted the items down out of the menu and gave it a scroller.
+        scroll.automaticallyAdjustsContentInsets = false
+        scroll.contentInsets = NSEdgeInsetsZero
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.verticalScrollElasticity = .none
@@ -1881,16 +1891,9 @@ final class MenuPanel: FloatingPanelView {
             } else {
                 maxY = area.maxY
             }
-        case .aboveTrailing:
-            x = a.maxX - width
-            if fits(a.maxY + Tokens.Space.x1 + height) {
-                maxY = a.maxY + Tokens.Space.x1 + height
-                growsY = 1
-            } else if fits(a.minY - Tokens.Space.x1) {
-                maxY = a.minY - Tokens.Space.x1
-            } else {
-                maxY = area.maxY
-            }
+        case .outside(let edge, let toLeft):
+            x = toLeft ? edge - width : edge
+            maxY = fits(a.maxY) ? a.maxY : min(max(a.maxY, area.minY + height), area.maxY)
         case .at(let point):
             // Under the pointer, as a right-click's menu opens; above it where there's no room below.
             x = point.x
@@ -1903,6 +1906,8 @@ final class MenuPanel: FloatingPanelView {
         let from: CGFloat
         if case .at(let point) = placement { from = point.x } else { from = a.midX }
         menu.growsFrom = CGPoint(x: min(max((from - x) / width, 0), 1), y: growsY)
+        // All of it showing, a scroll over it moves nothing: no give at the ends either.
+        menu.scroll.verticalScrollElasticity = full > height ? .automatic : .none
         host.addSubview(menu)
         menu.layoutSubtreeIfNeeded()
         menu.scroll.contentView.scroll(to: NSPoint(x: 0, y: scrollTo))

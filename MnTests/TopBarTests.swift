@@ -270,6 +270,26 @@ struct TopBarTests {
         #expect(TopBarView.frames(width: 1000, buttons: 3, trafficLightsWidth: 0, trailingInset: inset, addressWidth: 54).pins == nil)
     }
 
+    /// Landing in a space whose page has other extensions pinned (another profile's), the last page's pins go at once,
+    /// out of sight with what ends the bar: animated off, one was lifted out of its hidden shelf into the bar and showed,
+    /// whole, on the next space as it went.
+    @Test func aSwitchTakesTheLastPagesPinsAwayAtOnce() throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+        let sidebar = SidebarView()
+        let topBar = TopBarView(frame: NSRect(x: 0, y: 0, width: 1200, height: TopBarView.height))
+        window.contentView?.addSubview(topBar)
+        let address = sidebar.address
+        sidebar.holdsAddress = false
+        topBar.hold(buttons: sidebar.addressButtons, address: address)
+        address.setPins([AddressView.Pin(id: "a", image: nil, label: "a", action: { _ in }, menu: { nil })], animated: false)
+        topBar.layoutSubtreeIfNeeded()
+        let pin = try #require(address.shelf.subviews.first { $0 is IconButton })
+        address.changesAtOnce = true
+        address.setPins([], animated: true)
+        address.changesAtOnce = false
+        #expect(pin.superview == nil)
+    }
+
     @Test func theBarAndTheSidebarEachKeepThePinsAfterTheirAddress() {
         withBorderless(true) {
             let sidebar = SidebarView()
@@ -330,6 +350,70 @@ struct TopBarTests {
         #expect(topBar.appearance?.name == .aqua)
         topBar.pageColor = nil
         #expect(topBar.appearance == nil)
+    }
+
+    /// Page tools of a fixed width, for the bar's trailing end.
+    private final class Tools: NSView, TopBarAccessory {
+        func width(fitting room: CGFloat) -> CGFloat { min(room, 80) }
+        var isOnPage = false
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            wantsLayer = true
+        }
+        required init?(coder: NSCoder) { fatalError() }
+    }
+
+    /// A switch between spaces where what ends the bar is otherwise (the chat open beside the page on one side only,
+    /// other extensions pinned): it goes off where it was, as its picture, and comes in where it lands, as the pages
+    /// do; a swipe has it going off as far as the fingers have come, and back if it's called off.
+    @Test func whatEndsTheBarGoesWithTheSwitch() throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+        let topBar = TopBarView(frame: NSRect(x: 0, y: 0, width: 1200, height: TopBarView.height))
+        window.contentView?.addSubview(topBar)
+        let tools = Tools()
+        topBar.accessory = tools
+        topBar.layoutSubtreeIfNeeded()
+        let was = tools.frame
+        try #require(was.width > 0)
+        func pictures() -> [NSView] { topBar.subviews.filter { $0 is NSImageView && $0.frame == was } }
+
+        // A switch with no swipe: its picture where it was, the tools out of sight until they're the next page's, then
+        // coming in, wherever they land.
+        topBar.crossfadeTrailingWithSwitch(length: 0.3)
+        #expect(pictures().count == 1)
+        #expect(tools.layer?.opacity == 0)
+        topBar.trailingComesWithSwitch()
+        #expect(tools.layer?.opacity == 1)
+        #expect(tools.layer?.animation(forKey: "switch.fade") != nil)
+        topBar.setFrameSize(NSSize(width: 800, height: TopBarView.height))
+        topBar.layoutSubtreeIfNeeded()
+        #expect(tools.frame.minX < was.minX)
+
+        // Mid-swipe it goes off with the page; called off, it comes back.
+        topBar.peekTrailing(opacity: 0.4)
+        #expect(tools.layer?.opacity == 0.4)
+        topBar.peekTrailing(opacity: nil)
+        #expect(tools.layer?.opacity == 1)
+        #expect(topBar.trailingPeek == nil)
+
+        // Landed after a swipe that had taken it all the way off: nothing left of it to fade, it only comes in.
+        let before = topBar.subviews.count
+        topBar.peekTrailing(opacity: 0)
+        topBar.crossfadeTrailingWithSwitch(length: 0.3)
+        #expect(topBar.subviews.count == before)
+        topBar.trailingComesWithSwitch()
+        #expect(tools.layer?.opacity == 1)
+        #expect(tools.layer?.animation(forKey: "switch.fade") != nil)
+
+        // Hidden as it is otherwise (the address's buttons over the spanning address, until the pointer's on it), it
+        // stays hidden through a swipe and a landing: never shown by the switch.
+        tools.alphaValue = 0
+        topBar.peekTrailing(opacity: 0.6)
+        #expect(tools.layer?.opacity == 0)
+        topBar.crossfadeTrailingWithSwitch(length: 0.3)
+        topBar.trailingComesWithSwitch()
+        #expect(tools.layer?.opacity == 0)
+        #expect(tools.alphaValue == 0)
     }
 
     @Test func thePagesColorTakesTheNeutralFills() {

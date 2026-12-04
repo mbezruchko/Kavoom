@@ -886,7 +886,11 @@ final class PageCardView: NSView {
     /// card was wider, the sidebar came or went since) stands in drawn otherwise than the page it stands for, and the
     /// two ghost as one gives way to the other: better none.
     func pictureFits(_ image: NSImage) -> Bool {
-        let room = NSSize(width: clip.bounds.width, height: clip.bounds.height - contentTop)
+        Self.picture(image, fits: NSSize(width: clip.bounds.width, height: clip.bounds.height - contentTop))
+    }
+
+    /// Whether a page's picture was taken at the shape of a page `room` in size (`pictureFits`).
+    static func picture(_ image: NSImage, fits room: NSSize) -> Bool {
         guard image.size.width > 0, image.size.height > 0, room.width > 0, room.height > 0 else { return false }
         return abs(image.size.width / image.size.height - room.width / room.height) < 0.01
     }
@@ -987,12 +991,12 @@ final class PageCardView: NSView {
     /// The switch on screen: what's moving, the page that left, and when it all lands.
     private var spaceSlide: (views: [NSView], holder: PageHolder?, webView: WKWebView?, container: NSView, landing: DispatchWorkItem)?
 
-    /// The spaces lie in a stack, and the page changes in depth, never sideways. The new page is there whole from the
+    /// The spaces lie in a stack, and the page changes in place, never sideways. The new page is there whole from the
     /// start, under the one you were on, which goes off it over the switch, on the lists' curve (`spaceGoing`): faded in
-    /// over its own color instead, it looked dimmed all the way and then lit up as it arrived, a flash. Going on to the
-    /// next space the one leaving comes toward you a little (`spaceDepth`); going back it only goes, where it is:
-    /// stepping back, drawn smaller about its middle, its top sank a few points below the bar while the fingers held it,
-    /// as if it had dropped. Only their content moves: each page's color reaches the card's edges and its top, under the bar
+    /// over its own color instead, it looked dimmed all the way and then lit up as it arrived, a flash. The one leaving
+    /// only fades, where it is, both ways (`spaceDepth` is none): coming toward you as it went, it read as the page
+    /// swelling, and stepping back, drawn smaller about its middle, its top sank below the bar. Only their content would
+    /// move: each page's color reaches the card's edges and its top, under the bar
     /// too, so the bar goes with its page and no other color shows round a page drawn smaller. Both are the live pages
     /// (the new one's picture under it until WebKit has drawn it), and the bar above stays. With Reduce Motion the old
     /// one only fades.

@@ -27,6 +27,11 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     private var tokens: [SignalToken] = []
     private var selectedTabToken: SignalToken?
+    /// The chat beside the page: turned off in Settings, it closes.
+    private var aiChatToken: SignalToken?
+    /// Whose chat was last shown (or would have been): a tab, or a space with no page. Another one comes forward, its
+    /// chat shows as it left it.
+    private var shownChatOwner: UUID?
     private weak var shownTab: Tab?
     /// Settings, while the window shows them (`showSettings`): their sections in the sidebar, the chosen one over
     /// the pages. Nil the rest of the time.
@@ -49,7 +54,19 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     lazy var findBar = FindBarController(window: self)
     lazy var desk = DeskController(window: self)
     lazy var previews = TabPreviewController(controller: self)
-    lazy var warmer = PageWarmer(card: root.card)
+    lazy var warmer: PageWarmer = {
+        let warmer = PageWarmer(card: root.card)
+        warmer.size = { [weak self] tab in self?.warmSize(for: tab) }
+        return warmer
+    }()
+
+    /// The size `tab`'s page shows at here when its chat is open beside it and not beside the page now, or the other
+    /// way round; nil when it's the card's (a split's panes keep theirs).
+    private func warmSize(for tab: Tab) -> NSSize? {
+        let chatOpen = chatIsOpen(for: tab)
+        guard !root.chatFloats, chatOpen != root.showsChatPanel, tabManager.split(for: tab) == nil else { return nil }
+        return root.pageSizes(for: nil, chatOpen: chatOpen).first
+    }
     /// The tab that comes forward if the one you're in closes, drawn ahead while the pointer is on its close button.
     private weak var closingNext: Tab?
     lazy var switcher = TabSwitcher(controller: self)
@@ -124,6 +141,9 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             SitePanel.isOpen(in: self?.window) || DownloadsPanel.isOpen(in: self?.window) || IconPickerPanel.isOpen(in: self?.window)
                 || GuidedTour.holdsSidebar(in: self?.window)
                 || self?.popupHoldsSidebar == true
+                // A menu out of it (the +'s, opening beside it over the page; a right-click's): the pointer on the
+                // menu is still at the sidebar.
+                || self.flatMap { controller in MenuPanel.current?.anchor.map { $0.isDescendant(of: controller.sidebar) } } == true
                 // Settings' sections or History's days are in it: out over the page, it stays out while they show.
                 || self?.showsCover == true
         }
@@ -165,6 +185,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         sidebar.forwardButton.onHold = { [weak self] in Self.showHistory(of: self?.selectedWebView, back: false, from: self?.sidebar.forwardButton) }
         sidebar.sidebarButton.onClick = { [weak self] _ in self?.toggleBrowserSidebar(nil) }
         root.topBar.sidebarButton.onClick = { [weak self] _ in self?.toggleBrowserSidebar(nil) }
+        setUpAIChat()
         sidebar.forwardButton.onClick = { [weak self] _ in self?.goForward(nil) }
         sidebar.address.onRightClick = { [weak self] _ in
             if let self { SitePanel.toggle(in: self, from: self.sidebar.address) }
@@ -472,6 +493,9 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         // pages don't, and neither does a page leaving for a split: the split's panes are simply there, in their
         // places (`spaceSwitching`).
         let arrivesInSplit = tabManager.selectedTab.flatMap { tabManager.split(for: $0) } != nil
+        // The chat docked beside the page there and not here, or here and not there: the pages' room changes with the
+        // switch, as for a split's (`chatTakesOtherRoom`).
+        let chatChanges = chatTakesOtherRoom(for: tabManager.selectedTab, space: tabManager.currentSpaceID)
         if newIndex != oldIndex, old != nil {
             spaceSwitching = true
             DispatchQueue.main.async { [weak self] in self?.spaceSwitching = false }
@@ -481,7 +505,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         }
         // A switch that changes the panes (into a split, out of one, from one to another): the panes you leave go off
         // the next space's as one, as the next space's are laid out under them (`leavePanesWithSwitch`).
-        if newIndex != oldIndex, old != nil, root.tiles != nil || arrivesInSplit, !desk.isVisible, !sidebar.list.isDragging {
+        if newIndex != oldIndex, old != nil, root.tiles != nil || arrivesInSplit || chatChanges, !desk.isVisible, !sidebar.list.isDragging {
             let curve = sidebar.lastSlide ?? Tokens.Motion.spaceSwitch
             panesLeave = curve.duration * Tokens.Motion.debugSlowdown
             DispatchQueue.main.async { [weak self] in self?.panesLeave = nil; self?.panesStillLeaving = nil }
@@ -489,7 +513,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             root.endPanesPeek()
             if newIndex != oldIndex, old != nil { root.retireLeavingPanes() }
         }
-        if newIndex != oldIndex, old != nil, root.tiles == nil, !arrivesInSplit, !desk.isVisible, !sidebar.list.isDragging {
+        if newIndex != oldIndex, old != nil, root.tiles == nil, !arrivesInSplit, !chatChanges, !desk.isVisible, !sidebar.list.isDragging {
             var curve = sidebar.lastSlide ?? Tokens.Motion.spaceSwitch
             #if DEBUG
             // MN_SLOW_ANIMATIONS: the page's change too, to look at it.
@@ -503,6 +527,11 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
                 self?.root.card.spaceSwitch = nil
                 self?.addressSwitch = nil
             }
+        } else if newIndex != oldIndex, old != nil, root.tiles == nil, !arrivesInSplit, chatChanges, !desk.isVisible, !sidebar.list.isDragging {
+            // The chat open on one side only: the pages go as a split's do, one page each side all the same, so the
+            // bar's address changes with the page, from as far as a swipe had taken it, as in any switch.
+            addressSwitch = (swipeLookShare ?? 0, sidebar.lastSlide ?? Tokens.Motion.spaceSwitch)
+            DispatchQueue.main.async { [weak self] in self?.addressSwitch = nil }
         }
         // The slide goes to Core Animation first, so it carries on from the fingers at once: the new color (and with
         // it light or dark, which restyles everything) follows a moment later, and the page after that (tens of
@@ -563,7 +592,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         for tab in spacesBeside() {
             let panes = tabManager.panes(of: tab)
             let pair = tabManager.split(for: tab)
-            let sizes = root.pageSizes(for: panes.count > 1 && panes.count == pair?.count ? pair?.shape : nil)
+            // At the width they'll have there: beside their chat, if it's open on that tab.
+            let sizes = root.pageSizes(for: panes.count > 1 && panes.count == pair?.count ? pair?.shape : nil, chatOpen: chatIsOpen(for: tab))
             for (page, size) in zip(panes, sizes) where canWarmAhead(page) { pages.append((page, size)) }
         }
         warmer.keepForSpaces(Array(pages.prefix(PageWarmer.spacesLimit)))
@@ -846,6 +876,9 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             if showsSwipeLook { applySpaceColor(animated: true, crossFadesMode: false) }
             root.card.endPeek(animated: true)
             root.endPanesPeek(animated: true)
+            root.endChatPeek(animated: true)
+            root.topBar.peekTrailing(opacity: nil)
+            swipeBarEnd = nil
             root.topBar.peekPage(url: nil, share: 0)
             miniPlayer.followSwipe(toward: nil, share: 0)
             swipeLookShare = nil
@@ -858,27 +891,50 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             let spaces = Library.shared.spaces
             let way = (spaces.firstIndex { $0.id == id } ?? 0) - (spaces.firstIndex { $0.id == space.id } ?? 0)
             let tab = tabManager.selectedTab(in: id)
+            // What ends the bar goes off with the page, where it would be otherwise there (worked out once a swipe).
+            if swipeBarEnd?.space != id {
+                swipeBarEnd = (id, root.showsTopBar && barEndChanges(to: tab, chatOpen: chatIsOpen(for: tab, space: id)))
+            }
+            root.topBar.peekTrailing(opacity: swipeBarEnd?.changes == true
+                                     ? PageCardView.SpacePeek.look(at: share, onward: true).leaving.opacity : nil)
             let pair = tab.flatMap { tabManager.split(for: $0) }
-            if root.tiles != nil || pair != nil {
-                // The panes differ there (a split there or here): each of that space's pages in its place there, over
-                // the panes here (`BrowserRootView.peekPanes`); the bar and a mini player stay as they are.
+            let chatThere = chatIsOpen(for: tab, space: id)
+            if root.tiles != nil || pair != nil || chatTakesOtherRoom(for: tab, space: id) {
+                // The panes differ there (a split there or here, or the chat beside them there and not here): each of
+                // that space's pages in its place there, over the panes here (`BrowserRootView.peekPanes`); the bar and
+                // a mini player stay as they are.
                 root.card.endPeek(animated: false)
                 let panes = tab.map { tabManager.panes(of: $0) } ?? []
                 let pages = panes.isEmpty ? [(picture: NSImage?.none, ground: EmptyPage.ground(for: next, isPrivate: false))]
                     : panes.map { (picture: $0.snapshot, ground: $0.pageColor ?? Tokens.Color.cardBackground) }
                 root.peekPanes(toward: id, pages: pages, shape: panes.count == pair?.count ? pair?.shape : nil, share: share,
-                               comesEmpty: panes.isEmpty)
-                root.topBar.peekPage(url: nil, share: 0)
-                miniPlayer.followSwipe(toward: nil, share: 0)
-                swipeLookShare = nil
+                               comesEmpty: panes.isEmpty, chatOpen: chatThere)
+                // Only the chat differs: one page here, one there, and the bar's address and the mini player follow the
+                // fingers as in any swipe; a split has its strips, and they stay as they are.
+                let onePageEach = root.tiles == nil && pair == nil
+                // The chat comes in or goes off with them, where it's open on one side only; coming, with that
+                // space's conversation in it.
+                if chatTakesOtherRoom(for: tab, space: id) {
+                    if chatThere, !root.chatPeekComes { root.chatPanel.show(tab, owner: tab?.id ?? id) }
+                    root.peekChat(comes: chatThere, share: share)
+                } else {
+                    root.endChatPeek(animated: true)
+                }
+                root.topBar.peekPage(url: onePageEach ? tab?.url : nil, share: onePageEach ? share : 0)
+                miniPlayer.followSwipe(toward: onePageEach ? tab : nil, share: onePageEach ? share : 0)
+                swipeLookShare = onePageEach ? share : nil
             } else {
                 root.endPanesPeek()
+                root.endChatPeek(animated: true)
                 if tab == nil, root.isEmpty {
                     // One empty page to another: no picture over it, its color goes with the window's, as far as the
                     // fingers have come (`showEmptyPage(of:toward:share:)`).
                     root.card.endPeek(animated: false)
                 } else {
-                    root.card.peekSpace(direction: CGFloat(way.signum()), share: share, picture: tab?.snapshot,
+                    // A picture taken at another shape would show the page stretched and then jumping to the page as
+                    // it lands: only its color, then (`pictureFits`).
+                    root.card.peekSpace(direction: CGFloat(way.signum()), share: share,
+                                        picture: tab?.snapshot.flatMap { root.card.pictureFits($0) ? $0 : nil },
                                         ground: tab?.pageColor ?? EmptyPage.ground(for: next, isPrivate: false), comesEmpty: tab == nil)
                 }
                 root.topBar.peekPage(url: tab?.url, share: share)
@@ -1001,6 +1057,38 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         // Core Animation at once; the rest waits a turn of the run loop, so the landing never holds the window still
         // in one long piece, and a swipe begun right after is followed from its first step.
         let switching = addressSwitch != nil || spaceSwitching
+        // The chat beside the page is the tab's own: another tab, another conversation, open or closed as that tab
+        // left it, and the pages laid out for it from the start (before `showPages`), so none is ever drawn at the
+        // other width: a tab chosen is simply there, the chat with it. In a switch between spaces the next space's
+        // layout is there at once, its pages at their own width (drawn ahead at it, `warmSpacesAhead`; the swipe
+        // showed them so, `peekPanes`) under the panes going off as one (`leavePanesWithSwitch`), and the chat comes
+        // or goes with them, from as far as the swipe had brought it.
+        let whole = (sidebar.lastSlide ?? Tokens.Motion.spaceSwitch).duration * Tokens.Motion.debugSlowdown
+        if switching { swipeBarEnd = nil }
+        // The address's buttons and pins are the next page's at once, through the rest of the landing below.
+        if switching { sidebar.address.changesAtOnce = true }
+        // What ends the bar over the page is otherwise there (the chat beside the page there and not here, other
+        // extensions pinned), or a swipe has it going: it goes off and comes in with the pages.
+        if switching, root.showsTopBar,
+           root.topBar.trailingPeek != nil || barEndChanges(to: tab, chatOpen: chatIsOpen(for: tab)) {
+            root.topBar.crossfadeTrailingWithSwitch(length: PageCardView.leavingFade(whole: whole))
+        }
+        if chatOwner != shownChatOwner {
+            shownChatOwner = chatOwner
+            let chatOpen = chatIsOpen(for: tab)
+            let changes = chatOpen != root.showsChatPanel
+            if switching, changes, !chatOpen { root.chatGoesWithSwitch(whole: whole) }
+            if chatOpen { root.chatPanel.show(tab, owner: chatOwner) }
+            if changes {
+                let wasTyping = root.chatPanel.isTyping
+                root.setChatShown(chatOpen, animated: false, laysOutNow: false)
+                if wasTyping, !chatOpen, let webView = tab?.webView { window?.makeFirstResponder(webView) }
+                pagesRoomChanged()
+                if switching, chatOpen { root.chatComesWithSwitch(whole: whole) }
+            }
+        }
+        // A swipe's look of the chat that this landing didn't take up goes.
+        root.endChatPeek(animated: false)
         showPages()
         if coverGoesWithSwitch { root.paneCards.forEach { $0.leavesUnseen = false } }
         if cameForward { keepPreviousPageWarm() }
@@ -1012,7 +1100,13 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         // lists, rather than waiting on the rest and then jumping ahead.
         CATransaction.flush()
         DispatchQueue.main.async { [weak self, weak tab] in
-            guard let self, self.tabManager.selectedTab === tab else { return }
+            guard let self else { return }
+            defer {
+                self.sidebar.address.changesAtOnce = false
+                // What ends the bar is the next page's now: in it comes.
+                self.root.topBar.trailingComesWithSwitch()
+            }
+            guard self.tabManager.selectedTab === tab else { return }
             self.finishShowingSelectedTab(tab)
         }
     }
@@ -1991,6 +2085,25 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         }
         sidebar.address.setSiteControls(needsAttention: attention)
         sidebar.address.setPins(pins, animated: animated)
+        shownPinIDs = pins.map(\.id)
+    }
+
+    /// The extensions pinned by the address now (`refreshExtensionActions`).
+    private var shownPinIDs: [String] = []
+    /// Whether a swipe toward a space changes what ends the bar, worked out once for the space it heads for.
+    private var swipeBarEnd: (space: UUID, changes: Bool)?
+
+    /// Whether what ends the bar over the page would be otherwise for `tab` (its chat open or not, `chatOpen`): in
+    /// another place, the chat docked beside the page there and not here or here and not there, or other extensions
+    /// pinned by the address.
+    func barEndChanges(to tab: Tab?, chatOpen: Bool) -> Bool {
+        if !root.chatFloats, chatOpen != root.showsChatPanel { return true }
+        guard root.topBar.holdsAddress else { return false }
+        var pins: [String] = []
+        if #available(macOS 15.4, *), let host = tab?.extensionHost ?? tabManager.extensionHost {
+            pins = host.pinnedActions(for: tab).map(\.id)
+        }
+        return pins != shownPinIDs
     }
 
     @available(macOS 15.4, *)
@@ -2744,6 +2857,45 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     private var toggleHeldUntil = Date.distantPast
     private var holdsToggle: Bool { Date() < toggleHeldUntil }
 
+    /// The chat's buttons and links, and its closing when it's turned off.
+    private func setUpAIChat() {
+        let chat = root.chatPanel
+        chat.onClose = { [weak self] in self?.setAIChatOpen(false) }
+        chat.onOpenSettings = { [weak self] in
+            guard let self else { return }
+            SettingsPage.open(.aiFeatures, in: self)
+        }
+        chat.onOpenLink = { [weak self] url in
+            guard let self else { return }
+            self.tabManager.newTab(url: url, returningTo: self.selectedTab)
+        }
+        chat.onReturnToPage = { [weak self] in
+            guard let self, let webView = self.selectedWebView else { return }
+            self.window?.makeFirstResponder(webView)
+        }
+        // The traffic lights move between the bar and a panel docked at the window's left as it comes and goes; the
+        // pages of the spaces either side are drawn ahead again at the room they'd have now (floating, the chat takes
+        // none; docked, as wide as it's been made).
+        root.onFarPanelChange = { [weak self] in
+            self?.layoutTrafficLights()
+            self?.pagesRoomChanged()
+        }
+        chat.onToggleFloat = { AIChat.floats.toggle() }
+        // Floating, it stays out while you type in it or a menu from it is open.
+        root.chatHeld = { [weak self] in
+            guard let self else { return false }
+            let chat = self.root.chatPanel
+            return chat.isTyping || MenuPanel.current?.anchor.map { $0.isDescendant(of: chat) } == true
+        }
+        aiChatToken = AIChat.changed.observe { [weak self] in
+            guard let self else { return }
+            // Docked or floating, in every window alike.
+            if self.root.chatFloats != AIChat.floats { self.root.setChatFloats(AIChat.floats) }
+            guard !AIChat.isOn, self.root.showsChatPanel else { return }
+            self.showAIChat(false, animated: true, focus: false)
+        }
+    }
+
     /// While the sidebar slides, the real buttons hide and their picture moves with the sidebar.
     /// Visibility is recomputed from the clock, so nothing can leave the buttons stuck hidden.
     /// The pages' room changed size (the sidebar came or went, the window was resized, the bar above the page came
@@ -2815,8 +2967,14 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         let y = center - lightHeight / 2
         window.trafficLightOrigin = NSPoint(x: x, y: y)
         if !sliding, docked || floating || inBar, let image = window.trafficLightsImage() { trafficLightsPicture = image }
-        // No room for them in the bar while they're out of sight: the sidebar's toggle starts the bar.
-        root.topBar.trafficLightsWidth = root.showsTopBar && barKeepsLights && !fullScreen ? window.trafficLightsWidth : 0
+        // No room for them in the bar while they're out of sight: the sidebar's toggle starts the bar. With a panel
+        // docked at the window's left beside the bar (the chat, an extension's), they're in that panel's top row: the
+        // room is the panel's, and the bar starts after it.
+        let overPanel = inBar && !fullScreen && root.farPanelHoldsWindowCorner
+        root.topBar.trafficLightsWidth = root.showsTopBar && barKeepsLights && !fullScreen && !overPanel ? window.trafficLightsWidth : 0
+        let panelRoom = overPanel ? SidebarView.trafficLightsX + window.trafficLightsWidth + Tokens.Sidebar.lightsGap - root.sidePanelFrame.minX : 0
+        root.chatPanel.leadingRoom = panelRoom
+        root.sidePanel.leadingRoom = panelRoom
         // With the bar above the page, the sidebar's toggle is the bar's, at its leading end whether the sidebar shows
         // or not, as Dia has it; the sidebar's own is for a window without the bar.
         root.topBar.showsSidebarButton = root.showsTopBar
@@ -2896,9 +3054,22 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         stopPaneFocus()
     }
 
+    /// Whether the window has been in front yet (`windowDidBecomeKey`).
+    private var hasBeenKey = false
+
     func windowDidBecomeKey(_ notification: Notification) {
         updateHandoff()
         if selectedTab?.isBlank == true { keepNewTabBarOpen() }
+        // The first time the window comes forward, typing goes to the page, never to a control AppKit put the keyboard
+        // on by itself: with Full Keyboard Access on, it was the space's name, its focus ring round it as Kavoom opened.
+        if !hasBeenKey {
+            hasBeenKey = true
+            // A new tab's bar takes it (`keepNewTabBarOpen`); with no page, nothing has it.
+            let focused = window?.firstResponder
+            if selectedTab?.isBlank != true, focused === window || focused is InteractiveView {
+                window?.makeFirstResponder(selectedWebView)
+            }
+        }
         // Brand moments in other windows (Settings, Passwords) follow the space in front.
         Brand.themeChanged.send(())
         layoutTrafficLights()

@@ -55,6 +55,14 @@ connections Kavoom makes on its own, apart from the pages you open:
   asks the store whether your extensions have updates, which sends their IDs and versions to Google.
 - **Setup.** The welcome screens show a few site icons from Google's icon service and load Wikipedia's front page
   as a preview.
+- **AI chat.** Off until you turn on Settings › AI Features › Chat about pages and connect a service: Anthropic's, or
+  one that speaks OpenAI's API at the address you give (a server on your Mac, like Ollama, keeps it all on the Mac).
+  Only when you send a message do your question, the page's text and the addresses of its pictures (unless you keep
+  the page out), the first few of those pictures (with See pictures on) and what you selected go to that service,
+  with your key, which stays in your Keychain. With Search the web on, Claude may search and read the web on
+  Anthropic's side. With Find pictures on, the words the AI looks for pictures by go to Wikimedia Commons. Pictures
+  shown in the chat come from where they are, without cookies. While Settings › AI Features shows, and when the chat
+  opens without it, Kavoom asks the service for its list of models. Conversations stay in memory and are never saved.
 
 Translation runs on your Mac, with Apple's on-device Translation. Fraudulent website warnings are WebKit's own,
 the same as Safari's. Passwords stay in your Mac's Keychain and sync only through your own iCloud Keychain.

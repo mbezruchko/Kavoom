@@ -5,6 +5,11 @@ import WebKit
 /// One per window; it stays while you move between tabs, and its header says whose it is, with a way to close it.
 final class ExtensionSidePanelView: NSView {
     static let width: CGFloat = 380
+    /// The header's height on its own; reaching up beside the bar above the page, it's the bar's row (`topRowHeight`).
+    static let headerHeight: CGFloat = 40
+    var topRowHeight: CGFloat = headerHeight { didSet { if topRowHeight != oldValue { needsLayout = true } } }
+    /// Room at the header's leading end for the window's traffic lights, while they sit over the panel.
+    var leadingRoom: CGFloat = 0 { didSet { if leadingRoom != oldValue { needsLayout = true } } }
     private let header = NSView()
     private let icon = NSImageView()
     private let title = Label("", font: Tokens.Font.body(.semibold))
@@ -75,9 +80,9 @@ final class ExtensionSidePanelView: NSView {
 
     override func layout() {
         super.layout()
-        let height: CGFloat = 40, pad = Tokens.Space.x3
+        let height = topRowHeight, pad = Tokens.Space.x3
         header.frame = NSRect(x: 0, y: 0, width: bounds.width, height: height)
-        icon.frame = NSRect(x: pad, y: (height - 16) / 2, width: 16, height: 16)
+        icon.frame = NSRect(x: max(pad, leadingRoom), y: (height - 16) / 2, width: 16, height: 16)
         let closeSide = IconButton.Size.compact.side
         close.frame = NSRect(x: bounds.width - pad - closeSide + 4, y: (height - closeSide) / 2, width: closeSide, height: closeSide)
         let titleHeight = ceil(title.intrinsicContentSize.height)

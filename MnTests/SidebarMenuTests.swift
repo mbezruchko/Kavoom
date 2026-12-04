@@ -38,11 +38,13 @@ struct SidebarMenuTests {
 
     // MARK: The drawn menu
 
-    private func host() -> (NSWindow, NSView) {
+    /// A window with a 26pt button in it, `y` up from the window's bottom: near its top, as the sidebar's + stands at
+    /// the end of the space's name, by default.
+    private func host(y: CGFloat = 540) -> (NSWindow, NSView) {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
         let content = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
         window.contentView = content
-        let anchor = NSView(frame: NSRect(x: 200, y: 20, width: 26, height: 26))
+        let anchor = NSView(frame: NSRect(x: 200, y: y, width: 26, height: 26))
         content.addSubview(anchor)
         return (window, anchor)
     }
@@ -58,16 +60,50 @@ struct SidebarMenuTests {
         }
     }
 
-    @Test func opensJustAboveThePlusAlignedToIt() throws {
+    /// The +'s menu opens outside the sidebar (whose edge is at x 240 here), over the page, its top level with the
+    /// button's, as Downloads opens beside the sidebar; with the sidebar on the right, on its left.
+    @Test func opensOutsideTheSidebarLevelWithThePlus() throws {
         let (window, anchor) = host()
-        let menu = try #require(MenuPanel.show(entries { _ in }, from: anchor, placement: .aboveTrailing))
-        defer { menu.close(animated: false) }
+        let menu = try #require(MenuPanel.show(entries { _ in }, from: anchor, placement: .outside(edge: 240, toLeft: false)))
         let frame = menu.convert(menu.bounds, to: nil)
         let button = anchor.convert(anchor.bounds, to: nil)
-        #expect(abs(frame.maxX - button.maxX) < 0.5)
-        #expect(frame.minY >= button.maxY)
-        #expect(frame.minY - button.maxY <= Tokens.Space.x1 + 0.5)
+        #expect(abs(frame.minX - 240) < 0.5)
+        #expect(abs(frame.maxY - button.maxY) < 0.5)
         #expect(menu.itemTitles == ["New Tab", "New Folder", "New Space"])
+        // All of it shows: a scroll over it moves nothing, not even a give at the ends.
+        #expect(!menu.bouncesAtTheEnds)
+        menu.close(animated: false)
+        let left = try #require(MenuPanel.show(entries { _ in }, from: anchor, placement: .outside(edge: 190, toLeft: true)))
+        defer { left.close(animated: false) }
+        #expect(abs(left.convert(left.bounds, to: nil).maxX - 190) < 0.5)
+        _ = window
+    }
+
+    /// Up in a window whose content runs under its title bar, as the browser window's does, the items aren't pushed
+    /// down under it: the whole menu shows, with nothing to scroll.
+    @Test func upUnderTheTitleBarTheMenuStillShowsWhole() throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled, .fullSizeContentView],
+                              backing: .buffered, defer: true)
+        window.titlebarAppearsTransparent = true
+        let content = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        window.contentView = content
+        let anchor = NSView(frame: NSRect(x: 200, y: 570, width: 26, height: 26))
+        content.addSubview(anchor)
+        let menu = try #require(MenuPanel.show(entries { _ in }, from: anchor, placement: .outside(edge: 240, toLeft: false)))
+        defer { menu.close(animated: false) }
+        menu.layoutSubtreeIfNeeded()
+        #expect(menu.contentInsetTop == 0)
+        #expect(!menu.bouncesAtTheEnds)
+    }
+
+    /// With no room under its top, the menu moves up as far as the window needs, still beside the sidebar.
+    @Test func withNoRoomBelowItMovesUpBesideTheSidebar() throws {
+        let (window, anchor) = host(y: 20)
+        let menu = try #require(MenuPanel.show(entries { _ in }, from: anchor, placement: .outside(edge: 240, toLeft: false)))
+        defer { menu.close(animated: false) }
+        let frame = menu.convert(menu.bounds, to: nil)
+        #expect(abs(frame.minX - 240) < 0.5)
+        #expect(frame.minY >= Tokens.Space.x2 - 0.5)
         _ = window
     }
 
@@ -94,7 +130,7 @@ struct SidebarMenuTests {
     @Test func arrowsMoveReturnPicksEscapeCloses() throws {
         let (window, anchor) = host()
         var picked: String?
-        let menu = try #require(MenuPanel.show(entries { picked = $0 }, from: anchor, placement: .aboveTrailing))
+        let menu = try #require(MenuPanel.show(entries { picked = $0 }, from: anchor, placement: .outside(edge: 240, toLeft: false)))
         #expect(menu.highlightedIndex == nil)
         #expect(menu.handleKey(key(125, in: window)))
         #expect(menu.highlightedIndex == 0)
@@ -111,7 +147,7 @@ struct SidebarMenuTests {
         #expect(picked == "New Space")
         #expect(MenuPanel.current == nil)
 
-        let again = try #require(MenuPanel.show(entries { picked = $0 }, from: anchor, placement: .aboveTrailing))
+        let again = try #require(MenuPanel.show(entries { picked = $0 }, from: anchor, placement: .outside(edge: 240, toLeft: false)))
         picked = nil
         #expect(again.handleKey(key(53, in: window)))
         #expect(picked == nil)
@@ -120,7 +156,7 @@ struct SidebarMenuTests {
 
     @Test func isAMenuOfMenuItemsForVoiceOver() throws {
         let (_, anchor) = host()
-        let menu = try #require(MenuPanel.show(entries { _ in }, from: anchor, placement: .aboveTrailing))
+        let menu = try #require(MenuPanel.show(entries { _ in }, from: anchor, placement: .outside(edge: 240, toLeft: false)))
         defer { menu.close(animated: false) }
         #expect(menu.accessibilityRole() == .menu)
         let items = (menu.accessibilityChildren() ?? []).compactMap { $0 as? NSView }

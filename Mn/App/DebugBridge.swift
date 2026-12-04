@@ -867,7 +867,93 @@ enum DebugBridge {
         case "sideframes":
             let r = controller.root, close = controller.window?.standardWindowButton(.closeButton)
             debugLog("sideframes right=\(r.sidebarOnRight) sidebar=\(r.sidebarContainer.frame) card=\(r.cardFrame) bar=\(r.showsTopBar ? r.topBarFrame : .zero) "
-                     + "lights=\(close.map { $0.convert($0.bounds, to: nil) } ?? .zero) hidden=\(close?.isHidden ?? true)")
+                     + "lights=\(close.map { $0.convert($0.bounds, to: nil) } ?? .zero) hidden=\(close?.isHidden ?? true) "
+                     + "chat=\(r.chatPanel.frame) chatShown=\(r.showsChatPanel) chatHidden=\(r.chatPanel.isHidden) pageCard=\(r.card.frame)")
+        // aichat on|off|open|close|server <url>|model <id>|chatmodel <id>|provider anthropic|openai|send <text>|log <path>: the chat beside
+        // the page (Settings › AI Features › Chat about pages). Keys are never set from here: only in Settings.
+        case "aichat":
+            let words = arg.split(separator: " ", maxSplits: 1).map(String.init)
+            let rest = words.count > 1 ? words[1] : ""
+            switch words.first ?? "" {
+            case "on": AIChat.isOn = true
+            case "off": AIChat.isOn = false
+            case "open": controller.setAIChatOpen(true)
+            case "close": controller.setAIChatOpen(false)
+            case "server": AIChat.serverAddress = rest
+            case "model": AIChat.setModel(rest, for: AIChat.provider)
+            // chatmodel <id>: the tab in front's chat alone talks to it (its header's menu).
+            case "chatmodel":
+                if let tab = controller.tabManager.selectedTab { AIChatStore.conversation(for: tab.id).choose(model: rest) }
+            case "provider": AIChat.provider = rest == "openai" ? .openAICompatible : .anthropic
+            case "send":
+                if let tab = controller.tabManager.selectedTab { AIChatStore.conversation(for: tab.id).send(rest, tab: tab) }
+            case "unfocus":
+                // unfocus: typing goes back to the page, as Esc in the chat's field does.
+                if let webView = controller.selectedWebView { controller.window?.makeFirstResponder(webView) }
+            case "float":
+                // float on|off: the chat docked beside the page or floating at the far edge.
+                AIChat.floats = rest == "on"
+            case "fill":
+                // fill <pairs> [length]: the tab in front's chat with that many questions and long replies.
+                let f = rest.split(separator: " ").compactMap { Int($0) }
+                if let tab = controller.tabManager.selectedTab {
+                    AIChatStore.conversation(for: tab.id).debugFill(pairs: f.first ?? 50, length: f.count > 1 ? f[1] : 3000)
+                }
+            case "scroll":
+                // scroll <0…1>: the chat scrolled that far down.
+                controller.root.chatPanel.debugScroll(to: CGFloat(Double(rest) ?? 0))
+            case "bench":
+                // bench: how long the chat beside the page takes to lay out, and one step of a reply, and the memory
+                // Kavoom holds, in the debug log.
+                var info = task_vm_info_data_t()
+                var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+                let kr = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) } }
+                let footprint = kr == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : -1
+                debugLog("aichat bench \(controller.root.chatPanel.debugBench()) footprint=\(Int(footprint))MB")
+            case "framelog":
+                // framelog <path> [ms]: the chat's and the page card's frames on every frame for a while (1500 ms), to
+                // check that the chat keeps to the page's edge as it comes and goes.
+                let f = rest.split(separator: " ").map(String.init)
+                guard let path = f.first else { break }
+                let root = controller.root, start = CACurrentMediaTime(), length = (f.count > 1 ? Double(f[1]) : nil) ?? 1500
+                var lines: [String] = []
+                DebugBridge.chatFrameTimer?.invalidate()
+                let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { _ in
+                    MainActor.assumeIsolated {
+                        let ms = (CACurrentMediaTime() - start) * 1000
+                        let chat = root.chatPanel.frame, page = root.card.frame
+                        let gap = root.sidebarOnRight ? page.minX - chat.maxX : chat.minX - page.maxX
+                        // The page itself, as WebKit has it: in a switch, the one coming.
+                        let web = root.card.webView.map { $0.convert($0.bounds, to: root) } ?? .zero
+                        // The bar above the page, and the last of its controls (the address's pinned extensions, or what ends it).
+                        let bar = root.topBar.frame
+                        let last = root.topBar.subviews.filter { !$0.isHidden && $0.frame.width > 0 && !($0 is NSImageView) }.max { $0.frame.maxX < $1.frame.maxX }
+                        let end = last?.frame.maxX ?? 0
+                        let endShown = last?.layer?.presentation()?.opacity ?? last?.layer?.opacity ?? 1
+                        let ghosts = root.topBar.subviews.filter { $0 is NSImageView }.map { $0.layer?.presentation()?.opacity ?? $0.layer?.opacity ?? 0 }
+                        lines.append(String(format: "%7.1f page=%.0f..%.0f web=%.0f..%.0f chat=%.0f..%.0f gap=%.0f hidden=%d alpha=%.2f bar=%.0f..%.0f end=%.0f@%.2f ghosts=%@", ms, page.minX, page.maxX,
+                                            web.minX, web.maxX, chat.minX, chat.maxX, gap, root.chatPanel.isHidden ? 1 : 0,
+                                            root.chatPanel.layer?.presentation()?.opacity ?? Float(root.chatPanel.alphaValue), bar.minX, bar.maxX, end, endShown,
+                                            ghosts.map { String(format: "%.2f", $0) }.joined(separator: ",")))
+                        if ms >= length {
+                            DebugBridge.chatFrameTimer?.invalidate()
+                            DebugBridge.chatFrameTimer = nil
+                            try? lines.joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
+                        }
+                    }
+                }
+                DebugBridge.chatFrameTimer = timer
+                RunLoop.main.add(timer, forMode: .common)
+            case "log":
+                // Each turn: who, how it ended, and its words (questions as sent, with the page they carried).
+                let entries = controller.tabManager.selectedTab.flatMap { AIChatStore.existing(for: $0.id) }?.entries ?? []
+                let out = entries.map { entry in
+                    let end = entry.error.map { "error=\($0.kind)" } ?? entry.stop.map { "stop=\($0)" } ?? (entry.stopped ? "stopped" : "open")
+                    return "[\(entry.role.rawValue) \(end)] \(entry.sent ?? entry.text)"
+                }
+                try? out.joined(separator: "\n---\n").write(toFile: rest, atomically: true, encoding: .utf8)
+            default: break
+            }
         case "reveal": controller.root.holdReveal = arg == "hold"; controller.root.reveal(true)
         case "unreveal": controller.root.holdReveal = false; controller.root.reveal(false)
         // edgepointer <x> <y>|off: the pointer counts as there for the sidebar's edge (top-down, left of the window
@@ -1025,7 +1111,7 @@ enum DebugBridge {
                 }
             }
         case "plus":
-            // plus [seconds]: a click on the + at the bottom of the sidebar; its menu closes by itself after the seconds (3).
+            // plus [seconds]: a click on the + at the end of the space's name; its menu closes by itself after the seconds (3).
             closeNextMenu(after: Double(arg) ?? 3)
             DispatchQueue.main.async { controller.sidebar.showAddMenu() }
         case "addmenu", "blankmenu":
@@ -3307,12 +3393,51 @@ enum DebugBridge {
                     }
                 }
             }
+        case "pagemoves": BrowserWebView.logsWindowMoves = arg == "on"
+        case "tabpics":
+            // tabpics <dir>: each tab's picture (what stands in for its page in a switch or a swipe) as a PNG there,
+            // named after the tab, with its size in the debug log.
+            for tab in controller.tabManager.allTabs {
+                guard let image = tab.snapshot, let tiff = image.tiffRepresentation,
+                      let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { continue }
+                let name = tab.displayTitle.prefix(20).replacingOccurrences(of: "/", with: "-")
+                try? png.write(to: URL(fileURLWithPath: arg).appendingPathComponent("\(name)-\(tab.id.uuidString.prefix(4)).png"))
+                debugLog("tabpic \(name) \(Int(image.size.width))x\(Int(image.size.height))")
+            }
+        case "coverprobe":
+            // coverprobe <x> <y> [first]: a pointer move at that window point (top left) handed to the page's tracking
+            // areas as AppKit hands them (WebKit's own, and the page's watch for what covers it), then, a moment later,
+            // what the page heard: its address (a test page writes the moves there) and how many of its elements are
+            // hovered. first: the page is made first responder before.
+            let f = arg.split(separator: " ").map(String.init)
+            guard f.count >= 2, let x = Double(f[0]), let y = Double(f[1]), let window = controller.window,
+                  let webView = controller.selectedWebView else { break }
+            if f.contains("first") { window.makeFirstResponder(webView) }
+            let point = NSPoint(x: x, y: window.frame.height - y)
+            guard let event = NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0) else { break }
+            let areas = webView.trackingAreas
+            for area in areas where area.options.contains(.mouseMoved) { (area.owner as? NSResponder)?.mouseMoved(with: event) }
+            let aside = webView.trackingAreas.count
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                webView.evaluateJavaScript("location.hash + ' hovered=' + document.querySelectorAll(':hover').length") { result, _ in
+                    let owners = webView.trackingAreas.map { "\($0.owner.map { String(describing: type(of: $0)) } ?? "nil")[\($0.options.rawValue)]" }
+                    debugLog("coverprobe \(x),\(y): areas \(areas.count)->\(aside) \(owners.joined(separator: " ")) first=\(window.firstResponder === webView) page \(result ?? "nil")")
+                }
+            }
         case "hit":
             let n = arg.split(separator: " ").compactMap { Double($0) }
             if n.count == 2, let window = controller.window, let frameView = window.contentView?.superview {
                 let p = NSPoint(x: n[0], y: window.frame.height - n[1])
                 let hit = frameView.hitTest(frameView.convert(p, from: nil))
-                debugLog("hit at \(n): \(hit.map { String(describing: type(of: $0)) } ?? "nil")")
+                // The view and the ones holding it, up to the window's root.
+                let chain = sequence(first: hit, next: { $0?.superview }).prefix(8).compactMap { $0.map { String(describing: type(of: $0)) } }
+                debugLog("hit at \(n): \(chain.isEmpty ? "nil" : chain.joined(separator: " < "))")
+                // Who hears the page's pointer moves: its tracking areas' owners and options.
+                if let webView = controller.selectedWebView {
+                    let areas = webView.trackingAreas.map { "\($0.owner.map { String(describing: type(of: $0)) } ?? "nil")[\($0.options.rawValue)]" }
+                    debugLog("page tracking areas: \(areas.joined(separator: ", "))")
+                }
             }
         case "flash":
             func walk(_ v: NSView) { if let s = v as? NSScrollView { s.flashScrollers() }; v.subviews.forEach(walk) }
@@ -3689,6 +3814,8 @@ enum DebugBridge {
         RunLoop.main.add(timer, forMode: .common)
     }
     private static var motionTimer: Timer?
+    /// `aichat framelog`'s.
+    private static var chatFrameTimer: Timer?
     private static var switchLogTimer: Timer?
     private static var titleLogTimer: Timer?
 
