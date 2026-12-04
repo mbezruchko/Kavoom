@@ -459,6 +459,25 @@ struct BookmarkFolderTests {
         #expect(SpaceSwipe.axis(x: 4, y: 0) == nil)
     }
 
+    /// A switch cutting into another goes on from the names the top row draws: the one that was coming in leaves
+    /// from as strongly as it showed, and the new one comes in from nothing, or, back to the space being left, from
+    /// what was left of its own name.
+    @Test func aSwitchCutShortGoesOnFromTheNamesDrawn() {
+        let a = UUID(), b = UUID(), c = UUID()
+        // A toward B, then on to C: B's name leaves from where it got to, C's comes in from nothing.
+        let onward = SidebarView.titlesShown(list: (a, 0.4), incoming: (b, 0.6), leaving: b, coming: c)
+        #expect(onward.leaving == 0.6)
+        #expect(onward.coming == 0)
+        // A toward B, then back to A: A's name comes back from what was left of it.
+        let back = SidebarView.titlesShown(list: (a, 0.4), incoming: (b, 0.6), leaving: b, coming: a)
+        #expect(back.leaving == 0.6)
+        #expect(back.coming == 0.4)
+        // The list already on B with nothing over it: B's name leaves whole.
+        let settled = SidebarView.titlesShown(list: (b, 1), incoming: (nil, 0), leaving: b, coming: c)
+        #expect(settled.leaving == 1)
+        #expect(settled.coming == 0)
+    }
+
     /// Decided up and down, the list gets the gesture's start carrying everything held back, so it scrolls as far
     /// as the fingers went.
     @Test func theListIsHandedTheStartWithAllTheMovementHeld() throws {

@@ -2313,6 +2313,36 @@ enum DebugBridge {
             }
             switchLogTimer = timer
             RunLoop.main.add(timer, forMode: .common)
+        case "titlelog":
+            // titlelog <path> [ms]: per frame (default 3000 ms), each name the sidebar's top row draws and how strongly:
+            // through switches cut short never more than two space names, and once they're home the space's own alone.
+            let f = arg.split(separator: " ").map(String.init)
+            guard let path = f.first else { break }
+            let side = controller.sidebar, start = CACurrentMediaTime(), length = (f.count > 1 ? Double(f[1]) : nil) ?? 3000
+            var lines: [String] = []
+            titleLogTimer?.invalidate()
+            let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { _ in
+                MainActor.assumeIsolated {
+                    let ms = (CACurrentMediaTime() - start) * 1000
+                    lines.append(String(format: "%7.1f ", ms) + side.debugTitlesShown)
+                    guard ms >= length else { return }
+                    titleLogTimer?.invalidate()
+                    titleLogTimer = nil
+                    try? lines.joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
+                }
+            }
+            titleLogTimer = timer
+            RunLoop.main.add(timer, forMode: .common)
+        case "spaceburst":
+            // spaceburst <ms> <step>...: switches by each step in turn (1 to the next space, -1 to the one before), ms
+            // apart, as ⌘⌥→ and ⌘⌥← pressed quickly or held do.
+            let f = arg.split(separator: " ").compactMap { Int($0) }
+            guard let gap = f.first, f.count > 1 else { break }
+            for (i, step) in f.dropFirst().enumerated() {
+                DispatchQueue.main.asyncAfter(deadline: .now() + Double(i * gap) / 1000) {
+                    MainActor.assumeIsolated { controller.tabManager.switchSpace(by: step) }
+                }
+            }
         case "motionlog":
             // motionlog <path> [ms]: logs each panel, sheet and scrim's on-screen opacity, scale and offset per frame
             // (default 3000 ms).
@@ -3660,6 +3690,7 @@ enum DebugBridge {
     }
     private static var motionTimer: Timer?
     private static var switchLogTimer: Timer?
+    private static var titleLogTimer: Timer?
 
     @available(macOS 15.4, *)
     static func extensionTest(_ id: String, page: URL, in controller: BrowserWindowController) async {

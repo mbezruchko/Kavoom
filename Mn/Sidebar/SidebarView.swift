@@ -1487,11 +1487,64 @@ final class SidebarView: NSView {
             }
         } else {
             Tokens.Motion.withoutAnimation {
+                // Over any fade still running on them (`passTitle`), so what's set is what's drawn.
+                for view in [header, incomingTitle] { view.layer?.removeAnimation(forKey: "opacity") }
                 header.alphaValue = 1 - share
                 incomingTitle.alphaValue = share
             }
         }
     }
+
+    /// A switch cutting into another, once the list stands for the space in between: the top row goes on from what
+    /// it draws. That space's name, now the list's own, leaves from as strongly as it showed, and the new space's comes
+    /// in over it from as strongly as it showed (not at all, unless it's the space being left): never more than the
+    /// two, and they end on the new space's alone.
+    private func passTitle(from shown: (leaving: CGFloat, coming: CGFloat)) {
+        guard list.headerInTopRow, let new = currentSpaceID, let header = list.headerView as? SpaceHeaderView, header.spaceID != new else { return }
+        showTitle(of: new, share: 1, animated: false)
+        Self.fadeTitle(header, from: shown.leaving, to: 0)
+        Self.fadeTitle(incomingTitle, from: shown.coming, to: 1)
+    }
+
+    /// How strongly the top row draws two spaces' names now, as the list's own name or the one coming in over it:
+    /// `leaving`, the space the switch cut short was bringing in, and `coming`, the one it goes to instead. Nothing
+    /// for a name that isn't there.
+    static func titlesShown(list: (space: UUID?, shown: CGFloat), incoming: (space: UUID?, shown: CGFloat),
+                            leaving: UUID?, coming: UUID?) -> (leaving: CGFloat, coming: CGFloat) {
+        func shown(_ space: UUID?) -> CGFloat {
+            guard let space else { return 0 }
+            if incoming.space == space { return incoming.shown }
+            return list.space == space ? list.shown : 0
+        }
+        return (shown(leaving), shown(coming))
+    }
+
+    /// How strongly a view is drawn this moment, partway through a fade or not; not at all while hidden.
+    private static func shownOpacity(_ view: NSView?) -> CGFloat {
+        guard let view, !view.isHidden else { return 0 }
+        return CGFloat(view.layer?.presentation()?.opacity ?? Float(view.alphaValue))
+    }
+
+    /// From `from` to `to`, already set, over what's left of the way.
+    private static func fadeTitle(_ view: NSView, from: CGFloat, to: CGFloat) {
+        let time = Tokens.Motion.remainingDuration(Tokens.Motion.state, shownOpacity: Float(from), entering: to > from)
+        guard let layer = view.layer, time > 0 else { return }
+        let fade = Tokens.Motion.easeAnimation(keyPath: "opacity", duration: time)
+        fade.fromValue = Float(from)
+        fade.toValue = Float(to)
+        layer.add(fade, forKey: "opacity")
+    }
+
+    #if DEBUG
+    /// Each name the top row draws this moment and how strongly (`titlelog`): the space's, one coming in over it,
+    /// Settings' or History's while they show.
+    var debugTitlesShown: String {
+        subviews.compactMap { $0 as? SpaceHeaderView }.compactMap { view -> String? in
+            let shown = Self.shownOpacity(view)
+            return shown > 0.01 ? view.name + "@" + String(format: "%.2f", shown) : nil
+        }.joined(separator: " ")
+    }
+    #endif
 
     func showTrafficLightsPicture(_ image: NSImage?) {
         trafficLightsPicture.image = image
@@ -2174,7 +2227,12 @@ final class SidebarView: NSView {
         if let pending = handOff {
             // A switch on top of a switch: the space coming in is the one on screen, and it leaves from where it is.
             from = pending.pane.scroll.frame.minX - home + Self.shownSlide(pending.pane.scroll)
+            // Its name too, from as strongly as the top row draws it now (`passTitle`).
+            let header = list.headerView as? SpaceHeaderView
+            let names = Self.titlesShown(list: (header?.spaceID, Self.shownOpacity(header)), incoming: (incomingTitle.spaceID, Self.shownOpacity(incomingTitle)),
+                                         leaving: old, coming: currentSpaceID)
             endHandOff(showing: old)
+            passTitle(from: names)
         }
         mark("endprev")
         swipeGhost?.removeFromSuperview()
@@ -2616,7 +2674,9 @@ final class SidebarView: NSView {
     private var spaceChrome: [NSView] {
         var views: [NSView] = [dotStrip, downloadsButton, settingsButton, newSpaceButton, topSeparator]
         if holdsAddress { views += addressViews }
-        if list.headerInTopRow, let header = list.headerView { views.append(header) }
+        // Mid-switch the space's name is the one coming in over the list's own (`showTitle`): that one gives way to
+        // Settings' title and comes back for it, the list's own staying out of sight.
+        if list.headerInTopRow, let header = list.headerView { views.append(incomingTitle.isHidden ? header : incomingTitle) }
         return views
     }
 
@@ -3236,8 +3296,9 @@ final class SidebarView: NSView {
         didSet {
             if oldValue == nil, currentSpaceID != nil { scheduleNeighbors(after: Self.launchWait) }
             guard let old = oldValue, old != currentSpaceID else { return }
-            // The new space's name at once, whatever the list still shows while it slides in.
-            if let new = currentSpaceID, (list.headerView as? SpaceHeaderView)?.spaceID != new { showTitle(of: new, share: 1, animated: true) }
+            // The new space's name at once, whatever the list still shows while it slides in. Cutting into a switch
+            // still on its way, the switch hands the names on itself, from what's drawn (`passTitle`).
+            if handOff == nil, let new = currentSpaceID, (list.headerView as? SpaceHeaderView)?.spaceID != new { showTitle(of: new, share: 1, animated: true) }
             // Mid-switch the space on screen is the one in the pane coming in.
             if let pending = handOff, pending.pane.space == old {
                 listScroll[old] = pending.pane.scroll.contentView.bounds.origin.y
