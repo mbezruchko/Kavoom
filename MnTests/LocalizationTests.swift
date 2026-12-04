@@ -148,32 +148,63 @@ struct LocalizationTests {
         return bundle.localizedString(forKey: key, value: "⟨missing⟩", table: nil)
     }
 
-    /// Every string, and every plural form, has its Chinese, and none is empty.
-    @Test func everyStringHasChinese() throws {
+    // MARK: Every language
+
+    /// The languages Mn speaks besides English, each in full.
+    nonisolated static let languages = ["de", "es", "fr", "pt-BR", "ru", "uk", "zh-Hans"]
+
+    /// The plural forms each language counts with (CLDR's categories for whole numbers and large round ones).
+    nonisolated static let pluralForms: [String: Set<String>] = [
+        "de": ["one", "other"], "es": ["one", "many", "other"], "fr": ["one", "many", "other"], "pt-BR": ["one", "many", "other"],
+        "ru": ["one", "few", "many", "other"], "uk": ["one", "few", "many", "other"], "zh-Hans": ["other"],
+    ]
+
+    /// The built app's words in `language`, as String(localized:) finds them when Mn runs in it.
+    private static func translated(_ key: String, _ language: String) -> String {
+        let bundle = Bundle(path: Bundle.main.path(forResource: language, ofType: "lproj") ?? "") ?? .main
+        return bundle.localizedString(forKey: key, value: "⟨missing⟩", table: nil)
+    }
+
+    /// Every string, and every plural form, has its translation, and none is empty; the app ships the language.
+    @Test(arguments: languages) func everyStringIsTranslated(_ language: String) throws {
         var missing: [String] = []
         for (key, entry) in try Self.catalog() {
-            let forms = Self.forms(entry, "zh-Hans")
-            let state = ((((entry as? [String: Any])?["localizations"] as? [String: Any])?["zh-Hans"] as? [String: Any])?["stringUnit"] as? [String: Any])?["state"] as? String
+            let forms = Self.forms(entry, language)
+            let state = ((((entry as? [String: Any])?["localizations"] as? [String: Any])?[language] as? [String: Any])?["stringUnit"] as? [String: Any])?["state"] as? String
             if forms.isEmpty || forms.contains(where: { $0.trimmingCharacters(in: .whitespaces).isEmpty }) || (state != nil && state != "translated") {
                 missing.append(key)
             }
         }
-        #expect(missing.isEmpty, "No Chinese for: \(missing.sorted().prefix(20))")
-        #expect(Bundle.main.localizations.contains("zh-Hans"))
+        #expect(missing.isEmpty, "No \(language) for: \(missing.sorted().prefix(20))")
+        #expect(Bundle.main.localizations.contains(language))
     }
 
-    /// Each Chinese string takes the same arguments as its English, of the same types, so a translation that
-    /// reorders them can't read the wrong one or crash.
-    @Test func chineseKeepsTheFormatSpecifiers() throws {
+    /// Each translation takes the same arguments as its English, of the same types, so one that reorders them can't
+    /// read the wrong one or crash.
+    @Test(arguments: languages) func translationsKeepTheFormatSpecifiers(_ language: String) throws {
         var wrong: [String] = []
         for (key, entry) in try Self.catalog() {
-            let english = Self.forms(entry, "en")
-            let chinese = Self.forms(entry, "zh-Hans")
-            guard let zh = chinese.first else { continue }
-            let en = english.first ?? key
-            if Self.arguments(en, entry, "en") != Self.arguments(zh, entry, "zh-Hans") { wrong.append("\(key) → \(zh)") }
+            guard let translation = Self.forms(entry, language).first else { continue }
+            let en = Self.forms(entry, "en").first ?? key
+            if Self.arguments(en, entry, "en") != Self.arguments(translation, entry, language) { wrong.append("\(key) → \(translation)") }
         }
-        #expect(wrong.isEmpty, "Arguments differ:\n\(wrong.joined(separator: "\n"))")
+        #expect(wrong.isEmpty, "Arguments differ in \(language):\n\(wrong.joined(separator: "\n"))")
+    }
+
+    /// A counted string gives every form its language counts with: "1 вкладка", "3 вкладки", "5 вкладок" in Russian.
+    @Test(arguments: languages) func countsHaveEveryForm(_ language: String) throws {
+        let wanted = try #require(Self.pluralForms[language])
+        var off: [String] = []
+        for (key, entry) in try Self.catalog() {
+            guard let unit = ((entry as? [String: Any])?["localizations"] as? [String: Any])?[language] as? [String: Any] else { continue }
+            var sets: [[String: Any]] = []
+            if let plural = (unit["variations"] as? [String: Any])?["plural"] as? [String: Any] { sets.append(plural) }
+            for case let sub as [String: Any] in (unit["substitutions"] as? [String: Any])?.values.map({ $0 }) ?? [] {
+                if let plural = (sub["variations"] as? [String: Any])?["plural"] as? [String: Any] { sets.append(plural) }
+            }
+            for set in sets where Set(set.keys) != wanted { off.append("\(key): \(set.keys.sorted())") }
+        }
+        #expect(off.isEmpty, "\(language) wants \(wanted.sorted()):\n\(off.joined(separator: "\n"))")
     }
 
     /// The glossary's words, everywhere: one English term is one Chinese term, and the words Mn decided
@@ -211,6 +242,29 @@ struct LocalizationTests {
         #expect(count("Close %lld Tabs", 2) == "关闭 2 个标签页")
         #expect(String.localizedStringWithFormat(Self.chinese("Updated %lld passwords from %@."), 5, "Chrome") == "已从 Chrome 更新 5 个密码。")
         #expect(String(format: Self.chinese("%@ (%@)"), "重新载入", "⌘R") == "重新载入（⌘R）")
+    }
+
+    /// The built app speaks every language, counts included, each counted as it is said there: Russian and Ukrainian
+    /// one way for 1 and 21, another for 3, another for 5; French and Portuguese one way for 0 and 1.
+    @Test func everyLanguageReachesTheApp() {
+        let newTab = ["de": "Neuer Tab", "es": "Nueva pestaña", "fr": "Nouvel onglet", "pt-BR": "Nova Aba", "ru": "Новая вкладка", "uk": "Нова вкладка"]
+        for (language, words) in newTab { #expect(Self.translated("New Tab", language) == words, "\(language)") }
+        func count(_ language: String, _ n: Int) -> String {
+            String(format: Self.translated("%lld tabs", language), locale: Locale(identifier: language), n)
+        }
+        #expect([1, 3, 5, 21].map { count("ru", $0) } == ["1 вкладка", "3 вкладки", "5 вкладок", "21 вкладка"])
+        #expect([1, 3, 5, 21].map { count("uk", $0) } == ["1 вкладка", "3 вкладки", "5 вкладок", "21 вкладка"])
+        #expect([0, 1, 2].map { count("fr", $0) } == ["0 onglet", "1 onglet", "2 onglets"])
+        #expect([1, 2].map { count("de", $0) } == ["1 Tab", "2 Tabs"])
+        #expect([1, 2].map { count("es", $0) } == ["1 pestaña", "2 pestañas"])
+        #expect([1, 2].map { count("pt-BR", $0) } == ["1 aba", "2 abas"])
+    }
+
+    /// Settings › General › Language lists every language once, each named as its speakers write it, in the order
+    /// the menu keeps: English, the others in Latin letters, Chinese, then Cyrillic.
+    @MainActor @Test func theLanguageMenuNamesEachLanguageInItself() {
+        #expect(AppLanguage.choices.dropFirst().map(\.title) == ["English", "Deutsch", "Español", "Français", "Português", "简体中文", "Русский", "Українська"])
+        #expect(AppLanguage.choices.first?.code == nil)
     }
 
     /// A catalog entry's strings in one language: its single string, or each plural form and substitution.

@@ -559,9 +559,12 @@ struct ExtensionCompatibilityTests {
             let sentinel = "⟨no catalog text⟩"
             if CompatibilityText.text(for: key, fallback: sentinel) == sentinel { unwritten.append(key) }
             let localizations = (catalog[key] as? [String: Any])?["localizations"] as? [String: Any]
-            let chinese = (((localizations?["zh-Hans"] as? [String: Any])?["stringUnit"]
-                as? [String: Any])?["value"] as? String)
-            if chinese?.isEmpty != false { noChinese.append(key) }
+            // Every language Mn speaks, not only Chinese.
+            for language in LocalizationTests.languages {
+                let translated = (((localizations?[language] as? [String: Any])?["stringUnit"]
+                    as? [String: Any])?["value"] as? String)
+                if translated?.isEmpty != false { noChinese.append("\(key) (\(language))") }
+            }
             let english = (((localizations?["en"] as? [String: Any])?["stringUnit"]
                 as? [String: Any])?["value"] as? String)
             if let english, !english.isEmpty {
@@ -572,7 +575,7 @@ struct ExtensionCompatibilityTests {
         }
         #expect(!keys.isEmpty)
         #expect(unwritten.isEmpty, "No CompatibilityText case for: \(unwritten)")
-        #expect(noChinese.isEmpty, "No zh-Hans value for: \(noChinese)")
+        #expect(noChinese.isEmpty, "Not translated: \(noChinese)")
         #expect(noEnglish.isEmpty, "No en value for: \(noEnglish)")
         #expect(wrongEnglish.isEmpty, "Wording changed for: \(wrongEnglish)")
     }

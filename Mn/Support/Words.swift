@@ -40,6 +40,21 @@ enum Words {
     /// Full-width sentence-ending marks in Chinese and Japanese.
     private static let fullWidthStops: Set<Character> = ["。", "！", "？", "；", "：", "」", "』", "）", "．"]
 
+    /// A count in each form the language gives it, for a page's script to pick from with the same rules
+    /// (`Intl.PluralRules`): "1 page", "2 pages" in English; "1 страница", "2 страницы", "5 страниц" in Russian. Each
+    /// form comes with a number of its own (1, 2, 5, 21, a million, and one no translation holds), the count in its
+    /// text written {n}.
+    static func countedForms(_ text: (Int) -> String) -> [[String: Any]] {
+        [1, 2, 5, 21, 1_000_000, 1_000_000_007].map { n in
+            // As written in the sentence, with the language's digit grouping ("1,000,000"), or plain where it has none.
+            ["n": n, "text": text(n).replacingOccurrences(of: String.localizedStringWithFormat("%lld", n), with: "{n}")
+                .replacingOccurrences(of: String(n), with: "{n}")]
+        }
+    }
+
+    /// The language Mn shows, for a page's script to count in (`countedForms`).
+    nonisolated static var language: String { Bundle.main.preferredLocalizations.first ?? "en" }
+
     /// "Chrome, Arc and Safari": a list joined the way this language joins one ("Chrome、Arc 和 Safari").
     static func list(_ items: [String]) -> String {
         let formatter = ListFormatter()

@@ -44,10 +44,13 @@
   };
   const isTree = (value) => value !== null && typeof value === 'object' && !(value instanceof Exact);
   const size = (value) => Array.isArray(value) ? value.length : Object.keys(value).length;
+  // A count in the form the language gives n: each form comes with a number of its own (`Words.countedForms`).
+  const plural = new Intl.PluralRules(config.words.language);
   const sizeText = (value) => {
-    const n = size(value), words = config.words;
-    const [one, many] = Array.isArray(value) ? [words.oneItem, words.items] : [words.oneKey, words.keys];
-    return n === 1 ? one : many.replace('{count}', n.toLocaleString());
+    const n = size(value);
+    const forms = Array.isArray(value) ? config.words.items : config.words.keys;
+    const form = forms.find((f) => plural.select(f.n) === plural.select(n)) || forms[forms.length - 1];
+    return form.text.replace('{n}', n.toLocaleString());
   };
   const link = /^https?:\/\/[^\s"]+$/i;
 

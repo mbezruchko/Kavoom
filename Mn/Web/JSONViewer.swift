@@ -26,14 +26,14 @@ enum JSONViewer {
         let words = [
             "raw": String(localized: "Raw", comment: "A choice over JSON opened on its own: show the text as it came."),
             "parsed": String(localized: "Parsed", comment: "A choice over JSON opened on its own: show it as a tree you can fold."),
-            "oneItem": String(localized: "json.items.one", defaultValue: "1 item", comment: "A folded list in JSON opened on its own: how many items are in it."),
-            "items": String(localized: "json.items", defaultValue: "{count} items",
-                            comment: "A folded list in JSON opened on its own: how many items are in it. {count} is the number; keep it as it is."),
-            "oneKey": String(localized: "json.keys.one", defaultValue: "1 key", comment: "A folded object in JSON opened on its own: how many keys are in it."),
-            "keys": String(localized: "json.keys", defaultValue: "{count} keys",
-                           comment: "A folded object in JSON opened on its own: how many keys are in it. {count} is the number; keep it as it is."),
+            "language": Words.language,
+        ] as [String: Any]
+        let counts: [String: Any] = [
+            // In every form the language has (`Words.countedForms`): the script counts each list and object it folds.
+            "items": Words.countedForms { n in String(localized: "\(n) items", comment: "A folded list in JSON opened on its own: how many items are in it.") },
+            "keys": Words.countedForms { n in String(localized: "\(n) keys", comment: "A folded object in JSON opened on its own: how many keys are in it.") },
         ]
-        let object: [String: Any] = ["style": style, "words": words, "limit": limit, "unfolded": unfolded]
+        let object: [String: Any] = ["style": style, "words": words.merging(counts) { a, _ in a }, "limit": limit, "unfolded": unfolded]
         guard let data = try? JSONSerialization.data(withJSONObject: object), let json = String(data: data, encoding: .utf8) else { return "{}" }
         return json
     }

@@ -5006,11 +5006,15 @@ enum AppLanguage {
         let title: String
     }
 
-    /// Mn's languages, English first, each once: a release build lists each twice, from its Info.plist and from
-    /// its .lproj folders.
+    /// Mn's languages in the menu's order (`order`), each once: a release build lists each twice, from its Info.plist
+    /// and from its .lproj folders.
     private static var languages: [String] {
-        Set(Bundle.main.localizations.filter { $0 != "Base" }).sorted { $0 == "en" ? true : $1 == "en" ? false : $0 < $1 }
+        let have = Set(Bundle.main.localizations.filter { $0 != "Base" })
+        return order.filter(have.contains) + have.subtracting(order).sorted()
     }
+
+    /// English first, then the other languages in Latin letters, Chinese, and those in Cyrillic.
+    static let order = ["en", "de", "es", "fr", "pt-BR", "zh-Hans", "ru", "uk"]
 
     static var choices: [Choice] {
         [Choice(code: nil, title: String(localized: "System (\(systemName))", comment: "First choice of the Language menu in Settings › General. The placeholder is the language the Mac would pick, named in itself."))]
@@ -5021,7 +5025,13 @@ enum AppLanguage {
     static func ownName(_ code: String) -> String {
         switch code {
         case "en": "English"
+        case "de": "Deutsch"
+        case "es": "Español"
+        case "fr": "Français"
+        case "pt-BR": "Português"
         case "zh-Hans": "简体中文"
+        case "ru": "Русский"
+        case "uk": "Українська"
         default: Locale(identifier: code).localizedString(forIdentifier: code) ?? code
         }
     }

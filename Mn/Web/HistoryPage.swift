@@ -325,24 +325,18 @@ enum HistoryPage {
     }
 
     /// What the page's script says, in Mn's language: {n}, {from}, {to} and {query} stand for what it fills in.
-    /// Counts come as the singular and the rest, since the script counts again as pages are removed.
+    /// Counts come in every form the language has (`Words.countedForms`), since the script counts again as pages are
+    /// removed.
     private static var words: String {
-        // A number no translation holds, to find where the count goes.
-        let many = 1_000_000_007
-        // As written in the sentence, with the language's digit grouping ("1,000,000,007"), or plain where it has none.
-        func counted(_ text: (Int) -> String) -> String {
-            text(many).replacingOccurrences(of: String.localizedStringWithFormat("%lld", many), with: "{n}")
-                .replacingOccurrences(of: String(many), with: "{n}")
-        }
         func pages(_ n: Int) -> String { String(localized: "\(n) pages", comment: "Count of pages in a session, or under a site, on the History page.") }
-        let words: [String: String] = [
+        let words: [String: Any] = [
             // The locale the page writes times in, like "en-US" ("2:10 PM") or "zh-Hans" ("14:10").
             "locale": Words.dates.identifier(.bcp47),
             "span": String(localized: "\("{from}") to \("{to}")", comment: "The time a session or a site's pages span on the History page, like “2:10 to 4:45 PM”."),
-            "page": pages(1).replacingOccurrences(of: "1", with: "{n}"),
-            "pages": counted(pages),
-            "removePages": counted { n in String(localized: "Remove \(n) Pages from History", comment: "Tooltip of the × on a site's group of pages on the History page. Always two or more.") },
-            "showMore": counted { n in String(localized: "Show \(n) More", comment: "Button under a site's first hundred pages on the History page.") },
+            "language": Words.language,
+            "pages": Words.countedForms(pages),
+            "removePages": Words.countedForms { n in String(localized: "Remove \(n) Pages from History", comment: "Tooltip of the × on a site's group of pages on the History page. Always two or more.") },
+            "showMore": Words.countedForms { n in String(localized: "Show \(n) More", comment: "Button under a site's first hundred pages on the History page.") },
             "removePage": String(localized: "Remove from History", comment: "Tooltip of the × on a page on the History page."),
             "removeSession": String(localized: "Remove Session from History", comment: "Tooltip of the × on a session's heading on the History page."),
             "noMatch": String(localized: "Nothing in your history matches “\("{query}")”.", comment: "On the History page when a search finds nothing. The placeholder is what was typed."),
@@ -462,7 +456,10 @@ const ask = (body) => window.webkit.messageHandlers.mnHistory.postMessage(body);
 // Mn's words, in its language; fill() puts in what {n}, {from}, {to} or {query} stand for.
 const words = %WORDS%;
 const fill = (text, values) => text.replace(/\{(\w+)\}/g, (m, k) => (k in values ? String(values[k]) : m));
-const pages = (n) => fill(n === 1 ? words.page : words.pages, { n });
+// A count in the form the language gives n: each form comes with a number of its own (`Words.countedForms`).
+const plural = new Intl.PluralRules(words.language);
+const counted = (forms, n) => fill((forms.find((form) => plural.select(form.n) === plural.select(n)) || forms[forms.length - 1]).text, { n });
+const pages = (n) => counted(words.pages, n);
 const list = document.getElementById('list');
 // Shown in the window over the pages (`HistoryView`), its days in the sidebar, rather than in a tab of its own.
 const inWindow = new URLSearchParams(location.search).has('window');
@@ -529,7 +526,7 @@ function clusterElement(cluster, session) {
   const count = cluster.items.length;
   head.append(chevron, icon(cluster.items[0].url), el('span', 'title', cluster.host), el('span', 'where', pages(count)),
               el('time', null, span(cluster.items)),
-              removeButton(fill(words.removePages, { n: count }), () => forget(cluster.items.map((i) => i.url), session)));
+              removeButton(counted(words.removePages, count), () => forget(cluster.items.map((i) => i.url), session)));
   removableByKey(head, () => forget(cluster.items.map((i) => i.url), session));
   head.onclick = () => {
     // Opened or closed from the keyboard, the new heading keeps the focus, so the arrows carry on from it.
@@ -546,7 +543,7 @@ function clusterElement(cluster, session) {
     const shown = cluster.shown || batch;
     cluster.items.slice(0, shown).forEach((i) => pages.append(page(i, session)));
     if (count > shown) {
-      const more = el('button', 'more', fill(words.showMore, { n: Math.min(batch, count - shown) }));
+      const more = el('button', 'more', counted(words.showMore, Math.min(batch, count - shown)));
       more.onclick = () => { cluster.shown = shown + batch; box.replaceWith(clusterElement(cluster, session)); };
       pages.append(more);
     }

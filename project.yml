@@ -103,7 +103,7 @@ targets:
         # The languages Mn speaks, so macOS offers them in Language & Region and the frameworks' own words
         # (Sparkle's update windows) follow. A language joins only once its catalogs are fully translated; xcodegen
         # adds it to the project's known regions from the catalogs themselves.
-        CFBundleLocalizations: [en, zh-Hans]
+        CFBundleLocalizations: [en, de, es, fr, pt-BR, ru, uk, zh-Hans]
         CFBundleDisplayName: $(APP_DISPLAY_NAME)
         CFBundleIconName: AppIcon
         CFBundleIconFile: AppIcon
