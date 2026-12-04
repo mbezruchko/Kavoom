@@ -10,6 +10,18 @@ struct TopBarTests {
     let bar = TopBarView.height
     let inset = Tokens.Metric.frameInset
 
+    /// Settings › Appearance › Address bar above the page: on for anyone who never set it, off once turned off.
+    @Test func theAddressIsAboveThePageUntilTurnedOff() throws {
+        let suite = "TopBarTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        #expect(BrowserRootView.addressAbovePage(in: defaults))
+        defaults.set(false, forKey: "addressAbovePage")
+        #expect(!BrowserRootView.addressAbovePage(in: defaults))
+        defaults.set(true, forKey: "addressAbovePage")
+        #expect(BrowserRootView.addressAbovePage(in: defaults))
+    }
+
     @Test func barSitsOnTheTrafficLightsLine() {
         #expect(bar / 2 == Tokens.Sidebar.lightsCenter)
         let frames = TopBarView.frames(width: 1000, buttons: 3, trafficLightsWidth: 0, trailingInset: 6)

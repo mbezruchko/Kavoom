@@ -1078,15 +1078,20 @@ final class BrowserRootView: SpaceFrameView {
     static let borderlessChanged = Notification.Name("BorderlessPageChanged")
 
     /// Back, forward, reload and the address in a bar above the page instead of at the top of the sidebar, as in Arc.
-    /// Off unless turned on in Settings.
+    /// On unless turned off in Settings.
     static var addressAbovePage: Bool {
-        get { UserDefaults.standard.bool(forKey: "addressAbovePage") }
+        get { addressAbovePage(in: .standard) }
         set {
             UserDefaults.standard.set(newValue, forKey: "addressAbovePage")
             NotificationCenter.default.post(name: addressPlaceChanged, object: nil)
         }
     }
     static let addressPlaceChanged = Notification.Name("AddressPlaceChanged")
+
+    /// The setting from `defaults`: on until turned off.
+    nonisolated static func addressAbovePage(in defaults: UserDefaults) -> Bool {
+        defaults.object(forKey: "addressAbovePage") as? Bool ?? true
+    }
 
     /// The sidebar along the window's right edge instead of its left (#166), as Arc's Sidebar on the Right. Off unless
     /// turned on in Settings › Appearance or the View menu.
