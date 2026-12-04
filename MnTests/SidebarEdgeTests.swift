@@ -382,3 +382,33 @@ struct SidebarEdgeEventTests {
         }
     }
 }
+
+/// A swipe with the pointer pushed against the window's edge beside the sidebar (where it takes that edge to resize the
+/// window) switches spaces as one over the sidebar itself does.
+struct SidebarScrollStripTests {
+    let window = NSRect(x: 0, y: 0, width: 1280, height: 800)
+
+    @Test func theStripBesideTheSidebarAndJustPastTheEdgeCountAsTheSidebar() {
+        for onRight in [false, true] {
+            for (visible, revealed) in [(true, false), (false, true)] {
+                let sidebar = BrowserRootView.sidebarFrame(in: window, width: 272, visible: visible, revealed: revealed, onRight: onRight)
+                // Points measured in from the sidebar's edge of the window (negative: out past it).
+                func at(_ x: CGFloat) -> NSPoint { NSPoint(x: onRight ? window.maxX - x : x, y: 400) }
+                func taken(_ x: CGFloat) -> Bool {
+                    BrowserWindowController.sidebarScrollPoint(at(x), sidebar: sidebar, bounds: window, onRight: onRight) != nil
+                }
+                for x: CGFloat in [-8, -3, 0, 1, 3, 4, 100, 270] { #expect(taken(x), "x \(x) onRight \(onRight) docked \(visible)") }
+                for x: CGFloat in [-20, 300, 600] { #expect(!taken(x), "x \(x) onRight \(onRight) docked \(visible)") }
+                // From the strip, the sidebar's own edge beside it.
+                let landed = BrowserWindowController.sidebarScrollPoint(at(0), sidebar: sidebar, bounds: window, onRight: onRight)
+                #expect(landed.map { sidebar.contains($0) } == true)
+            }
+        }
+    }
+
+    @Test func aboveOrBelowTheSidebarIsNotIt() {
+        let sidebar = BrowserRootView.sidebarFrame(in: window, width: 272, visible: false, revealed: true, onRight: false)
+        #expect(BrowserWindowController.sidebarScrollPoint(NSPoint(x: 1, y: 1), sidebar: sidebar, bounds: window, onRight: false) == nil)
+        #expect(BrowserWindowController.sidebarScrollPoint(NSPoint(x: 1, y: 799), sidebar: sidebar, bounds: window, onRight: false) == nil)
+    }
+}

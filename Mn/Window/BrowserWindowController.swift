@@ -2981,14 +2981,39 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         return peek.show(url: url, configuration: configuration, opener: tabManager.selectedTab, by: sender)
     }
 
-    private func sidebarContains(_ event: NSEvent) -> Bool {
+    private func sidebarContains(_ event: NSEvent) -> Bool { sidebarTakesScroll(at: event.locationInWindow) }
+
+    /// Whether a scroll at this point (in the window's terms) is over the sidebar, to swipe between spaces
+    /// (`sidebarScrollPoint`).
+    func sidebarTakesScroll(at windowPoint: NSPoint) -> Bool {
         let container = root.sidebarContainer
         guard root.sidebarVisible || root.isSidebarFloatingVisible,
-              container.bounds.contains(container.convert(event.locationInWindow, from: nil)) else { return false }
+              let point = Self.sidebarScrollPoint(root.convert(windowPoint, from: nil), sidebar: container.frame, bounds: root.bounds,
+                                                  onRight: root.sidebarOnRight) else { return false }
         // Only where the sidebar is what's under the pointer: a panel over it (Site Controls, a menu) keeps its own
         // scrolls, which would otherwise switch spaces behind it (#216).
-        return Self.isInSidebar(root.hitTest(root.superview.map { $0.convert(event.locationInWindow, from: nil) } ?? event.locationInWindow), container)
+        let inWindow = root.convert(point, to: nil)
+        return Self.isInSidebar(root.hitTest(root.superview.map { $0.convert(inWindow, from: nil) } ?? inWindow), container)
     }
+
+    /// Where a scroll at `point` is over the sidebar, all in the window's terms: the point itself, or, from the strip
+    /// between the sidebar and the window's edge beside it and a little past that edge, the sidebar's own edge there.
+    /// The pointer pushed against the window's edge (where it takes that edge to resize the window, and where the
+    /// hidden sidebar comes out from, a few points in from it) swipes between spaces as it does further in. Nil:
+    /// not over the sidebar.
+    nonisolated static func sidebarScrollPoint(_ point: NSPoint, sidebar: NSRect, bounds: NSRect, onRight: Bool) -> NSPoint? {
+        var point = point
+        if onRight {
+            if point.x >= sidebar.maxX, point.x <= bounds.maxX + edgeReach { point.x = sidebar.maxX - 1 }
+        } else if point.x < sidebar.minX, point.x >= bounds.minX - edgeReach {
+            point.x = sidebar.minX + 1
+        }
+        return sidebar.contains(point) ? point : nil
+    }
+
+    /// How far past the window's edge a scroll still counts as over the sidebar beside it: the band outside the
+    /// window where the pointer takes its edge.
+    nonisolated static let edgeReach: CGFloat = 8
 
     /// Whether the view a point hits is the sidebar's, not something floating over it.
     static func isInSidebar(_ hit: NSView?, _ container: NSView) -> Bool {
