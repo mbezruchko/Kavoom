@@ -304,9 +304,9 @@ SOFTWARE.
 
 ### EasyList, EasyPrivacy and the regional lists
 
-Built-in ad and tracker blocking. `Mn/Resources/Blocklists/blocklist-ads.json.lzfse` and
-`blocklist-privacy.json.lzfse` are made from these lists; `blocklist.info.json` records the versions they were made
-from.
+Built-in ad and tracker blocking. `Mn/Resources/Blocklists/blocklist-ads.json.lzfse`,
+`blocklist-ads-frames.json.lzfse`, `blocklist-privacy.json.lzfse` and `blocklist-privacy-frames.json.lzfse` are made
+from these lists; `blocklist.info.json` records the versions they were made from.
 
 - [EasyList](https://easylist.to/easylist/easylist.txt) and [EasyPrivacy](https://easylist.to/easylist/easyprivacy.txt)
   by The EasyList authors ([easylist.to](https://easylist.to)), and the regional lists published with them:
@@ -331,11 +331,13 @@ from.
   [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 
 Changes made: `scripts/update_blocklists.sh` downloads the lists, joins them into two groups (EasyList with the
-regional lists; EasyPrivacy with RU AdList: Counters), converts the filters to WebKit content-blocker rules, and
-compresses the results with LZFSE. Each converted WebKit content-blocker JSON is an adaptation of the lists in it,
-licensed not under Mn's license but under CC BY-SA: `blocklist-ads.json.lzfse` under
-[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (as CC BY-SA 3.0 allows for an adaptation, and as
-the Czech and Slovak list requires), `blocklist-privacy.json.lzfse` under CC BY-SA 3.0. Mn credits the lists in
+regional lists; EasyPrivacy with RU AdList: Counters), converts the filters to WebKit content-blocker rules, moves
+the frame documents that filters naming no site stop into a list of their own per group
+(`scripts/split_page_rules.py`), and compresses the results with LZFSE. Each converted WebKit content-blocker JSON is
+an adaptation of the lists in it, licensed not under Mn's license but under CC BY-SA: `blocklist-ads.json.lzfse` and
+`blocklist-ads-frames.json.lzfse` under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (as CC BY-SA
+3.0 allows for an adaptation, and as the Czech and Slovak list requires), `blocklist-privacy.json.lzfse` and
+`blocklist-privacy-frames.json.lzfse` under CC BY-SA 3.0. Mn credits the lists in
 Settings and in About Mn › Acknowledgments.
 
 ### Ghostery adblocker

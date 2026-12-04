@@ -7,11 +7,14 @@
 # converted rules ship in the app are here (CC BY-SA or CC BY, see THIRD_PARTY_NOTICES.md); lists under the GPL alone
 # are downloaded by the app instead (Mn/Web/AdFilters.swift).
 #
-# They become two rule lists, each under WebKit's limit, compressed, in Mn/Resources/Blocklists:
+# They become two groups of rules, each under WebKit's limit, compressed, in Mn/Resources/Blocklists:
 #   ads      EasyList and the regional lists. Together, because a regional list is a supplement to EasyList: its
 #            exceptions undo what EasyList blocks wrongly on its sites, and in WebKit an exception reaches only the
 #            rules of its own rule list.
 #   privacy  EasyPrivacy and RU AdList: Counters, the trackers.
+# Each comes with a -frames list: what its filters that name no site stop of the documents in frames, kept apart so
+# that those filters never stop a page itself, as they don't in the blockers the lists are written for
+# (scripts/split_page_rules.py).
 # Run it before a release, and before installing a build; commit what it writes.
 #
 #   scripts/update_blocklists.sh
@@ -89,13 +92,17 @@ convert() {
   done
   cat $parts > $work/$name.txt
   $converter convert -s $safari_version --input-path $work/$name.txt \
-    --safari-rules-json-path $work/$name.json --advanced-blocking-rules-path $work/$name-advanced.txt >/dev/null
-  local count=$(python3 -I -c "import json,sys; print(len(json.load(open(sys.argv[1]))))" $work/$name.json)
-  if (( count > max_rules )); then
-    echo "The $name lists make $count rules, more than WebKit's $max_rules. Split them before shipping." >&2
-    exit 1
-  fi
-  counts[$name]=$count
+    --safari-rules-json-path $work/$name-converted.json --advanced-blocking-rules-path $work/$name-advanced.txt >/dev/null
+  python3 -I $repo/scripts/split_page_rules.py $work/$name-converted.json $work/$name.json $work/$name-frames.json
+  local list count
+  for list in $name $name-frames; do
+    count=$(python3 -I -c "import json,sys; print(len(json.load(open(sys.argv[1]))))" $work/$list.json)
+    if (( count > max_rules )); then
+      echo "The $list list has $count rules, more than WebKit's $max_rules. Split it before shipping." >&2
+      exit 1
+    fi
+    counts[$list]=$count
+  done
 }
 
 echo "Downloading and converting the ad lists…"
@@ -103,9 +110,12 @@ convert ads $ads
 echo "Downloading and converting the privacy lists…"
 convert privacy $privacy
 
+lists=(ads ads-frames privacy privacy-frames)
+rules=()
+for name in $lists; do rules+=("\"$name\": ${counts[$name]}"); done
 mkdir -p $out
 rm -f $out/blocklist.json.lzfse
-for name in ads privacy; do
+for name in $lists; do
   compression_tool -encode -a lzfse -i $work/$name.json -o $out/blocklist-$name.json.lzfse
 done
 {
@@ -113,11 +123,13 @@ done
   print "  \"lists\": {"
   print -r -- ${(pj:,\n:)versions}
   print "  },"
-  print "  \"rules\": { \"ads\": ${counts[ads]}, \"privacy\": ${counts[privacy]} },"
+  print -r -- "  \"rules\": { ${(j:, :)rules} },"
   print "  \"safari\": \"$safari_version\","
-  print "  \"converter\": \"SafariConverterLib $converter_version\""
+  print "  \"converter\": \"SafariConverterLib $converter_version\","
+  # The app compiles the lists again when this file changes, so a change to how they're split changes it too.
+  print "  \"split\": \"$(shasum -a 256 $repo/scripts/split_page_rules.py | cut -c1-16)\""
   print "}"
 } > $out/blocklist.info.json
-for name in ads privacy; do
+for name in $lists; do
   echo "Wrote ${counts[$name]} $name rules ($(du -h $out/blocklist-$name.json.lzfse | cut -f1) compressed) to ${out#$repo/}"
 done

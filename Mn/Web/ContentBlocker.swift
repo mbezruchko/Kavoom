@@ -3,12 +3,14 @@ import WebKit
 /// Built-in ad and tracker blocking: EasyList and EasyPrivacy, with the regional lists that supplement them (RU AdList,
 /// EasyList China, Germany, Liste FR and more), converted to WebKit's own content-blocker rules when the app is built
 /// (scripts/update_blocklists.sh) and matched natively as pages load, with no extension and no JavaScript per request.
-/// They're two rule lists, ads and privacy, each under WebKit's limit on one. What those rules can't reach (YouTube's
-/// ads, mostly) the community lists' site filters do (AdFilters.swift), which update on their own. On by default; can
-/// be turned off for everything, or allowed on a site.
+/// They're two rule lists, ads and privacy, each under WebKit's limit on one, and each with a -frames list beside it:
+/// what its filters that name no site stop of the documents in frames, kept apart so those filters never stop a page
+/// itself (scripts/split_page_rules.py). What those rules can't reach (YouTube's ads, mostly) the community lists' site
+/// filters do (AdFilters.swift), which update on their own. On by default; can be turned off for everything, or allowed
+/// on a site.
 enum ContentBlocker {
     /// The bundled rule lists, by name, in this order.
-    static let bundled = ["ads", "privacy"]
+    static let bundled = ["ads", "ads-frames", "privacy", "privacy-frames"]
     /// The bundled lists compiled so far (once per list version), in `bundled`'s order.
     private(set) static var ruleLists: [WKContentRuleList] = []
     /// The same, by name, and the identifiers this version compiles them under.
