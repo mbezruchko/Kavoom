@@ -1,9 +1,10 @@
 import AppKit
 
-/// Phosphor's duotone icons (phosphoricons.com, MIT), for spaces, folders and pages: a line drawing over a soft fill of
-/// itself. Kept as "ph.<name>" where an icon is chosen. Drawn as templates, they take the ink around them as a symbol
-/// does, the fill at a fifth of it. All of them come in one file (`phosphor-duotone.json`, made from the
-/// @phosphor-icons/core package): each icon's name, the words to find it by, and its drawing.
+/// Phosphor's icons (phosphoricons.com, MIT) in their regular weight, for spaces, folders and pages: a clean line
+/// drawing, as an SF Symbol is. Kept as "ph.<name>" where an icon is chosen (a name is the same in every weight).
+/// Drawn as templates, they take the ink around them as a symbol does. All of them come in one file
+/// (`phosphor-regular.json`, made from the @phosphor-icons/core package): each icon's name, the words to find it by,
+/// and its drawing.
 enum PhosphorIcons {
     nonisolated static let prefix = "ph."
 
@@ -17,7 +18,7 @@ enum PhosphorIcons {
 
     /// Every icon, in Phosphor's order, read the first time one is asked for.
     static let all: [Icon] = {
-        guard let url = Bundle.main.url(forResource: "phosphor-duotone", withExtension: "json"),
+        guard let url = Bundle.main.url(forResource: "phosphor-regular", withExtension: "json"),
               let data = try? Data(contentsOf: url),
               let file = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let icons = file["icons"] as? [[String: Any]] else { return [] }

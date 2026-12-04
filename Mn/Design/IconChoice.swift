@@ -4,7 +4,7 @@ import AppKit
 /// also use an image file (`PageImageIcon`).
 enum IconChoice {
     /// Enough to tell work, study, money, making things and the rest apart at a glance, and more of each below them:
-    /// Phosphor's duotone icons (`PhosphorIcons`), the rest found by name in the field under them.
+    /// Phosphor's icons in their regular weight (`PhosphorIcons`), the rest found by name in the field under them.
     static let icons: [String] = [
         "star", "heart", "lightning", "fire", "leaf", "moon", "sun", "sparkle",
         "house", "briefcase", "buildings", "graduation-cap", "book-open", "bookmark-simple", "newspaper", "lightbulb",
@@ -54,6 +54,7 @@ enum IconChoice {
         if PageImageIcon.isImage(icon) {
             guard let kept = PageImageIcon.image(icon, points: side) else { return pageIcon("globe") }
             image = kept
+            pictureIconIDs.insert(ObjectIdentifier(kept))
         } else if let drawn = PhosphorIcons.image(icon, side: side) {
             image = drawn
         } else if isSymbol(icon) {
@@ -77,6 +78,11 @@ enum IconChoice {
     /// Whether an image is one of `pageIcon`'s: drawn as chosen, never taken for a site's icon.
     static func isPageIcon(_ image: NSImage) -> Bool { pageIconIDs.contains(ObjectIdentifier(image)) }
 
+    /// The pictures of your own among them (Choose Image…, From Link…): a one-color one takes the sidebar's ink, as a
+    /// site's one-color icon does, so a black logo doesn't vanish at night.
+    private static var pictureIconIDs: Set<ObjectIdentifier> = []
+    static func isPictureIcon(_ image: NSImage) -> Bool { pictureIconIDs.contains(ObjectIdentifier(image)) }
+
     /// Exactly `size` square, like a symbol of that size, so it lines up wherever a symbol would. An emoji's glyph
     /// runs wider than its font size, so it's set a little smaller and centered on its own ink.
     private static func emoji(_ text: String, size: CGFloat) -> NSImage {
@@ -88,24 +94,39 @@ enum IconChoice {
         }
     }
 
-    /// A folder with its icon inside. Closed, the folder is solid and the icon cut out of it; open, it's an outline
-    /// with the icon drawn in. An emoji can't take the folder's color, so it stands on its own.
-    static func folder(_ icon: String?, open: Bool, size: CGFloat) -> NSImage {
-        let folder = Tokens.Symbol.image(open ? "folder" : "folder.fill", size: size)
-        guard let icon else { return folder }
+    /// What a folder or a tab group is drawn as: a stack of cards, the front one solid, open or shut alike (the
+    /// chevron and the folder's area say which).
+    static let stackSymbol = "rectangle.stack.fill"
+    /// How far to each side an icon is cut out of the stack again, to thicken its lines.
+    private static let folderGlyphSpread: CGFloat = 0.3
+
+    /// A folder's or a group's stack with its icon cut out of the front card. An emoji or a picture of your own
+    /// can't take the stack's color, so it stands on its own, in the stack's place.
+    static func folder(_ icon: String?, size: CGFloat) -> NSImage {
+        let stack = Tokens.Symbol.image(stackSymbol, size: size)
+        guard let icon else { return stack }
+        if PageImageIcon.isImage(icon) { return PageImageIcon.image(icon, points: size) ?? stack }
         guard isSymbol(icon) else { return emoji(icon, size: size) }
-        let glyph = PhosphorIcons.image(icon, side: round(size * 0.46 * PhosphorIcons.symbolScale))
-            ?? NSImage(systemSymbolName: icon, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: size * 0.46, weight: .bold))
+        // As big as the front card holds with a margin of it all round, so it reads at a glance.
+        let side = round(size * 0.56 * PhosphorIcons.symbolScale)
+        let glyph = PhosphorIcons.image(icon, side: side)
+            ?? NSImage(systemSymbolName: icon, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: size * 0.56, weight: .bold))
             ?? NSImage()
-        let image = NSImage(size: folder.size, flipped: false) { rect in
-            folder.draw(in: rect)
-            // Into the body of the folder, below its tab.
+        // Placed by its ink rather than its square: a drawing doesn't always sit in the middle of its own square.
+        let ink = Tokens.Symbol.inkOffset(of: glyph, key: "folder glyph \(icon) \(side)")
+        let image = NSImage(size: stack.size, flipped: false) { rect in
+            stack.draw(in: rect)
+            // In the middle of the front card, under the two cards behind it: below the middle of the image by about
+            // a fifteenth of its height, at every size.
             let g = glyph.size
-            let spot = NSRect(x: rect.midX - g.width / 2, y: rect.midY - g.height / 2 - rect.height * 0.06, width: g.width, height: g.height)
-            if open {
-                glyph.draw(in: spot)
-            } else {
-                glyph.draw(in: spot, from: .zero, operation: .destinationOut, fraction: 1)
+            let x = rect.midX - g.width / 2 - ink.width
+            let y = rect.midY - rect.height * 0.068 - g.height / 2 - ink.height
+            let spot = NSRect(x: (x * 2).rounded() / 2, y: (y * 2).rounded() / 2, width: g.width, height: g.height)
+            // Cut out a little bolder than it's drawn: once where it is and once a hair to each side, so its thin
+            // lines open the card wide enough to see.
+            let bolder = Self.folderGlyphSpread
+            for (dx, dy) in [(0, 0), (-bolder, 0), (bolder, 0), (0, -bolder), (0, bolder)] {
+                glyph.draw(in: spot.offsetBy(dx: dx, dy: dy), from: .zero, operation: .destinationOut, fraction: 1)
             }
             return true
         }
@@ -138,7 +159,17 @@ final class IconGrid: NSView, NSTextFieldDelegate {
     private(set) var results: [EmojiSearch.Entry] = []
     private let resultsScroll = NSScrollView()
     private let resultsList = FlippedView()
-    private var resultCells: [IconButton] = []
+    /// A cell of the results, and the one it shows: the result at `index`, which is `emoji`. Cells are only made for
+    /// the rows in sight and a row past each edge, and move on to other results as the list scrolls: a letter can
+    /// find hundreds, and making and drawing a cell for each took a letter longer than a frame has.
+    private struct ResultCell {
+        let button: IconButton
+        var index: Int?
+        var emoji: String?
+    }
+    private var resultCells: [ResultCell] = []
+    /// The emoji's pictures in the results, made once each: drawing an emoji's text is the slow part of showing it.
+    private static var resultImages: [String: NSImage] = [:]
     private let noResults = Label(String(localized: "Nothing found", comment: "In the icon choices, when no icon's or emoji's name matches what's typed in the field under them."),
                                   font: Tokens.Font.body(), color: Tokens.Color.textTertiary)
 
@@ -190,6 +221,8 @@ final class IconGrid: NSView, NSTextFieldDelegate {
         resultsScroll.documentView = resultsList
         resultsScroll.useSlimScroller()
         resultsScroll.isHidden = true
+        resultsScroll.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(resultsScrolled), name: NSView.boundsDidChangeNotification, object: resultsScroll.contentView)
         addSubview(resultsScroll)
         noResults.alignment = .center
         noResults.isHidden = true
@@ -220,12 +253,14 @@ final class IconGrid: NSView, NSTextFieldDelegate {
 
     @objc private func gridScrolled() { SidebarView.fade(gridFade, for: gridScroll, list: gridList) }
 
+    @objc private func resultsScrolled() { fillResults() }
+
     private func refresh() {
         for (i, cell) in cells.enumerated() {
             let name: String? = i == 0 ? nil : IconChoice.icons[i - 1]
             cell.isSelected = name == selected || (i == 0 && selected == nil)
         }
-        for (i, cell) in resultCells.enumerated() where i < results.count { cell.isSelected = results[i].emoji == selected }
+        for cell in resultCells { if let emoji = cell.emoji, cell.index != nil { cell.button.isSelected = emoji == selected } }
     }
 
     override func layout() {
@@ -243,6 +278,7 @@ final class IconGrid: NSView, NSTextFieldDelegate {
         SidebarView.fade(gridFade, for: gridScroll, list: gridList)
         resultsScroll.frame = NSRect(x: 0, y: 0, width: bounds.width, height: Self.gridHeight)
         layoutResults()
+        fillResults()
         let h = noResults.lineHeight
         noResults.frame = NSRect(x: 0, y: round((Self.gridHeight - h) / 2), width: bounds.width, height: h)
         emojiField.frame = NSRect(x: 0, y: Self.gridHeight + Tokens.Space.x3, width: bounds.width, height: Self.fieldHeight)
@@ -254,7 +290,6 @@ final class IconGrid: NSView, NSTextFieldDelegate {
     }
 
     private func layoutResults() {
-        for (i, cell) in resultCells.enumerated() { cell.frame = Self.cellFrame(i) }
         let rows = (results.count + Self.columns - 1) / Self.columns
         resultsList.frame = NSRect(x: 0, y: 0, width: Self.width, height: max(CGFloat(rows) * (Self.cell + Self.gap) - Self.gap, 0))
     }
@@ -290,36 +325,105 @@ final class IconGrid: NSView, NSTextFieldDelegate {
     }
 
     private func showResults() {
-        while resultCells.count < results.count {
-            let i = resultCells.count
-            let button = IconButton(symbol: "", size: Self.cell, symbolSize: Tokens.Symbol.row, toolTip: nil)
-            button.selectsAsCard = true
-            button.imageSide = Self.resultSide
-            button.onClick = { [weak self] _ in
-                guard let self, self.results.indices.contains(i) else { return }
-                self.pick(self.results[i].emoji)
-            }
-            resultCells.append(button)
-            resultsList.addSubview(button)
-        }
-        for (i, cell) in resultCells.enumerated() {
-            cell.isHidden = i >= results.count
-            guard i < results.count else { continue }
-            let entry = results[i]
-            if cell.toolTip != entry.name {
-                if PhosphorIcons.isIcon(entry.emoji) {
-                    cell.image = nil
-                    cell.glyph = PhosphorIcons.image(entry.emoji, side: Self.iconSide)
-                } else {
-                    cell.glyph = nil
-                    cell.image = IconChoice.image(entry.emoji, size: Self.resultSide)
-                }
-                cell.toolTip = entry.name
-            }
-        }
-        refresh()
         layoutResults()
         resultsList.scroll(.zero)
+        fillResults()
+    }
+
+    /// Gives the results in sight, and a row past each edge, a cell; the rest give theirs back. A cell already
+    /// showing what's wanted where it is stays as it is. With VoiceOver on, every result has one, so nothing it could
+    /// read is missing; Tab, with keyboard navigation on, scrolls to the next row and so makes its cells.
+    private func fillResults() {
+        guard !resultsScroll.isHidden else { return }
+        let wanted = NSWorkspace.shared.isVoiceOverEnabled ? 0..<results.count
+            : Self.inSight(of: results.count, top: resultsScroll.contentView.bounds.minY)
+        // The one with the keyboard keeps its result, in sight or not.
+        let focus = window?.firstResponder as? IconButton
+        var free: [Int] = []
+        var shown = Set<Int>()
+        for (k, cell) in resultCells.enumerated() {
+            if let i = cell.index, wanted.contains(i) || (cell.button === focus && results.indices.contains(i)), results[i].emoji == cell.emoji {
+                shown.insert(i)
+            } else {
+                free.append(k)
+            }
+        }
+        for i in wanted where !shown.contains(i) {
+            let k = free.popLast() ?? makeResultCell()
+            let entry = results[i]
+            let button = resultCells[k].button
+            if resultCells[k].emoji != entry.emoji {
+                if PhosphorIcons.isIcon(entry.emoji) {
+                    button.image = nil
+                    button.glyph = PhosphorIcons.image(entry.emoji, side: Self.iconSide)
+                } else {
+                    button.glyph = nil
+                    button.image = Self.resultImage(entry.emoji)
+                }
+                button.toolTip = entry.name
+                resultCells[k].emoji = entry.emoji
+            }
+            button.frame = Self.cellFrame(i)
+            button.isSelected = entry.emoji == selected
+            button.isHidden = false
+            resultCells[k].index = i
+        }
+        for k in free where resultCells[k].index != nil {
+            resultCells[k].button.isHidden = true
+            resultCells[k].index = nil
+        }
+    }
+
+    /// The results with their row in sight, the list scrolled `top` down, and a row past each edge.
+    static func inSight(of count: Int, top: CGFloat) -> Range<Int> {
+        let step = cell + gap
+        let first = max(0, Int(floor(top / step)) - 1)
+        let last = Int(ceil((top + gridHeight) / step))
+        return min(count, first * columns)..<min(count, (last + 1) * columns)
+    }
+
+    /// A new cell for the results, hidden until it's given one.
+    private func makeResultCell() -> Int {
+        let k = resultCells.count
+        let button = IconButton(symbol: "", size: Self.cell, symbolSize: Tokens.Symbol.row, toolTip: nil)
+        button.selectsAsCard = true
+        button.imageSide = Self.resultSide
+        button.isHidden = true
+        button.onClick = { [weak self] _ in
+            guard let self, let i = self.resultCells[k].index, self.results.indices.contains(i) else { return }
+            self.pick(self.results[i].emoji)
+        }
+        resultCells.append(ResultCell(button: button))
+        resultsList.addSubview(button)
+        return k
+    }
+
+    private static func resultImage(_ emoji: String) -> NSImage {
+        if let made = resultImages[emoji] { return made }
+        let image = IconChoice.image(emoji, size: resultSide)
+        resultImages[emoji] = image
+        return image
+    }
+
+    #if DEBUG
+    /// The results scrolled `top` points down, as a scroll would.
+    func debugScrollResults(to top: CGFloat) {
+        resultsList.scroll(NSPoint(x: 0, y: top))
+    }
+
+    /// How many results there are, how many cells were made for them, and what each cell shown shows, top to
+    /// bottom: "index:emoji@y".
+    var debugResults: String {
+        let shown = resultCells.filter { $0.index != nil && !$0.button.isHidden }.sorted { $0.index! < $1.index! }
+        let wrong = shown.filter { results[$0.index!].emoji != $0.emoji || $0.button.frame != Self.cellFrame($0.index!) }
+        return "results=\(results.count) cells=\(resultCells.count) shown=\(shown.count) wrong=\(wrong.count) top=\(resultsScroll.contentView.bounds.minY) "
+            + shown.map { "\($0.index!):\($0.emoji ?? "")@\(Int($0.button.frame.minY))" }.joined(separator: " ")
+    }
+    #endif
+
+    /// The caret in the search field, to type a name or an emoji at once.
+    func focusSearch() {
+        window?.makeFirstResponder(emojiField.field)
     }
 
     /// Esc while searching: the search goes, and the field shows the icon again if it's an emoji. False when there's
@@ -419,55 +523,25 @@ final class IconGrid: NSView, NSTextFieldDelegate {
     }
 }
 
-/// The grid in a small floating panel, for a folder, a tab, a pinned page or a favorite in the sidebar.
-final class IconPickerPanel: FloatingPanelView {
-    let grid: IconGrid
+/// A small floating panel beside the sidebar, level with the row it's for: an icon grid (`IconPickerPanel`) or a
+/// folder's own color (`FolderColorPanel`). One shows at a time; a click outside it, or Esc, closes it. Open, it keeps
+/// a slid-out sidebar out (`keepsRevealed`).
+class SidebarPickerPanel: FloatingPanelView {
     private var monitor: Any?
-    private let pad = Tokens.Space.x3
-    static weak var current: IconPickerPanel?
-    /// Open in `window`: beside the sidebar's row it came from, it keeps a slid-out sidebar out (`keepsRevealed`).
-    static func isOpen(in window: NSWindow?) -> Bool { current.map { $0.superview != nil && $0.window === window } ?? false }
-    /// How wide it is: the grid and its padding.
-    var preferredWidth: CGFloat { IconGrid.width + pad * 2 }
+    static weak var shown: SidebarPickerPanel?
+    /// Open in `window`.
+    static func isOpen(in window: NSWindow?) -> Bool { shown.map { $0.superview != nil && $0.window === window } ?? false }
+    var preferredWidth: CGFloat { 0 }
+    var preferredHeight: CGFloat { 0 }
+    /// Esc, for the panel's own use first (ending a search): true if it took it and stays open.
+    func takesEscape() -> Bool { false }
+    /// Just shown, and just about to go: for a panel that takes the keyboard while it's open.
+    func didShow() {}
+    func willClose() {}
 
-    /// Pages get Choose Image… and, with an icon set, Use Site Icon (#303); folders get neither.
-    private let chooseImage: TextButton?
-    private let useSite = TextButton(title: SidebarMenus.useSiteIconTitle)
-    /// Footer row height: a quiet button with equal padding on all sides.
-    private var footHeight: CGFloat { chooseImage == nil ? 0 : Tokens.Space.x1 * 2 + Tokens.Space.x7Height - pad }
-    var preferredHeight: CGFloat { IconGrid.height + pad * 2 + footHeight }
-
-    /// `onChooseImage`: a page's picker, which also accepts image files and can revert to the site icon.
-    init(noneSymbol: String, noneImage: NSImage? = nil, noneToolTip: String? = nil, selected: String?,
-         onChooseImage: (() -> Void)? = nil, onPick: @escaping (String?) -> Void) {
-        grid = IconGrid(noneSymbol: noneSymbol, noneImage: noneImage, noneToolTip: noneToolTip, selected: selected)
-        chooseImage = onChooseImage.map { _ in TextButton(title: SidebarMenus.chooseImageTitle) }
-        super.init(frame: .zero)
+    override init(frame: NSRect) {
+        super.init(frame: frame)
         radius = Tokens.Radius.panel
-        grid.onPick = { [weak self] icon in
-            onPick(icon)
-            self?.useSite.isHidden = icon == nil
-        }
-        addSubview(grid)
-        if let chooseImage, let onChooseImage {
-            chooseImage.onClick = { _ in onChooseImage() }
-            useSite.onClick = { [weak self] _ in self?.grid.pick(nil) }
-            useSite.isHidden = selected == nil
-            addSubview(chooseImage)
-            addSubview(useSite)
-        }
-        onLayout = { [weak self] in self?.layoutParts() }
-    }
-
-    private func layoutParts() {
-        grid.frame = NSRect(x: pad, y: pad, width: IconGrid.width, height: IconGrid.height)
-        guard let chooseImage else { return }
-        // Text aligns with the grid; buttons extend past it by their padding.
-        let y = pad + IconGrid.height + Tokens.Space.x1, h = Tokens.Space.x7Height
-        let chooseWidth = min(ceil(chooseImage.fittingWidth), IconGrid.width / 2)
-        chooseImage.frame = NSRect(x: pad - chooseImage.textInset, y: y, width: chooseWidth, height: h)
-        let siteWidth = min(ceil(useSite.fittingWidth), IconGrid.width / 2)
-        useSite.frame = NSRect(x: pad + IconGrid.width - siteWidth + useSite.textInset, y: y, width: siteWidth, height: h)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -481,7 +555,7 @@ final class IconPickerPanel: FloatingPanelView {
 
     /// Top-left at `point`, clamped to the overlay; where Site Controls was, for site icons (#310).
     func show(at point: NSPoint, in overlay: NSView, growsFrom: CGPoint) {
-        IconPickerPanel.current?.close()
+        SidebarPickerPanel.shown?.close()
         let size = NSSize(width: preferredWidth, height: preferredHeight)
         let top = max(Tokens.Space.x2, min(point.y, overlay.bounds.height - size.height - Tokens.Space.x2))
         let x = max(Tokens.Space.x2, min(point.x, overlay.bounds.width - size.width - Tokens.Space.x2))
@@ -489,15 +563,14 @@ final class IconPickerPanel: FloatingPanelView {
         overlay.addSubview(self)
         self.growsFrom = growsFrom
         present(arrival: .pop)
-        IconPickerPanel.current = self
+        SidebarPickerPanel.shown = self
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in
             guard let self else { return event }
             if event.type == .keyDown {
                 // Mid-word in an input method (the emoji field takes any text), Esc belongs to it.
-                // Esc ends a search first, then closes the panel.
                 if event.keyCode == 53, event.window === self.window,
                    (self.window?.firstResponder as? NSTextView)?.hasMarkedText() != true {
-                    if !self.grid.endSearch() { self.close() }
+                    if !self.takesEscape() { self.close() }
                     return nil
                 }
                 return event
@@ -505,12 +578,131 @@ final class IconPickerPanel: FloatingPanelView {
             if event.window === self.window, !self.bounds.contains(self.convert(event.locationInWindow, from: nil)) { self.close() }
             return event
         }
+        didShow()
     }
 
     func close() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
+        willClose()
         dismiss()
-        if IconPickerPanel.current === self { IconPickerPanel.current = nil }
+        if SidebarPickerPanel.shown === self { SidebarPickerPanel.shown = nil }
     }
+}
+
+/// The grid in a small floating panel, for a folder, a tab, a pinned page or a favorite in the sidebar.
+final class IconPickerPanel: SidebarPickerPanel {
+    let grid: IconGrid
+    private let pad = Tokens.Space.x3
+    /// The one open, if it's an icon grid.
+    static var current: IconPickerPanel? { shown as? IconPickerPanel }
+    /// How wide it is: the grid and its padding.
+    override var preferredWidth: CGFloat { IconGrid.width + pad * 2 }
+
+    /// Pages and folders get Choose Image… and From Link…, and pages with an icon set Use Site Icon (#303).
+    private let chooseImage: TextButton?
+    private let fromLink: TextButton?
+    private let useSite = TextButton(title: SidebarMenus.useSiteIconTitle)
+    /// Footer row height: a quiet button with equal padding on all sides.
+    private var footHeight: CGFloat { chooseImage == nil ? 0 : Tokens.Space.x1 * 2 + Tokens.Space.x7Height - pad }
+    override var preferredHeight: CGFloat { IconGrid.height + pad * 2 + footHeight }
+
+    /// `onChooseImage`: a picker that also takes image files, and for a page (`offersSiteIcon`) can go back to the
+    /// site's icon.
+    /// `onIconFromLink`: also takes a website's own icon, from its address.
+    init(noneSymbol: String, noneImage: NSImage? = nil, noneToolTip: String? = nil, selected: String?, offersSiteIcon: Bool = true,
+         onChooseImage: (() -> Void)? = nil, onIconFromLink: (() -> Void)? = nil, onPick: @escaping (String?) -> Void) {
+        grid = IconGrid(noneSymbol: noneSymbol, noneImage: noneImage, noneToolTip: noneToolTip, selected: selected)
+        chooseImage = onChooseImage.map { _ in TextButton(title: SidebarMenus.chooseImageTitle) }
+        fromLink = onIconFromLink.map { _ in TextButton(title: SidebarMenus.iconFromLinkTitle) }
+        super.init(frame: .zero)
+        grid.onPick = { [weak self] icon in
+            onPick(icon)
+            self?.useSite.isHidden = icon == nil || !offersSiteIcon
+        }
+        addSubview(grid)
+        if let chooseImage, let onChooseImage {
+            chooseImage.onClick = { _ in onChooseImage() }
+            useSite.onClick = { [weak self] _ in self?.grid.pick(nil) }
+            useSite.isHidden = selected == nil || !offersSiteIcon
+            addSubview(chooseImage)
+            addSubview(useSite)
+        }
+        if let fromLink, let onIconFromLink {
+            fromLink.onClick = { _ in onIconFromLink() }
+            addSubview(fromLink)
+        }
+        onLayout = { [weak self] in self?.layoutParts() }
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// Esc ends a search first, then closes the panel.
+    override func takesEscape() -> Bool { grid.endSearch() }
+
+    /// What had the keyboard before the panel took it, to give it back.
+    private weak var hadFocus: NSResponder?
+
+    /// Open, it takes the keyboard: the caret waits in the search, so a name or an emoji can be typed at once.
+    override func didShow() {
+        hadFocus = window?.firstResponder
+        grid.focusSearch()
+    }
+
+    /// Closing with the keyboard still in it, it gives it back where it was (the page, the sidebar).
+    override func willClose() {
+        guard let window else { return }
+        let focus = window.firstResponder
+        let inside = (focus as? NSView)?.isDescendant(of: self) == true
+            || ((focus as? NSTextView)?.delegate as? NSView)?.isDescendant(of: self) == true
+        guard inside else { return }
+        if let back = hadFocus as? NSView, back.window === window, !back.isDescendant(of: self) {
+            window.makeFirstResponder(back)
+        } else {
+            window.makeFirstResponder(nil)
+        }
+    }
+
+    private func layoutParts() {
+        grid.frame = NSRect(x: pad, y: pad, width: IconGrid.width, height: IconGrid.height)
+        guard let chooseImage else { return }
+        // Text aligns with the grid; buttons extend past it by their padding.
+        let y = pad + IconGrid.height + Tokens.Space.x1, h = Tokens.Space.x7Height
+        let chooseWidth = min(ceil(chooseImage.fittingWidth), IconGrid.width / 2)
+        chooseImage.frame = NSRect(x: pad - chooseImage.textInset, y: y, width: chooseWidth, height: h)
+        // Right after Choose Image…, their padding the gap between them.
+        if let fromLink {
+            fromLink.frame = NSRect(x: chooseImage.frame.maxX, y: y, width: min(ceil(fromLink.fittingWidth), IconGrid.width / 3), height: h)
+        }
+        let siteWidth = min(ceil(useSite.fittingWidth), IconGrid.width / 2)
+        useSite.frame = NSRect(x: pad + IconGrid.width - siteWidth + useSite.textInset, y: y, width: siteWidth, height: h)
+    }
+}
+
+/// The space editor's color wheel in a small panel beside a folder's or a group's row, from the last dot in its menu:
+/// around the wheel the hue, out from the middle how much of it. Each move shows on the folder at once; letting go
+/// keeps it.
+final class FolderColorPanel: SidebarPickerPanel {
+    let wheel = ColorWheel()
+    private let pad = Tokens.Space.x3
+    private static let side: CGFloat = 176
+    /// The wheel's dots at about the depth of the menu's dots, so a color looks there as it will on its dot.
+    private static let depth = 0.4
+    override var preferredWidth: CGFloat { Self.side + pad * 2 }
+    override var preferredHeight: CGFloat { Self.side + pad * 2 }
+
+    /// `onChange`: the color as the knob moves (`final` false) and where it's let go (`final` true).
+    init(color: FolderColor?, onChange: @escaping (FolderColor, Bool) -> Void) {
+        super.init(frame: .zero)
+        let start = color ?? FolderColor(.blue)
+        wheel.show([ColorWheel.Spot(hue: start.hue, amount: start.amount)], depths: [Self.depth], selected: 0, animated: false)
+        wheel.onChange = { _, spot, final in onChange(FolderColor(hue: spot.hue, amount: spot.amount), final) }
+        addSubview(wheel)
+        onLayout = { [weak self] in
+            guard let self else { return }
+            self.wheel.frame = NSRect(x: self.pad, y: self.pad, width: Self.side, height: Self.side)
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
 }

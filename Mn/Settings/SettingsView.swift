@@ -326,6 +326,7 @@ final class FormRow: NSView, SettingsSearchable {
     /// Between a row's title and its explanation.
     private static let lineGap: CGFloat = 2
 
+    /// Measured by Auto Layout, which isn't quick: once each time the row is measured or laid out, and handed on.
     private var controlSize: NSSize {
         let size = control.fittingSize
         return size.width > 0 ? size : control.intrinsicContentSize
@@ -339,33 +340,34 @@ final class FormRow: NSView, SettingsSearchable {
     var textInset: CGFloat { icon.isHidden && !isIndented ? pad : pad + Self.iconSide + Tokens.Space.x3 }
 
     /// Narrow (half of a split, a small window), the control goes under the text instead of squeezing it.
-    private func isStacked(_ width: CGFloat) -> Bool {
-        controlSize.width > 0 && width - pad - controlSize.width - Tokens.Space.x4 - textInset < Self.minimumTextWidth
+    private func isStacked(_ width: CGFloat, control: NSSize) -> Bool {
+        control.width > 0 && width - pad - control.width - Tokens.Space.x4 - textInset < Self.minimumTextWidth
     }
     private static let minimumTextWidth: CGFloat = 180
 
-    private func textWidth(for width: CGFloat) -> CGFloat {
-        let control = controlSize.width > 0 && !isStacked(width) ? controlSize.width + Tokens.Space.x4 : 0
+    private func textWidth(for width: CGFloat, control size: NSSize) -> CGFloat {
+        let control = size.width > 0 && !isStacked(width, control: size) ? size.width + Tokens.Space.x4 : 0
         return max(0, width - pad - control - textInset)
     }
 
     /// Measured at the layout width including inset; narrower, a line that just fits counts as two and leaves a blank
     /// line.
-    private func detailHeight(for width: CGFloat) -> CGFloat {
-        detail.isHidden ? 0 : ceil(detail.sizeThatFits(NSSize(width: textWidth(for: width) + Label.inset * 2, height: 400)).height)
+    private func detailHeight(for width: CGFloat, control: NSSize) -> CGFloat {
+        detail.isHidden ? 0 : ceil(detail.sizeThatFits(NSSize(width: textWidth(for: width, control: control) + Label.inset * 2, height: 400)).height)
     }
 
     /// The height this row needs at `width`.
     func height(for width: CGFloat) -> CGFloat {
-        let stack = isStacked(width) ? Tokens.Space.x3 + controlSize.height : 0
+        let control = controlSize
+        let stack = isStacked(width, control: control) ? Tokens.Space.x3 + control.height : 0
         guard !detail.isHidden else { return stack > 0 ? Tokens.Page.groupRowPad * 2 + title.lineHeight + stack : Tokens.Page.groupRowHeight }
-        return max(Tokens.Page.groupRowHeight, Tokens.Page.groupRowPad * 2 + title.lineHeight + Self.lineGap + detailHeight(for: width) + stack)
+        return max(Tokens.Page.groupRowHeight, Tokens.Page.groupRowPad * 2 + title.lineHeight + Self.lineGap + detailHeight(for: width, control: control) + stack)
     }
 
     override func layout() {
         super.layout()
         let size = controlSize
-        let stacked = isStacked(bounds.width)
+        let stacked = isStacked(bounds.width, control: size)
         control.frame = stacked
             ? NSRect(x: textInset, y: bounds.height - Tokens.Page.groupRowPad - size.height, width: min(size.width, bounds.width - textInset - pad), height: size.height)
             : NSRect(x: bounds.width - pad - size.width, y: round((bounds.height - size.height) / 2), width: size.width, height: size.height)
@@ -374,8 +376,8 @@ final class FormRow: NSView, SettingsSearchable {
             icon.frame = NSRect(x: pad, y: round((bounds.height - side) / 2), width: side, height: side)
         }
         let x = textInset - Label.inset
-        let width = textWidth(for: bounds.width) + Label.inset * 2
-        let detailHeight = detailHeight(for: bounds.width)
+        let width = textWidth(for: bounds.width, control: size) + Label.inset * 2
+        let detailHeight = detailHeight(for: bounds.width, control: size)
         let block = title.lineHeight + (detail.isHidden ? 0 : Self.lineGap + detailHeight)
         // A lone title centers its caps, level with the control's text.
         let top = stacked ? Tokens.Page.groupRowPad : detail.isHidden ? title.centeredY(in: bounds.height) : round((bounds.height - block) / 2)
@@ -1126,6 +1128,8 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private var heldLayouts = 0
     private var layoutIsWanted = false
     private var shortcutGroups: [(String, FormGroup)] = []
+    /// The shortcuts' rows were made for the search going on (`searchChanged`).
+    private var shortcutsMadeForSearch = false
 
     private let engine = DropdownButton()
     /// The engines extensions give, listed after Mn's own, in the order the menu shows them.
@@ -1160,7 +1164,8 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private let newTabPlace = DropdownButton()
     private var newTabRow: FormRow!
     private let pinOfferToggle = Toggle()
-    private let nestToggle = Toggle()
+    private let openedLinks = DropdownButton()
+    private var openedLinksRow: FormRow!
     private let shareTabsToggle = Toggle()
     private let swipeToggle = Toggle()
     private let hapticToggle = Toggle()
@@ -1646,12 +1651,23 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         newTabRow.keywords = String(localized: "new tab homepage home page start page position order same site domain group organize", comment: "Words that find the New tabs open setting with Find a setting in Settings. Kavoom has no homepage, so words about one find this row. Not shown.")
         tabsGroup.add(newTabRow)
         refreshNewTabPlace()
-        nestToggle.onChange = { on in TabManager.nestsOpenedLinks = on }
-        let nestRow = FormRow(title: String(localized: "Open ⌘-clicked links under their tab", comment: "A setting in Settings › Tabs: a link opened in a new tab goes in the sidebar nested under the tab it came from. ⌘ is the Command key."),
-                              detail: String(localized: "A link you open in a new tab sits under the page it came from. Drag a tab out to make it a tab of its own.", comment: "Explanation under “Open ⌘-clicked links under their tab” in Settings › Tabs."),
-                              control: nestToggle)
-        nestRow.keywords = String(localized: "nested tree child command click", comment: "Words that find the Open ⌘-clicked links under their tab setting with Find a setting in Settings. Not shown.")
-        tabsGroup.add(nestRow)
+        openedLinks.options = TabManager.OpenedLinks.allCases.map { choice in
+            let title = switch choice {
+            case .grouped: String(localized: "In a Group with Their Page", comment: "A choice for “⌘-clicked links open” in Settings › Tabs: a link opened in a new tab goes into a group of tabs with the page it came from, as in Dia.")
+            case .nested: String(localized: "Under Their Page", comment: "A choice for “⌘-clicked links open” in Settings › Tabs: a link opened in a new tab goes in the sidebar nested under the tab it came from.")
+            case .beside: String(localized: "Where New Tabs Open", comment: "A choice for “⌘-clicked links open” in Settings › Tabs: a link opened in a new tab goes where the “New tabs open” setting above says.")
+            }
+            return DropdownButton.Option(title: title)
+        }
+        openedLinks.onSelect = { [weak self] index in
+            TabManager.openedLinks = TabManager.OpenedLinks.allCases[index]
+            self?.refreshOpenedLinks()
+        }
+        openedLinksRow = FormRow(title: String(localized: "⌘-clicked links open", comment: "A setting in Settings › Tabs: where a link opened in a new tab from a page goes in the sidebar. ⌘ is the Command key."),
+                                 detail: nil, control: openedLinks)
+        openedLinksRow.keywords = String(localized: "group groups dia nested tree child command click link new tab", comment: "Words that find the ⌘-clicked links open setting with Find a setting in Settings. Not shown.")
+        tabsGroup.add(openedLinksRow)
+        refreshOpenedLinks()
         shareTabsToggle.onChange = { on in TabStore.windowsShareTabs = on }
         let shareRow = FormRow(title: String(localized: "Windows share a space’s tabs", comment: "A setting in Settings › Tabs: every window showing the same space lists the same open tabs, as in Arc, instead of each window having tabs of its own."),
                                detail: String(localized: "Every window on a space lists the same tabs, each showing its own. A page can be on screen in one window at a time.", comment: "Explanation under “Windows share a space’s tabs” in Settings › Tabs."),
@@ -2080,6 +2096,9 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         let pane = pane.shown(manyProfiles: Library.shared.hasManyProfiles)
         self.pane = pane
         settingSearch.stringValue = ""
+        pendingSearch?.cancel()
+        pendingSearch = nil
+        shortcutsMadeForSearch = false
         items.forEach { $0.isSelected = $0.pane == pane }
         moveSectionSelection(animated: true)
         // Opened from a search or a link while the column is scrolled: the chosen section comes into view.
@@ -2919,7 +2938,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     }
 
     func controlTextDidChange(_ obj: Notification) {
-        if (obj.object as? NSTextField) === settingSearch.field { searchChanged() }
+        if (obj.object as? NSTextField) === settingSearch.field { searchSoon() }
         if (obj.object as? NSTextField) === flagSearch.field { layoutDocument() }
         if (obj.object as? NSTextField) === siteDataToolbar.search.field { siteDataList.model?.query = siteDataToolbar.search.stringValue }
         if (obj.object as? NSTextField) === downloadRuleTest.field { updateDownloadRuleTest() }
@@ -2930,11 +2949,30 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private var searchWords: [String] { settingSearch.stringValue.split(whereSeparator: \.isWhitespace).map(String.init) }
     private var isSearching: Bool { !searchWords.isEmpty }
 
+    /// What's typed in Find a setting shows once the typing pauses, not with each letter: showing what a letter or two
+    /// finds puts rows of every section on the page, which takes longer than the gap between two keys, and each key
+    /// would wait for the one before it. A little longer than that gap, so a word typed at speed is found once.
+    private var pendingSearch: DispatchWorkItem?
+    static let searchDelay: TimeInterval = 0.12
+
+    private func searchSoon() {
+        pendingSearch?.cancel()
+        let search = DispatchWorkItem { [weak self] in self?.searchChanged() }
+        pendingSearch = search
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.searchDelay, execute: search)
+    }
+
     private func searchChanged() {
+        pendingSearch?.cancel()
+        pendingSearch = nil
         items.forEach { $0.isSelected = !isSearching && $0.pane == pane }
         moveSectionSelection(animated: false)
         refreshTitle()
-        reloadShortcuts()
+        // The shortcuts are found too: their rows are made as a search starts, not again for each letter typed (a
+        // few hundred rows of views, made afresh and put on the page, took most of a letter's time). A change to
+        // the menus while it goes on makes them again (`Shortcuts.changed`).
+        if isSearching, !shortcutsMadeForSearch { reloadShortcuts() }
+        shortcutsMadeForSearch = isSearching
         // "Find a setting" finds sites by name too: the list is read if no pane with it has been shown yet.
         if isSearching, siteDataList.model == nil || siteDataList.model?.state == .idle { reloadSiteData() }
         layoutDocument()
@@ -2955,7 +2993,12 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         }
         guard control === settingSearch.field, selector == #selector(cancelOperation(_:)) else { return false }
         // Nothing found to empty: Esc is the window's, back to the tabs.
-        guard isSearching else { browser?.closeSettings(); return true }
+        guard isSearching else {
+            pendingSearch?.cancel()
+            pendingSearch = nil
+            browser?.closeSettings()
+            return true
+        }
         settingSearch.stringValue = ""
         searchChanged()
         return true
@@ -3763,6 +3806,16 @@ final class SettingsView: NSView, NSTextFieldDelegate {
 
     /// Pure black backgrounds shows only while dark pages are on.
     /// Under “New tabs open”: with Next to Tabs from the Same Site, where a page from a site with no tabs open goes.
+    /// What the chosen place for ⌘-clicked links does, under it.
+    private func refreshOpenedLinks() {
+        guard let openedLinksRow else { return }
+        openedLinksRow.detailText = switch TabManager.openedLinks {
+        case .grouped: String(localized: "A link you open in a new tab joins a group with the page it came from, named for its site and showing its icon. Once one tab is left, the group goes.", comment: "Explanation under “⌘-clicked links open” in Settings › Tabs when In a Group with Their Page is chosen.")
+        case .nested: String(localized: "A link you open in a new tab sits under the page it came from. Drag a tab out to make it a tab of its own.", comment: "Explanation under “⌘-clicked links open” in Settings › Tabs when Under Their Page is chosen.")
+        case .beside: String(localized: "A link you open in a new tab goes where New tabs open says.", comment: "Explanation under “⌘-clicked links open” in Settings › Tabs when Where New Tabs Open is chosen.")
+        }
+    }
+
     private func refreshNewTabPlace() {
         guard let newTabRow else { return }
         let general = String(localized: "Where ⌘T and links put a new tab in the sidebar.", comment: "Explanation under “New tabs open” in Settings › Tabs.")
@@ -3847,7 +3900,8 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         newTabPlace.selectedIndex = TabManager.NewTabPlace.allCases.firstIndex(of: TabManager.newTabPlace) ?? 0
         refreshNewTabPlace()
         pinOfferToggle.isOn = BrowserWindowController.offersToPinWanderedPage
-        nestToggle.isOn = TabManager.nestsOpenedLinks
+        openedLinks.selectedIndex = TabManager.OpenedLinks.allCases.firstIndex(of: TabManager.openedLinks) ?? 0
+        refreshOpenedLinks()
         shareTabsToggle.isOn = TabStore.windowsShareTabs
         ownProfileToggle.isOn = Library.newSpacesGetOwnProfile
         swipeToggle.isOn = SwipeNavigator.isOn

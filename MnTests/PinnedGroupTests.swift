@@ -171,6 +171,49 @@ import Testing
         }
     }
 
+    /// A group links made pins with its page's icon and gets it back unpinned, until you choose an icon for the folder.
+    @Test func aGroupOfLinksKeepsItsPagesIconPinned() throws {
+        let links = UserDefaults.standard.object(forKey: "OpenedLinks")
+        defer { UserDefaults.standard.set(links, forKey: "OpenedLinks") }
+        TabManager.openedLinks = .grouped
+        try withTabs(["0"]) { manager, tabs, space in
+            _ = manager.newTab(url: URL(string: "https://example.com/group/link"), spaceID: space, select: false, opener: tabs[0])
+            let groupID = try #require(tabs[0].groupID)
+            #expect(manager.group(groupID)?.page == tabs[0].url)
+            manager.bookmarkTab(tabs[0], in: space)
+            let page = try #require(tabs[0].bookmarkID)
+            let folder = try #require(Library.shared.pinnedGroup(containing: page))
+            #expect(folder.page == tabs[0].url && folder.icon == nil)
+            // Unpinned as it was: the group shows the page's icon again.
+            manager.unbookmark(folder.bookmarkIDs[0], toIndex: 0)
+            #expect(manager.group(groupID)?.page == tabs[0].url)
+            // Pinned again and given the stack by you: that's its icon from then on.
+            manager.bookmarkTab(tabs[0], in: space)
+            let pageAgain = try #require(tabs[0].bookmarkID)
+            let again = try #require(Library.shared.pinnedGroup(containing: pageAgain))
+            Library.shared.setIcon(nil, forFolder: again.id)
+            #expect(Library.shared.folder(again.id)?.page == nil)
+            manager.unbookmark(again.bookmarkIDs[0], toIndex: 0)
+            #expect(manager.group(groupID)?.page == nil)
+        }
+    }
+
+    /// A pinned page closed comes back with ⇧⌘T, pinned where it was.
+    @Test func aClosedPinnedPageComesBackWithReopen() throws {
+        try withTabs(["0"]) { manager, tabs, space in
+            manager.bookmarkTab(tabs[0], in: space)
+            let id = try #require(tabs[0].bookmarkID)
+            #expect(manager.bookmarkTab(for: id) != nil)
+            manager.close(try #require(manager.bookmarkTab(for: id)))
+            #expect(manager.bookmarkTab(for: id) == nil)
+            #expect(manager.canReopenClosedTab)
+            let back = try #require(manager.reopenClosedTab())
+            #expect(back.bookmarkID == id)
+            #expect(manager.bookmarkTab(for: id) === back)
+            #expect(manager.tabs(in: space).isEmpty)
+        }
+    }
+
     /// A one-tab group pins as a one-page folder and comes back as a group.
     @Test func aGroupOfOneTabPinsAsAGroupToo() throws {
         try withTabs(["0"]) { manager, tabs, space in

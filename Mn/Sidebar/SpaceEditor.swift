@@ -460,22 +460,17 @@ enum Checker {
     }
 }
 
-/// One preset: a round swatch of the look, ringed when it's the one in use. A see-through one shows over a checkerboard,
-/// a grainy one with its grain. Without a look it's Custom, painted with the hues around the wheel.
-final class LookSwatch: InteractiveView {
+/// One preset: a round swatch of the look (`RoundSwatch`). A see-through one shows over a checkerboard, a grainy one with
+/// its grain. Without a look it's Custom, painted with the hues around the wheel.
+final class LookSwatch: RoundSwatch {
     let look: SpaceLook?
-    private let fill = CAGradientLayer()
     private let checker = CALayer()
     private let grain = CALayer()
-    private let ring = CALayer()
 
     init(look: SpaceLook?, name: String? = nil) {
         self.look = look
         super.init(frame: .zero)
-        layer?.addSublayer(ring)
-        layer?.addSublayer(checker)
-        layer?.addSublayer(fill)
-        fill.masksToBounds = true
+        layer?.insertSublayer(checker, below: fill)
         checker.masksToBounds = true
         checker.isHidden = (look?.seeThrough ?? 0) == 0
         checker.backgroundColor = NSColor(patternImage: Checker.image).cgColor
@@ -490,56 +485,29 @@ final class LookSwatch: InteractiveView {
         }
         let name = name ?? look?.name ?? ""
         toolTip = name
-        setAccessibilityRole(.radioButton)
         setAccessibilityLabel(name)
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override func layout() {
-        super.layout()
-        stateDidChange(animated: false)
-    }
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        stateDidChange(animated: false)
-    }
-
-    override func stateDidChange(animated: Bool) {
-        Tokens.Motion.withoutAnimation {
-            effectiveAppearance.performAsCurrentDrawingAppearance {
-                ring.frame = bounds
-                ring.cornerRadius = bounds.width / 2
-                ring.borderWidth = 2
-                ring.borderColor = (isSelected ? Tokens.Color.textPrimary.withAlphaComponent(0.85) : .clear).cgColor
-                // Chosen, the swatch sits inside a fine ring; under the pointer it swells to meet the edge.
-                let inset: CGFloat = isSelected ? 3.5 : (isHovered ? 0 : 2)
-                fill.frame = bounds.insetBy(dx: inset, dy: inset)
-                fill.cornerRadius = fill.frame.width / 2
-                checker.frame = fill.frame
-                checker.cornerRadius = fill.cornerRadius
-                fill.borderWidth = Tokens.Metric.hairline
-                // A firmer edge than a panel's, so black still reads on a dark panel and white on a light one.
-                fill.borderColor = Tokens.Color.textTertiary.withAlphaComponent(0.3).cgColor
-                guard let look else {
-                    fill.colors = stride(from: 0.0, through: 1, by: 1.0 / 12).map { SpaceColor.paint(hue: $0, depth: 0.3).cgColor }
-                    return
-                }
-                let space = look.space
-                // Each color at its own strength (the space's dot), so the row reads as distinct colors even in dark
-                // mode, where every frame color is deep; white, grays and black as they are.
-                // A designed look (a gradient, smoke) shows its real frame colors.
-                let start = space.isNeutral || look.curated == nil ? space.frameColor : space.swatch
-                // See-through shows the checkerboard through the color, as the window shows the desktop.
-                let alpha = 1 - 0.45 * look.seeThrough
-                fill.colors = [start, space.frameColor2 ?? start].map { $0.withAlphaComponent(alpha).cgColor }
-                grain.frame = fill.bounds
-                fill.startPoint = CGPoint(x: 0.2, y: 0.1)
-                fill.endPoint = CGPoint(x: 0.8, y: 0.9)
-            }
+    override func paint() {
+        checker.frame = fill.frame
+        checker.cornerRadius = fill.cornerRadius
+        guard let look else {
+            fill.colors = stride(from: 0.0, through: 1, by: 1.0 / 12).map { SpaceColor.paint(hue: $0, depth: 0.3).cgColor }
+            return
         }
-        setAccessibilityValue(NSNumber(value: isSelected ? 1 : 0))
+        let space = look.space
+        // Each color at its own strength (the space's dot), so the row reads as distinct colors even in dark
+        // mode, where every frame color is deep; white, grays and black as they are.
+        // A designed look (a gradient, smoke) shows its real frame colors.
+        let start = space.isNeutral || look.curated == nil ? space.frameColor : space.swatch
+        // See-through shows the checkerboard through the color, as the window shows the desktop.
+        let alpha = 1 - 0.45 * look.seeThrough
+        fill.colors = [start, space.frameColor2 ?? start].map { $0.withAlphaComponent(alpha).cgColor }
+        grain.frame = fill.bounds
+        fill.startPoint = CGPoint(x: 0.2, y: 0.1)
+        fill.endPoint = CGPoint(x: 0.8, y: 0.9)
     }
 }
 
@@ -1714,12 +1682,19 @@ final class SpaceEditorPanel: FloatingPanelView, NSTextFieldDelegate {
         iconButton.isSelected = iconGrid != nil
     }
 
-    /// The icons take the colors' place, and the button again (or picking one) brings the colors back.
+    /// The icons take the colors' place, and the button again (or picking one) brings the colors back. Shown, they
+    /// take the keyboard: the caret waits in their search, to type an icon's name or an emoji at once; gone, it goes
+    /// back to the end of the name.
     private func toggleIcons() {
         if let grid = iconGrid {
+            let typing = (window?.firstResponder as? NSTextView).flatMap { $0.delegate as? NSView }?.isDescendant(of: grid) == true
             grid.removeFromSuperview()
             iconGrid = nil
             editor.isHidden = false
+            if typing {
+                window?.makeFirstResponder(nameField)
+                nameField.currentEditor()?.selectedRange = NSRange(location: nameField.stringValue.utf16.count, length: 0)
+            }
         } else {
             let grid = IconGrid(noneSymbol: "circle.dashed", selected: Library.shared.space(spaceID)?.icon)
             grid.onPick = { [weak self] icon in
@@ -1737,6 +1712,7 @@ final class SpaceEditorPanel: FloatingPanelView, NSTextFieldDelegate {
         refreshIconButton(Library.shared.space(spaceID)?.icon)
         layoutContent()
         resizeToFit()
+        iconGrid?.focusSearch()
     }
 
     /// The panel grows or shrinks between the colors and the icons, keeping the edge nearest what opened it.
@@ -2054,6 +2030,8 @@ final class SpaceEditorPanel: FloatingPanelView, NSTextFieldDelegate {
         nameField.stringValue = name
         commitName()
     }
+    /// The icon button beside the name, as a click on it.
+    func debugToggleIcons() { toggleIcons() }
     #endif
 
     func controlTextDidChange(_ obj: Notification) { commitName() }

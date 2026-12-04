@@ -188,6 +188,110 @@ enum SpaceColor: String, Codable, CaseIterable {
     }
 }
 
+/// A folder's or a tab group's color, as the dots in its menu offer it: one of seven presets, or one of your own from
+/// the wheel beside the last dot (a hue, and how much of it). Kept as a string (`BookmarkFolder.color`,
+/// `TabGroup.color`): a preset's name, or "custom:<hue>,<amount>". Every color sits at one OKLCH lightness and
+/// chroma, as the space colors do, so any of them looks right on any space: the area is a tinted glass over the space,
+/// a quiet tone of the hue about half see-through, so the space shows through it as through a filter; the folder's
+/// name and stack in a muted shade of the hue, deep by day (3:1 on its glass and up, for a bold name) and pale at night.
+struct FolderColor: Hashable {
+    enum Preset: String, CaseIterable {
+        case red, orange, yellow, green, blue, purple, pink
+
+        /// Where it sits on the wheel (red at 0).
+        var hue: Double {
+            switch self {
+            case .red: 0
+            case .orange: 0.07
+            case .yellow: 0.13
+            case .green: 0.38
+            case .blue: 0.6
+            case .purple: 0.75
+            case .pink: 0.92
+            }
+        }
+
+        var title: String {
+            switch self {
+            case .red: String(localized: "Red", comment: "Name of a folder's or a group's color, the tooltip of its dot in the folder's menu.")
+            case .orange: String(localized: "Orange", comment: "Name of a folder's or a group's color, the tooltip of its dot in the folder's menu.")
+            case .yellow: String(localized: "Yellow", comment: "Name of a folder's or a group's color, the tooltip of its dot in the folder's menu.")
+            case .green: String(localized: "Green", comment: "Name of a folder's or a group's color, the tooltip of its dot in the folder's menu.")
+            case .blue: String(localized: "Blue", comment: "Name of a folder's or a group's color, the tooltip of its dot in the folder's menu.")
+            case .purple: String(localized: "Purple", comment: "Name of a folder's or a group's color, the tooltip of its dot in the folder's menu.")
+            case .pink: String(localized: "Pink", comment: "Name of a folder's or a group's color, the tooltip of its dot in the folder's menu.")
+            }
+        }
+    }
+
+    /// The preset, nil for a color of your own.
+    let preset: Preset?
+    /// Where it sits on the wheel (red at 0).
+    let hue: Double
+    /// How much of the hue, from none (a gray) to a preset's fullness (1).
+    let amount: Double
+
+    init(_ preset: Preset) {
+        self.preset = preset
+        hue = preset.hue
+        amount = 1
+    }
+
+    /// A color of your own, from the wheel.
+    init(hue: Double, amount: Double) {
+        preset = nil
+        self.hue = (hue.truncatingRemainder(dividingBy: 1) + 1).truncatingRemainder(dividingBy: 1)
+        self.amount = min(max(amount, 0), 1)
+    }
+
+    /// The color kept as `id`; nil for none, and for one this version can't read (a newer one's).
+    init?(id: String?) {
+        guard let id else { return nil }
+        if let preset = Preset(rawValue: id) { self.init(preset); return }
+        guard id.hasPrefix(Self.customPrefix) else { return nil }
+        let parts = id.dropFirst(Self.customPrefix.count).split(separator: ",").compactMap { Double($0) }
+        guard parts.count == 2, parts.allSatisfy(\.isFinite) else { return nil }
+        self.init(hue: parts[0], amount: parts[1])
+    }
+
+    static let presets = Preset.allCases.map { FolderColor($0) }
+    private static let customPrefix = "custom:"
+
+    /// How it's kept.
+    var id: String { preset?.rawValue ?? Self.customPrefix + String(format: "%.4f,%.3f", hue, amount) }
+    var isCustom: Bool { preset == nil }
+    /// Its name, for its dot's tooltip.
+    var title: String { preset?.title ?? Self.customTitle }
+    static var customTitle: String { String(localized: "Custom", comment: "Tooltip of the last dot at the top of a folder's or a group's context menu: shows a color wheel for a color of your own.") }
+
+    /// Its dot in the menu: the hue at its fullest that still sits with the rest.
+    var swatch: NSColor { made.swatch }
+    /// The area behind the folder's rows.
+    var fill: NSColor { made.fill }
+    /// The hairline round the area.
+    var edge: NSColor { made.edge }
+    /// The folder's name and its stack.
+    var ink: NSColor { made.ink }
+
+    private struct Made { let swatch, fill, edge, ink: NSColor }
+    /// Worked out once each, as rows ask for them on every configure; a wheel's drag makes many, so it's let go
+    /// once it holds more than a few dozen.
+    private static var made: [FolderColor: Made] = [:]
+    private var made: Made {
+        if let known = Self.made[self] { return known }
+        let h = hue, k = amount
+        func tone(_ l: Double, _ c: Double, _ alpha: CGFloat = 1) -> NSColor { SpaceColor.tone(hue: h, lightness: l, chroma: c * k).withAlphaComponent(alpha) }
+        func shade(_ y: Double, _ c: Double) -> NSColor { SpaceColor.shade(hue: h, luminance: y, chroma: c * k) }
+        let made = Made(swatch: Tokens.Color.dynamic(light: tone(0.68, 0.15), dark: tone(0.72, 0.14)),
+                        fill: Tokens.Color.dynamic(light: tone(0.8, 0.08, 0.45), dark: tone(0.5, 0.07, 0.4)),
+                        edge: Tokens.Color.dynamic(light: tone(0.62, 0.08, 0.24), dark: tone(0.68, 0.06, 0.22), highLight: tone(0.55, 0.1), highDark: tone(0.72, 0.08)),
+                        ink: Tokens.Color.dynamic(light: shade(0.15, 0.13), dark: shade(0.38, 0.1), highLight: shade(0.08, 0.12), highDark: shade(0.55, 0.09)))
+        if Self.made.count > 64 { Self.made = [:] }
+        Self.made[self] = made
+        return made
+    }
+}
+
 /// Björn Ottosson's OKLab, the perceptual space behind `SpaceColor.paint` and `SpaceColor.shade`.
 enum OKLab {
     static func rgb(l: Double, a: Double, b: Double) -> [Double] {

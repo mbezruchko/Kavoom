@@ -54,6 +54,8 @@ protocol SidebarListDelegate: AnyObject {
     /// Nested tabs move with it; `nesting` is the new parent tab, `grouping` the tab group.
     func listMove(_ tab: Tab, to index: Int, in spaceID: UUID, nesting: TabManager.Nesting, grouping: TabManager.Grouping)
     func listBookmark(_ tab: Tab, at index: Int, in spaceID: UUID)
+    /// A tab group dropped among the pinned pages: pinned there as one folder, inside `folder` if it's in one.
+    func listPinGroup(_ id: UUID, at index: Int, in spaceID: UUID, folder: UUID?)
     /// `parent`: the new parent among nested tabs; `group`: the target tab group.
     func listUnbookmark(_ bookmarkID: UUID, to index: Int, under parent: UUID?, group: UUID?)
     /// Folds away, or shows again, the tabs nested under a tab.
@@ -95,6 +97,7 @@ protocol SidebarListDelegate: AnyObject {
 }
 
 extension SidebarListDelegate {
+    func listPinGroup(_ id: UUID, at index: Int, in spaceID: UUID, folder: UUID?) {}
     func listMove(_ tab: Tab, to index: Int, in spaceID: UUID) { listMove(tab, to: index, in: spaceID, nesting: .fit, grouping: .fit) }
     func listCopy(_ item: SidebarItem, to place: SidebarListView.DropPlace) -> SidebarItem? { nil }
     func listPullOut(_ page: Tab, to place: SidebarListView.DropPlace) {}
@@ -219,6 +222,13 @@ final class SidebarListView: NSView {
     /// The open page behind each picked row, so a row that changes kind (pinned, unpinned) stays picked.
     private var markedTabs: [SidebarItem: UUID] = [:]
     private var springWork: DispatchWorkItem?
+    /// How long a carried row rests on a space's dot, or a shut folder or group, before it opens to take it there.
+    private static let springDelay: TimeInterval = 0.45
+    /// Waits for a carried row resting on a shut folder or group to open it (Finder's spring-loaded folders).
+    private var folderSpringWork: DispatchWorkItem?
+    /// The folders and groups a drag opened so, with the pages a folder had tucked away: shut again after the drop,
+    /// as they were, unless what was carried went in them.
+    private var sprung: [(item: SidebarItem, tucked: Set<UUID>)] = []
     private var wasOverFavorites = false
     private var lastFolderTarget: UUID?
     private var lastSplitTarget: SplitDrop?
@@ -359,7 +369,8 @@ final class SidebarListView: NSView {
             if let group, group.id != shownGroup { result.append(.tabGroup(group.id)) }
             shownGroup = group?.id
             if let group { groupTabCounts[group.id, default: 0] += 1 }
-            var hidden = group?.isOpen == false
+            // A collapsed group hides the tabs it had when collapsed; one gone to since stays in sight.
+            var hidden = group.map { !$0.isOpen && ($0.tucked?.contains(tab.id) ?? true) } ?? false
             var parent = tab.parentID.flatMap { byID[$0] }
             var seen: Set<UUID> = []
             while !hidden, let up = parent, seen.insert(up.id).inserted {
@@ -461,17 +472,57 @@ final class SidebarListView: NSView {
     // MARK: Layout
 
     /// Frames for a list of items stacked top to bottom.
-    private func frames(for items: [SidebarItem]) -> [(SidebarItem, NSRect)] {
-        var y: CGFloat = 0
-        var result: [(SidebarItem, NSRect)] = []
-        for item in items {
-            let h = item == .header && headerInTopRow ? 0 : item.height
-            var inset: CGFloat = 0
-            inset = Self.indent(depth: rowDepth[item] ?? 0)
-            result.append((item, NSRect(x: inset, y: y, width: bounds.width - inset, height: h)))
-            y += h + (item == .separator || item == .header ? 0 : rowGap)
+    private func frames(for items: [SidebarItem]) -> [(SidebarItem, NSRect)] { layout(of: items).rows }
+
+    /// The rows of `items` stacked top to bottom, and the folders' areas behind them. A row in an area stops
+    /// `areaInset` short of the area's trailing edge (in two areas, two steps); an area runs `areaInset` past its last
+    /// row, and the area around it a step more, so the rows after it sit that much lower; and an area, or a folder's
+    /// row without one, stands `areaGap` further off the rows and areas beside it than a row would.
+    private func layout(of items: [SidebarItem]) -> (rows: [(SidebarItem, NSRect)], areas: [(Area, NSRect)]) {
+        let areas = self.areas(for: items)
+        var inside = [Int](repeating: 0, count: items.count)
+        var ending = [Int](repeating: 0, count: items.count)
+        var starts = [Bool](repeating: false, count: items.count)
+        var ends = [Bool](repeating: false, count: items.count)
+        /// How far down the list each area that holds rows runs, by its row: the rows after its row up to there are in it.
+        var reach = [Int](repeating: -1, count: items.count)
+        for area in areas {
+            starts[area.first] = true
+            ends[area.last] = true
+            guard area.holdsRows else { continue }
+            for i in (area.first + 1)...area.last { inside[i] += 1 }
+            ending[area.last] += 1
+            reach[area.first] = area.last
         }
-        return result
+        // A shut folder or group stands as far off its neighbors as an open one, so opening it moves nothing but
+        // what's below it.
+        for (i, item) in items.enumerated() where !starts[i] {
+            switch item {
+            case .folder, .tabGroup: starts[i] = true; ends[i] = true
+            default: break
+            }
+        }
+        let step = Tokens.Sidebar.areaInset
+        var y: CGFloat = 0
+        var rows: [(SidebarItem, NSRect)] = []
+        rows.reserveCapacity(items.count)
+        for (i, item) in items.enumerated() {
+            // Apart from what's before it: an area starting, or one ending just above; not an area opening right under
+            // the folder it's in, nor the first row under the space's name.
+            if i > 0, starts[i] || ends[i - 1], items[i - 1] != .header, reach[i - 1] < i { y += Tokens.Sidebar.areaGap }
+            let h = item == .header && headerInTopRow ? 0 : item.height
+            let inset = Self.indent(depth: rowDepth[item] ?? 0)
+            rows.append((item, NSRect(x: inset, y: y, width: max(0, bounds.width - inset - CGFloat(inside[i]) * step), height: h)))
+            y += h + (item == .separator || item == .header ? 0 : rowGap) + CGFloat(ending[i]) * step
+        }
+        // Areas that end on the same row nest: the innermost runs a step past it, each around it a step further.
+        let endingTogether = Dictionary(grouping: areas.filter(\.holdsRows), by: \.last)
+        let placed = areas.map { area -> (Area, NSRect) in
+            let top = rows[area.first].1, bottom = rows[area.last].1
+            let steps = area.holdsRows ? (endingTogether[area.last] ?? []).filter { $0.first >= area.first }.count : 0
+            return (area, NSRect(x: top.minX, y: top.minY, width: top.width, height: bottom.maxY + CGFloat(steps) * step - top.minY))
+        }
+        return (rows, placed)
     }
 
     var contentHeight: CGFloat {
@@ -509,10 +560,11 @@ final class SidebarListView: NSView {
     }
 
     private func apply(items displayed: [SidebarItem], animated: Bool) {
-        let layout = frames(for: displayed)
+        let (layout, areaLayout) = self.layout(of: displayed)
         let visible = Set(displayed)
         shownLayout = layout
         shownFrames = Dictionary(layout, uniquingKeysWith: { a, _ in a })
+        shownWidth = bounds.width
         let near = nearRect, inSight = sightRect
 
         // A page that changes kind (a tab pinned with ⌘D, or a pinned page made a tab again) keeps one row that
@@ -621,6 +673,7 @@ final class SidebarListView: NSView {
             Tokens.Motion.glide(view, to: frame, duration: Tokens.Motion.standard, timing: Tokens.Motion.drawer)
         }
         if !changes.isEmpty { Tokens.Motion.animate(evenFromKeyboard: true) { changes.forEach { $0() } } }
+        layAreas(areaLayout, animated: animated)
         // The carried row is out of the list (its stand-in waits in the room the rows make, `makeRoom`); rows picked
         // with it stay faint in their places, in its own space. A copy or one of its pages carried, the row stays.
         if let drag { drag.view.isHidden = !drag.keepsRow }
@@ -750,7 +803,12 @@ final class SidebarListView: NSView {
         (view as? TabRowView)?.number = numbers[item]
         if let drag, carriedRowShown, !drag.keepsRow, drag.faint.contains(item) { view.alphaValue = CarriedCopy.faint }
         if case .folder(let id) = item, let drag { (view as? FolderRowView)?.isDropTarget = drag.folderTarget == id }
-        addSubview(view, positioned: .below, relativeTo: drag?.view)
+        // Under the carried row; otherwise under every row (and the sliding card), but over the folders' areas.
+        if let carried = drag?.view, carried.superview === self {
+            addSubview(view, positioned: .below, relativeTo: carried)
+        } else {
+            addSubview(view, positioned: .above, relativeTo: areaBackdrop)
+        }
         return view
     }
 
@@ -759,8 +817,14 @@ final class SidebarListView: NSView {
         if let view = rows[item] { return view }
         guard let frame = shownFrames[item] else { return nil }
         let view = makeRow(item)
-        view.frame = NSRect(x: frame.minX, y: frame.minY, width: bounds.width - frame.minX, height: frame.height)
+        view.frame = NSRect(x: frame.minX, y: frame.minY, width: rowWidth(frame), height: frame.height)
         return view
+    }
+
+    /// A row's width as the list is now, from where it was laid out: to the list's trailing edge, short of it by as
+    /// much as the areas it's in hold it back.
+    private func rowWidth(_ frame: NSRect) -> CGFloat {
+        max(0, bounds.width - frame.minX - max(0, shownWidth - frame.maxX))
     }
 
     /// After a scroll or a resize: rows coming near the screen get their views, and ones well away give theirs up.
@@ -769,12 +833,20 @@ final class SidebarListView: NSView {
         let near = nearRect
         for (item, frame) in shownLayout where rows[item] == nil && (Self.overlaps(frame, near) || Self.alwaysMade(item)) {
             let view = makeRow(item)
-            view.frame = NSRect(x: frame.minX, y: frame.minY, width: bounds.width - frame.minX, height: frame.height)
+            view.frame = NSRect(x: frame.minX, y: frame.minY, width: rowWidth(frame), height: frame.height)
         }
         // A little further out before letting go, so a row near the edge doesn't come and go with each small scroll.
         let far = near.insetBy(dx: 0, dy: -near.height / 4)
         for (item, view) in rows where view !== liftedView && !keepsView(item, view) && !Self.overlaps(view.frame, far) {
             rows[item] = nil
+            view.removeFromSuperview()
+        }
+        // The same for the folders' areas.
+        for (area, frame) in shownAreas where areaViews[area.item] == nil && Self.overlaps(frame, near) {
+            makeAreaView(area.item, frame: frame)
+        }
+        for (item, view) in areaViews where view.layer?.animationKeys()?.isEmpty != false && !Self.overlaps(view.frame, far) {
+            areaViews[item] = nil
             view.removeFromSuperview()
         }
     }
@@ -827,7 +899,7 @@ final class SidebarListView: NSView {
     override func resizeSubviews(withOldSize oldSize: NSSize) {
         super.resizeSubviews(withOldSize: oldSize)
         guard oldSize.width != bounds.width else { return }
-        let layout = frames(for: items)
+        let (layout, areaLayout) = self.layout(of: items)
         // `pinHeader` places the space name; when scrolled it lives in the scroll view, not at the list's frame.
         for (item, frame) in layout where item != .header {
             if let view = rows[item], view !== drag?.view { view.frame = frame }
@@ -836,6 +908,8 @@ final class SidebarListView: NSView {
         if drag == nil {
             shownLayout = layout
             shownFrames = Dictionary(layout, uniquingKeysWith: { a, _ in a })
+            shownWidth = bounds.width
+            layAreas(areaLayout, animated: false)
         }
         fillNear()
         pinHeader()
@@ -890,6 +964,141 @@ final class SidebarListView: NSView {
             candidate = Library.shared.folder(id)?.parentID
         }
         return nil
+    }
+
+    // MARK: Folder areas
+    //
+    // An open folder or group, one showing pages inside it while it's shut, and any with a color, sits on an area of
+    // its own, as in Dia: its row and the rows in it on a rounded field (`Chrome.area`, or its color's), a folder in
+    // a folder on one of its own inside. The area opens and closes with the rows in it, on their curve.
+
+    /// A folder's or a group's area: its row (`first`, in a list's items) and the rows shown inside it, to `last`.
+    struct Area: Equatable {
+        let item: SidebarItem
+        let first: Int
+        let last: Int
+        /// Whether rows show inside it, not only its own.
+        var holdsRows: Bool { last > first }
+    }
+
+    /// The areas in `items`: one for each folder or group `shows` gives one (told whether rows show inside it),
+    /// running from its row through the rows after it set in further (`depth`). A row that's in no folder (the
+    /// separator, New Tab) ends every area.
+    static func areas(in items: [SidebarItem], depth: (SidebarItem) -> Int, shows: (SidebarItem, Bool) -> Bool) -> [Area] {
+        var result: [Area] = []
+        var open: [(item: SidebarItem, at: Int, depth: Int)] = []
+        func close(downTo level: Int, before end: Int) {
+            while let top = open.last, top.depth >= level {
+                open.removeLast()
+                if shows(top.item, end - 1 > top.at) { result.append(Area(item: top.item, first: top.at, last: end - 1)) }
+            }
+        }
+        for (i, item) in items.enumerated() {
+            switch item {
+            case .bookmark, .tab, .placeholder:
+                close(downTo: depth(item), before: i)
+            case .folder, .tabGroup:
+                let level = depth(item)
+                close(downTo: level, before: i)
+                open.append((item, i, level))
+            default:
+                close(downTo: Int.min, before: i)
+            }
+        }
+        close(downTo: Int.min, before: items.count)
+        return result.sorted { $0.first < $1.first }
+    }
+
+    /// The areas of `items` as the list stands.
+    private func areas(for items: [SidebarItem]) -> [Area] {
+        Self.areas(in: items, depth: { self.rowDepth[$0] ?? 0 }) { item, holdsRows in
+            switch item {
+            case .folder(let id):
+                guard let folder = Library.shared.folder(id) else { return false }
+                return folder.isOpen || holdsRows || FolderColor(id: folder.color) != nil
+            case .tabGroup(let id):
+                guard let group = self.manager?.group(id) else { return false }
+                return group.isOpen || holdsRows || FolderColor(id: group.color) != nil
+            default:
+                return false
+            }
+        }
+    }
+
+    /// A folder's or a group's color, for its area.
+    private func areaColor(_ item: SidebarItem) -> FolderColor? {
+        switch item {
+        case .folder(let id): FolderColor(id: Library.shared.folder(id)?.color)
+        case .tabGroup(let id): FolderColor(id: manager?.group(id)?.color)
+        default: nil
+        }
+    }
+
+    /// Under every row and the sliding card: the folders' areas.
+    private lazy var areaBackdrop: NSView = {
+        let backdrop = AreaBackdropView(frame: bounds)
+        backdrop.autoresizingMask = [.width, .height]
+        addSubview(backdrop, positioned: .below, relativeTo: nil)
+        return backdrop
+    }()
+    /// The areas near the screen that have a view, by the row they belong to.
+    private var areaViews: [SidebarItem: FolderAreaView] = [:]
+    /// Every area of the list as last laid out, with a view or not.
+    private var shownAreas: [(Area, NSRect)] = []
+    /// The list's width when its rows were last laid out, to tell how far short of it a row stops.
+    private var shownWidth: CGFloat = 0
+
+    @discardableResult
+    private func makeAreaView(_ item: SidebarItem, frame: NSRect) -> FolderAreaView {
+        let view = FolderAreaView(frame: frame)
+        view.color = areaColor(item)
+        areaBackdrop.addSubview(view)
+        areaViews[item] = view
+        return view
+    }
+
+    /// Puts the areas where the rows now are. Animated, each glides and grows with its rows, on their curve: one
+    /// opening grows out of its row as the rows in it unfold, one closing folds back into its row and fades.
+    private func layAreas(_ placed: [(Area, NSRect)], animated: Bool) {
+        shownAreas = placed
+        let near = nearRect
+        var kept: Set<SidebarItem> = []
+        var fades: [() -> Void] = []
+        for (area, frame) in placed {
+            if let view = areaViews[area.item] {
+                kept.insert(area.item)
+                view.color = areaColor(area.item)
+                if view.frame == frame { continue }
+                if animated {
+                    Tokens.Motion.glide(view, to: frame, duration: Tokens.Motion.standard, timing: Tokens.Motion.drawer, resizes: true)
+                } else {
+                    view.layer?.removeAnimation(forKey: "glide")
+                    view.layer?.removeAnimation(forKey: "glideSize")
+                    view.frame = frame
+                }
+            } else if Self.overlaps(frame, near) {
+                kept.insert(area.item)
+                // Opening: out of its own row, as the rows in it unfold.
+                let row = NSRect(x: frame.minX, y: frame.minY, width: frame.width, height: min(frame.height, area.item.height))
+                let view = makeAreaView(area.item, frame: animated ? row : frame)
+                if animated {
+                    view.alphaValue = 0
+                    fades.append { view.animator().alphaValue = 1 }
+                    if row != frame { Tokens.Motion.glide(view, to: frame, duration: Tokens.Motion.standard, timing: Tokens.Motion.drawer, resizes: true) }
+                }
+            }
+        }
+        for (item, view) in areaViews where !kept.contains(item) {
+            areaViews[item] = nil
+            guard animated, Self.overlaps(view.frame, near) else { view.removeFromSuperview(); continue }
+            // Closing: back into its row as the rows in it fold away, fading as it goes.
+            if let row = shownFrames[item] {
+                Tokens.Motion.glide(view, to: NSRect(x: row.minX, y: row.minY, width: row.width, height: row.height),
+                                    duration: Tokens.Motion.standard, timing: Tokens.Motion.drawer, resizes: true)
+            }
+            Tokens.Motion.animate(evenFromKeyboard: true, { view.animator().alphaValue = 0 }, completion: { view.removeFromSuperview() })
+        }
+        if !fades.isEmpty { Tokens.Motion.animate(evenFromKeyboard: true) { fades.forEach { $0() } } }
     }
 
     /// A folder row under the pointer's middle, to drop a page into.
@@ -1028,6 +1237,13 @@ final class SidebarListView: NSView {
                 self?.delegate?.listSetFolderOpen(id, !open)
             }
             row.onRename = { [weak self] name in self?.delegate?.listRenameFolder(id, to: name) }
+            // The first click opened or shut it; the second puts that back. On its name, the two rename it, as a
+            // tab's do.
+            row.onDoubleClick = { [weak self, weak row] in
+                guard let open = Library.shared.folder(id)?.isOpen else { return }
+                self?.delegate?.listSetFolderOpen(id, !open)
+                if let row, Self.pointer(in: row).map(row.isOnTitle) == true { row.beginRename() }
+            }
             row.onRightClick = { [weak self] _ in self?.delegate?.listMenu(for: item) }
             row.onDragStart = { [weak self, weak row] event in
                 guard let self, let row else { return false }
@@ -1042,6 +1258,11 @@ final class SidebarListView: NSView {
                 self?.delegate?.listSetGroupOpen(id, !open)
             }
             row.onRename = { [weak self] name in self?.delegate?.listRenameGroup(id, to: name) }
+            row.onDoubleClick = { [weak self, weak row] in
+                guard let open = self?.manager?.group(id)?.isOpen else { return }
+                self?.delegate?.listSetGroupOpen(id, !open)
+                if let row, Self.pointer(in: row).map(row.isOnTitle) == true { row.beginRename() }
+            }
             row.onRightClick = { [weak self] _ in self?.delegate?.listMenu(for: item) }
             row.onDragStart = { [weak self, weak row] event in
                 guard let self, let row else { return false }
@@ -1213,6 +1434,8 @@ final class SidebarListView: NSView {
             row.configure(partners: partners)
             row.partnerLeads = partners.count == 1 && manager.split(for: tab)?.left == partner?.id
             row.isSelected = tab === selected || partners.contains { $0 === selected }
+            // In sight under a collapsed group: a fine edge says it's open there, as a pinned page's does.
+            row.showsInShutGroup = tab.groupID.flatMap(manager.group)?.isOpen == false
             row.focusedHalf = partners.firstIndex { $0 === selected }.map { $0 + 1 } ?? 0
             // The pane zoomed over the rest: its part of the row is lit (#160).
             row.zoomedPart = zoomedTabID.flatMap { zoomed in row.pages.firstIndex { $0.id == zoomed } }
@@ -1226,11 +1449,20 @@ final class SidebarListView: NSView {
         case .folder(let id):
             guard let row = view as? FolderRowView, let folder = Library.shared.folder(id) else { return }
             let count = folderPageCounts[id] ?? Library.shared.allBookmarkIDs(inFolder: id).count
-            row.configure(name: folder.name, open: folder.isOpen, count: count, icon: folder.icon)
+            // Pinned from a group of links, it shows their page's icon until you choose one; a picture of your own
+            // shows as a tab's does, a one-color one in the sidebar's ink.
+            let pageIcon = folder.icon == nil ? folder.page.flatMap { FaviconStore.shared.cachedIcon(for: $0) }
+                : folder.icon.flatMap { PageImageIcon.isImage($0) ? IconChoice.pageIcon($0) : nil }
+            if folder.icon == nil, pageIcon == nil, let page = folder.page { FaviconStore.shared.prefetch(for: page) }
+            row.configure(name: folder.name, open: folder.isOpen, count: count, icon: folder.icon, color: FolderColor(id: folder.color), pageIcon: pageIcon)
             row.setAccessibilityDisclosureLevel(rowDepth[item] ?? 0)
         case .tabGroup(let id):
             guard let row = view as? FolderRowView, let group = manager.group(id) else { return }
-            row.configure(name: group.name, open: group.isOpen, count: groupTabCounts[id] ?? 0, tabGroup: true)
+            // A group links made shows the icon of the page they came from.
+            let pageIcon = group.page.flatMap { FaviconStore.shared.cachedIcon(for: $0) }
+            if pageIcon == nil, let page = group.page { FaviconStore.shared.prefetch(for: page) }
+            row.configure(name: group.name, open: group.isOpen, count: groupTabCounts[id] ?? 0, color: FolderColor(id: group.color),
+                          pageIcon: pageIcon, tabGroup: true)
             row.isDropTarget = drag?.groupTarget == id
             row.setAccessibilityDisclosureLevel(0)
         case .bookmark(let id):
@@ -1440,7 +1672,7 @@ final class SidebarListView: NSView {
     private lazy var travelingCard: SelectionCardView = {
         let card = SelectionCardView()
         card.isHidden = true
-        addSubview(card, positioned: .below, relativeTo: nil)
+        addSubview(card, positioned: .above, relativeTo: areaBackdrop)
         return card
     }()
     /// The row that had the card at the last update, and the one waiting for it to land.
@@ -1476,9 +1708,9 @@ final class SidebarListView: NSView {
         // where it's drawn and how fast it's going, so it stays where it was put; only if putting it back under new
         // rows (below) took its slide away does it start from where it was drawn.
         let drawn = card.isHidden ? nil : card.layer?.presentation()?.transform
-        // Rows made since the card was go in under everything, the card too: it's put back under them, or it would
-        // slide over their titles.
-        if subviews.first !== card { addSubview(card, positioned: .below, relativeTo: nil) }
+        // Rows made since the card was go in under everything but the folders' areas, the card too: it's put back
+        // under them, or it would slide over their titles.
+        if subviews.first(where: { $0 !== areaBackdrop }) !== card { addSubview(card, positioned: .above, relativeTo: areaBackdrop) }
         var start = from.frame
         if !card.isHidden {
             start = card.frame
@@ -1519,6 +1751,10 @@ final class SidebarListView: NSView {
         case .tab(let id):
             let tab = manager?.tab(with: id)
             urls = [tab?.url] + (tab.flatMap { manager?.partners(of: $0) } ?? []).map(\.url)
+        case .tabGroup(let id):
+            urls = [manager?.group(id)?.page]
+        case .folder(let id):
+            urls = [Library.shared.folder(id)?.page]
         case .bookmark(let id):
             let tab = manager?.bookmarkTab(for: id)
             urls = [Library.shared.bookmark(id)?.url, tab?.url, tab.flatMap { manager?.partner(of: $0) }?.url]
@@ -1542,10 +1778,42 @@ final class SidebarListView: NSView {
 
     #if DEBUG
     /// Every row as it's laid out: a name a test can find it by, and where it is in the window.
+    /// Where each area and row is drawn this moment, mid-glide included (list points): "area:" + its row's name, or
+    /// the row's name, as `debugRows` names them.
+    func debugDrawn() -> [(String, NSRect)] {
+        func drawn(_ view: NSView) -> NSRect {
+            guard let layer = view.layer, let shown = layer.presentation() else { return view.frame }
+            let t = shown.transform
+            return NSRect(x: view.frame.minX + t.m41, y: view.frame.minY + t.m42, width: shown.bounds.width, height: shown.bounds.height)
+        }
+        var result: [(String, NSRect)] = []
+        for (item, view) in areaViews {
+            if case .folder(let id) = item { result.append(("area:" + (Library.shared.folder(id)?.name ?? ""), drawn(view))) }
+        }
+        for (item, view) in rows {
+            switch item {
+            case .folder(let id): result.append(("folder:" + (Library.shared.folder(id)?.name ?? ""), drawn(view)))
+            case .bookmark(let id): result.append(("pin:" + (Library.shared.bookmark(id)?.title ?? ""), drawn(view)))
+            default: continue
+            }
+        }
+        return result
+    }
+
     func debugRows() -> [(String, NSRect)] {
-        guard let manager else { return [] }
-        return rows.compactMap { item, view in
-            guard view.superview === self || item == .header, !view.isHidden, let window else { return nil }
+        guard let manager, let window else { return [] }
+        // The folders' areas too, as "area:" and their row's name.
+        let areas: [(String, NSRect)] = areaViews.compactMap { item, view in
+            let name: String
+            switch item {
+            case .folder(let id): name = "area:folder:" + (Library.shared.folder(id)?.name ?? "")
+            case .tabGroup(let id): name = "area:group:" + (manager.group(id)?.name ?? "")
+            default: return nil
+            }
+            return (name, view.convert(view.bounds, to: nil).flippedIn(window))
+        }
+        return areas + rows.compactMap { item, view in
+            guard view.superview === self || item == .header, !view.isHidden else { return nil }
             let name: String
             switch item {
             case .tab(let id): name = "tab:" + (manager.tab(with: id).map { tab in manager.panes(of: tab) }?.map(\.displayTitle).joined(separator: "|") ?? "")
@@ -1566,6 +1834,7 @@ final class SidebarListView: NSView {
     }
     #endif
     func folderRow(_ id: UUID) -> NSView? { madeRow(.folder(id)) }
+    func groupRow(_ id: UUID) -> NSView? { madeRow(.tabGroup(id)) }
     /// A tab's or pinned page's row, scrolled into sight, for something to open beside it.
     func tabRow(_ id: UUID) -> NSView? { shownRow(.tab(id)) }
     func bookmarkRow(_ id: UUID) -> NSView? { shownRow(.bookmark(id)) }
@@ -2092,8 +2361,8 @@ final class SidebarListView: NSView {
            let own = frames(for: items).first(where: { $0.0 == row })?.1, y >= own.minY, y <= own.maxY {
             y = own.maxY - 0.5
         }
-        let isGroup = if case .tabGroup = drag.item { true } else { false }
-        return target(at: y, allowsPinned: manager?.isPrivate == false && !isGroup, carried: lifted(drag))
+        // A group lands among the pinned pages too, pinned there as a folder.
+        return target(at: y, allowsPinned: manager?.isPrivate == false, carried: lifted(drag))
     }
 
     /// The row as one side of a split drop (see TabManager.canSplit); nil for rows that aren't a page.
@@ -2406,11 +2675,15 @@ final class SidebarListView: NSView {
             autoscroll(with: event)
             let point = convert(window.convertPoint(fromScreen: mouse), from: nil)
             drag.pointX = point.x
+            // A folder or group the drag opened goes shut again as soon as the pointer leaves it.
+            shutSprungLeft(at: point)
             // Resting on a folder row: it lights up to take the page.
             // A page or tab goes in a folder it rests on; so does a folder, if it isn't that folder or one inside it.
             let takes: (UUID) -> Bool = { target in
                 switch drag.item {
                 case .bookmark, .tab: return true
+                // A group goes in pinned, as a folder inside that one.
+                case .tabGroup: return self.manager?.isPrivate == false
                 case .folder(let id): return target != id && !Library.shared.subfolderIDs(of: id).contains(target)
                 default: return false
                 }
@@ -2425,6 +2698,7 @@ final class SidebarListView: NSView {
                 drag.folderTarget = folderHit
                 drag.groupTarget = groupHit
                 showFolderTarget(folderHit ?? groupHit)
+                scheduleSpring(folderHit.map(SidebarItem.folder) ?? groupHit.map(SidebarItem.tabGroup))
             }
             if home {
                 // The rows close up behind it.
@@ -2443,7 +2717,10 @@ final class SidebarListView: NSView {
             drag.folderTarget = nil
             drag.groupTarget = nil
             showFolderTarget(nil)
+            scheduleSpring(nil)
         }
+        // Off this list (on the favorites, the page, another window): what the drag opened goes shut.
+        if hit?.1 !== self || overFavorites { shutSprungLeft(at: nil) }
 
         if candidate != splitCandidate {
             splitCandidate = candidate
@@ -2487,7 +2764,7 @@ final class SidebarListView: NSView {
                     }
                 }
                 springWork = work
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: work)
+                DispatchQueue.main.asyncAfter(deadline: .now() + Self.springDelay, execute: work)
             }
             if hovered != nil { Haptics.snap() }
         }
@@ -2501,6 +2778,95 @@ final class SidebarListView: NSView {
         self.drag = drag
         placeLine()
         if !keepsRoom { makeRoom(at: roomPlace) } else if toggled { makeRoom(at: gapPlace) }
+    }
+
+    // MARK: Spring-loaded folders
+
+    /// Resting on a shut folder or group with a row, it opens after a moment, as a folder does in Finder, so you see
+    /// what's in it and can put the row among its pages; moving off before then, it stays shut.
+    private func scheduleSpring(_ target: SidebarItem?) {
+        folderSpringWork?.cancel()
+        folderSpringWork = nil
+        guard let target, isShut(target) else { return }
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, let drag = self.drag, self.isShut(target),
+                      (drag.folderTarget.map(SidebarItem.folder) ?? drag.groupTarget.map(SidebarItem.tabGroup)) == target else { return }
+                self.springOpen(target)
+            }
+        }
+        folderSpringWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.springDelay, execute: work)
+    }
+
+    private func isShut(_ item: SidebarItem) -> Bool {
+        switch item {
+        case .folder(let id): Library.shared.folder(id)?.isOpen == false
+        case .tabGroup(let id): manager?.group(id)?.isOpen == false
+        default: false
+        }
+    }
+
+    /// Opens it under the carried row, its rows unfolding as a folder's do, the room for the row kept where it was.
+    private func springOpen(_ item: SidebarItem) {
+        switch item {
+        case .folder(let id):
+            sprung.append((item, Set(Library.shared.folder(id)?.tucked ?? [])))
+            Library.shared.setFolderOpen(id, true)
+        case .tabGroup(let id):
+            sprung.append((item, []))
+            delegate?.listSetGroupOpen(id, true)
+        default:
+            return
+        }
+        Haptics.snap()
+        items = buildItems()
+        shownRoom = nil
+        makeRoom(at: gapPlace)
+    }
+
+    /// The pointer left what the drag opened (another folder, the rows outside it): it goes shut again at once, the
+    /// innermost first, so only the folder you're over is open; `point` nil: all of it does.
+    private func shutSprungLeft(at point: NSPoint?) {
+        var shut = false
+        while let last = sprung.last {
+            if let point, let area = shownAreas.first(where: { $0.0.item == last.item })?.1,
+               point.y >= area.minY - Tokens.Sidebar.rowGap, point.y <= area.maxY + Tokens.Sidebar.rowGap { break }
+            sprung.removeLast()
+            shutAgain(last.item, tucking: last.tucked)
+            shut = true
+        }
+        guard shut else { return }
+        items = buildItems()
+        shownRoom = nil
+        makeRoom(at: gapPlace)
+    }
+
+    private func shutAgain(_ item: SidebarItem, tucking tucked: Set<UUID>) {
+        switch item {
+        case .folder(let id): Library.shared.setFolderOpen(id, false, tucking: tucked)
+        case .tabGroup(let id): delegate?.listSetGroupOpen(id, false)
+        default: break
+        }
+    }
+
+    /// After the drop: what a drag opened goes shut again, as it was, unless the row went in it (or in a folder inside
+    /// it); called off, all of it does.
+    private func shutSprung(keeping place: DropPlace?) {
+        guard !sprung.isEmpty else { return }
+        var keep: Set<SidebarItem> = []
+        switch place {
+        case .pinned(_, let folder?):
+            var next: UUID? = folder, seen: Set<UUID> = []
+            while let id = next, seen.insert(id).inserted { keep.insert(.folder(id)); next = Library.shared.folder(id)?.parentID }
+        case .tabs(_, _, let group?):
+            keep.insert(.tabGroup(group))
+        default:
+            break
+        }
+        let opened = sprung
+        sprung = []
+        for (item, tucked) in opened.reversed() where !keep.contains(item) { shutAgain(item, tucking: tucked) }
     }
 
     /// ⌥ pressed or let go on the way: the row comes back whole and a copy is carried, or the row is carried again.
@@ -2527,12 +2893,15 @@ final class SidebarListView: NSView {
         // The page pulled out of its row: whatever happens to it, the row shows as it is again.
         (drag.view as? TabRowView)?.pulledPart = nil
         let external = externalTarget
+        // Where it lands in this list, for the folders and groups it opened on the way: the one it goes in stays open.
+        let landed = mouse != nil && external == nil && !drag.overFavorites ? dropPlace(of: drag, folder: gapFolder, moving: []) : nil
         self.drag = nil
         externalTarget = nil
         external?.externalHover(at: nil)
         showFolderTarget(nil)
         insertionLine.isHidden = true
         springWork?.cancel()
+        folderSpringWork?.cancel()
         carryToEdge(at: nil)
         splitWork?.cancel()
         splitCandidate = nil
@@ -2550,6 +2919,7 @@ final class SidebarListView: NSView {
             landing = drag.part == nil ? drag.view : nil
         }
         delegate?.listDropFinished()
+        shutSprung(keeping: landed)
         // The room goes at once: the row takes its place there as the copy lands on it, or, called off, the rows close
         // up and part again where it came from.
         rows[.placeholder]?.removeFromSuperview()
@@ -2656,6 +3026,11 @@ final class SidebarListView: NSView {
             delegate?.listMoveFolder(id, to: Int.max, in: space, parent: folder)
             return rows[.folder(id)]
         }
+        // A group onto a folder row: pinned as a folder inside it, at its end.
+        if let folder = drag.folderTarget, case .tabGroup(let id) = drag.item {
+            delegate?.listPinGroup(id, at: Int.max, in: space, folder: folder)
+            return nil
+        }
         // Onto a group row: tabs go in after its last.
         if let group = drag.groupTarget {
             delegate?.listAddToGroup(tabs, group: group)
@@ -2686,6 +3061,10 @@ final class SidebarListView: NSView {
         case (.tabGroup(let id), .tabs):
             delegate?.listMoveGroup(id, to: listIndex, in: space)
             return rows[.tabGroup(id)]
+        case (.tabGroup(let id), .bookmarks):
+            // Among the pinned pages: pinned there as one folder, as Pin Group does.
+            delegate?.listPinGroup(id, at: drag.targetIndex, in: space, folder: gapFolder)
+            return nil
         case (.tab, .tabs):
             if let tab { delegate?.listMove(tab, to: listIndex, in: space, nesting: .under(gapParent), grouping: .into(gapGroup)) }
         case (.tab, .bookmarks):
@@ -2768,6 +3147,14 @@ final class SidebarListView: NSView {
     #if DEBUG
     /// The debug bridge's `rowdrag`: the row of the tab (or, `pinned`, the pinned page) whose title has `title`, picked up
     /// by a press in its middle (`event` makes it, at that point in the window) as a real one would be.
+    /// A tab group's row picked up by a press in its middle, by the group's name.
+    func debugDragGroup(name: String, event: (NSPoint) -> NSEvent) -> Bool {
+        guard let manager, let group = manager.groups(in: shownSpaceID ?? manager.currentSpaceID).first(where: { $0.name.contains(name) }) else { return false }
+        let item = SidebarItem.tabGroup(group.id)
+        guard let row = rows[item] else { return false }
+        return beginDrag(item, view: row, event: event(row.convert(NSPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil)))
+    }
+
     func debugDrag(title: String, pinned: Bool, event: (NSPoint) -> NSEvent) -> Bool {
         guard let manager else { return false }
         let space = shownSpaceID ?? manager.currentSpaceID
@@ -2919,5 +3306,49 @@ final class DropSlotView: NSView {
         super.layout()
         let size = picture?.size ?? bounds.size
         stand.frame = NSRect(x: 0, y: round((bounds.height - size.height) / 2), width: size.width, height: size.height)
+    }
+}
+
+/// Holds the folders' areas under the list's rows; takes no clicks.
+final class AreaBackdropView: NSView {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+/// A folder's or a group's area (`SidebarListView`'s folder areas): a rounded field (`Sidebar.areaRadius`) with a
+/// hairline edge, the space's own deeper step (`Chrome.area`) or the folder's color.
+final class FolderAreaView: NSView {
+    var color: FolderColor? {
+        didSet { if color != oldValue { refresh(animated: true) } }
+    }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.cornerRadius = Tokens.Sidebar.areaRadius
+        layer?.cornerCurve = .continuous
+        layer?.borderWidth = Tokens.Metric.hairline
+        refresh(animated: false)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refresh(animated: false)
+    }
+
+    /// A new color washes in, as a row's fill does when it changes on purpose.
+    private func refresh(animated: Bool) {
+        layer?.set(backgroundColor: cgColor(color?.fill ?? Tokens.Chrome.area), animated: animated)
+        Tokens.Motion.withoutAnimation { layer?.borderColor = cgColor(color?.edge ?? Tokens.Chrome.areaEdge) }
     }
 }

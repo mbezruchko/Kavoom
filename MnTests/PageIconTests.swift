@@ -157,6 +157,23 @@ struct PageIconTests {
     }
 }
 
+/// From Link… under the icon choices: what an address typed there means.
+struct LinkIconAddressTests {
+    @Test func anAddressWithNoSchemeIsHTTPS() {
+        #expect(BrowserWindowController.linkIconURL(" github.com ") == URL(string: "https://github.com"))
+        #expect(BrowserWindowController.linkIconURL("https://docs.google.com/document/d/1") == URL(string: "https://docs.google.com/document/d/1"))
+        #expect(BrowserWindowController.linkIconURL("http://localhost:8080") == URL(string: "http://localhost:8080"))
+    }
+
+    @Test func whatIsntAWebsiteIsNone() {
+        #expect(BrowserWindowController.linkIconURL("") == nil)
+        #expect(BrowserWindowController.linkIconURL("two words") == nil)
+        #expect(BrowserWindowController.linkIconURL("notasite") == nil)
+        #expect(BrowserWindowController.linkIconURL("ftp://example.com") == nil)
+        #expect(BrowserWindowController.linkIconURL("file:///tmp/a.png") == nil)
+    }
+}
+
 /// Site-wide icon from Site Controls (#310): under a tab's own, per site with subdomains, removable in Settings, per window in private ones.
 @MainActor
 @Suite(.serialized)

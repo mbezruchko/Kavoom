@@ -127,6 +127,10 @@ enum SidebarMenus {
         String(localized: "Use Site Icon", comment: "Button at the foot of the icon choices of a tab, a pinned tab or a favorite that has an icon you chose: puts the site's own icon back. Also the tooltip of that choice among the icons.")
     }
 
+    static var iconFromLinkTitle: String {
+        String(localized: "From Link…", comment: "Button at the foot of the icon choices of a folder, a tab, a pinned tab or a favorite in the sidebar, beside Choose Image…: asks for a website's address and uses that website's own icon.")
+    }
+
     static var chooseImageTitle: String {
         String(localized: "Choose Image…", comment: "Button at the foot of the icon choices of a tab, a pinned tab or a favorite in the sidebar: opens the open panel to pick an image file (SVG, PNG and others) as its icon.")
     }
@@ -300,9 +304,21 @@ enum SidebarMenus {
         return menu
     }
 
+    /// The dots that color a folder's or a group's area, at the top of its menu: the plain area first, then each
+    /// color, and last a color of your own (`custom` shows the wheel for it), the one it has ringed, drawn as the space
+    /// editor's (`RoundSwatch`). A pick shows at once and closes the menu.
+    static func colorPalette(selected: String?, _ pick: @escaping (FolderColor?) -> Void, custom: @escaping () -> Void) -> NSMenuItem {
+        let item = NSMenuItem(title: FolderColorRow.title, action: nil, keyEquivalent: "")
+        item.view = FolderColorRow(selected: FolderColor(id: selected), pick: pick, custom: custom)
+        return item
+    }
+
     static func folderMenu(for folder: BookmarkFolder, controller: BrowserWindowController) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
+        menu.addItem(colorPalette(selected: folder.color, { controller.setColor($0, forFolder: folder.id) },
+                                  custom: { controller.chooseCustomColor(forFolder: folder.id) }))
+        menu.addItem(.separator())
         menu.addItem(Item(String(localized: "Rename", comment: "Item in a folder's context menu in the sidebar.")) { controller.sidebar.list.renameFolder(folder.id) })
         menu.addItem(Item(changeIconTitle) { controller.chooseFolderIcon(folder.id) })
         menu.addItem(Item(folder.isOpen ? String(localized: "Close Folder", comment: "Item in a folder's context menu in the sidebar.") : String(localized: "Open Folder", comment: "Item in a folder's context menu in the sidebar.")) { controller.listSetFolderOpen(folder.id, !folder.isOpen) })
@@ -355,6 +371,9 @@ enum SidebarMenus {
     static func groupMenu(for group: TabGroup, controller: BrowserWindowController) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
+        menu.addItem(colorPalette(selected: group.color, { controller.setColor($0, forGroup: group.id) },
+                                  custom: { controller.chooseCustomColor(forGroup: group.id) }))
+        menu.addItem(.separator())
         menu.addItem(Item(String(localized: "Rename", comment: "Item in a group of tabs' context menu in the sidebar.")) { controller.sidebar.list.renameGroup(group.id) })
         menu.addItem(Item(group.isOpen ? String(localized: "Collapse Group", comment: "Item in a group of tabs' context menu in the sidebar: folds its tabs away.")
                           : String(localized: "Expand Group", comment: "Item in a group of tabs' context menu in the sidebar: shows its tabs again.")) {
@@ -826,5 +845,90 @@ extension BrowserWindowController {
         if !pins.isEmpty, !tabManager.isPrivate { removePinnedWithUndo(pins) }
         // The tabs last, so the toast's Undo (Close Tabs) takes back both: they're one step.
         if !tabs.isEmpty { closeManyWithUndoToast(tabs) }
+    }
+}
+
+/// The color dots in a folder's or a group's menu (`SidebarMenus.colorPalette`): the space editor's swatches in a row
+/// set in as far as the menu's titles, so the first dot sits over the first letter below it. The row takes the clicks
+/// itself, as a menu's item does: on the button's release, whether the press began on a dot or the pointer came to it
+/// with the button still held from the right-click that opened the menu.
+final class FolderColorRow: NSView {
+    static var title: String { String(localized: "Color", comment: "Accessibility title of the row of color dots at the top of a folder's or a group's context menu in the sidebar.") }
+
+    private enum Choice { case color(FolderColor?), custom }
+    private let choices: [Choice] = [.color(nil)] + FolderColor.presets.map { .color($0) } + [.custom]
+    private let dots: [RoundSwatch]
+    private let pick: (FolderColor?) -> Void
+    private let custom: () -> Void
+
+    /// The plain area's dot: a pale gray, as Dia has it, so it reads as no color rather than one more.
+    private static let none = Tokens.Color.dynamic(light: Tokens.Color.hex(0xDADADF), dark: Tokens.Color.hex(0x5C5C62))
+    private static let side: CGFloat = 24
+    private static let gap: CGFloat = Tokens.Space.x1
+    /// From the menu's edge to its items' titles.
+    private static let edge: CGFloat = 14
+
+    init(selected: FolderColor?, pick: @escaping (FolderColor?) -> Void, custom: @escaping () -> Void) {
+        self.pick = pick
+        self.custom = custom
+        dots = choices.map { choice in
+            switch choice {
+            case .color(let color):
+                ColorSwatch(color: color?.swatch ?? Self.none,
+                            name: color?.title ?? String(localized: "No Color", comment: "Tooltip of the first dot at the top of a folder's or a group's context menu: its area takes no color."))
+            case .custom:
+                // The space editor's Custom: the hues around the wheel.
+                LookSwatch(look: nil, name: FolderColor.customTitle)
+            }
+        }
+        let width = Self.edge * 2 + CGFloat(choices.count) * Self.side + CGFloat(choices.count - 1) * Self.gap
+        super.init(frame: NSRect(x: 0, y: 0, width: width, height: Self.side + Tokens.Space.x2))
+        for (i, dot) in dots.enumerated() {
+            switch choices[i] {
+            case .color(let color): dot.isSelected = color == selected && selected?.isCustom != true
+            case .custom: dot.isSelected = selected?.isCustom == true
+            }
+            dot.frame = NSRect(x: Self.edge + CGFloat(i) * (Self.side + Self.gap), y: Tokens.Space.x1, width: Self.side, height: Self.side)
+            // VoiceOver's press; the pointer's comes to the row. The menu keeps the keyboard: no focus ring on a dot.
+            dot.onClick = { [weak self] _ in self?.choose(i) }
+            dot.takesKeyboardFocus = false
+            addSubview(dot)
+        }
+        setAccessibilityRole(.radioGroup)
+        setAccessibilityLabel(Self.title)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { frame.contains(point) ? self : nil }
+
+    private func dot(at event: NSEvent) -> Int? {
+        let point = convert(event.locationInWindow, from: nil)
+        return dots.firstIndex { $0.frame.contains(point) }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let at = dot(at: event)
+        for (i, dot) in dots.enumerated() { dot.isPressed = i == at }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        dots.forEach { $0.isPressed = false }
+        if let i = dot(at: event) { choose(i) }
+    }
+
+    private func choose(_ index: Int) {
+        for (i, dot) in dots.enumerated() { dot.isSelected = i == index }
+        let choice = choices[index]
+        // The menu closes first, as after any item; the folder takes its color, or the wheel opens, once it's gone.
+        enclosingMenuItem?.menu?.cancelTracking()
+        DispatchQueue.main.async { [pick, custom] in
+            switch choice {
+            case .color(let color): pick(color)
+            case .custom: custom()
+            }
+        }
     }
 }

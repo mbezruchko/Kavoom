@@ -342,8 +342,13 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
     private(set) var isUnloaded = false {
         didSet {
             if oldValue != isUnloaded { refreshTitleColor(); refreshCloseSymbol(); refreshAccessories() }
-            showsOpenEdge = isBookmark && !isUnloaded
+            showsOpenEdge = isBookmark && !isUnloaded || showsInShutGroup
         }
+    }
+    /// A tab in sight under its collapsed group: the open edge, as a pinned page that's open has, so it reads as open
+    /// there without the card of the tab you're on.
+    var showsInShutGroup = false {
+        didSet { showsOpenEdge = isBookmark && !isUnloaded || showsInShutGroup }
     }
 
     /// A pinned tab that isn't open has nothing to close: its button takes it off the pins instead.
@@ -1122,9 +1127,11 @@ final class NewTabRowView: SidebarRowView {
     }
 }
 
-/// A pinned folder: chevron, folder icon and name. Click toggles, double-click renames, pinned pages drop in. Tab groups
-/// (#209) use the same row.
+/// A pinned folder: folder icon, name and chevron. Click toggles, double-click renames, pinned pages drop in. Tab
+/// groups (#209) use the same row.
 final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
+    /// From the name's last letter to the chevron's frame (its ink sits a point or two further in).
+    private static let chevronGap = Tokens.Space.x1
     private let chevron = NSImageView()
     private let folderIcon = NSImageView()
     var isOpen = true { didSet { if oldValue != isOpen { showChevron(turning: true) } } }
@@ -1141,6 +1148,9 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         chevron.wantsLayer = true
         addSubview(chevron)
         icon.isHidden = true
+        title.font = Tokens.Font.sidebarFolder()
+        // Its area's corners, so its hover and card fill the top of the area exactly.
+        layer?.cornerRadius = Tokens.Sidebar.areaRadius
         folderIcon.imageScaling = .scaleNone
         folderIcon.contentTintColor = Tokens.Color.textSecondary
         addSubview(folderIcon)
@@ -1152,9 +1162,17 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     /// A tab group, not a folder; affects VoiceOver and rename text.
     private var isTabGroup = false
 
-    func configure(name: String, open: Bool, count: Int, icon: String? = nil, tabGroup: Bool = false) {
+    /// `pageIcon`: a group links made shows the icon of the page they came from, as a tab does, in the stack's place.
+    func configure(name: String, open: Bool, count: Int, icon: String? = nil, color: FolderColor? = nil, pageIcon: NSImage? = nil,
+                   tabGroup: Bool = false) {
         title.stringValue = name
-        folderIcon.image = IconChoice.folder(icon, open: open, size: Tokens.Sidebar.favicon)
+        folderIcon.image = IconChoice.folder(icon, size: Tokens.Sidebar.favicon)
+        self.icon.image = pageIcon
+        self.icon.isHidden = pageIcon == nil
+        folderIcon.isHidden = pageIcon != nil
+        // A colored folder's name and stack take its color, as its area does; the chevron stays quiet.
+        title.textColor = color?.ink ?? Tokens.Color.textPrimary
+        folderIcon.contentTintColor = color?.ink ?? Tokens.Color.textSecondary
         isOpen = open
         isTabGroup = tabGroup
         setAccessibilityLabel(tabGroup ? String(localized: "\(name), group, \(count) tabs", comment: "Accessibility label of a group of tabs in the sidebar: its name, then how many tabs it holds.")
@@ -1194,11 +1212,14 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     override func layout() {
         super.layout()
         let side = Tokens.Space.x3
-        // Centered where a tab's close button is, so the trailing marks run down one column.
-        let column = bounds.width - Self.buttonEdge - Tokens.Sidebar.rowButton / 2
-        chevron.frame = NSRect(x: round(column - side / 2), y: (bounds.height - side) / 2, width: side, height: side)
+        // Right after the name, as Dia has it: the name runs as far as the row leaves room for the chevron, and the
+        // chevron follows its last letter.
+        let room = max(0, bounds.width - Self.inset - side - Self.chevronGap - title.frame.minX)
+        title.frame.size.width = min(title.inkWidth + Label.inset * 2, room)
+        title.fadeTail()
+        let textEnd = title.frame.minX + Label.inset + min(title.inkWidth, max(0, title.frame.width - Label.inset * 2))
+        chevron.frame = NSRect(x: round(textEnd + Self.chevronGap), y: (bounds.height - side) / 2, width: side, height: side)
         folderIcon.frame = icon.frame
-        title.frame.size.width = max(0, chevron.frame.minX - Tokens.Space.x1 - title.frame.minX)
         if let field = renameField {
             let height = ceil(field.intrinsicContentSize.height)
             field.frame = NSRect(x: title.frame.minX, y: (bounds.height - height) / 2, width: max(0, bounds.width - title.frame.minX - Self.inset), height: height)
@@ -1217,6 +1238,12 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
             layer?.borderWidth = 0
         }
         chevron.alphaValue = isHovered || !isOpen || isDropTarget ? 1 : 0.6
+    }
+
+    /// Whether `point` (the row's) is on its name, where a double-click renames it.
+    func isOnTitle(_ point: NSPoint) -> Bool {
+        let text = NSRect(x: title.frame.minX, y: 0, width: min(title.frame.width, title.inkWidth + Label.inset * 2), height: bounds.height)
+        return text.contains(point)
     }
 
     func beginRename() {

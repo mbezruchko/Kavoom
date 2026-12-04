@@ -361,3 +361,76 @@ struct ShutFolderRowsTests {
         #expect(decoded.name == "F" && !decoded.isOpen && decoded.tucked == nil)
     }
 }
+
+/// A folder's area, as Dia sets a folder apart: which rows each open folder, shut folder showing pages, colored folder
+/// or group holds, and the colors a folder keeps.
+@MainActor
+struct FolderAreaTests {
+    let p = (0..<5).map { _ in UUID() }
+
+    /// The areas of the pinned rows as the sidebar builds them, a folder having one as the list gives it one.
+    private func areas(_ folders: [BookmarkFolder], open: Set<UUID> = []) -> [SidebarListView.Area] {
+        let built = SidebarListView.pinnedRows(bookmarks: p, folders: folders, current: nil, isOpen: open.contains)
+        let byID = Dictionary(uniqueKeysWithValues: folders.map { ($0.id, $0) })
+        return SidebarListView.areas(in: [.header] + built.rows + [.separator, .newTab], depth: { built.depth[$0] ?? 0 }) { item, holdsRows in
+            guard case .folder(let id) = item, let folder = byID[id] else { return false }
+            return folder.isOpen || holdsRows || FolderColor(id: folder.color) != nil
+        }
+    }
+
+    @Test func anOpenFolderHoldsItsPagesAndTheFoldersInIt() {
+        // Outer holds p0 and Inner, Inner holds p1 and p2; p3 and p4 are outside both.
+        let outer = BookmarkFolder(name: "Outer", bookmarkIDs: [p[0]])
+        var inner = BookmarkFolder(name: "Inner", bookmarkIDs: [p[1], p[2]])
+        inner.parentID = outer.id
+        // header, Outer, p0, Inner, p1, p2, p3, p4, separator, New Tab
+        let found = areas([outer, inner])
+        #expect(found == [SidebarListView.Area(item: .folder(outer.id), first: 1, last: 5),
+                          SidebarListView.Area(item: .folder(inner.id), first: 3, last: 5)])
+    }
+
+    @Test func aShutFolderHasOneOnlyWithAColorOrPagesShowing() {
+        var plain = BookmarkFolder(name: "Plain", bookmarkIDs: [p[0]])
+        plain.isOpen = false
+        var colored = BookmarkFolder(name: "Colored", bookmarkIDs: [p[1]])
+        colored.isOpen = false
+        colored.color = "green"
+        // Shut before #154, its open page still shows under it.
+        var showing = BookmarkFolder(name: "Showing", bookmarkIDs: [p[2]])
+        showing.isOpen = false
+        let found = areas([plain, colored, showing], open: [p[2]])
+        #expect(!found.contains { $0.item == .folder(plain.id) })
+        #expect(found.first { $0.item == .folder(colored.id) }?.holdsRows == false)
+        #expect(found.first { $0.item == .folder(showing.id) }?.holdsRows == true)
+    }
+
+    @Test func aGroupHoldsItsTabsAndNotTheTabAfter() {
+        let group = UUID(), t = (0..<3).map { _ in UUID() }
+        let items: [SidebarItem] = [.newTab, .tabGroup(group), .tab(t[0]), .tab(t[1]), .tab(t[2])]
+        // t1 is nested under t0, in the group with it; t2 is a tab of its own after the group.
+        let depth: [SidebarItem: Int] = [.tab(t[0]): 1, .tab(t[1]): 2]
+        let found = SidebarListView.areas(in: items, depth: { depth[$0] ?? 0 }) { _, _ in true }
+        #expect(found == [SidebarListView.Area(item: .tabGroup(group), first: 1, last: 3)])
+    }
+
+    @Test func colorsAreKeptAndReadBack() {
+        #expect(FolderColor(id: "green") == FolderColor(.green))
+        let own = FolderColor(hue: 0.52, amount: 0.8)
+        let read = FolderColor(id: own.id)
+        #expect(read?.isCustom == true)
+        #expect(abs((read?.hue ?? 0) - 0.52) < 0.0001 && abs((read?.amount ?? 0) - 0.8) < 0.001)
+        // None, and a color this version doesn't know, read as the plain area.
+        #expect(FolderColor(id: nil) == nil)
+        #expect(FolderColor(id: "teal") == nil)
+        #expect(FolderColor(id: "custom:nan,1") == nil)
+    }
+
+    @Test func foldersAndGroupsFromBeforeColorsOpen() throws {
+        var folder = try JSONSerialization.jsonObject(with: JSONEncoder().encode(BookmarkFolder(name: "F"))) as! [String: Any]
+        folder.removeValue(forKey: "color")
+        #expect(try JSONDecoder().decode(BookmarkFolder.self, from: JSONSerialization.data(withJSONObject: folder)).color == nil)
+        var group = try JSONSerialization.jsonObject(with: JSONEncoder().encode(TabGroup(name: "G"))) as! [String: Any]
+        group.removeValue(forKey: "color")
+        #expect(try JSONDecoder().decode(TabGroup.self, from: JSONSerialization.data(withJSONObject: group)).color == nil)
+    }
+}

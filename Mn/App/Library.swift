@@ -27,6 +27,12 @@ struct BookmarkFolder: Codable, Identifiable, Equatable {
     var tucked: [UUID]? = nil
     /// The tab group (#209) this folder was pinned from; nil if made by hand.
     var groupID: UUID? = nil
+    /// The color its area takes (a `FolderColor`'s id); nil: the plain area. Kept as a string, so a color a newer
+    /// version adds reads here as none rather than keeping the library from opening.
+    var color: String? = nil
+    /// Pinned from a group links made (`TabGroup.page`): it shows that page's icon, as the group did, until you choose
+    /// an icon for it.
+    var page: URL? = nil
 }
 
 extension Array where Element == BookmarkFolder {
@@ -1354,10 +1360,21 @@ final class Library {
         commit()
     }
 
+    /// Chosen by you, the icon takes the place of the page's icon a folder pinned from a group of links had, the stack
+    /// (`icon` nil) included.
     func setIcon(_ icon: String?, forFolder id: UUID) {
         guard let s = spaceIndex(ofFolder: id), let f = spaces[s].folders?.firstIndex(where: { $0.id == id }),
-              spaces[s].folders?[f].icon != icon else { return }
+              spaces[s].folders?[f].icon != icon || spaces[s].folders?[f].page != nil else { return }
         spaces[s].folders?[f].icon = icon
+        spaces[s].folders?[f].page = nil
+        commit()
+    }
+
+    /// A folder's color (a `FolderColor`'s id), nil for the plain area.
+    func setColor(_ color: String?, forFolder id: UUID) {
+        guard let s = spaceIndex(ofFolder: id), let f = spaces[s].folders?.firstIndex(where: { $0.id == id }),
+              spaces[s].folders?[f].color != color else { return }
+        spaces[s].folders?[f].color = color
         commit()
     }
 
@@ -1581,14 +1598,17 @@ final class Library {
         commit()
     }
 
-    /// Pins a tab group (#209) as one folder, keeping its name and fold state.
-    func addPinnedGroup(_ marks: [Bookmark], splits: [PinnedSplit] = [], named name: String, group: UUID, isOpen: Bool, to spaceID: UUID, at index: Int? = nil) {
+    /// Pins a tab group (#209) as one folder, keeping its name, color, page icon and fold state.
+    func addPinnedGroup(_ marks: [Bookmark], splits: [PinnedSplit] = [], named name: String, group: UUID, isOpen: Bool, color: String? = nil,
+                        page: URL? = nil, to spaceID: UUID, at index: Int? = nil) {
         guard let s = self.index(of: spaceID), !marks.isEmpty else { return }
         let at = Self.place(index, among: spaces[s].bookmarks.count)
         spaces[s].bookmarks.insert(contentsOf: marks, at: at)
         var folder = BookmarkFolder(name: name, bookmarkIDs: marks.map(\.id))
         folder.groupID = group
         folder.isOpen = isOpen
+        folder.color = color
+        folder.page = page
         // A folded group hides its pages while open.
         if !isOpen { folder.tucked = marks.map(\.id).sorted { $0.uuidString < $1.uuidString } }
         spaces[s].folders = (spaces[s].folders ?? []) + [folder]

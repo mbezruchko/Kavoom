@@ -349,7 +349,8 @@ final class FaviconView: NSView {
     private func refreshImage() {
         isChosen = image.map(IconChoice.isPageIcon) ?? false
         isSymbol = isChosen && image?.isTemplate == true
-        isInk = !isChosen && (image.map(FaviconView.isMonochrome) ?? false)
+        // A one-color picture of your own (a logo From Link… took) as a site's: in the sidebar's ink.
+        isInk = (!isChosen || image.map(IconChoice.isPictureIcon) == true) && (image.map(FaviconView.isMonochrome) ?? false)
         refreshColors()
         Tokens.Motion.withoutAnimation { fallback.isHidden = image != nil || isLoading }
     }

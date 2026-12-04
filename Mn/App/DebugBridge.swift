@@ -638,6 +638,20 @@ enum DebugBridge {
         }
     }
     private static var menuToClose: NSObjectProtocol?
+
+    /// `drawnlog`: one line of where the list's areas and rows are drawn, then the next a frame later, till `until`.
+    private static func sampleDrawn(_ list: SidebarListView, until: CFTimeInterval, lines: [String], path: String) {
+        let now = CACurrentMediaTime()
+        let lines = lines + [String(format: "%.3f ", now) + list.debugDrawn().sorted { $0.1.minY < $1.1.minY }
+            .map { "\($0.0)=\(Int($0.1.minY))+\(Int($0.1.height))" }.joined(separator: " ")]
+        guard now < until else {
+            try? lines.joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 60) {
+            MainActor.assumeIsolated { sampleDrawn(list, until: until, lines: lines, path: path) }
+        }
+    }
     private static var trackedMenu: NSMenu?
 
     private static func runKeepOnTop(_ name: String, _ arg: String) {
@@ -792,6 +806,8 @@ enum DebugBridge {
         case "child": if let url = URL(string: arg), let tab = controller.tabManager.selectedTab { controller.tab(tab, openURL: url, disposition: .backgroundTab) }
         // nest on|off: Settings › Tabs › Open ⌘-clicked links under their tab.
         case "nest": TabManager.nestsOpenedLinks = arg == "on"
+        // openedlinks <grouped|nested|beside>: Settings › Tabs › ⌘-clicked links open.
+        case "openedlinks": if let choice = TabManager.OpenedLinks(rawValue: arg) { TabManager.openedLinks = choice }
         // sharetabs on|off: Windows share a space's tabs (#162).
         case "sharetabs": TabStore.windowsShareTabs = arg == "on"
         // showhere: Show Here for a tab another window shows (#162).
@@ -1026,6 +1042,7 @@ enum DebugBridge {
         // editornewprofile: the space editor's New Profile, as its menu item does. editorname <name>: types that name.
         case "editornewprofile": SpaceEditorPanel.current?.debugNewProfile()
         case "editorname": SpaceEditorPanel.current?.debugType(arg)
+        case "editoricons": SpaceEditorPanel.current?.debugToggleIcons()
         // editorbackground <path>: picks that background file; with no path, removes it.
         case "editorbackground":
             if arg.isEmpty { SpaceEditorPanel.current?.debugRemoveBackground() } else { SpaceEditorPanel.current?.debugSetBackground(URL(fileURLWithPath: arg)) }
@@ -1125,6 +1142,9 @@ enum DebugBridge {
         case "iconsearch": IconPickerPanel.current?.grid.type(arg)
         case "iconreturn": IconPickerPanel.current?.grid.pickFirstResult()
         case "iconesc": IconPickerPanel.current?.grid.endSearch()
+        // iconscroll <y>: the open grid's results scrolled that far down. iconresults: what its result cells show.
+        case "iconscroll": IconPickerPanel.current?.grid.debugScrollResults(to: CGFloat(Double(arg) ?? 0))
+        case "iconresults": debugLog("iconresults \(IconPickerPanel.current?.grid.debugResults ?? "no grid")")
         // iconclose: closes the icon grid.
         case "iconclose": IconPickerPanel.current?.close()
         // pageicon <index> <icon|none>: gives the tab at that sidebar position an icon of its own, as Change Icon… does.
@@ -1144,6 +1164,22 @@ enum DebugBridge {
                 controller.usePageImage(URL(fileURLWithPath: f[1])) { icon in
                     if let id = tab.bookmarkID { controller.setIconWithUndo(icon, forBookmark: id) } else { controller.setIconWithUndo(icon, for: tab) }
                 }
+            }
+        // foldericonlink <folder name>|<address>: From Link… for that folder, the address as typed in its sheet.
+        case "foldericonlink":
+            let f = arg.split(separator: "|", maxSplits: 1).map(String.init)
+            if f.count == 2, let url = BrowserWindowController.linkIconURL(f[1]),
+               let folder = Library.shared.folders(in: controller.tabManager.currentSpaceID).first(where: { $0.name == f[0] }) {
+                controller.useLinkIcon(url) { icon in
+                    Library.shared.setIcon(icon, forFolder: folder.id)
+                    debugLog("foldericonlink \(folder.name) => \(icon)")
+                }
+            }
+        // foldericonfile <folder name>|<path>: Choose Image… for that folder.
+        case "foldericonfile":
+            let f = arg.split(separator: "|", maxSplits: 1).map(String.init)
+            if f.count == 2, let folder = Library.shared.folders(in: controller.tabManager.currentSpaceID).first(where: { $0.name == f[0] }) {
+                controller.usePageImage(URL(fileURLWithPath: f[1])) { Library.shared.setIcon($0, forFolder: folder.id) }
             }
         // siteicon <icon|none>: sets the front tab's site icon (#310; private windows only for themselves).
         // siteiconfile <path>: its Choose Image….
@@ -1386,7 +1422,7 @@ enum DebugBridge {
                 controller.root.splitDropHint.show(nil)
             }
         case "rowdrag":
-            // rowdrag <opt|cmd|plain>|<drop|esc>|<tab:|pin:|fav:><title>|<dx,dy>[:opt|:plain]|...: the tab's, pinned
+            // rowdrag <opt|cmd|plain>|<drop|esc>|<tab:|pin:|fav:|grp:><title>|<dx,dy>[:opt|:plain]|...: the tab's, pinned
             // page's or favorite's row picked up by a press in its middle (a tab's in a row of several: on its own part)
             // and carried by those offsets from there (points, right and down), a step every 16 ms and a pause at each,
             // then let go (or Esc). ⌥ (or ⌘, for the press) is held as the first part says, and ⌥ from a waypoint on as
@@ -1435,6 +1471,7 @@ enum DebugBridge {
             let kind = parts[2].prefix(4), title = String(parts[2].dropFirst(4))
             pickUpSoon {
                 let picked = kind == "fav:" ? controller.sidebar.favorites.debugDrag(title: title, event: press)
+                    : kind == "grp:" ? controller.sidebar.list.debugDragGroup(name: title, event: press)
                     : controller.sidebar.list.debugDrag(title: title, pinned: kind == "pin:", event: press)
                 let space = controller.tabManager.currentSpaceID
                 let tabs = controller.tabManager.tabs(in: space).map { $0.title + (controller.tabManager.split(for: $0) != nil ? " ⧉" : "") }
@@ -1968,6 +2005,47 @@ enum DebugBridge {
             // foldericon <picker|none|symbol or emoji>: the first folder's icon, or its picker.
             if let folder = Library.shared.folders(in: controller.tabManager.currentSpaceID).first {
                 if arg == "picker" { controller.chooseFolderIcon(folder.id) } else { Library.shared.setIcon(arg == "none" ? nil : arg, forFolder: folder.id) }
+            }
+        case "makefolder":
+            // makefolder <name>|<pinned titles, comma-separated>[|<folder it goes in>]: a folder of those pinned pages.
+            let f = arg.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+            let space = controller.tabManager.currentSpaceID
+            guard f.count >= 2 else { break }
+            let titles = Set(f[1].split(separator: ",").map(String.init))
+            let ids = Library.shared.bookmarks(in: space).filter { titles.contains($0.title) }.map(\.id)
+            let parent = f.count > 2 ? Library.shared.folders(in: space).first { $0.name == f[2] }?.id : nil
+            _ = Library.shared.addFolder(named: f[0], with: ids, in: space, parent: parent.map { .some($0) } ?? .none)
+        case "drawnlog":
+            // drawnlog <path> [ms]: every 1/60 s for that long (1000), where each folder area and pinned row is drawn,
+            // mid-glide included, one line per moment: name=minY+height, …
+            let f = arg.split(separator: " ").map(String.init)
+            guard let path = f.first else { break }
+            let until = CACurrentMediaTime() + (f.count > 1 ? Double(f[1]) ?? 1000 : 1000) / 1000
+            sampleDrawn(controller.sidebar.list, until: until, lines: [], path: path)
+        case "colorrow":
+            // colorrow [color id]: a folder menu's color dots, that one ringed, on a panel's ground over the window's top
+            // left for three seconds, to capture with the window (a menu can't be).
+            guard let content = controller.window?.contentView else { break }
+            let row = FolderColorRow(selected: FolderColor(id: arg.isEmpty ? nil : arg), pick: { _ in }, custom: {})
+            let ground = NSView(frame: NSRect(x: 300, y: content.bounds.height - 140, width: row.frame.width, height: row.frame.height + 16))
+            ground.wantsLayer = true
+            ground.layer?.backgroundColor = ground.cgColor(Tokens.Color.panelBackground)
+            row.frame.origin.y = 8
+            ground.addSubview(row)
+            content.addSubview(ground)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { ground.removeFromSuperview() }
+        case "foldercolor":
+            // foldercolor <folder name, or group:name> <color|custom:hue,amount|none|wheel>: its color, as the dots in its
+            // menu set it (undoable); wheel opens the wheel for a color of its own, as the last dot does.
+            guard let cut = arg.lastIndex(of: " ") else { break }
+            let name = String(arg[..<cut]), word = String(arg[arg.index(after: cut)...]), color = FolderColor(id: word)
+            if name.hasPrefix("group:") {
+                let groups = controller.tabManager.groups(in: controller.tabManager.currentSpaceID)
+                if let group = groups.first(where: { $0.name == name.dropFirst(6) }) {
+                    if word == "wheel" { controller.chooseCustomColor(forGroup: group.id) } else { controller.setColor(color, forGroup: group.id) }
+                }
+            } else if let folder = Library.shared.folders(in: controller.tabManager.currentSpaceID).first(where: { $0.name == name }) {
+                if word == "wheel" { controller.chooseCustomColor(forFolder: folder.id) } else { controller.setColor(color, forFolder: folder.id) }
             }
         case "togglefolder":
             // togglefolder [name]: opens or shuts the current space's folder of that name (or its first), and logs how
@@ -2918,6 +2996,23 @@ enum DebugBridge {
             if f.count == 2 { Task { await WebsiteData.clear(f[0] == "cache" ? .cache : .cookies, site: f[1], in: controller.tabManager.profile.store); debugLog("cleared \(f[0]) for \(f[1])") } }
         case "cmd": controller.commandBar.runAction(arg)
         case "settingsfind": controller.settingsView?.debugFind(arg)
+        // typebench settings|icons <path> <text>: types the text a letter at a time in Find a setting or the open
+        // icon grid's field, and writes how long each letter took, the window drawn, in ms.
+        case "typebench":
+            let f = arg.split(separator: " ", maxSplits: 2).map(String.init)
+            guard f.count == 3 else { break }
+            let window = controller.window
+            var lines: [String] = []
+            for end in f[2].indices.map({ f[2].index(after: $0) }) {
+                let typed = String(f[2][..<end])
+                let start = CACurrentMediaTime()
+                if f[0] == "icons" { IconPickerPanel.current?.grid.type(typed) } else { controller.settingsView?.debugFind(typed) }
+                window?.layoutIfNeeded()
+                window?.displayIfNeeded()
+                CATransaction.flush()
+                lines.append(String(format: "%@ %.1f", typed, (CACurrentMediaTime() - start) * 1000))
+            }
+            try? lines.joined(separator: "\n").write(toFile: f[1], atomically: true, encoding: .utf8)
         // passwordfiller mn|iCloud: Settings › Passwords › Password manager (#248).
         case "passwordfiller": controller.settingsView?.debugChoosePasswordFiller(arg)
         // sitedata seed <count> | bench <path>: made-up sites in the profile of the space in front, or Settings'
@@ -3221,6 +3316,12 @@ enum DebugBridge {
                 // With another app in front, the window can't take key: commands follow it all the same.
                 WindowManager.shared.windowBecameKey(all[n])
             }
+        case "responder":
+            // responder: what has the keyboard in the debug log; for text being typed, the field it's typed into.
+            let focus = controller.window?.firstResponder
+            let field = (focus as? NSTextView).flatMap { $0.delegate as? NSView }
+            let panel = field.flatMap { view in sequence(first: view, next: \.superview).first { $0 is SidebarPickerPanel } }
+            debugLog("responder \(focus.map { "\(type(of: $0))" } ?? "nil") field=\(field.map { "\(type(of: $0))" } ?? "-") inIconGrid=\(field.flatMap { view in sequence(first: view, next: \.superview).first { $0 is IconGrid } } != nil) inPanel=\(panel != nil)")
         case "reducemotion": Tokens.Motion.debugReduceMotion = arg != "off"
         // contrast on|off|system: Increase Contrast's colors for this app alone, or the Mac's setting again.
         case "contrast":

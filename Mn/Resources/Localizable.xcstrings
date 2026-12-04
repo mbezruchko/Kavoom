@@ -1954,8 +1954,30 @@
         }
       }
     },
+    "A link you open in a new tab goes where New tabs open says." : {
+      "comment" : "Explanation under “⌘-clicked links open” in Settings › Tabs when Where New Tabs Open is chosen.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在新标签页中打开的链接会放在“新标签页位置”所指定的地方。"
+          }
+        }
+      }
+    },
+    "A link you open in a new tab joins a group with the page it came from, named for its site and showing its icon. Once one tab is left, the group goes." : {
+      "comment" : "Explanation under “⌘-clicked links open” in Settings › Tabs when In a Group with Their Page is chosen.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在新标签页中打开的链接会与来源页面组成一组，以该网站命名并显示其图标。组里只剩一个标签页时，组会自动解散。"
+          }
+        }
+      }
+    },
     "A link you open in a new tab sits under the page it came from. Drag a tab out to make it a tab of its own." : {
-      "comment" : "Explanation under “Open ⌘-clicked links under their tab” in Settings › Tabs.",
+      "comment" : "Explanation under “⌘-clicked links open” in Settings › Tabs when Under Their Page is chosen.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -3837,7 +3859,7 @@
       }
     },
     "Blue" : {
-      "comment" : "VoiceOver, in the space editor's color wheel: a color's family.",
+      "comment" : "VoiceOver, in the space editor's color wheel: a color's family.\nName of a folder's or a group's color, the tooltip of its dot in the folder's menu.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -3880,6 +3902,28 @@
         }
       }
     },
+    "Change Color" : {
+      "comment" : "Undo action name, shown in the Edit menu as Undo Change Color: a folder's or a group's color.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更改颜色"
+          }
+        }
+      }
+    },
+    "Choose an image to use as this folder’s icon." : {
+      "comment" : "Message of the panel that picks an image file (SVG, PNG and others) as a folder's icon in the sidebar, from Choose Image… under its icon choices.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选取一张图像用作此文件夹的图标。"
+          }
+        }
+      }
+    },
     "Clear %@" : {
       "comment" : "Tooltip of the × on a site's row in Settings › Privacy › Sites: forgets that one choice for the site.",
       "localizations" : {
@@ -3887,6 +3931,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "清除“%@”"
+          }
+        }
+      }
+    },
+    "Couldn’t get an icon from this link" : {
+      "comment" : "Title of the notice when From Link… under the icon choices found no icon at the website's address.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法从这个链接获取图标"
           }
         }
       }
@@ -3990,6 +4045,28 @@
         }
       }
     },
+    "From Link…" : {
+      "comment" : "Button at the foot of the icon choices of a folder, a tab, a pinned tab or a favorite in the sidebar, beside Choose Image…: asks for a website's address and uses that website's own icon.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "来自链接…"
+          }
+        }
+      }
+    },
+    "group groups dia nested tree child command click link new tab" : {
+      "comment" : "Words that find the ⌘-clicked links open setting with Find a setting in Settings. Not shown.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分组 标签页组 嵌套 子标签页 树状 链接 新标签页 group dia nested tree command click link"
+          }
+        }
+      }
+    },
     "Haptic feedback" : {
       "comment" : "A setting in Settings › Tabs: the trackpad taps when a pull reloads the page or a swipe goes back or forward.",
       "localizations" : {
@@ -3997,6 +4074,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "触感反馈"
+          }
+        }
+      }
+    },
+    "Icon from a Link" : {
+      "comment" : "Title of the sheet From Link… opens under the icon choices: it asks for a website whose own icon to use.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "来自链接的图标"
+          }
+        }
+      }
+    },
+    "In a Group with Their Page" : {
+      "comment" : "A choice for “⌘-clicked links open” in Settings › Tabs: a link opened in a new tab goes into a group of tabs with the page it came from, as in Dia.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "与来源页面放在同一组"
+          }
+        }
+      }
+    },
+    "Links" : {
+      "comment" : "Name of a group of tabs made by opening links from a page that has no website (a file), in the sidebar.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "链接"
           }
         }
       }
@@ -4117,6 +4227,17 @@
         }
       }
     },
+    "No Color" : {
+      "comment" : "Tooltip of the first dot at the top of a folder's or a group's context menu: its area takes no color.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无颜色"
+          }
+        }
+      }
+    },
     "Nothing found" : {
       "comment" : "In the icon choices, when no icon's or emoji's name matches what's typed in the field under them.",
       "localizations" : {
@@ -4179,6 +4300,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "选中其他语言的文本时，在旁边显示“翻译”按钮。"
+          }
+        }
+      }
+    },
+    "The website didn’t give one. Try its main address, like github.com." : {
+      "comment" : "Message of the notice when From Link… under the icon choices found no icon at the website's address.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该网站没有提供图标。试试它的主地址，例如 github.com。"
           }
         }
       }
@@ -4326,6 +4458,28 @@
         }
       }
     },
+    "Type a website’s address or paste a link to it: its own icon is used." : {
+      "comment" : "Under the title of the sheet that takes an icon from a website's address, from From Link… under the icon choices.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "输入网站地址或粘贴指向它的链接：将使用该网站自己的图标。"
+          }
+        }
+      }
+    },
+    "Under Their Page" : {
+      "comment" : "A choice for “⌘-clicked links open” in Settings › Tabs: a link opened in a new tab goes in the sidebar nested under the tab it came from.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "放在来源页面下面"
+          }
+        }
+      }
+    },
     "Upscale videos" : {
       "comment" : "A setting in Settings › AI Features: a video shown larger than its resolution is drawn sharper with AMD FidelityFX Super Resolution.",
       "localizations" : {
@@ -4443,6 +4597,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "网页检查器的外观和操作与 Chrome 开发者工具一致：颜色、字体和键盘快捷键，随你的 Mac 显示浅色或深色。关闭后，它保持 WebKit 原本的样子。"
+          }
+        }
+      }
+    },
+    "Use Icon" : {
+      "comment" : "Button of the sheet that takes an icon from a website's address.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用图标"
+          }
+        }
+      }
+    },
+    "Where New Tabs Open" : {
+      "comment" : "A choice for “⌘-clicked links open” in Settings › Tabs: a link opened in a new tab goes where the “New tabs open” setting above says.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按新标签页位置放置"
           }
         }
       }
@@ -6109,7 +6285,7 @@
       }
     },
     "Color" : {
-      "comment" : "Accessibility label of the chip of the space's color, in the space editor.\nAccessibility label of the color wheel in the space editor.\nLabel of the row of colors in the sheet that makes or edits a profile.\nVoiceOver, in the space editor's color wheel: the knob of the space's color.",
+      "comment" : "Accessibility label of the chip of the space's color, in the space editor.\nAccessibility label of the color wheel in the space editor.\nLabel of the row of colors in the sheet that makes or edits a profile.\nVoiceOver, in the space editor's color wheel: the knob of the space's color.\nAccessibility title of the row of color dots at the top of a folder's or a group's context menu in the sidebar.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -6819,7 +6995,7 @@
       }
     },
     "Custom" : {
-      "comment" : "A search engine choice in Settings: one you give an address for.\nTooltip and accessibility label of the swatch after the color presets in a space's editor: shows the color wheel for a color of your own.",
+      "comment" : "A search engine choice in Settings: one you give an address for.\nTooltip and accessibility label of the swatch after the color presets in a space's editor: shows the color wheel for a color of your own.\nTooltip of the last dot at the top of a folder's or a group's context menu: shows a color wheel for a color of your own.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -10123,7 +10299,7 @@
       }
     },
     "Green" : {
-      "comment" : "VoiceOver, in the space editor's color wheel: a color's family.",
+      "comment" : "VoiceOver, in the space editor's color wheel: a color's family.\nName of a folder's or a group's color, the tooltip of its dot in the folder's menu.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -14011,17 +14187,6 @@
         }
       }
     },
-    "Open ⌘-clicked links under their tab" : {
-      "comment" : "A setting in Settings › Tabs: a link opened in a new tab goes in the sidebar nested under the tab it came from. ⌘ is the Command key.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "⌘ 点按的链接放在来源标签页下"
-          }
-        }
-      }
-    },
     "Opened in new tab: %@" : {
       "comment" : "Said by VoiceOver when a link opens in a new tab behind the page while the sidebar is hidden. The placeholder is the tab's title, or its site.",
       "localizations" : {
@@ -14111,7 +14276,7 @@
       }
     },
     "Orange" : {
-      "comment" : "VoiceOver, in the space editor's color wheel: a color's family.",
+      "comment" : "VoiceOver, in the space editor's color wheel: a color's family.\nName of a folder's or a group's color, the tooltip of its dot in the folder's menu.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -14939,7 +15104,7 @@
       }
     },
     "Pink" : {
-      "comment" : "VoiceOver, in the space editor's color wheel: a color's family.",
+      "comment" : "VoiceOver, in the space editor's color wheel: a color's family.\nName of a folder's or a group's color, the tooltip of its dot in the folder's menu.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -15357,7 +15522,7 @@
       }
     },
     "Purple" : {
-      "comment" : "VoiceOver, in the space editor's color wheel: a color's family.",
+      "comment" : "VoiceOver, in the space editor's color wheel: a color's family.\nName of a folder's or a group's color, the tooltip of its dot in the folder's menu.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -15654,7 +15819,7 @@
       }
     },
     "Red" : {
-      "comment" : "VoiceOver, in the space editor's color wheel: a color's family.",
+      "comment" : "VoiceOver, in the space editor's color wheel: a color's family.\nName of a folder's or a group's color, the tooltip of its dot in the folder's menu.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -22335,7 +22500,7 @@
       }
     },
     "Yellow" : {
-      "comment" : "VoiceOver, in the space editor's color wheel: a color's family.",
+      "comment" : "VoiceOver, in the space editor's color wheel: a color's family.\nName of a folder's or a group's color, the tooltip of its dot in the folder's menu.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -24093,17 +24258,6 @@
         }
       }
     },
-    "nested tree child command click" : {
-      "comment" : "Words that find the Open ⌘-clicked links under their tab setting with Find a setting in Settings. Not shown.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "嵌套 子标签页 树状 层级 nested tree child command click"
-          }
-        }
-      }
-    },
     "new tab homepage home page start page position order same site domain group organize" : {
       "comment" : "Words that find the New tabs open setting with Find a setting in Settings. Kavoom has no homepage, so words about one find this row. Not shown.",
       "localizations" : {
@@ -24792,6 +24946,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "选取一张图像用作此网站的图标。"
+          }
+        }
+      }
+    },
+    "⌘-clicked links open" : {
+      "comment" : "A setting in Settings › Tabs: where a link opened in a new tab from a page goes in the sidebar. ⌘ is the Command key.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘ 点按的链接打开位置"
           }
         }
       }

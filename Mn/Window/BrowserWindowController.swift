@@ -3176,9 +3176,9 @@ extension BrowserWindowController: TabHost {
         switcher.isActive || SitePanel.isOpen(in: window) || DownloadsPanel.isOpen(in: window) || SpaceEditorPanel.current != nil || desk.isVisible || iconPicker != nil
     }
 
-    /// A folder's icon picker, when it's open in this window.
-    private var iconPicker: IconPickerPanel? {
-        IconPickerPanel.current.flatMap { $0.window === window ? $0 : nil }
+    /// A folder's icon picker or color wheel, when it's open in this window.
+    private var iconPicker: SidebarPickerPanel? {
+        SidebarPickerPanel.shown.flatMap { $0.window === window ? $0 : nil }
     }
 
     func closeFloatingPanels() {
@@ -3502,6 +3502,22 @@ extension BrowserWindowController: SidebarDelegate {
         guard !tabManager.isPrivate else { return }
         confirmProfileCrossing([tab], to: spaceID) { [weak self] in self?.bookmarkWithUndo(tab, at: index, in: spaceID, keepingGroup: false) }
     }
+    func listPinGroup(_ id: UUID, at index: Int, in spaceID: UUID, folder: UUID?) {
+        // Pins are shared by every window: a private one's tabs stay out of them.
+        let tabs = tabManager.tabs(inGroup: id)
+        guard !tabManager.isPrivate, let first = tabs.first else { return }
+        confirmProfileCrossing(tabs, to: spaceID) { [weak self] in
+            guard let self else { return }
+            Tutorial.complete("pin")
+            self.pageChange(String(localized: "Pin Group", comment: "Item in a tab's context menu in the sidebar. The tab is in a group of tabs; the whole group pins as a folder.")) { [tabManager] in
+                tabManager.bookmarkTab(first, at: index, in: spaceID, keepingGroup: true)
+                // Dropped among a folder's pages or onto its row: the new folder goes in that one, where it was dropped.
+                if let folder, let page = first.bookmarkID, let pinned = Library.shared.pinnedGroup(containing: page) {
+                    Library.shared.moveFolder(pinned.id, to: index, in: spaceID, parent: .some(folder))
+                }
+            }
+        }
+    }
     func listUnbookmark(_ bookmarkID: UUID, to index: Int, under parent: UUID?, group: UUID?) {
         // Pins are shared by every window: a private one doesn't take them away.
         guard !tabManager.isPrivate else { return }
@@ -3709,13 +3725,64 @@ extension BrowserWindowController: SidebarDelegate {
         return true
     }
 
+    /// A folder's area takes a color, or none; it can be undone.
+    func setColor(_ color: FolderColor?, forFolder id: UUID) {
+        libraryChange(Self.changeColorName) { Library.shared.setColor(color?.id, forFolder: id) }
+    }
+
+    /// A tab group's area takes a color, or none, as a folder's does.
+    func setColor(_ color: FolderColor?, forGroup id: UUID) {
+        pageChange(Self.changeColorName) { [tabManager] in tabManager.setGroupColor(id, color?.id) }
+    }
+
+    private static var changeColorName: String { String(localized: "Change Color", comment: "Undo action name, shown in the Edit menu as Undo Change Color: a folder's or a group's color.") }
+
+    /// The color wheel beside a folder's row, for a color of its own: the folder takes each move at once, and each
+    /// time it's let go, a step ⌘Z takes back.
+    func chooseCustomColor(forFolder id: UUID) {
+        guard let folder = Library.shared.folder(id), let row = sidebar.list.folderRow(id) else { return }
+        var before = folder.color
+        showColorWheel(FolderColor(id: folder.color), beside: row) { [weak self] color, final in
+            // Shown as it moves; kept, from where it was when the knob was picked up, as one change.
+            Library.shared.setColor(color.id, forFolder: id)
+            guard final else { return }
+            Library.shared.setColor(before, forFolder: id)
+            self?.setColor(color, forFolder: id)
+            before = color.id
+        }
+    }
+
+    /// The same for a tab group's color.
+    func chooseCustomColor(forGroup id: UUID) {
+        guard let group = tabManager.group(id), let row = sidebar.list.groupRow(id) else { return }
+        var before = group.color
+        showColorWheel(FolderColor(id: group.color), beside: row) { [weak self] color, final in
+            guard let self else { return }
+            self.tabManager.setGroupColor(id, color.id)
+            guard final else { return }
+            self.tabManager.setGroupColor(id, before)
+            self.setColor(color, forGroup: id)
+            before = color.id
+        }
+    }
+
+    private func showColorWheel(_ color: FolderColor?, beside row: NSView, onChange: @escaping (FolderColor, Bool) -> Void) {
+        closeFloatingPanels()
+        let panel = FolderColorPanel(color: color, onChange: onChange)
+        panel.show(beside: row, in: root.overlay, x: root.besideSidebar(width: panel.preferredWidth))
+    }
+
     /// The icon grid beside the sidebar, level with the folder's row; each pick shows at once and can be undone.
     func chooseFolderIcon(_ id: UUID) {
         guard let folder = Library.shared.folder(id), let row = sidebar.list.folderRow(id) else { return }
         closeFloatingPanels()
-        let panel = IconPickerPanel(noneSymbol: "folder", selected: folder.icon) { [weak self] icon in
+        let set: (String?) -> Void = { [weak self] icon in
             self?.libraryChange(String(localized: "Change Icon", comment: "Undo action name, shown in the Edit menu as Undo Change Icon.")) { Library.shared.setIcon(icon, forFolder: id) }
         }
+        // As a page's, a picture of your own can stand for it (#303); the stack, the first choice, puts it back.
+        let panel = IconPickerPanel(noneSymbol: "rectangle.stack", selected: folder.icon, offersSiteIcon: false,
+                                    onChooseImage: { [weak self] in self?.pickPageImage(forFolder: true) { set($0) } },
+                                    onIconFromLink: { [weak self] in self?.pickLinkIcon { set($0) } }, onPick: set)
         panel.show(beside: row, in: root.overlay, x: root.besideSidebar(width: panel.preferredWidth))
     }
 
@@ -3728,7 +3795,10 @@ extension BrowserWindowController: SidebarDelegate {
         // The plain choice is the site's own icon, shown as it is.
         let siteIcon = tab.favicon ?? tab.url.flatMap { FaviconStore.shared.cachedIcon(for: $0) }
         let panel = IconPickerPanel(noneSymbol: "globe", noneImage: siteIcon, noneToolTip: SidebarMenus.useSiteIconTitle, selected: tab.customIcon,
-                                    onChooseImage: { [weak self] in if let self, let tab = self.tabManager.tab(with: id) { self.chooseImageIcon(for: tab) } }) { [weak self] icon in
+                                    onChooseImage: { [weak self] in if let self, let tab = self.tabManager.tab(with: id) { self.chooseImageIcon(for: tab) } },
+                                    onIconFromLink: { [weak self] in
+                                        self?.pickLinkIcon { icon in if let self, let tab = self.tabManager.tab(with: id) { self.setIconWithUndo(icon, for: tab) } }
+                                    }) { [weak self] icon in
             guard let self, let tab = self.tabManager.tab(with: id) else { return }
             self.setIconWithUndo(icon, for: tab)
         }
@@ -3744,7 +3814,8 @@ extension BrowserWindowController: SidebarDelegate {
         closeFloatingPanels()
         let siteIcon = tabManager.bookmarkTab(for: id)?.favicon ?? FaviconStore.shared.cachedIcon(for: bookmark.url)
         let panel = IconPickerPanel(noneSymbol: "globe", noneImage: siteIcon, noneToolTip: SidebarMenus.useSiteIconTitle, selected: bookmark.icon,
-                                    onChooseImage: { [weak self] in self?.chooseImageIcon(forBookmark: id) }) { [weak self] icon in
+                                    onChooseImage: { [weak self] in self?.chooseImageIcon(forBookmark: id) },
+                                    onIconFromLink: { [weak self] in self?.pickLinkIcon { self?.setIconWithUndo($0, forBookmark: id) } }) { [weak self] icon in
             self?.setIconWithUndo(icon, forBookmark: id)
         }
         panel.show(beside: anchor, in: root.overlay, x: root.besideSidebar(width: panel.preferredWidth))
@@ -3775,7 +3846,8 @@ extension BrowserWindowController: SidebarDelegate {
         let set: (String?) -> Void = { icon in SiteIcons.set(icon, forSite: site, privateStore: store) }
         let panel = IconPickerPanel(noneSymbol: "globe", noneImage: siteIcon, noneToolTip: SidebarMenus.useSiteIconTitle,
                                     selected: SiteIcons.icon(forSite: site, privateStore: store),
-                                    onChooseImage: { [weak self] in self?.pickPageImage(forSite: true, set) }, onPick: set)
+                                    onChooseImage: { [weak self] in self?.pickPageImage(forSite: true, set) },
+                                    onIconFromLink: { [weak self] in self?.pickLinkIcon(set) }, onPick: set)
         if besideSidebar {
             let x = root.besideSidebar(width: panel.preferredWidth)
             panel.show(at: NSPoint(x: x, y: point.y), in: root.overlay, growsFrom: CGPoint(x: root.sidebarOnRight ? 1 : 0, y: 0.1))
@@ -3784,7 +3856,7 @@ extension BrowserWindowController: SidebarDelegate {
         }
     }
 
-    private func pickPageImage(forSite: Bool = false, _ done: @escaping (String) -> Void) {
+    private func pickPageImage(forSite: Bool = false, forFolder: Bool = false, _ done: @escaping (String) -> Void) {
         guard let window else { return }
         closeFloatingPanels()
         let panel = NSOpenPanel()
@@ -3794,11 +3866,65 @@ extension BrowserWindowController: SidebarDelegate {
         panel.prompt = String(localized: "Choose", comment: "Button of the panel that picks an image file as a tab's, pinned tab's or favorite's icon.")
         panel.message = forSite
             ? String(localized: "Choose an image to use as this site’s icon.", comment: "Message of the panel that picks an image file (SVG, PNG and others) as a whole site's icon, from Choose Image… under the icon choices Site Controls opens.")
+            : forFolder
+            ? String(localized: "Choose an image to use as this folder’s icon.", comment: "Message of the panel that picks an image file (SVG, PNG and others) as a folder's icon in the sidebar, from Choose Image… under its icon choices.")
             : String(localized: "Choose an image to use as this page’s icon.", comment: "Message of the panel that picks an image file (SVG, PNG and others) as a tab's, pinned tab's or favorite's icon, from Choose Image… under its icon choices.")
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
             self?.usePageImage(url, done)
         }
+    }
+
+    /// From Link… under the icon choices: asks for a website's address and keeps that website's own icon as a picture
+    /// of your own, as Choose Image… keeps a file.
+    func pickLinkIcon(_ done: @escaping (String) -> Void) {
+        guard let host = window?.contentView else { return }
+        closeFloatingPanels()
+        let field = FilledField(placeholder: "github.com")
+        FormSheet.show(in: host, title: String(localized: "Icon from a Link", comment: "Title of the sheet From Link… opens under the icon choices: it asks for a website whose own icon to use."),
+                       symbol: "link",
+                       message: String(localized: "Type a website’s address or paste a link to it: its own icon is used.", comment: "Under the title of the sheet that takes an icon from a website's address, from From Link… under the icon choices."),
+                       rows: [FormSheet.Row(label: nil, view: field)],
+                       confirmTitle: String(localized: "Use Icon", comment: "Button of the sheet that takes an icon from a website's address."),
+                       canConfirm: { [weak field] in Self.linkIconURL(field?.stringValue ?? "") != nil }) { [weak self] confirmed in
+            guard confirmed, let url = Self.linkIconURL(field.stringValue) else { return }
+            self?.useLinkIcon(url, done)
+        }
+    }
+
+    /// Fetches `url`'s website's icon and keeps it as a picture of your own, or says it couldn't.
+    func useLinkIcon(_ url: URL, _ done: @escaping (String) -> Void) {
+        FaviconStore.shared.icon(for: url) { [weak self] image in
+            guard let self else { return }
+            guard let image, let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else {
+                self.linkIconFailed()
+                return
+            }
+            Task { [weak self] in
+                do throws(PageImageIcon.Failure) {
+                    done(try await PageImageIcon.store(png))
+                } catch {
+                    self?.linkIconFailed()
+                }
+            }
+        }
+    }
+
+    private func linkIconFailed() {
+        guard let host = window?.contentView else { return }
+        ConfirmSheet.notice(in: host, title: String(localized: "Couldn’t get an icon from this link", comment: "Title of the notice when From Link… under the icon choices found no icon at the website's address."),
+                            message: String(localized: "The website didn’t give one. Try its main address, like github.com.", comment: "Message of the notice when From Link… under the icon choices found no icon at the website's address."))
+    }
+
+    /// The website an address typed into From Link… means: a link as it is, or an address with no scheme (github.com)
+    /// over https; nil for anything that isn't one.
+    nonisolated static func linkIconURL(_ text: String) -> URL? {
+        let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !typed.isEmpty, !typed.contains(" ") else { return nil }
+        let full = typed.contains("://") ? typed : "https://" + typed
+        guard let url = URL(string: full), url.scheme == "http" || url.scheme == "https",
+              let host = url.host(), host.contains(".") || host == "localhost" else { return nil }
+        return url
     }
 
     /// Reads the file into an icon, or shows why it can't.

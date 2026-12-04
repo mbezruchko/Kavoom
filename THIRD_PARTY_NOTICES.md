@@ -153,9 +153,9 @@ POSSIBILITY OF SUCH DAMAGE.
 
 ### Phosphor Icons
 
-The icons to choose for a space, a folder or a page: every icon of Phosphor's duotone weight, from the
+The icons to choose for a space, a folder or a page: every icon of Phosphor's regular weight, from the
 [@phosphor-icons/core](https://github.com/phosphor-icons/core) package (version 2.1.1), gathered with their names
-and tags into `Mn/Resources/phosphor-duotone.json`.
+and tags into `Mn/Resources/phosphor-regular.json`.
 
 License: MIT. The full text, from the package's LICENSE:
 

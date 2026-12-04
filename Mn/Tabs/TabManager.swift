@@ -97,6 +97,8 @@ final class TabManager {
         var isCollapsed = false
         /// Its tab group; reopening restores it (and the group if it was removed).
         var groupID: UUID? = nil
+        /// A pinned page's or a favorite's: ⇧⌘T opens it again where it's pinned, its page as it was.
+        var bookmarkID: UUID? = nil
     }
 
     /// Private windows share one throwaway store between their tabs, gone when the window closes.
@@ -421,11 +423,53 @@ final class TabManager {
         }
     }
 
-    /// Settings › Tabs: a link opened in a new tab from a page (⌘-click, a middle-click, Open Link in New Tab, a link
-    /// that opens a new window) goes under that page's tab, as Horse does. Off unless you turn it on.
+    /// Settings › Tabs: where a link opened in a new tab from a page (⌘-click, a middle-click, Open Link in New Tab,
+    /// a link that opens a new window) goes. In a group with that page, as Dia has it; under that page's tab, as
+    /// Horse does; or where New tabs open says.
+    enum OpenedLinks: String, CaseIterable {
+        case grouped, nested, beside
+    }
+
+    static var openedLinks: OpenedLinks {
+        get {
+            if let chosen = UserDefaults.standard.string(forKey: "OpenedLinks").flatMap(OpenedLinks.init(rawValue:)) { return chosen }
+            // Before there was a choice, a switch nested them: kept on, they still nest.
+            return UserDefaults.standard.bool(forKey: "NestsOpenedLinks") ? .nested : .grouped
+        }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "OpenedLinks") }
+    }
+
+    /// Links go under the tab they came from.
     static var nestsOpenedLinks: Bool {
-        get { UserDefaults.standard.bool(forKey: "NestsOpenedLinks") }
-        set { UserDefaults.standard.set(newValue, forKey: "NestsOpenedLinks") }
+        get { openedLinks == .nested }
+        set { openedLinks = newValue ? .nested : .beside }
+    }
+
+    /// Whether a link opened from `opener` goes into a group with it: a tab of this space's list (never a pinned page or
+    /// favorite, which aren't among the tabs), at the top level or already in a group (a tab nested under another
+    /// isn't a row a group can start from).
+    private func groupsLink(from opener: Tab?, in space: UUID) -> Bool {
+        guard Self.openedLinks == .grouped, let opener, opener.bookmarkID == nil, !opener.isPeek, opener.spaceID == space,
+              tabs(in: space).contains(where: { $0 === opener }) else { return false }
+        return opener.groupID != nil || opener.parentID == nil
+    }
+
+    /// A link joining its page's group: right after that page, the tabs under it and the links it opened before, so
+    /// a row of links stays in reading order, at the page's level.
+    private func groupedLinkPlacement(in space: UUID, opener: Tab) -> (index: Int, parent: UUID?) {
+        let list = tabsBySpace[space] ?? []
+        let nodes = treeNodes(in: space)
+        guard let at = list.firstIndex(where: { $0 === opener }) else { return (list.count, nil) }
+        var index = TabTree.subtreeEnd(at: at, in: nodes)
+        while index < list.count, list[index].opener === opener { index = TabTree.subtreeEnd(at: index, in: nodes) }
+        return (index, TabTree.parent(at: index, preferring: opener.parentID, in: nodes))
+    }
+
+    /// What a group made from a page's links is called: that page's site, as briefly as it reads (github.com,
+    /// docs.google.com); the page's title where it has no site.
+    nonisolated static func linkGroupName(for url: URL?, title: String) -> String {
+        if let host = url?.host()?.lowercased(), !host.isEmpty { return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host }
+        return title.isEmpty ? String(localized: "Links", comment: "Name of a group of tabs made by opening links from a page that has no website (a file), in the sidebar.") : title
     }
 
     /// Where a new tab goes and the tab it goes under. With nested tabs on, a link goes under the tab it came from,
@@ -486,13 +530,30 @@ final class TabManager {
         tab.opener = opener
         // Placed once, as Settings says; the list never reorders itself after that.
         // `site`: the page a tab made empty is about to load, for Next to Tabs from the Same Site.
-        let place = newTabPlacement(in: space, opener: opener, select: select, site: url ?? site)
+        let grouping = groupsLink(from: opener, in: space)
+        let place = grouping ? groupedLinkPlacement(in: space, opener: opener!) : newTabPlacement(in: space, opener: opener, select: select, site: url ?? site)
         tab.parentID = place.parent
         tabsBySpace[space, default: []].insert(tab, at: place.index)
-        // Opened from a grouped tab right after the group's last tab: join the group. Inside the group it joins anyway.
-        let anchor = opener ?? (space == currentSpaceID ? selectedTab : nil)
-        if let group = anchor?.groupID, anchor?.spaceID == space, place.index > 0, tabs(in: space)[place.index - 1].groupID == group {
-            tab.groupID = group
+        if grouping, let opener {
+            // A page's link in a group with that page, as Dia has it: the page's group, or a new one named for its
+            // site and showing its icon, which goes once one tab is left in it.
+            if let group = opener.groupID {
+                tab.groupID = group
+            } else {
+                var group = TabGroup(name: Self.linkGroupName(for: opener.url, title: opener.displayTitle))
+                group.page = opener.url
+                group.dissolvesAlone = true
+                groups[group.id] = group
+                // A split's pages are one row: all of them join.
+                for member in [opener] + partners(of: opener) where member.bookmarkID == nil { member.groupID = group.id }
+                tab.groupID = group.id
+            }
+        } else {
+            // Opened from a grouped tab right after the group's last tab: join the group. Inside the group it joins anyway.
+            let anchor = opener ?? (space == currentSpaceID ? selectedTab : nil)
+            if let group = anchor?.groupID, anchor?.spaceID == space, place.index > 0, tabs(in: space)[place.index - 1].groupID == group {
+                tab.groupID = group
+            }
         }
         unfold(place.parent)
         if opener == nil, !select, Self.otherNewTabPlace == .next, space == currentSpaceID { placedBeside = PlacedBeside(anchor: selectedTab, last: tab) } else { placedBeside = nil }
@@ -720,6 +781,7 @@ final class TabManager {
         tab.reloadIfItStopped()
         tab.shown()
         if #available(macOS 15.4, *), previous !== tab { ExtensionCenter.tabActivated(tab, previous: previous) }
+        untuck(tab)
         selectionChanged()
         // After the pages arrive, so the losing window sees them gone.
         for loser in losers { loser.pageTaken() }
@@ -1137,10 +1199,12 @@ final class TabManager {
     }
 
     /// A bookmark's live tab, made (not yet shown) if it isn't open.
-    private func liveTab(for bookmark: Bookmark) -> Tab {
+    /// `closed`: it was closed and comes back (⇧⌘T), on the page it was on, with its Back and Forward.
+    private func liveTab(for bookmark: Bookmark, restoring closed: ClosedTab? = nil) -> Tab {
         if let tab = bookmarkTabs[bookmark.id] { return tab }
         let spaceID = Library.shared.spaceID(ofBookmark: bookmark.id) ?? currentSpaceID
-        let tab = Tab(url: bookmark.url, title: bookmark.title, spaceID: spaceID)
+        let tab = Tab(url: closed?.url ?? bookmark.url, title: bookmark.title, spaceID: spaceID, interactionState: closed?.interactionState,
+                      lastActivated: closed?.lastActivated ?? Date())
         tab.isFavorite = Library.shared.isFavorite(bookmark.id)
         tab.host = host
         watch(tab)
@@ -1199,7 +1263,8 @@ final class TabManager {
                 return mark
             }
             let layouts = pairs.compactMap { pair in PinnedSplit(pair.ids.compactMap { markIDs[$0] }, as: pair) }
-            Library.shared.addPinnedGroup(marks, splits: layouts, named: group.name, group: groupID, isOpen: group.isOpen, to: space, at: index)
+            Library.shared.addPinnedGroup(marks, splits: layouts, named: group.name, group: groupID, isOpen: group.isOpen, color: group.color,
+                                          page: group.page, to: space, at: index)
             structureChanged()
             return
         }
@@ -1359,9 +1424,9 @@ final class TabManager {
         }
         let at = min(index ?? 0, tabsBySpace[space]?.count ?? 0)
         let parent = TabTree.parentForInsertion(at: at, in: treeNodes(in: space))
-        // Restore the original group with the folder's name and fold state.
+        // Restore the original group with the folder's name, color, page icon and fold state.
         let groupID = folder.groupID
-        if let groupID { groups[groupID] = TabGroup(id: groupID, name: folder.name, isOpen: folder.isOpen) }
+        if let groupID { groups[groupID] = TabGroup(id: groupID, name: folder.name, isOpen: folder.isOpen, color: folder.color, page: folder.page) }
         pages.forEach {
             $0.tab.parentID = parent
             $0.tab.groupID = groupID
@@ -1454,7 +1519,11 @@ final class TabManager {
         if #available(macOS 15.4, *) { ExtensionCenter.tabClosed(tab) }
         if let bookmarkID = tab.bookmarkID {
             // Closing a pinned page closes it, wherever it had got to: one ⌘W, never two. The pin stays, and
-            // opens fresh at its own address next time.
+            // opens fresh at its own address next time; ⇧⌘T brings it back as it was.
+            var record = ClosedTab(tab, at: 0)
+            record.bookmarkID = bookmarkID
+            closedTabs.append(record)
+            if closedTabs.count > closedLimit { closedTabs.removeFirst(closedTabs.count - closedLimit) }
             bookmarkTabs[bookmarkID] = nil
             recentTabIDs.removeAll { $0 == tab.id }
             store.unwatch(tab.id)
@@ -1582,6 +1651,12 @@ final class TabManager {
         let found: Int? = id.map { id in closedTabs.lastIndex { $0.id == id } } ?? (closedTabs.isEmpty ? nil : closedTabs.count - 1)
         guard let index = found else { return nil }
         let closed = closedTabs.remove(at: index)
+        // A pinned page or favorite still pinned: open again where it's pinned, on the page it was on.
+        if let bookmarkID = closed.bookmarkID, let bookmark = Library.shared.bookmark(bookmarkID) {
+            let tab = liveTab(for: bookmark, restoring: closed)
+            if select { openBookmark(bookmark) } else { recentTabIDs.insert(tab.id, at: min(1, recentTabIDs.count)) }
+            return tab
+        }
         let space = Library.shared.space(closed.spaceID) != nil ? closed.spaceID : currentSpaceID
         let tab = Tab(url: closed.url, title: closed.title, spaceID: space, interactionState: closed.interactionState,
                       lastActivated: closed.lastActivated)
@@ -2105,8 +2180,9 @@ final class TabManager {
         fileprivate var groupOf: [UUID: UUID] = [:]
         fileprivate var groups: [UUID: TabGroup] = [:]
 
-        /// Names of the groups in use: a rename counts as a change, folding doesn't.
-        fileprivate var groupNames: [UUID: String] { Dictionary(Set(groupOf.values).map { ($0, groups[$0]?.name ?? "") }, uniquingKeysWith: { a, _ in a }) }
+        /// Names and colors of the groups in use: a rename or a new color counts as a change, folding doesn't.
+        fileprivate var groupLooks: [UUID: String] { Dictionary(Set(groupOf.values).map { ($0, Self.look(groups[$0])) }, uniquingKeysWith: { a, _ in a }) }
+        private static func look(_ group: TabGroup?) -> String { (group?.name ?? "") + "\u{1F}" + (group?.color ?? "") }
 
         /// The same tabs in the same places, whatever else opened since; selection and split sizes don't count.
         fileprivate func matches(_ now: Arrangement) -> Bool {
@@ -2116,7 +2192,7 @@ final class TabManager {
                 && pairs == now.pairs.filter { $0.allSatisfy(ids.contains) }
                 && parents == now.parents.filter { ids.contains($0.key) }
                 && groupOf == now.groupOf.filter { ids.contains($0.key) }
-                && groupNames.allSatisfy { now.groups[$0.key]?.name == $0.value }
+                && groupLooks.allSatisfy { Self.look(now.groups[$0.key]) == $0.value }
                 && now.tabs.keys.filter(ids.contains).count == ids.count
         }
 
@@ -2285,7 +2361,11 @@ final class TabManager {
             }
             let settled = TabGroups.settled(treeNodes(in: space), groups: groupIDs(in: space), riders: riders, known: known)
             for tab in list { tab.groupID = settled[tab.id] }
-            for group in Set(settled.values) { claimed[group] = space }
+            // A group links made goes once only one tab is left in it, as in Dia.
+            let counts = Dictionary(grouping: list.compactMap(\.groupID), by: { $0 }).mapValues(\.count)
+            let lone = Set(counts.filter { $0.value < 2 && groups[$0.key]?.dissolvesAlone == true }.keys)
+            if !lone.isEmpty { for tab in list where tab.groupID.map(lone.contains) == true { tab.groupID = nil } }
+            for group in Set(list.compactMap(\.groupID)) { claimed[group] = space }
         }
         for (id, group) in groups where claimed[id] == nil {
             groups[id] = nil
@@ -2377,6 +2457,16 @@ final class TabManager {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, groups[id] != nil, groups[id]?.name != name else { return }
         groups[id]?.name = name
+        // Named by you, it's yours: it stays when one tab is left.
+        groups[id]?.dissolvesAlone = nil
+        structureChanged()
+    }
+
+    /// A group's color (a `FolderColor`'s id), nil for the plain area.
+    func setGroupColor(_ id: UUID, _ color: String?) {
+        guard groups[id] != nil, groups[id]?.color != color else { return }
+        groups[id]?.color = color
+        groups[id]?.dissolvesAlone = nil
         structureChanged()
     }
 
@@ -2384,7 +2474,21 @@ final class TabManager {
     func setGroupOpen(_ id: UUID, _ open: Bool) {
         guard groups[id] != nil, groups[id]?.isOpen != open else { return }
         groups[id]?.isOpen = open
+        // Collapsed, it hides the tabs it has now; ones you go to or open in it from then on stay in sight.
+        groups[id]?.tucked = open ? nil : Set(tabs(inGroup: id).map(\.id))
         structureChanged()
+    }
+
+    /// Gone to while its group is collapsed, or while its pinned page's folder is shut: it stays in sight under it
+    /// from then on, after you leave it too, as a page opened there does (#94).
+    private func untuck(_ tab: Tab) {
+        for page in panes(of: tab) {
+            if let id = page.groupID, let group = groups[id], !group.isOpen {
+                var tucked = group.tucked ?? Set(tabs(inGroup: id).map(\.id))
+                if tucked.remove(page.id) != nil { groups[id]?.tucked = tucked }
+            }
+            if let bookmarkID = page.bookmarkID { Library.shared.untuck(bookmarkID) }
+        }
     }
 
     /// Moves a tab (with its nested tabs) to the end of a group; nil ungroups it, placing it after the group.

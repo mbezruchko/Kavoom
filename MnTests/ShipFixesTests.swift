@@ -288,6 +288,28 @@ struct BookmarkFolderTests {
         #expect(decide(dx: 14, scrolls: nil, page: .left, waited: 0.001) == .track(-1))
     }
 
+    /// The progress values at which a swipe's moves tap, for moves given as (progress, flicking).
+    private func taps(_ moves: [(CGFloat, Bool)]) -> [CGFloat] {
+        var tap = SwipeTap()
+        return moves.filter { tap.moved(progress: $0.0, flick: $0.1) }.map(\.0)
+    }
+
+    @Test func swipeTapsAsLettingGoWouldGo() {
+        // A slow swipe taps at the mark.
+        #expect(taps([(0.2, false), (0.6, false), (0.95, false), (1.05, false), (1.2, false)]) == [1.05])
+        // A short flick taps as it gets fast, the fingers still on the pad, though it never reaches the mark.
+        #expect(taps([(0.1, false), (0.2, false), (0.35, true), (0.5, true)]) == [0.35])
+        // A fast swipe that flicks on its way to the mark taps once, slowing down before it or not.
+        #expect(taps([(0.3, true), (0.7, true), (1.1, true)]) == [0.3])
+        #expect(taps([(0.3, true), (0.6, false), (0.8, false), (1.1, false)]) == [0.3])
+        // A fast swipe's jitter back under the mark doesn't tap again.
+        #expect(taps([(0.4, true), (1.02, true), (0.98, true), (1.05, true)]) == [0.4])
+        // Brought back under the mark and over it again: a tap each time, as before.
+        #expect(taps([(1.05, false), (0.9, false), (1.05, false)]) == [1.05, 1.05])
+        // A flick brought back to where it began, then flicked again: a tap each time.
+        #expect(taps([(0.4, true), (0.6, false), (0.2, false), (0.4, true)]) == [0.4, 0.4])
+    }
+
     @Test func swipeAnswersBelongToTheirGesture() {
         let began = 1_000_000.0
         // The first answer decides; one about the last gesture's momentum, answered late, doesn't count.

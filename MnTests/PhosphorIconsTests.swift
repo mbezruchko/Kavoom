@@ -2,7 +2,7 @@ import AppKit
 import Testing
 @testable import Mn
 
-/// Phosphor's duotone icons, the choices for a space, a folder or a page.
+/// Phosphor's icons in their regular weight, the choices for a space, a folder or a page.
 @MainActor
 struct PhosphorIconsTests {
     @Test func everyIconIsThere() {
@@ -42,9 +42,10 @@ struct PhosphorIconsTests {
         #expect(EmojiSearch.search("favorites", in: PhosphorIcons.searchEntries).contains { $0.emoji == "ph.star" })
     }
 
-    /// A folder with one inside it, closed and open.
+    /// A folder's stack with one cut out of it, taking the row's color; an emoji stands on its own.
     @Test func aFolderTakesAnIcon() {
-        #expect(IconChoice.folder("ph.rocket", open: false, size: 16).isTemplate)
-        #expect(IconChoice.folder("ph.rocket", open: true, size: 16).isTemplate)
+        #expect(IconChoice.folder("ph.rocket", size: 16).isTemplate)
+        #expect(IconChoice.folder(nil, size: 16).isTemplate)
+        #expect(!IconChoice.folder("🚀", size: 16).isTemplate)
     }
 }

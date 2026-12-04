@@ -559,6 +559,81 @@ class InteractiveView: NSView {
     func stateDidChange(animated: Bool) {}
 }
 
+/// A round swatch of a color, as the space editor's presets (`LookSwatch`) and a folder's colors (`ColorSwatch`) show
+/// one: ringed when it's the one in use, swelling under the pointer to meet its edge, with a firmer edge than a panel's
+/// so black still reads on a dark panel and white on a light one.
+class RoundSwatch: InteractiveView {
+    /// The color's disc, painted by `paint`.
+    let fill = CAGradientLayer()
+    private let ring = CALayer()
+    /// Off in a menu (a folder's colors), where the menu keeps the keyboard and the first swatch would wear the focus
+    /// ring for as long as the menu is open.
+    var takesKeyboardFocus = true
+
+    override var acceptsFirstResponder: Bool { takesKeyboardFocus && super.acceptsFirstResponder }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        layer?.addSublayer(ring)
+        layer?.addSublayer(fill)
+        fill.masksToBounds = true
+        setAccessibilityRole(.radioButton)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        stateDidChange(animated: false)
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        stateDidChange(animated: false)
+    }
+
+    override func stateDidChange(animated: Bool) {
+        Tokens.Motion.withoutAnimation {
+            effectiveAppearance.performAsCurrentDrawingAppearance {
+                ring.frame = bounds
+                ring.cornerRadius = bounds.width / 2
+                ring.borderWidth = 2
+                ring.borderColor = (isSelected ? Tokens.Color.textPrimary.withAlphaComponent(0.85) : .clear).cgColor
+                // Chosen, the swatch sits inside a fine ring; under the pointer it swells to meet the edge.
+                let inset: CGFloat = isSelected ? 3.5 : (isHovered ? 0 : 2)
+                fill.frame = bounds.insetBy(dx: inset, dy: inset)
+                fill.cornerRadius = fill.frame.width / 2
+                fill.borderWidth = Tokens.Metric.hairline
+                fill.borderColor = Tokens.Color.textTertiary.withAlphaComponent(0.3).cgColor
+                paint()
+            }
+        }
+        setAccessibilityValue(NSNumber(value: isSelected ? 1 : 0))
+    }
+
+    /// Paints the disc, in the swatch's own appearance, once `fill` is placed.
+    func paint() {}
+}
+
+/// A round swatch of one plain color.
+class ColorSwatch: RoundSwatch {
+    var color: NSColor { didSet { stateDidChange(animated: false) } }
+
+    init(color: NSColor, name: String) {
+        self.color = color
+        super.init(frame: .zero)
+        toolTip = name
+        setAccessibilityLabel(name)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func paint() {
+        let c = color.cgColor
+        fill.colors = [c, c]
+    }
+}
+
 /// A square icon button: back, forward, reload, close, and friends. `Metric.iconButton` with a `Symbol.glyph` by
 /// default; inside a row or a field, `.compact` (`Metric.compactIconButton`, `Symbol.compactGlyph`).
 final class IconButton: InteractiveView {

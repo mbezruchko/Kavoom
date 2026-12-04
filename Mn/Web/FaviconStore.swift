@@ -419,6 +419,39 @@ final class FaviconStore {
         missing.removeAll()
     }
 
+    /// A site's icon for something that waits for it (From Link… under the icon choices): at once if it's kept, else
+    /// fetched now as `prefetch` does, a try that failed a while ago not holding it back; nil if none comes within
+    /// `timeout`.
+    func icon(for url: URL, timeout: TimeInterval = 12, completion: @escaping (NSImage?) -> Void) {
+        if let kept = cachedIcon(for: url) { completion(kept); return }
+        guard let key = key(for: url) else { completion(nil); return }
+        let wait = IconWait(completion)
+        wait.token = updated.observe { [weak self] changed in
+            if changed == key { wait.finish(self?.cachedIcon(for: url)) }
+        }
+        failures[key] = nil
+        missing.remove(key)
+        prefetch(for: url)
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(timeout))
+            wait.finish(self?.cachedIcon(for: url))
+        }
+    }
+
+    /// One wait for an icon: answered once, by the icon coming or the time running out.
+    private final class IconWait {
+        var token: SignalToken?
+        private var completion: ((NSImage?) -> Void)?
+        init(_ completion: @escaping (NSImage?) -> Void) { self.completion = completion }
+        func finish(_ image: NSImage?) {
+            guard let completion else { return }
+            self.completion = nil
+            token?.cancel()
+            token = nil
+            completion(image)
+        }
+    }
+
     func remember(_ image: NSImage, for url: URL) {
         guard let key = key(for: url), memory[key] == nil else { return }
         store(image, key: key)

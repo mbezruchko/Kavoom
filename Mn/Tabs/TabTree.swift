@@ -252,6 +252,17 @@ nonisolated struct TabGroup: Codable, Equatable, Identifiable, Sendable {
     var id = UUID()
     var name: String
     var isOpen = true
+    /// The color its area takes (a `FolderColor`'s id), as a folder's; nil: the plain area.
+    var color: String? = nil
+    /// The page whose links made it (a link opened in a new tab from that page, as Dia groups them): it shows that
+    /// page's icon. Nil for a group you made.
+    var page: URL? = nil
+    /// Made by opening links: once one tab is left in it, it goes, as in Dia. Renamed or colored, it's yours and stays.
+    var dissolvesAlone: Bool? = nil
+    /// The tabs it had when you collapsed it, out of sight while it's collapsed; one you go to since stays in sight
+    /// under it after you leave it, as a shut folder's pages do (#94, #154). Nil while it's open; collapsed before
+    /// there was this, all its tabs count.
+    var tucked: Set<UUID>? = nil
 }
 
 /// Rules keeping each group one contiguous run, on ids so they're testable. Nested tabs share their parent's group; a

@@ -42,6 +42,8 @@ final class SwipeNavigator {
     /// Something covering the page has this gesture (a zoomed-in PDF), and says what room it has.
     private var covered = false
     private var armed = false
+    /// When the trackpad taps for this gesture.
+    private var tap = SwipeTap()
     /// Recent finger movement, to tell a quick flick from a slow drag.
     private var samples: [(time: TimeInterval, dx: CGFloat)] = []
     /// Clears the arrow if the gesture's end never arrives (macOS sometimes drops it between quick swipes).
@@ -110,7 +112,7 @@ final class SwipeNavigator {
             stopWatchingRest()
             guard webView.window != nil else { state = .idle; return false }
             state = .deciding
-            dx = 0; dy = 0; direction = 0; armed = false; pageScrolls = nil; overFrame = false; samples = []
+            dx = 0; dy = 0; direction = 0; armed = false; tap = SwipeTap(); pageScrolls = nil; overFrame = false; samples = []
             began = event.timestamp
             beganAt = (Date().timeIntervalSince1970 - (ProcessInfo.processInfo.systemUptime - event.timestamp)) * 1000
             gesture += 1
@@ -195,7 +197,7 @@ final class SwipeNavigator {
 
     /// A quick flick the right way counts even if it's short, as in Safari.
     private var isFlick: Bool {
-        guard progress > 0.25, let last = samples.last,
+        guard progress > SwipeTap.flickReach, let last = samples.last,
               let first = samples.first(where: { last.time - $0.time < 0.1 }), last.time > first.time else { return false }
         let speed = CGFloat(-direction) * (last.dx - first.dx) / CGFloat(last.time - first.time)
         return speed > 450
@@ -279,6 +281,8 @@ final class SwipeNavigator {
             if state == .tracking { cancel() }
             direction = wanted
             armed = false
+            tap = SwipeTap()
+            samples = []
             state = .tracking
             showArrow()
         }
@@ -321,13 +325,9 @@ final class SwipeNavigator {
         if nowArmed != armed {
             armed = nowArmed
             arrow.isArmed = nowArmed
-            if nowArmed {
-                Haptics.pageGesture()
-                waitForHistory()
-            } else {
-                historyWait?.cancel()
-            }
+            if nowArmed { waitForHistory() } else { historyWait?.cancel() }
         }
+        if tap.moved(progress: progress, flick: isFlick) { Haptics.pageGesture() }
     }
 
     // MARK: The history
@@ -504,6 +504,35 @@ enum SwipeDecision: Equatable {
         guard sideways, canGo, !pageTakes else { return .ignore }
         if page == .unknown, waited < (overFrame || pageScrolls == nil ? frameWait : answerWait) { return .undecided }
         return .track(wanted)
+    }
+}
+
+/// When the trackpad taps during a swipe back or forward: the moment letting go would go, as the fingers reach the mark
+/// or, short of it, move fast enough to flick. That's while they're still on the pad: a tap as they lift isn't felt, so
+/// a flick taps as it gets fast, not as it lets go. Once a push: a fast swipe that flicks on its way to the mark taps
+/// there and not again at the mark. Brought back under the mark, or back where a flick doesn't count, going again taps
+/// again.
+struct SwipeTap {
+    /// How much of the way to the mark a flick has to come to count.
+    static let flickReach: CGFloat = 0.25
+
+    private var reachedMark = false
+    private var tapped = false
+
+    /// The fingers moved: the swipe is `progress` of the way to the mark (1), and fast enough to flick or not. True
+    /// when the trackpad taps now.
+    mutating func moved(progress: CGFloat, flick: Bool) -> Bool {
+        let atMark = progress >= 1
+        if atMark {
+            reachedMark = true
+        } else if reachedMark && !flick || progress <= Self.flickReach {
+            // Brought back under the mark (a fast swipe's jitter at it, still flicking, isn't), or to where it began.
+            reachedMark = false
+            tapped = false
+        }
+        guard atMark || flick, !tapped else { return false }
+        tapped = true
+        return true
     }
 }
 

@@ -136,4 +136,20 @@ struct EmojiSearchTests {
         grid.type("")
         #expect(grid.selected == nil && picked.first == "ph.rocket" && picked.last == .some(nil))
     }
+
+    /// A letter finds hundreds: only the rows in sight, and one past each edge, get a cell.
+    @Test func onlyTheResultsInSightGetACell() {
+        let row = IconGrid.cell + IconGrid.gap, columns = IconGrid.columns
+        // At the top: the rows in sight and one under them.
+        #expect(IconGrid.inSight(of: 700, top: 0) == 0..<(IconGrid.visibleRows + 1) * columns)
+        // Scrolled: from the row above the first one seen.
+        let shown = IconGrid.inSight(of: 700, top: row * 10)
+        #expect(shown.lowerBound == 9 * columns)
+        #expect(shown.count <= (IconGrid.visibleRows + 3) * columns)
+        // Fewer than fill the grid: all of them; none, none.
+        #expect(IconGrid.inSight(of: 5, top: 0) == 0..<5)
+        #expect(IconGrid.inSight(of: 0, top: 0).isEmpty)
+        // Scrolled to the end: up to the last.
+        #expect(IconGrid.inSight(of: 700, top: CGFloat(700 / columns) * row).upperBound == 700)
+    }
 }

@@ -102,16 +102,19 @@ import Testing
         #expect(TabManager.otherNewTabPlace == .next)
     }
 
-    /// The setting on, with `otherwise` for a site with no tabs open, for one test.
+    /// The setting on, with `otherwise` for a site with no tabs open, for one test; links go where new tabs open, not
+    /// into a group with their page.
     private func sameSite(otherwise: String, _ body: (TabManager, UUID) throws -> Void) rethrows {
         let defaults = UserDefaults.standard
-        let saved = (defaults.object(forKey: "NewTabPlace"), defaults.object(forKey: "NewTabPlaceOtherwise"))
+        let saved = (defaults.object(forKey: "NewTabPlace"), defaults.object(forKey: "NewTabPlaceOtherwise"), defaults.object(forKey: "OpenedLinks"))
         defer {
             defaults.set(saved.0, forKey: "NewTabPlace")
             defaults.set(saved.1, forKey: "NewTabPlaceOtherwise")
+            defaults.set(saved.2, forKey: "OpenedLinks")
         }
         defaults.set("sameSite", forKey: "NewTabPlace")
         defaults.set(otherwise, forKey: "NewTabPlaceOtherwise")
+        defaults.set("beside", forKey: "OpenedLinks")
         let space = Library.shared.spaces[0].id
         let manager = TabManager(spaceID: space)
         defer { manager.invalidate() }

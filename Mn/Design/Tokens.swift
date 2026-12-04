@@ -215,9 +215,10 @@ enum Tokens {
         static var addressText: CGFloat { scaled(TypeSize.body) }
         /// A section's label ("Personal", "Tabs", Clear): small, medium, muted.
         static var labelText: CGFloat { scaled(TypeSize.small) }
-        /// A row, and the gap between two: rows sit 36pt apart, as a page's do (`Metric.rowHeight`).
-        static var rowHeight: CGFloat { scaledEven(34) }
-        static let rowGap: CGFloat = 2
+        /// A row, and the gap between two: rows sit 42pt apart, a little roomier than a page's list
+        /// (`Metric.rowHeight`), as Dia sets its tabs, so a row and the card of the tab you're on breathe.
+        static var rowHeight: CGFloat { scaledEven(38) }
+        static let rowGap: CGFloat = 4
         /// A row's favicon, or the symbol in its place.
         static var favicon: CGFloat { scaledEven(18) }
         static func favicon(for size: Size) -> CGFloat { scaledEven(18, for: size) }
@@ -228,6 +229,16 @@ enum Tokens {
         static let iconGap: CGFloat = Space.x2
         /// The corners of small things in the sidebar: a row's fill, a favorite, a button.
         static let rowRadius: CGFloat = Radius.row
+        /// A folder's area (`Chrome.area`): the rows in it stop this far short of its trailing edge, and it runs this
+        /// far past its last row, so what lights up inside it never touches its edge.
+        static let areaInset: CGFloat = Space.x1
+        /// An area's corners, a tile's as Dia rounds a folder; a folder's own row takes them too, so its hover and card
+        /// fill the top of its area exactly.
+        static let areaRadius: CGFloat = Radius.tile
+        /// More room than between two rows (`rowGap`) between an area and what's above or below it, as Dia sets its
+        /// folders apart: 8pt in all; a shut folder's row has it too, so opening one moves nothing above its rows. None
+        /// between a folder's row and an area that opens right under it, inside it.
+        static let areaGap: CGFloat = Space.x1
         /// A row's own small buttons (a tab's close and mute): a 20pt target, an 11pt glyph.
         static var rowButton: CGFloat { scaledEven(20) }
         static var rowGlyph: CGFloat { scaled(11) }
@@ -259,10 +270,12 @@ enum Tokens {
         /// The narrowest a favorite gets so its row comes out whole instead of leaving one tile alone below.
         static var favoriteTightWidth: CGFloat { scaled(46) }
         static let favoriteMaxColumns = 6
-        static var favoriteHeight: CGFloat { scaledEven(36) }
+        /// Tall enough that a favorite's icon sits with room round it, as Dia's do.
+        static var favoriteHeight: CGFloat { scaledEven(44) }
         static var favoriteIcon: CGFloat { scaledEven(18) }
-        static let favoriteGap: CGFloat = 6
-        static let favoriteRadius: CGFloat = Radius.field
+        static let favoriteGap: CGFloat = Space.x2
+        /// A favorite's tile: a folder's area's corners (`areaRadius`), so the soft shapes on the sidebar round alike.
+        static let favoriteRadius: CGFloat = areaRadius
         /// A favorite's close chip, tucked inside its top-right corner.
         static let favoriteClose: CGFloat = 14
         static let favoriteCloseGlyph: CGFloat = 7
@@ -500,6 +513,8 @@ enum Tokens {
         static func control() -> NSFont { .systemFont(ofSize: TypeSize.body) }
         /// The sidebar's rows and address (13 regular), and its section labels (11 medium): `Tokens.Sidebar`.
         static func sidebarRow() -> NSFont { .systemFont(ofSize: Sidebar.rowText) }
+        /// A folder's or a group's name: a row's, a step bolder, so it heads the rows in it.
+        static func sidebarFolder() -> NSFont { .systemFont(ofSize: Sidebar.rowText, weight: .semibold) }
         static func sidebarAddress() -> NSFont { .systemFont(ofSize: Sidebar.addressText) }
         static func sidebarLabel() -> NSFont { .systemFont(ofSize: Sidebar.labelText, weight: .medium) }
         /// Mn's voice: SF Pro Light, set a touch tight. The one type style that's ours, for every
@@ -542,6 +557,10 @@ enum Tokens {
         static let pointSize: CGFloat = TypeSize.body
 
         static func image(_ name: String, size: CGFloat = pointSize) -> NSImage {
+            // No name (a button that shows a drawing of its own): nothing to look up. Looked up, a name that isn't a
+            // symbol isn't kept, so it's searched for again each time, slowly: a search's results took most of
+            // their time there, cell after cell.
+            guard !name.isEmpty else { return NSImage() }
             let key = "\(name) \(size)" as NSString
             if let made = images.object(forKey: key) { return made }
             let config = NSImage.SymbolConfiguration(pointSize: size, weight: weight)
@@ -1711,6 +1730,13 @@ enum Tokens {
         /// A favorite whose page is open: a fine edge, the only line on a tile.
         static let openEdge = Color.dynamic(light: Color.hex(0x000000, alpha: 0.1), dark: white(0.16),
             highLight: Color.hex(0x000000, alpha: 0.45), highDark: white(0.45))
+        /// An open folder's or group's area, behind its row and the rows in it (a colored one takes its color's,
+        /// `FolderColor`): by day a deeper step of the space's color, as Dia sets a folder apart, so the white washes
+        /// of hover and the card still read inside it; at night a lighter one, as everything on the frame is.
+        static let area = Color.dynamic(light: Color.hex(0x0B1A2E, alpha: 0.045), dark: white(0.035),
+            highLight: Color.hex(0x0B1A2E, alpha: 0.07), highDark: white(0.06))
+        static let areaEdge = Color.dynamic(light: Color.hex(0x0B1A2E, alpha: 0.07), dark: white(0.06),
+            highLight: Color.hex(0x000000, alpha: 0.3), highDark: white(0.3))
     }
 
     // MARK: - Materials (the tactile kit in Materials.swift; Design/DESIGN.md, "Materials")

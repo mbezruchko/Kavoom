@@ -115,9 +115,13 @@ struct TabGroupRulesTests {
     }
 
     @Test func aTabOpenedFromTheGroupsLastTabIsInIt() throws {
-        let place = TabManager.newTabPlace
-        defer { TabManager.newTabPlace = place }
+        let place = TabManager.newTabPlace, links = UserDefaults.standard.object(forKey: "OpenedLinks")
+        defer {
+            TabManager.newTabPlace = place
+            UserDefaults.standard.set(links, forKey: "OpenedLinks")
+        }
         TabManager.newTabPlace = .next
+        TabManager.openedLinks = .beside
         try window { manager, t in
             let id = try #require(manager.makeGroup(with: [t[0], t[1]], name: "G"))
             let opened = manager.newTab(url: nil, spaceID: space, select: false, opener: t[1])
@@ -126,6 +130,86 @@ struct TabGroupRulesTests {
             // Opened from an outside tab next to it: not in the group.
             let other = manager.newTab(url: nil, spaceID: space, select: false, opener: t[4])
             #expect(other.groupID == nil)
+        }
+    }
+
+    /// Links opened in new tabs, as Dia groups them (Settings › Tabs › ⌘-clicked links open › In a Group with Their Page).
+    private func groupingLinks(_ body: () throws -> Void) rethrows {
+        let links = UserDefaults.standard.object(forKey: "OpenedLinks")
+        defer { UserDefaults.standard.set(links, forKey: "OpenedLinks") }
+        TabManager.openedLinks = .grouped
+        try body()
+    }
+
+    @Test func aLinkMakesAGroupWithItsPage() throws {
+        try groupingLinks {
+            try window { manager, t in
+                let first = manager.newTab(url: URL(string: "https://example.com/a"), spaceID: space, select: false, opener: t[2])
+                let id = try #require(t[2].groupID)
+                #expect(first.groupID == id)
+                let group = try #require(manager.group(id))
+                // Named for the page's site, showing its icon; it goes once one tab is left.
+                #expect(group.name == "example.com" && group.page == t[2].url && group.dissolvesAlone == true)
+                // The next link from that page joins it, after the first, in reading order.
+                let second = manager.newTab(url: URL(string: "https://example.com/b"), spaceID: space, select: false, opener: t[2])
+                #expect(order(manager) == [t[0], t[1], t[2], first, second, t[3], t[4]].map(\.id))
+                #expect(manager.tabs(inGroup: id).map(\.id) == [t[2], first, second].map(\.id))
+                // A link from one of its links stays in it too.
+                let third = manager.newTab(url: URL(string: "https://example.com/c"), spaceID: space, select: false, opener: first)
+                #expect(third.groupID == id)
+            }
+        }
+    }
+
+    @Test func aGroupLinksMadeGoesWithItsLastLink() throws {
+        try groupingLinks {
+            try window { manager, t in
+                let link = manager.newTab(url: URL(string: "https://example.com/a"), spaceID: space, select: false, opener: t[1])
+                let id = try #require(t[1].groupID)
+                manager.close(link)
+                #expect(t[1].groupID == nil)
+                #expect(manager.group(id) == nil)
+                // Renamed, it's yours: it stays with one tab.
+                let again = manager.newTab(url: URL(string: "https://example.com/b"), spaceID: space, select: false, opener: t[3])
+                let kept = try #require(t[3].groupID)
+                manager.renameGroup(kept, to: "Reading")
+                manager.close(again)
+                #expect(t[3].groupID == kept && manager.group(kept)?.name == "Reading")
+            }
+        }
+    }
+
+    @Test func aLinkFromAGroupYouMadeJoinsIt() throws {
+        try groupingLinks {
+            try window { manager, t in
+                let id = try #require(manager.makeGroup(with: [t[0], t[1]], name: "Mine"))
+                let link = manager.newTab(url: URL(string: "https://example.com/a"), spaceID: space, select: false, opener: t[0])
+                #expect(link.groupID == id)
+                #expect(manager.groups(in: space).count == 1)
+            }
+        }
+    }
+
+    @Test func linkGroupsAreNamedForTheirSite() {
+        #expect(TabManager.linkGroupName(for: URL(string: "https://www.github.com/a"), title: "x") == "github.com")
+        #expect(TabManager.linkGroupName(for: URL(string: "https://docs.google.com/d"), title: "x") == "docs.google.com")
+        #expect(TabManager.linkGroupName(for: URL(string: "file:///tmp/a.html"), title: "Notes") == "Notes")
+    }
+
+    /// Collapsed, a group hides its tabs; one you go to stays in sight under it after you leave it, as a shut folder's
+    /// page does, until it's expanded and collapsed again.
+    @Test func aTabGoneToInACollapsedGroupStaysInSight() throws {
+        try window { manager, t in
+            let id = try #require(manager.makeGroup(with: [t[1], t[2]], name: "G"))
+            manager.setGroupOpen(id, false)
+            #expect(manager.group(id)?.tucked == [t[1].id, t[2].id])
+            manager.select(t[2])
+            manager.select(t[4])
+            #expect(manager.group(id)?.tucked == [t[1].id])
+            manager.setGroupOpen(id, true)
+            #expect(manager.group(id)?.tucked == nil)
+            manager.setGroupOpen(id, false)
+            #expect(manager.group(id)?.tucked == [t[1].id, t[2].id])
         }
     }
 
