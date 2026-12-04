@@ -1839,7 +1839,12 @@ final class SpaceEditorPanel: FloatingPanelView, NSTextFieldDelegate {
                 }
                 return event
             }
-            if event.window === self.window, !self.bounds.contains(self.convert(event.locationInWindow, from: nil)) { self.close() }
+            if event.window === self.window, !self.bounds.contains(self.convert(event.locationInWindow, from: nil)) {
+                // A press on the space's name or dot begins a click that would open it again: remembered, so that
+                // click leaves it closed (`toggle`).
+                SpaceEditorPanel.closedByPress = (spaceID: self.spaceID, press: event.timestamp)
+                self.close()
+            }
             return event
         }
     }
@@ -2050,11 +2055,23 @@ final class SpaceEditorPanel: FloatingPanelView, NSTextFieldDelegate {
 
     static weak var current: SpaceEditorPanel?
 
+    /// The space whose editor a press away from it closed last, and when that press began.
+    private(set) static var closedByPress: (spaceID: UUID, press: TimeInterval)?
+
+    /// Whether the click ending `press` comes from the very press that closed `space`'s editor on its way down: a click
+    /// on the space's name or dot while its editor is open was meant to close it, so it stays closed.
+    static func pressClosed(_ space: UUID, press: TimeInterval?, closedBy: (spaceID: UUID, press: TimeInterval)?) -> Bool {
+        guard let press, let closedBy else { return false }
+        return closedBy.spaceID == space && closedBy.press == press
+    }
+
     static func toggle(spaceID: UUID, anchor: NSView? = nil, in controller: BrowserWindowController) {
         if let current {
             let same = current.spaceID == spaceID
             current.close()
             if same { return }
+        } else if pressClosed(spaceID, press: (anchor as? InteractiveView)?.currentPress?.timestamp, closedBy: closedByPress) {
+            return
         }
         controller.closeFloatingPanels()
         let panel = SpaceEditorPanel(spaceID: spaceID, controller: controller)

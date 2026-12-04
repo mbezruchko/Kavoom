@@ -803,6 +803,9 @@ final class SpaceSettingsRow: InteractiveView, SettingsSearchable {
             let same = open.spaceID == spaceID
             open.close()
             if same { return }
+        } else if SpaceEditorPanel.pressClosed(spaceID, press: (editButton.currentPress ?? currentPress)?.timestamp, closedBy: SpaceEditorPanel.closedByPress) {
+            // The press on this row or its Edit button closed the space's editor: the click leaves it closed.
+            return
         }
         let editor = SpaceEditorPanel(spaceID: spaceID, controller: nil)
         SpaceEditorPanel.current = editor

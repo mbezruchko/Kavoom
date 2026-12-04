@@ -143,3 +143,48 @@ struct NewTabNoteClickTests {
         #expect(FloatingPanelView.isBareSurface(note))
     }
 }
+
+/// A click on the space's name or its dot while that space's editor is open closes the editor: its press closes it on
+/// the way down, as any press away from it does, and the click it ends in leaves it closed rather than opening it again.
+@MainActor
+struct SpaceEditorToggleTests {
+    private let space = UUID()
+
+    @Test func theClickWhosePressClosedTheEditorLeavesItClosed() {
+        #expect(SpaceEditorPanel.pressClosed(space, press: 100, closedBy: (spaceID: space, press: 100)))
+    }
+
+    /// Another space's editor, a later press, and a click with no press behind it (the keyboard, VoiceOver, a menu)
+    /// toggle as before.
+    @Test func otherClicksToggleAsBefore() {
+        #expect(!SpaceEditorPanel.pressClosed(UUID(), press: 100, closedBy: (spaceID: space, press: 100)))
+        #expect(!SpaceEditorPanel.pressClosed(space, press: 101, closedBy: (spaceID: space, press: 100)))
+        #expect(!SpaceEditorPanel.pressClosed(space, press: nil, closedBy: (spaceID: space, press: 100)))
+        #expect(!SpaceEditorPanel.pressClosed(space, press: 100, closedBy: nil))
+    }
+
+    /// While its click is handled, the name and the dot still know the press it began with; after it, neither does.
+    @Test func aClickKnowsThePressItBeganWith() {
+        let window = BrowserWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200))
+        defer { window.close() }
+        let content = FlippedView(frame: NSRect(x: 0, y: 0, width: 300, height: 200))
+        window.contentView = content
+        let views: [InteractiveView] = [SpaceHeaderView(frame: NSRect(x: 0, y: 0, width: 200, height: 40)), SpaceDotView(spaceID: space)]
+        for view in views {
+            content.addSubview(view)
+            var seen: NSEvent?
+            view.onClick = { [weak view] _ in seen = view?.currentPress }
+            let center = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+            func event(_ type: NSEvent.EventType) -> NSEvent? {
+                NSEvent.mouseEvent(with: type, location: center, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                   windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+            }
+            guard let down = event(.leftMouseDown), let up = event(.leftMouseUp) else { Issue.record("no events"); return }
+            view.mouseDown(with: down)
+            view.mouseUp(with: up)
+            #expect(seen === down)
+            #expect(view.currentPress == nil)
+            view.removeFromSuperview()
+        }
+    }
+}
