@@ -1202,6 +1202,8 @@ final class Tab: NSObject {
         pageState = nil
         // Its chat goes with it: never kept, never sent again.
         AIChatStore.remove(id)
+        // So do its pages' translations, kept only to put them back at once while it's open.
+        TranslationMemory.shared.forget(id, closed: true)
         for tab in openedHere.allObjects where !tab.canGoBack { tab.changed.send(.navigation) }
         // Sound stops the moment it closes, whatever may still hold the page for a moment.
         webView?.pauseAllMediaPlayback(completionHandler: nil)
@@ -1341,6 +1343,9 @@ final class Tab: NSObject {
     fileprivate var languageCheck = 0
     /// The page's text is shown translated.
     var isTranslated = false
+    /// How many pages its web view has shown, a reload counting as one (a jump within the page, or the site changing
+    /// its address without loading a page, doesn't): what read the page earlier tells by it whether it's still there.
+    private(set) var pageCommits = 0
 
     /// True while the web view was built for an extension's own pages (settings, dashboards).
     private var showsExtensionPage = false
@@ -2538,6 +2543,16 @@ extension Tab: WKNavigationDelegate {
         // Back or Forward to a page you translated brings it back as it was left: untranslated again, so its language
         // is read from its own words, the button is there to translate it, and a site you translated does it again.
         PageTranslator.restoreLeftTranslated(in: webView)
+        if webView === self.webView {
+            pageCommits += 1
+            // Reloaded, it's the page as its site wrote it again: the tab takes it so, as it does another page, and a
+            // site you translated translates it again once its language is read (at once, from `TranslationMemory`).
+            if isTranslated {
+                foreignLanguage = nil
+                isTranslated = false
+                changed.send(.language)
+            }
+        }
         MeaningPages.committed(self)
         isLeavingPage = false
         // Page committed: no fallback needed.
@@ -2745,13 +2760,15 @@ extension Tab: WKNavigationDelegate {
     }
 
     private func pageStopped(_ webView: WKWebView, reason: Int?) {
+        let stop = PageStop(webKitReason: reason, lowOnMemoryAgo: MemoryPressure.shared.warningAgo)
+        // Ended for memory: what its pages were translated to goes too, and they're translated afresh.
+        if stop == .pageMemory || stop == .macMemory { TranslationMemory.shared.forget(id, closed: false) }
         if let frozen = frozenWebView, webView === frozen {
             letGoUntouched(frozen)
             Diagnostics.note("Page stopped", site: url?.host(), "held still, comes back when shown", isPrivate: isPrivate)
             return
         }
         finishWaking()
-        let stop = PageStop(webKitReason: reason, lowOnMemoryAgo: MemoryPressure.shared.warningAgo)
         let site = (url ?? webView.url)?.host()
         stoppedFor = stop
         restoresPageState = pageState?.belongs(to: webView.url ?? url) == true

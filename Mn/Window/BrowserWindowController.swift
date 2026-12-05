@@ -2233,24 +2233,39 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         weak var webView: WKWebView?
         /// The page it was asked for: another page in the tab ends it.
         let page: URL?
+        let target: Locale.Language
         /// The language it's translated into, by name ("English").
-        let into: String
+        var into: String { PageTranslator.name(of: target) }
         let site: String?
+        /// The page's text as read for it, and what it translates: every group, those translated before included.
+        let pieces: [String]
+        let groups: [PageTranslator.Group]
         /// The page's main language, assumed for the site's next pages.
-        let source: Locale.Language?
+        var source: Locale.Language? { groups.first?.source }
+        /// Where what it puts in the page is kept for its tab (`TranslationMemory`), and how things stood there when
+        /// it was asked for (`TranslationMemory.generation(for:)`).
+        let memory: TranslatedPage.Key?
+        let generation: Int
         let host = TranslationHost()
         var token: SignalToken?
         var timeout: DispatchWorkItem?
         /// Some of the page is in the new language now.
         var started = false
+        /// What it put in the page so far, by piece; all of `groups` once it's `complete`.
+        var translated: [Int: String] = [:]
+        var complete = false
 
-        init(tab: Tab, webView: WKWebView, into: String, site: String?, source: Locale.Language?) {
+        init(tab: Tab, webView: WKWebView, into target: Locale.Language, site: String?, pieces: [String], groups: [PageTranslator.Group],
+             generation: Int) {
             self.tab = tab
             self.webView = webView
             self.page = webView.url
-            self.into = into
+            self.target = target
             self.site = site
-            self.source = source
+            self.pieces = pieces
+            self.groups = groups
+            memory = TranslatedPage.Key(webView.url, article: webView !== tab.webView, into: target)
+            self.generation = generation
         }
     }
 
@@ -2341,6 +2356,9 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         }
         guard !planningTranslation.contains(key) else { return }
         if isTranslated(webView, of: tab) {
+            // Only when asked: an automatic one never undoes a translation (Reader's article stays translated when the
+            // page under it reloads and its site translates it again).
+            guard asked else { return }
             showOriginal(tab, webView: webView, site: site)
             return
         }
@@ -2352,12 +2370,26 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         // another one (#197): an English page with a paragraph of Chinese has that paragraph translated.
         // Seen as in your language, or as too little to tell, it's asked for anyway: the whole page is read again
         // to find what it's in (#218).
+        // Translated before in this tab (`TranslationMemory`), and reading just as it did: the same words go back at
+        // once, with nothing to work out or ask of Apple's translation. Reading a little differently, the pieces it
+        // still has go back at once, and only the rest is translated.
+        // A page coming in its place meanwhile (a reload too) ends it, with nothing to say: what was read is gone. The
+        // site changing the address of the page it shows (a jump to a part of it) doesn't.
+        let address = webView.url, commits = tab.pageCommits, generation = TranslationMemory.shared.generation(for: tab.id)
         Task { @MainActor [weak self] in
             defer { self?.planningTranslation.remove(key) }
             let target = PageTranslator.readerLanguage
+            let text = await PageTranslator.text(in: webView)
+            let before = TranslatedPage.Key(address, article: webView !== tab.webView, into: target)
+                .flatMap { TranslationMemory.shared.page($0, in: tab.id) }
+            if let before, let all = before.translations(for: text.pieces) {
+                guard let self, self.stillReads(webView, of: tab, since: commits) else { return }
+                self.startTranslating(tab, webView: webView, pieces: text.pieces, groups: before.groups, remembered: all, left: [],
+                                      into: target, site: webView === tab.webView ? site : nil, generation: generation)
+                return
+            }
             let kept = site.flatMap { self?.translatedSites[$0] }
             let seen = await PageTranslator.pageLanguage(of: webView) ?? (webView.isLoading ? tab.foreignLanguage : nil)
-            let text = await PageTranslator.text(in: webView)
             let planned = await Task.detached(priority: .userInitiated) {
                 let page = PageTranslator.keeping(kept, over: PageTranslator.sourceLanguage(seen: seen, text: text, into: target))
                 return PageTranslator.plan(text, page: page, into: target)
@@ -2370,7 +2402,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
                 status.append(route.status)
             }
             let (groups, unsupported, offer) = PageTranslator.runnable(routed, status: status, asked: asked)
-            guard let self, self.translationTarget(for: tab) === webView, !tab.isClosed else { return }
+            guard let self, self.stillReads(webView, of: tab, since: commits) else { return }
             // Language not installed: offer it so the user starts the download.
             if offer {
                 if self.translationInView(tab), let language = planned.first?.source { self.showTranslationOffer(tab, language: language) }
@@ -2385,9 +2417,17 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
                 }
                 return
             }
+            let (remembered, left) = before?.reuse(groups, pieces: text.pieces) ?? ([:], groups)
             // The article translated in Reader leaves the site's next pages as they come.
-            self.startTranslating(tab, webView: webView, pieces: text.pieces, groups: groups, into: target, site: webView === tab.webView ? site : nil)
+            self.startTranslating(tab, webView: webView, pieces: text.pieces, groups: groups, remembered: remembered, left: left,
+                                  into: target, site: webView === tab.webView ? site : nil, generation: generation)
         }
+    }
+
+    /// Whether the page read for translating is still there to translate: it's still what Translate works on for its
+    /// tab, and its tab's page hasn't been replaced since `commits` (`Tab.pageCommits`).
+    private func stillReads(_ webView: WKWebView, of tab: Tab, since commits: Int) -> Bool {
+        translationTarget(for: tab) === webView && !tab.isClosed && (webView !== tab.webView || tab.pageCommits == commits)
     }
 
     /// The page as it was, and its site no longer translated on its own; or the article in Reader as it was.
@@ -2431,13 +2471,24 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         sidebar.address.setTranslate(available: available, translated: translated)
     }
 
-    private func startTranslating(_ tab: Tab, webView: WKWebView, pieces: [String], groups: [PageTranslator.Group],
-                                  into target: Locale.Language, site: String?) {
-        let run = PageTranslation(tab: tab, webView: webView, into: PageTranslator.name(of: target), site: site, source: groups.first?.source)
+    /// Translates `groups` of the page's `pieces`: those `remembered` from translating it before go in at once, and
+    /// the groups `left` are translated. `generation` is the tab's in `TranslationMemory` when it was asked for.
+    private func startTranslating(_ tab: Tab, webView: WKWebView, pieces: [String], groups: [PageTranslator.Group], remembered: [Int: String],
+                                  left: [PageTranslator.Group], into target: Locale.Language, site: String?, generation: Int) {
+        let run = PageTranslation(tab: tab, webView: webView, into: target, site: site, pieces: pieces, groups: groups, generation: generation)
         let key = ObjectIdentifier(webView)
         guard translations.begin(run, for: key) else { return }
-        root.overlay.addSubview(run.host.view)
         updateTranslateButton()
+        if !remembered.isEmpty {
+            run.translated = remembered
+            PageTranslator.putBack(remembered, in: webView)
+            translationStarted(run, tab: tab)
+        }
+        guard !left.isEmpty else {
+            translationEnded(run, for: key, result: .success(()))
+            return
+        }
+        root.overlay.addSubview(run.host.view)
         // Another page in the tab: that page isn't translated, and there's nothing to say. (Reader closes for another
         // page, and ends the article's translation with it.)
         if webView === tab.webView {
@@ -2448,29 +2499,44 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             }
         }
         watchTranslation(run, for: key)
-        run.host.translate(webView, pieces: pieces, groups: groups, into: target, progress: { [weak self, weak run, weak tab] _ in
+        run.host.translate(webView, pieces: pieces, groups: left, into: target, progress: { [weak self, weak run, weak tab] translated, _ in
             guard let self, let run, self.translations.isCurrent(run, for: key) else { return }
+            run.translated.merge(translated) { $1 }
             self.watchTranslation(run, for: key)
-            guard !run.started, let tab else { return }
-            run.started = true
-            if run.webView === tab.webView { tab.isTranslated = true } else if run.webView === self.reader?.webView { self.readerTranslated = true }
-            if self.translationInView(tab) { self.showTranslated(run) }
-        }, completion: { [weak self, weak run, weak tab] result in
-            guard let self, let run, self.translations.isCurrent(run, for: key) else { return }
-            self.endTranslation(run, for: key)
-            guard let tab, !tab.isClosed, let shown = run.webView, shown === tab.webView || shown === self.reader?.webView,
-                  shown.url == run.page else { return }
-            if case .failure(let error) = result, error is TranslationHost.Cancelled { return }
-            switch result {
-            case .success:
-                if let site = run.site, let source = run.source { self.translatedSites[site] = source }
-            case .failure:
-                // Half done is no use to read: the page (or the article) goes back to how it was.
-                self.showOriginal(tab, webView: shown, site: nil)
-                guard self.translationInView(tab) else { return }
-                self.showTranslationFailed(tab, from: groups.map(\.source), into: target)
-            }
+            if let tab { self.translationStarted(run, tab: tab) }
+        }, completion: { [weak self, weak run] result in
+            guard let self, let run else { return }
+            self.translationEnded(run, for: key, result: result)
         })
+    }
+
+    /// The first words of the page are in your language: its tab (or Reader) shows it translated, and the toast says
+    /// so while it's in view.
+    private func translationStarted(_ run: PageTranslation, tab: Tab) {
+        guard !run.started else { return }
+        run.started = true
+        if run.webView === tab.webView { tab.isTranslated = true } else if run.webView === reader?.webView { readerTranslated = true }
+        if translationInView(tab) { showTranslated(run) }
+    }
+
+    /// All of it in, the page stays so and its site's next pages translate on their own; failed, the page goes back to
+    /// how it was and says so.
+    private func translationEnded(_ run: PageTranslation, for key: ObjectIdentifier, result: Result<Void, Error>) {
+        guard translations.isCurrent(run, for: key) else { return }
+        if case .success = result { run.complete = true }
+        endTranslation(run, for: key)
+        guard let tab = run.tab, !tab.isClosed, let shown = run.webView, shown === tab.webView || shown === reader?.webView,
+              shown.url == run.page else { return }
+        if case .failure(let error) = result, error is TranslationHost.Cancelled { return }
+        switch result {
+        case .success:
+            if let site = run.site, let source = run.source { translatedSites[site] = source }
+        case .failure:
+            // Half done is no use to read: the page (or the article) goes back to how it was.
+            showOriginal(tab, webView: shown, site: nil)
+            guard translationInView(tab) else { return }
+            showTranslationFailed(tab, from: run.groups.map(\.source), into: run.target)
+        }
     }
 
     /// Shows a translation failure. If macOS's download sheet was closed without downloading, offers Translate again to
@@ -2512,13 +2578,19 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.translationTimeout, execute: work)
     }
 
-    /// Done, given up, or its page gone: its session stops. Its toast stays its moment.
+    /// Done, given up, or its page gone: its session stops. Its toast stays its moment. What it put in the page is
+    /// kept for the tab (`TranslationMemory`), so translating the page again puts it back at once; never for a tab
+    /// that closed, or whose pages were forgotten for memory while it ran.
     private func endTranslation(_ run: PageTranslation, for key: ObjectIdentifier) {
         guard translations.end(run, for: key) else { return }
         run.host.cancel()
         run.host.view.removeFromSuperview()
         run.token = nil
         run.timeout?.cancel()
+        if let tab = run.tab, !tab.isClosed, let memory = run.memory, !run.translated.isEmpty {
+            TranslationMemory.shared.remember(TranslatedPage(key: memory, pieces: run.pieces, translations: run.translated, groups: run.groups,
+                                                             complete: run.complete), in: tab.id, since: run.generation)
+        }
         updateTranslateButton()
     }
 

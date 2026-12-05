@@ -128,6 +128,46 @@ struct PageTranslatorTests {
         #expect(!tab.isTranslated)
     }
 
+    /// Reloaded, a translated page arrives as its site wrote it: the tab doesn't take it as translated, so a site you
+    /// translated translates it again (at once, from what was kept), rather than Translate only showing the original.
+    @Test func aReloadedPageIsntTakenAsTranslated() async throws {
+        let tab = Tab(url: nil, spaceID: UUID())
+        defer { tab.close() }
+        let webView = tab.ensureWebView()
+        webView.loadHTMLString("<p>上海是一座充满活力的城市</p>", baseURL: nil)
+        for _ in 0..<100 where !tab.hasLoadedOnce || webView.isLoading { try await Task.sleep(for: .milliseconds(50)) }
+        try #require(tab.hasLoadedOnce && !webView.isLoading)
+        tab.isTranslated = true
+        tab.reload()
+        for _ in 0..<100 where tab.isTranslated { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(!tab.isTranslated)
+    }
+
+    /// What read a page for translating tells by `pageCommits` whether it's still there: a reload is another page, a
+    /// jump within it isn't (a page that changes its address as you scroll still translates).
+    @Test func aReloadIsAnotherPageAndAJumpWithinItIsnt() async throws {
+        let tab = Tab(url: nil, spaceID: UUID())
+        defer { tab.close() }
+        let webView = tab.ensureWebView()
+        let html = "<p id='shanghai'>上海是一座充满活力的城市</p>"
+        webView.loadHTMLString(html, baseURL: URL(string: "https://example.com/shanghai"))
+        for _ in 0..<100 where !tab.hasLoadedOnce || webView.isLoading { try await Task.sleep(for: .milliseconds(50)) }
+        try #require(tab.hasLoadedOnce && !webView.isLoading)
+        let loaded = tab.pageCommits
+        #expect(loaded > 0)
+        _ = try await webView.evaluateJavaScript("location.hash = 'shanghai'; 0")
+        for _ in 0..<40 where webView.url?.fragment != "shanghai" { try await Task.sleep(for: .milliseconds(50)) }
+        try #require(webView.url?.fragment == "shanghai")
+        #expect(tab.pageCommits == loaded)
+        // Reloaded: a page without an address of its own, so the reload doesn't go out to the site.
+        webView.loadHTMLString(html, baseURL: nil)
+        for _ in 0..<100 where tab.pageCommits == loaded || webView.isLoading { try await Task.sleep(for: .milliseconds(50)) }
+        let shown = tab.pageCommits
+        tab.reload()
+        for _ in 0..<100 where tab.pageCommits == shown || webView.isLoading { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(tab.pageCommits == shown + 1)
+    }
+
     // MARK: Choosing what to translate
 
     private func text(_ blocks: [[String]]) -> PageTranslator.PageText {
@@ -441,6 +481,168 @@ struct PageTranslatorTests {
         #expect(!PageTranslator.isInView(tab, selected: other, peeked: nil))
         #expect(!PageTranslator.isInView(tab, selected: tab, peeked: peeked))
         #expect(PageTranslator.isInView(peeked, selected: tab, peeked: peeked))
+    }
+
+    // MARK: Translations kept
+
+    private static let article = URL(string: "https://zh.wikipedia.org/wiki/Shanghai")!
+
+    private func kept(_ pieces: [String], _ translations: [Int: String], groups: [PageTranslator.Group], complete: Bool = true,
+                      url: URL = PageTranslatorTests.article, into target: Locale.Language = PageTranslatorTests.english) throws -> TranslatedPage {
+        let key = try #require(TranslatedPage.Key(url, article: false, into: target))
+        return TranslatedPage(key: key, pieces: pieces, translations: translations, groups: groups, complete: complete)
+    }
+
+    /// Show Original and Translate again: the page reads just as it did, so all of it goes back at once, in place.
+    @Test func aPageShownAsItWasGetsItsTranslationBackAtOnce() async throws {
+        let (webView, loading) = await page(Self.englishWithChineseAndJapanese)
+        defer { _ = loading }
+        let text = await PageTranslator.text(in: webView)
+        let groups = PageTranslator.plan(text, page: Self.english, into: Self.english)
+        let zh = try #require(groups.first?.pieces.first)
+        await PageTranslator.apply([zh: "Shanghai is a lively city."], in: webView)
+        let translated = try kept(text.pieces, [zh: "Shanghai is a lively city."], groups: groups)
+        PageTranslator.restore(in: webView)
+        // Read again after Show Original, it's the text as the site wrote it, piece for piece.
+        let again = await PageTranslator.text(in: webView)
+        let all = try #require(translated.translations(for: again.pieces))
+        PageTranslator.putBack(all, in: webView)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(try await webView.evaluateJavaScript("document.getElementById('zh').textContent") as? String == "Shanghai is a lively city.")
+        // The same page loaded again reads the same too.
+        let (reloaded, reloading) = await page(Self.englishWithChineseAndJapanese)
+        defer { _ = reloading }
+        let reread = await PageTranslator.text(in: reloaded)
+        #expect(translated.translations(for: reread.pieces) == all)
+    }
+
+    @Test func onlyAPageReadingExactlyAsBeforeGetsAllOfItBack() throws {
+        let groups = [PageTranslator.Group(source: Self.chinese, pieces: [0, 2])]
+        let pieces = ["上海是一座城市", "Shanghai", "外滩的夜景"]
+        let translations = [0: "Shanghai is a city", 2: "The Bund at night"]
+        #expect(try kept(pieces, translations, groups: groups).translations(for: pieces) == translations)
+        // A piece changed, one more or one fewer: the places may not match, so not all at once.
+        #expect(try kept(pieces, translations, groups: groups).translations(for: ["上海是一座城市", "Shanghai", "陆家嘴"]) == nil)
+        #expect(try kept(pieces, translations, groups: groups).translations(for: pieces + ["新的"]) == nil)
+        #expect(try kept(pieces, translations, groups: groups).translations(for: Array(pieces.dropLast())) == nil)
+        // Stopped half way: what it did is there to reuse, but it isn't the whole page.
+        #expect(try kept(pieces, translations, groups: groups, complete: false).translations(for: pieces) == nil)
+    }
+
+    /// Reloaded with something new: the pieces translated before from the same words in the same language go back
+    /// wherever they are now, and only the rest is translated.
+    @Test func aChangedPageGetsBackThePiecesItStillHas() throws {
+        let chinese = Self.chinese, japanese = Locale.Language(identifier: "ja")
+        let before = try kept(["上海", "Home", "外滩", "東京"], [0: "Shanghai", 2: "The Bund", 3: "Tokyo"],
+                              groups: [PageTranslator.Group(source: chinese, pieces: [0, 2]), PageTranslator.Group(source: japanese, pieces: [3])],
+                              complete: false)
+        // A new headline first, so everything moved down a place; "東京" is now taken as Chinese.
+        let now = ["新闻", "上海", "Home", "外滩", "東京"]
+        let planned = [PageTranslator.Group(source: chinese, pieces: [0, 1, 3, 4], quick: true)]
+        let (remembered, left) = before.reuse(planned, pieces: now)
+        #expect(remembered == [1: "Shanghai", 3: "The Bund"])
+        // Translated from Japanese before, from Chinese now: translated again, as Chinese.
+        #expect(left == [PageTranslator.Group(source: chinese, pieces: [0, 4], quick: true)])
+        // A group with nothing left isn't translated at all.
+        let (all, none) = before.reuse([PageTranslator.Group(source: chinese, pieces: [1, 3])], pieces: now)
+        #expect(all == [1: "Shanghai", 3: "The Bund"] && none.isEmpty)
+    }
+
+    @Test func translationsAreKeptForTheirPageReadingAndLanguage() {
+        let page = Self.article
+        let key = TranslatedPage.Key(page, article: false, into: Self.english)
+        // A jump within the page is the same page.
+        #expect(TranslatedPage.Key(URL(string: page.absoluteString + "#History")!, article: false, into: Self.english) == key)
+        #expect(TranslatedPage.Key(URL(string: "https://zh.wikipedia.org/wiki/Beijing")!, article: false, into: Self.english) != key)
+        // Reader's article of it, or another language, is kept apart.
+        #expect(TranslatedPage.Key(page, article: true, into: Self.english) != key)
+        #expect(TranslatedPage.Key(page, article: false, into: Locale.Language(identifier: "de")) != key)
+        #expect(TranslatedPage.Key(nil, article: false, into: Self.english) == nil)
+    }
+
+    /// A few pages a tab, a size for all of it, the one used longest ago going first; a closed tab's pages go.
+    @Test func memoryKeepsAFewPagesForEachTab() throws {
+        let pages = try (0...7).map { number in
+            try kept([number == 6 ? String(repeating: "上海", count: 100) : "上海"], number == 7 ? [:] : [0: "Shanghai"],
+                     groups: [PageTranslator.Group(source: Self.chinese, pieces: [0])], url: URL(string: "https://example.cn/\(number)")!)
+        }
+        let size = pages[0].size
+        var memory = TranslationMemory(pagesPerTab: 2, capacity: size * 3)
+        let tab = UUID(), other = UUID()
+        let mine = memory.generation(for: tab), others = memory.generation(for: other)
+        memory.remember(pages[1], in: tab, since: mine)
+        memory.remember(pages[2], in: tab, since: mine)
+        // Used again, the first is kept over the second when a third comes.
+        #expect(memory.page(pages[1].key, in: tab) != nil)
+        memory.remember(pages[3], in: tab, since: mine)
+        #expect(memory.count(for: tab) == 2)
+        #expect(memory.page(pages[2].key, in: tab) == nil)
+        #expect(memory.page(pages[1].key, in: tab) != nil && memory.page(pages[3].key, in: tab) != nil)
+        // Each tab's are its own.
+        #expect(memory.page(pages[1].key, in: other) == nil)
+        // Translated again, a page takes the place of what was kept for it.
+        memory.remember(pages[3], in: tab, since: mine)
+        #expect(memory.count(for: tab) == 2 && memory.size == size * 2)
+        // Past the size, whichever was used longest ago goes, in any tab.
+        memory.remember(pages[4], in: other, since: others)
+        memory.remember(pages[5], in: other, since: others)
+        #expect(memory.size <= size * 3)
+        #expect(memory.page(pages[1].key, in: tab) == nil && memory.page(pages[5].key, in: other) != nil)
+        // Bigger than all of it: not kept.
+        #expect(pages[6].size > size * 3)
+        memory.remember(pages[6], in: other, since: others)
+        #expect(memory.page(pages[6].key, in: other) == nil)
+        // The tab closed: its pages go, the other's stay.
+        memory.forget(other, closed: true)
+        #expect(memory.count(for: other) == 0 && memory.count(for: tab) == 1)
+        #expect(memory.size == size)
+        // Nothing translated is nothing to keep.
+        memory.remember(pages[7], in: tab, since: mine)
+        #expect(memory.count(for: tab) == 1)
+    }
+
+    /// A translation still on its way when its tab's pages are forgotten (its page's process ended for memory, or the
+    /// tab closed) keeps nothing when it ends: memory was short, or the tab is gone.
+    @Test func aTranslationOnItsWayWhenItsTabsPagesGoKeepsNothing() throws {
+        let page = try kept(["上海"], [0: "Shanghai"], groups: [PageTranslator.Group(source: Self.chinese, pieces: [0])])
+        var memory = TranslationMemory()
+        let tab = UUID(), other = UUID()
+        let started = memory.generation(for: tab), elsewhere = memory.generation(for: other)
+        memory.forget(tab, closed: false)
+        memory.remember(page, in: tab, since: started)
+        #expect(memory.count(for: tab) == 0)
+        // Another tab's goes on as it was.
+        memory.remember(page, in: other, since: elsewhere)
+        #expect(memory.count(for: other) == 1)
+        // One started after it keeps what it does.
+        let next = memory.generation(for: tab)
+        #expect(next != started)
+        memory.remember(page, in: tab, since: next)
+        #expect(memory.count(for: tab) == 1)
+        // Closed: its pages go, and one still on its way keeps nothing.
+        let last = memory.generation(for: tab)
+        memory.forget(tab, closed: true)
+        memory.remember(page, in: tab, since: last)
+        #expect(memory.count(for: tab) == 0)
+        // Forgotten for memory before any translation started in it: the first one keeps what it does.
+        let fresh = UUID()
+        memory.forget(fresh, closed: false)
+        let first = memory.generation(for: fresh)
+        memory.remember(page, in: fresh, since: first)
+        #expect(memory.count(for: fresh) == 1)
+    }
+
+    @Test func closingATabForgetsItsTranslations() throws {
+        let tab = Tab(url: Self.article, spaceID: UUID())
+        let page = try kept(["上海"], [0: "Shanghai"], groups: [PageTranslator.Group(source: Self.chinese, pieces: [0])])
+        let generation = TranslationMemory.shared.generation(for: tab.id)
+        TranslationMemory.shared.remember(page, in: tab.id, since: generation)
+        #expect(TranslationMemory.shared.count(for: tab.id) == 1)
+        tab.close()
+        #expect(TranslationMemory.shared.count(for: tab.id) == 0)
+        // A translation that was on its way in it keeps nothing.
+        TranslationMemory.shared.remember(page, in: tab.id, since: generation)
+        #expect(TranslationMemory.shared.count(for: tab.id) == 0)
     }
 }
 

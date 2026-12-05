@@ -486,8 +486,20 @@ enum PageTranslator {
     }
 
     static func apply(_ translations: [Int: String], in webView: WKWebView) async {
-        guard let data = try? JSONEncoder().encode(translations.mapKeys(String.init)), let json = String(data: data, encoding: .utf8) else { return }
-        _ = try? await webView.runOwnScript(script("apply(\(json))"))
+        guard let call = applying(translations) else { return }
+        _ = try? await webView.runOwnScript(script(call))
+    }
+
+    /// The same without waiting for the page, for words translated before (`TranslatedPage`): they're in before any
+    /// that follow, as the page runs Mn's scripts in the order they're sent.
+    static func putBack(_ translations: [Int: String], in webView: WKWebView) {
+        guard let call = applying(translations) else { return }
+        webView.runOwnScript(script(call))
+    }
+
+    private static func applying(_ translations: [Int: String]) -> String? {
+        guard let data = try? JSONEncoder().encode(translations.mapKeys(String.init)), let json = String(data: data, encoding: .utf8) else { return nil }
+        return "apply(\(json))"
     }
 
     static func restore(in webView: WKWebView) {
@@ -630,6 +642,163 @@ struct TranslationRuns<Key: Hashable, Run: AnyObject> {
     var all: [Run] { Array(runs.values) }
 }
 
+// MARK: - Translations kept
+
+/// A page as it was translated in a tab: its text as it was read, and what each piece became. Translating it again
+/// (after Show Original, a reload, or going back to it) puts the same words back at once instead of asking Apple's
+/// translation again. Text nodes are translated a piece at a time, each on its own, so that's what's kept: a page
+/// that reads just as it did gets all of it back in one go, and one that changed a little gets back the pieces it
+/// still has.
+struct TranslatedPage {
+    /// Which page: its address without the part that only scrolls it, whether it's Reader's article of it rather
+    /// than the page itself, and the language it was translated into.
+    struct Key: Hashable {
+        let page: String
+        let article: Bool
+        let target: String
+
+        /// Nil for a page without an address.
+        init?(_ url: URL?, article: Bool, into target: Locale.Language) {
+            guard let url else { return nil }
+            var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+            parts?.fragment = nil
+            page = parts?.string ?? url.absoluteString
+            self.article = article
+            self.target = target.minimalIdentifier
+        }
+    }
+
+    let key: Key
+    /// The page's text as it was read for translating (`PageTranslator.text(in:)`), in page order.
+    let pieces: [String]
+    /// What each translated piece became, by its place in `pieces`.
+    let translations: [Int: String]
+    /// What it was translated by: each group's language and its pieces.
+    let groups: [PageTranslator.Group]
+    /// All of `groups` was translated. One stopped half way (Show Original while it ran, a failure) keeps what it did,
+    /// for the pieces it did.
+    let complete: Bool
+    /// About how much memory it takes: its text both ways, and a little for each piece.
+    let size: Int
+
+    init(key: Key, pieces: [String], translations: [Int: String], groups: [PageTranslator.Group], complete: Bool) {
+        self.key = key
+        self.pieces = pieces
+        self.translations = translations
+        self.groups = groups
+        self.complete = complete
+        size = pieces.reduce(0) { $0 + $1.utf8.count } + translations.values.reduce(0) { $0 + $1.utf8.count }
+            + 32 * (pieces.count + translations.count)
+    }
+
+    /// The page's main language, assumed for its site's next pages.
+    var source: Locale.Language? { groups.first?.source }
+
+    /// All it put in the page, when the page reads exactly as it did then: every piece lands where it did, and
+    /// nothing needs translating. Nil when any piece differs, or it wasn't all translated.
+    func translations(for pieces: [String]) -> [Int: String]? {
+        guard complete, pieces == self.pieces else { return nil }
+        return translations
+    }
+
+    /// For a page that reads a little differently now (reloaded with new headlines): the planned pieces translated
+    /// before from the same words in the same language, by their places now, and the groups with only what's left
+    /// (none left empty). A piece is translated from nothing but its own words and the two languages, so one kept is
+    /// what translating it again would give.
+    func reuse(_ planned: [PageTranslator.Group], pieces now: [String]) -> (remembered: [Int: String], left: [PageTranslator.Group]) {
+        var known: [Piece: String] = [:]
+        for group in groups {
+            let language = group.source.minimalIdentifier
+            for index in group.pieces where index < pieces.count {
+                if let translation = translations[index] { known[Piece(language: language, text: pieces[index])] = translation }
+            }
+        }
+        guard !known.isEmpty else { return ([:], planned) }
+        var remembered: [Int: String] = [:], left: [PageTranslator.Group] = []
+        for group in planned {
+            let language = group.source.minimalIdentifier
+            var rest: [Int] = []
+            for index in group.pieces where index < now.count {
+                if let translation = known[Piece(language: language, text: now[index])] { remembered[index] = translation } else { rest.append(index) }
+            }
+            if !rest.isEmpty { left.append(PageTranslator.Group(source: group.source, pieces: rest, quick: group.quick)) }
+        }
+        return (remembered, left)
+    }
+
+    private struct Piece: Hashable {
+        let language: String
+        let text: String
+    }
+}
+
+/// The pages translated in open tabs, kept in memory while Kavoom runs and never written anywhere, a private
+/// window's as any other's: a few for each tab, and a few megabytes of text in all, the one used longest ago going
+/// first. A tab's go when it closes, or when its page's process is ended for memory.
+struct TranslationMemory {
+    static var shared = TranslationMemory()
+
+    /// A page and the few you go back and forth between in a tab.
+    let pagesPerTab: Int
+    /// All tabs' together, as `TranslatedPage.size` counts.
+    let capacity: Int
+    /// Used longest ago first.
+    private var kept: [(tab: UUID, page: TranslatedPage)] = []
+    private(set) var size = 0
+    /// Each open tab a translation started in, and how many times its pages were forgotten for memory since: one on
+    /// its way then keeps nothing. A tab's goes when it closes, so there are never more than tabs open.
+    private var generations: [UUID: Int] = [:]
+
+    init(pagesPerTab: Int = 4, capacity: Int = 4 << 20) {
+        self.pagesPerTab = pagesPerTab
+        self.capacity = capacity
+    }
+
+    func count(for tab: UUID) -> Int { kept.count(where: { $0.tab == tab }) }
+
+    /// The page as it was translated before in this tab, if it's still kept; it's the one used last now.
+    mutating func page(_ key: TranslatedPage.Key, in tab: UUID) -> TranslatedPage? {
+        guard let index = kept.firstIndex(where: { $0.tab == tab && $0.page.key == key }) else { return nil }
+        let entry = kept.remove(at: index)
+        kept.append(entry)
+        return entry.page
+    }
+
+    /// Taken as a translation starts in a tab, and given back to `remember` with what it put in the page: if the tab
+    /// closed, or its pages were forgotten for memory, in between, nothing is kept.
+    mutating func generation(for tab: UUID) -> Int {
+        if let generation = generations[tab] { return generation }
+        generations[tab] = 0
+        return 0
+    }
+
+    /// Keeps a translated page for its tab, in place of what was kept for the same page, unless the tab closed or its
+    /// pages were forgotten since the translation started (`generation`). Past the tab's few, its page used longest
+    /// ago goes; past the size, whichever any tab used longest ago. One bigger than all of it isn't kept.
+    mutating func remember(_ page: TranslatedPage, in tab: UUID, since generation: Int) {
+        guard generations[tab] == generation else { return }
+        drop { $0.tab == tab && $0.page.key == page.key }
+        guard !page.translations.isEmpty, page.size <= capacity else { return }
+        kept.append((tab, page))
+        size += page.size
+        let tabs = kept.indices.filter { kept[$0].tab == tab }
+        for index in tabs.prefix(max(tabs.count - pagesPerTab, 0)).reversed() { size -= kept.remove(at: index).page.size }
+        while size > capacity, !kept.isEmpty { size -= kept.removeFirst().page.size }
+    }
+
+    /// The tab `closed`, or its page's process was ended for memory: its pages go, and a translation still on its way
+    /// in it keeps nothing when it ends.
+    mutating func forget(_ tab: UUID, closed: Bool) {
+        drop { $0.tab == tab }
+        generations[tab] = closed ? nil : generations[tab].map { $0 + 1 }
+    }
+
+    private mutating func drop(where gone: ((tab: UUID, page: TranslatedPage)) -> Bool) {
+        kept.removeAll(where: gone)
+        size = kept.reduce(0) { $0 + $1.page.size }
+    }
+}
+
 extension PageTranslator {
     /// Site pages only: never Mn's own pages (History and Settings list titles in other languages) or error
     /// pages.
@@ -678,9 +847,10 @@ final class TranslationHost {
 
     /// Translates the pieces of the page in a web view, a language at a time, into `target`. `pieces` are the
     /// page's text as `PageTranslator.text(in:)` read it, and each group names the pieces in one language.
-    /// Calls back with what happened.
+    /// Calls back with each batch put in the page (what its pieces became, and how much of it all is done), and
+    /// with what happened.
     func translate(_ webView: WKWebView, pieces: [String], groups: [PageTranslator.Group], into target: Locale.Language,
-                   progress: @escaping (Double) -> Void, completion: @escaping (Result<Void, Error>) -> Void) {
+                   progress: @escaping ([Int: String], Double) -> Void, completion: @escaping (Result<Void, Error>) -> Void) {
         guard let first = groups.first else { completion(.success(())); return }
         model.job = Job(webView: webView, url: webView.url, pieces: pieces, groups: groups, target: target,
                         total: groups.reduce(0) { $0 + $1.pieces.count }, progress: progress, completion: completion)
@@ -706,7 +876,7 @@ final class TranslationHost {
         /// The group being translated now, and how many pieces are done before it.
         var current = 0
         var done = 0
-        let progress: (Double) -> Void
+        let progress: ([Int: String], Double) -> Void
         let completion: (Result<Void, Error>) -> Void
     }
 
@@ -750,7 +920,7 @@ final class TranslationHost {
                     guard webView.url == job.url else { throw Cancelled() }
                     await PageTranslator.apply(translated, in: webView)
                     finished += chunk.count
-                    job.progress(Double(job.done + finished) / Double(max(job.total, 1)))
+                    job.progress(translated, Double(job.done + finished) / Double(max(job.total, 1)))
                 }
             } catch {
                 job.completion(.failure(error))
