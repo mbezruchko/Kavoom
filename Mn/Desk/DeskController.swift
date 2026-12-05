@@ -177,7 +177,8 @@ final class DeskFrameView: NSView {
     }
 }
 
-/// The desk's content: every tab as a card, grouped by space, in sidebar order.
+/// The desk's content: every open page as a card (favorites and pinned pages that are open, then tabs), grouped by
+/// space, in sidebar order.
 final class DeskCanvasView: NSView {
     weak var desk: DeskController?
     override var isFlipped: Bool { true }
@@ -506,7 +507,7 @@ final class DeskController {
         let size = root.cardFrame.size
         // A snapshot from the other appearance is stale.
         let dark = root.effectiveAppearance.isDark
-        let pages = Library.shared.spaces.flatMap { manager.tabs(in: $0.id) }.filter {
+        let pages = Library.shared.spaces.flatMap { Self.pages(in: $0.id, of: manager) }.filter {
             Tab.needsPictureOutOfSight(hasWebView: $0.webView != nil, onScreen: $0.webView?.window != nil, loaded: $0.hasLoadedOnce,
                                        hasPicture: $0.snapshot != nil && TabThumbnailView.knownBlank($0.snapshot) != true
                                            && !$0.snapshotIsStale(windowDark: dark))
@@ -872,19 +873,81 @@ final class DeskController {
         return (headerFrames, cardFrames, NSSize(width: cardWidth, height: cardHeight), y - spaceGap + margin)
     }
 
-    /// The tabs that get a card: a split's second page shares the first one's card, as it shares its sidebar row.
-    /// While searching, only the ones whose title or address match (either page, for a split).
+    /// The open pages that get a card, in sidebar order: a split's other pages share its lead's card, as they share its
+    /// sidebar row (`cardLeads`). While searching, only the ones whose title, address or pinned name match (any page,
+    /// for a split).
     private func cardTabs(in space: UUID) -> [Tab] {
         guard let manager else { return [] }
-        let tabs = manager.tabs(in: space)
-        // The first page of a split or tile group in this list has the card.
-        let cards = tabs.filter { cardID(for: $0) == $0.id }
+        let pages = pages(in: space)
+        let leads = Self.cardLeads(of: pages.map(\.id), groups: manager.splits.map(\.ids), pinned: Set(pages.filter { $0.bookmarkID != nil }.map(\.id)))
+        let cards = pages.filter { leads[$0.id] == $0.id }
         guard !query.isEmpty else { return cards }
-        return cards.filter { matches($0) || partners(of: $0).contains(where: matches) }
+        // Each of them leads its card, so its split's other pages are all on it.
+        return cards.filter { matches($0) || manager.partners(of: $0).contains(where: matches) }
     }
 
     private func matches(_ tab: Tab) -> Bool {
-        tab.displayTitle.localizedCaseInsensitiveContains(query) || (tab.url?.absoluteString.localizedCaseInsensitiveContains(query) ?? false)
+        // A pinned page or favorite by the name it's pinned with too, as its row or tile says it.
+        let pinned = tab.bookmarkID.flatMap { Library.shared.bookmark($0)?.title }
+        return [tab.displayTitle, tab.url?.absoluteString, pinned].contains { $0?.localizedCaseInsensitiveContains(query) == true }
+    }
+
+    // MARK: Open pages
+
+    /// A space's open pages, as the desk shows them (`pages(in:of:)`).
+    private func pages(in space: UUID) -> [Tab] { manager.map { Self.pages(in: space, of: $0) } ?? [] }
+
+    /// Every page open in a space, in the order its sidebar lists them: the open favorites whose cards are in this
+    /// space (`deskSpace`), its open pinned pages, then its tabs. A pinned page or favorite that isn't open has no page
+    /// to show, so it has no card.
+    static func pages(in space: UUID, of manager: TabManager) -> [Tab] {
+        let favorites = Library.shared.favorites.compactMap { manager.bookmarkTab(for: $0.id) }.filter { deskSpace(of: $0, in: manager) == space }
+        let pinned = Library.shared.bookmarks(in: space).compactMap { manager.bookmarkTab(for: $0.id) }
+        return favorites + pinned + manager.tabs(in: space)
+    }
+
+    /// The space whose group a page's card is in: a pinned page's own, where the sidebar lists it; a favorite's, where
+    /// selecting it opens it (`favoriteSpace`); a tab's own.
+    static func deskSpace(of tab: Tab, in manager: TabManager) -> UUID {
+        guard let id = tab.bookmarkID else { return tab.spaceID }
+        guard Library.shared.isFavorite(id) else { return Library.shared.spaceID(ofBookmark: id) ?? tab.spaceID }
+        // A split favorite's pages share one card: they go where its first page does.
+        let first = manager.split(for: tab).flatMap { manager.tab(with: $0.left) } ?? tab
+        let home = tab.homeProfile
+        return favoriteSpace(current: manager.currentSpaceID, ofCurrentProfile: manager.profile === home, lastOpen: first.spaceID,
+                             lastOpenOfItsProfile: Profiles.shared.profile(forSpace: first.spaceID) === home, fallback: manager.space(for: home))
+    }
+
+    /// The space whose group an open favorite's card is in: where selecting it opens it (`TabManager.select`).
+    /// Favorites belong to every space of their profile, and the sidebar shows them atop each one, so a favorite of
+    /// the profile you're in shows in the space you're in. One of another profile shows in the space it was last open
+    /// in (`lastOpen`) while that's one of its profile's, else in `fallback`, a space of its profile.
+    nonisolated static func favoriteSpace(current: UUID, ofCurrentProfile: Bool, lastOpen: UUID, lastOpenOfItsProfile: Bool, fallback: UUID?) -> UUID {
+        if ofCurrentProfile { return current }
+        if lastOpenOfItsProfile { return lastOpen }
+        return fallback ?? lastOpen
+    }
+
+    /// The page whose card each of a space's open pages (`pages`, in order) shows on: itself, or the lead of its split
+    /// or tile group, which carries the rest as its sidebar row does (`SidebarListView.ridingTabs`): the group's first
+    /// pinned page here, so a pinned page split beside a tab carries the tab, else its first page here, in the group's
+    /// order. `groups` are the window's splits and tile groups, each its pages in order; `pinned`, the pinned pages and
+    /// favorites among `pages`.
+    nonisolated static func cardLeads(of pages: [UUID], groups: [[UUID]], pinned: Set<UUID>) -> [UUID: UUID] {
+        let here = Set(pages)
+        var leads = Dictionary(pages.map { ($0, $0) }, uniquingKeysWith: { first, _ in first })
+        for ids in groups {
+            let shown = ids.filter(here.contains)
+            guard let lead = shown.first(where: pinned.contains) ?? shown.first else { continue }
+            for id in shown { leads[id] = lead }
+        }
+        return leads
+    }
+
+    /// Shows a page on its card, in the colors of the space whose group it's in: a favorite's group can be another
+    /// space than the one it was last open in.
+    private func configure(_ card: TabThumbnailView, for tab: Tab) {
+        card.configure(tab, partners: partners(of: tab), shape: shape(of: tab), space: manager.map { Self.deskSpace(of: tab, in: $0) })
     }
 
     private func search(_ text: String) {
@@ -919,12 +982,13 @@ final class DeskController {
         scrollView.frame = NSRect(x: 0, y: backdrop.isFlipped ? Self.searchArea : 0, width: b.width, height: b.height - Self.searchArea)
     }
 
-    /// The page whose card a page shows on: the first of its split or tile group among the space's tabs (a pinned
-    /// page in a split isn't one of them, so the tab beside it has the card), or itself.
+    /// The page whose card a page shows on: the lead of its split or tile group among its space's open pages (a
+    /// pinned page carries the tab split beside it, `cardLeads`), or itself.
     private func cardID(for tab: Tab) -> UUID {
-        guard let manager, let pair = manager.split(for: tab) else { return tab.id }
-        let tabs = manager.tabs(in: tab.spaceID)
-        return pair.ids.first { id in tabs.contains { $0.id == id } } ?? tab.id
+        guard let manager, manager.split(for: tab) != nil else { return tab.id }
+        let pages = pages(in: Self.deskSpace(of: tab, in: manager))
+        let pinned = Set(pages.filter { $0.bookmarkID != nil }.map(\.id))
+        return Self.cardLeads(of: pages.map(\.id), groups: manager.splits.map(\.ids), pinned: pinned)[tab.id] ?? tab.id
     }
 
     /// The pages sharing a split's or tile group's card with the one that has it, in the group's order; none for any
@@ -987,14 +1051,14 @@ final class DeskController {
         var fresh: [TabThumbnailView] = []
         selection = selection.intersection(ids)
         // Cards kept from last time show what each tab is now.
-        for tab in allTabs { cards[tab.id]?.configure(tab, partners: partners(of: tab), shape: shape(of: tab)) }
+        for tab in allTabs { if let card = cards[tab.id] { configure(card, for: tab) } }
         for tab in allTabs where cards[tab.id] == nil {
             let card = TabThumbnailView()
             card.inset = cardInset
             card.showsRing = true
             card.picture.readyCopies = .card
             card.waitsForReadyPictures = picturesWait
-            card.configure(tab, partners: partners(of: tab), shape: shape(of: tab))
+            configure(card, for: tab)
             card.onClick = { [weak self, weak tab, weak card] event in
                 guard let self, let tab else { return }
                 self.cardClicked(card?.tab(at: event) ?? tab, event: event)
@@ -1007,8 +1071,9 @@ final class DeskController {
             card.onMiddleClick = card.onClose
             card.onDragStart = { [weak self, weak tab] event in
                 // While searching, the cards in between are hidden, so where a drop lands in the list is a guess:
-                // no reordering until the search is cleared.
-                guard let self, let tab, self.query.isEmpty else { return false }
+                // no reordering until the search is cleared. A pinned page or favorite keeps its place: it's moved
+                // where it's pinned, in the sidebar.
+                guard let self, let tab, self.query.isEmpty, tab.bookmarkID == nil else { return false }
                 return self.beginDrag(tab, event: event)
             }
             card.onRightClick = { [weak self, weak tab] _ in
@@ -1064,7 +1129,8 @@ final class DeskController {
         for (id, header) in headers {
             guard let space = Library.shared.space(id) else { continue }
             header.name = space.name
-            let count = manager?.tabs(in: id).count ?? 0
+            // Every page open there: its open favorites and pinned pages count, as they have cards.
+            let count = pages(in: id).count
             // While searching, how many of them match: a split that matches is both its tabs.
             let shown = query.isEmpty ? count : cardTabs(in: id).reduce(0) { $0 + 1 + partners(of: $1).count }
             let tabs = String(localized: "\(count) tabs", comment: "In the tab overview (all spaces' tabs as cards), beside a space's name: how many tabs it has.")
@@ -1286,24 +1352,35 @@ final class DeskController {
         if !selection.isEmpty { closeSelected() } else if let focused { close([focused]) }
     }
 
-    /// Closes the tabs behind these cards, a split's two pages together. ⌘Z brings them back, like closing them
-    /// from the sidebar. The arrow keys move on to the next card, or the one before at the end.
     // MARK: Duplicates
 
-    /// Tabs in a space showing a page another tab there already shows: all but the one used last (or the one
-    /// you're on). Split views are left alone.
+    /// Tabs in a space showing a page another open page there already shows (`duplicates`). Split views are left
+    /// alone, and a pinned page or favorite never goes, nor does the tab you're on.
     private func duplicateTabs(in space: UUID) -> [Tab] {
         guard let manager else { return [] }
-        let current = manager.selectedTab
-        var groups: [String: [Tab]] = [:]
-        for tab in manager.tabs(in: space) where manager.split(for: tab) == nil {
-            guard let url = tab.url else { continue }
-            groups[TabManager.normalize(url), default: []].append(tab)
+        let pages = pages(in: space).filter { manager.split(for: $0) == nil }
+        let closing = Set(Self.duplicates(pages.map { (id: $0.id, page: $0.url.map(TabManager.normalize), isPinned: $0.bookmarkID != nil, lastUsed: $0.lastActivated) },
+                                          current: manager.selectedTab?.id))
+        return pages.filter { closing.contains($0.id) }
+    }
+
+    /// One open page as duplicates are found: its address as tabs are matched (`TabManager.normalize`, nil for none),
+    /// whether it's a pinned page or favorite, and when it was last looked at.
+    typealias OpenPage = (id: UUID, page: String?, isPinned: Bool, lastUsed: Date)
+
+    /// Of a space's open pages (`pages`, in order), the ones to close as duplicates, in that order: those showing a
+    /// page another one there shows too, but the ones kept. A pinned page or favorite is never closed as one, nor is
+    /// the one you're on (`current`): closing it would take the window to whatever page comes forward then, not to
+    /// the one kept. With none of those among them, the one looked at last stays.
+    nonisolated static func duplicates(_ pages: [OpenPage], current: UUID?) -> [UUID] {
+        var closing: Set<UUID> = []
+        for group in Dictionary(grouping: pages, by: \.page) where group.key != nil && group.value.count > 1 {
+            let pages = group.value
+            var keep = Set(pages.filter { $0.isPinned || $0.id == current }.map(\.id))
+            if keep.isEmpty, let last = pages.max(by: { $0.lastUsed < $1.lastUsed }) { keep.insert(last.id) }
+            closing.formUnion(pages.map(\.id).filter { !keep.contains($0) })
         }
-        return groups.values.filter { $0.count > 1 }.flatMap { group -> [Tab] in
-            let keep = group.first { $0 === current } ?? group.max { $0.lastActivated < $1.lastActivated }
-            return group.filter { $0 !== keep }
-        }
+        return pages.map(\.id).filter(closing.contains)
     }
 
     /// Fades the cards of these tabs, or brings every card back with none.
@@ -1321,11 +1398,15 @@ final class DeskController {
         reload(animated: true)
     }
 
+    /// Closes the pages behind these cards, a split's together, as closing its row in the sidebar does: a pinned page's
+    /// card closes the tab split beside it too. A pinned page or favorite only closes its page, and stays pinned
+    /// (`TabManager.close`); ⇧⌘T opens it again as it was. ⌘Z brings the tabs back, like closing them from the
+    /// sidebar. The arrow keys move on to the next card, or the one before at the end.
     private func close(_ ids: Set<UUID>) {
         guard let manager else { return }
         let tabs = ids.compactMap { id in cards[id]?.tab ?? manager.tab(with: id) }
-        // A pinned page sharing a card stays pinned, and open: only the tabs on the card close.
-        let pages = tabs + tabs.flatMap { partners(of: $0).filter { $0.bookmarkID == nil } }
+        var seen: Set<UUID> = []
+        let pages = (tabs + tabs.flatMap { partners(of: $0) }).filter { seen.insert($0.id).inserted }
         guard !pages.isEmpty else { return }
         if let focused, ids.contains(focused) {
             let order = orderedCardIDs
@@ -1333,9 +1414,18 @@ final class DeskController {
             let after = order[index...].first { !ids.contains($0) } ?? order[..<index].last { !ids.contains($0) }
             setFocus(after, scroll: false)
         }
-        // Several cards at once say how many, with Undo, as closing several from the sidebar does; one goes quietly.
+        let closingTabs = pages.filter { $0.bookmarkID == nil }
         if let controller {
-            if ids.count > 1 { controller.closeManyWithUndoToast(pages) } else { controller.closeManyWithUndo(pages) }
+            if closingTabs.isEmpty {
+                // Only pinned pages and favorites: they unload quietly, as ⌘W on picked pinned rows does; one alone as
+                // closing it anywhere does, with the offer to pin the page it had wandered to.
+                if pages.count == 1 { controller.closeWithUndo(pages[0]) } else { manager.close(pages) }
+            } else {
+                controller.closeManyWithUndo(pages)
+                // Several cards at once say how many tabs closed, with Undo, as closing several from the sidebar does;
+                // one goes quietly.
+                if ids.count > 1 { controller.showClosedToast(closingTabs.count) }
+            }
         } else {
             manager.close(pages)
         }
@@ -1461,24 +1551,35 @@ final class DeskController {
     /// Where a card's position puts the tab in the space's list, which also holds a split's second pages.
     private func listIndex(ofCard index: Int, in space: UUID, moving tab: Tab) -> Int {
         guard let manager else { return index }
-        let list = manager.tabs(in: space).filter { $0 !== tab }
         let cards = cardTabs(in: space).filter { $0 !== tab }
-        guard index < cards.count else { return list.count }
-        return list.firstIndex { $0 === cards[index] } ?? index
+        let tabCards = cards.filter { $0.bookmarkID == nil }
+        return Self.listIndex(ofCard: index, tabCards: tabCards.map(\.id), pinnedCards: cards.count - tabCards.count,
+                              list: manager.tabs(in: space).filter { $0 !== tab }.map(\.id))
     }
 
-    /// The space and position a dragged card would land in.
+    /// Where a tab dropped at card `index` of a space goes in its list (`list`, without the tab): the space's open
+    /// favorites and pinned pages have the first `pinnedCards` cards, and aren't in the list, so a drop among them goes
+    /// to the top of the tabs; after them, before the tab of the card in that place (`tabCards`, the tabs' cards in
+    /// order), or at the end.
+    nonisolated static func listIndex(ofCard index: Int, tabCards: [UUID], pinnedCards: Int, list: [UUID]) -> Int {
+        let at = max(0, index - pinnedCards)
+        guard at < tabCards.count else { return list.count }
+        return list.firstIndex(of: tabCards[at]) ?? at
+    }
+
+    /// The space and position a dragged card would land in: among the tabs, after the space's open favorites and
+    /// pinned pages, as a tab can't go among them.
     private func slot(at point: NSPoint, excluding id: UUID) -> (space: UUID, index: Int)? {
         let layout = layoutFrames()
         let ordered = layout.headers.sorted { $0.value.minY < $1.value.minY }
         guard let space = ordered.last(where: { $0.value.minY <= point.y })?.key ?? ordered.first?.key else { return nil }
-        let ids = cardTabs(in: space).map(\.id).filter { $0 != id }
+        let shown = cardTabs(in: space).filter { $0.id != id }
         var index = 0
-        for (i, cardID) in ids.enumerated() {
-            guard let frame = layout.cards[cardID] else { continue }
+        for (i, card) in shown.enumerated() {
+            guard let frame = layout.cards[card.id] else { continue }
             if point.y > frame.maxY || (point.y >= frame.minY && point.x > frame.midX) { index = i + 1 }
         }
-        return (space, index)
+        return (space, max(index, shown.filter { $0.bookmarkID != nil }.count))
     }
 
     // MARK: Keyboard
