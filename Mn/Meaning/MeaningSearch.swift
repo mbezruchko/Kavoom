@@ -102,11 +102,19 @@ enum MeaningSearch {
     /// The profile's index, opened on first use: beside its History.
     static func index(of profile: UUID) -> MeaningIndex {
         if let index = indexes[profile] { return index }
-        let folder = profile == Profile.defaultID ? Paths.support : Profiles.folder(of: profile)
+        let folder = folder(of: profile)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let index = MeaningIndex(path: folder.appendingPathComponent("Meaning.sqlite").path)
+        let index = MeaningIndex(path: folder.appendingPathComponent(indexName).path)
         indexes[profile] = index
         return index
+    }
+
+    private static let indexName = "Meaning.sqlite"
+    private static func folder(of profile: UUID) -> URL { profile == Profile.defaultID ? Paths.support : Profiles.folder(of: profile) }
+
+    /// The profile has pages read, or may have: its index is open or on disk.
+    static func hasIndex(of profile: UUID) -> Bool {
+        indexes[profile] != nil || FileManager.default.fileExists(atPath: folder(of: profile).appendingPathComponent(indexName).path)
     }
 
     /// A page's text, read where it was shown: queued to be made into vectors unless it reads as it did.
@@ -121,9 +129,10 @@ enum MeaningSearch {
         }
     }
 
-    /// Pages taken out of History go from here too; nil: all of them.
+    /// Pages taken out of History go from here too; nil: all of them. Off, only from pages read while it was on: with
+    /// none, no index is made for nothing.
     static func forget(_ urls: [URL]?, profile: UUID) {
-        guard isAvailable else { return }
+        guard isAvailable, isOn || hasIndex(of: profile) else { return }
         let index = index(of: profile)
         if let urls { index.remove(urls.map(\.absoluteString)) } else { index.removeAll() }
         MeaningWorker.shared.dropQueued(urls?.map(\.absoluteString), in: index)

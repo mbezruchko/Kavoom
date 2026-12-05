@@ -1,8 +1,8 @@
 import WebKit
 
 /// Settings › AI Features › Upscale videos: a page's video, shown larger than it was made, is drawn again over itself through
-/// AMD FidelityFX Super Resolution 1 (`video-upscale.js`), in every frame and in a world of its own. Pages open now
-/// follow the setting at once.
+/// AMD FidelityFX Super Resolution 1 (`video-upscale.js`), in every frame and in a world of its own. Off, pages get none
+/// of it: no script waiting in every frame, no world made for it. Pages open now follow the setting at once.
 @MainActor
 enum VideoUpscale {
     static var defaults: UserDefaults = .standard
@@ -40,17 +40,24 @@ enum VideoUpscale {
 
     private static func install(in controller: WKUserContentController) {
         OwnScripts.remove(from: controller, where: isOurs)
-        if let script = script(on: isOn) { controller.addUserScript(script) }
+        if isOn, let script = script(on: true) { controller.addUserScript(script) }
+    }
+
+    /// What an open page's frames run as the setting changes: turned on, the whole script, for a page opened while it
+    /// was off (one that has it already only hears it's on); turned off, the drawing stops.
+    static func change(on: Bool) -> String {
+        guard on else { return "window.__mnUpscale?.set(false)" }
+        return (script(on: true)?.source ?? "") + "\nwindow.__mnUpscale?.set(true)"
     }
 
     private static func refreshAll() {
-        let on = isOn
+        let run = change(on: isOn)
         var controllers = Set<ObjectIdentifier>()
         for webView in webViews.allObjects {
             let controller = webView.configuration.userContentController
             if controllers.insert(ObjectIdentifier(controller)).inserted { install(in: controller) }
             for frame in [nil] + PageFrames.shared.frames(in: webView) {
-                webView.runOwnScript("window.__mnUpscale?.set(\(on))", in: frame, world: world)
+                webView.runOwnScript(run, in: frame, world: world)
             }
         }
     }

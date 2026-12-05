@@ -1137,6 +1137,28 @@ struct VideoUpscaleTests {
         #expect(on.injectionTime == .atDocumentStart)
     }
 
+    /// Off, a page gets none of it, not even a script waiting in every frame; turned on, pages open now get it, and
+    /// lose it again turned off.
+    @Test func offPagesGetNoScript() throws {
+        let suite = "VideoUpscaleTests.\(UUID().uuidString)"
+        let fresh = try #require(UserDefaults(suiteName: suite))
+        defer { fresh.removePersistentDomain(forName: suite) }
+        let saved = VideoUpscale.defaults
+        defer { VideoUpscale.defaults = saved }
+        VideoUpscale.defaults = fresh
+        let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let controller = webView.configuration.userContentController
+        VideoUpscale.attach(to: webView)
+        #expect(!controller.userScripts.contains(where: VideoUpscale.isOurs))
+        VideoUpscale.isOn = true
+        #expect(controller.userScripts.filter(VideoUpscale.isOurs).count == 1)
+        // A page opened while it was off gets the whole script at once.
+        #expect(VideoUpscale.change(on: true).contains("window.__mnUpscaleConfig = {on: true}"))
+        VideoUpscale.isOn = false
+        #expect(!controller.userScripts.contains(where: VideoUpscale.isOurs))
+        #expect(VideoUpscale.change(on: false) == "window.__mnUpscale?.set(false)")
+    }
+
     /// The script parses, and leaves a page alone where WebGPU or WebCodecs aren't there to draw with.
     @Test func scriptParsesAndStaysOutWithoutWebGPU() throws {
         let script = try #require(VideoUpscale.script(on: true))
