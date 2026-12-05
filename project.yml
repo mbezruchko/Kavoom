@@ -49,6 +49,11 @@ settings:
       STRIP_STYLE: non-global
       CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
       OTHER_CODE_SIGN_FLAGS: "--timestamp"
+      # Updates (Updater.swift), for release builds only: the EdDSA key releases are signed with (its private half is
+      # in the keychain under the account "kavoom", for scripts/release.sh) and the feed each GitHub release carries.
+      # Debug builds have neither, so Kavoom Dev never updates itself from the release feed.
+      SPARKLE_PUBLIC_KEY: 1IPD7qN/wboPrIY2vmtnadPjY37W5g3dovZvjr7DXRU=
+      SPARKLE_FEED_URL: https://github.com/mbezruchko/kavoom/releases/latest/download/appcast.xml
 targets:
   Kavoom:
     type: application
@@ -112,10 +117,12 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.productivity
         NSHumanReadableCopyright: © 2026 Michael Bezruchko
-        # Updates are off until Kavoom has a feed and an EdDSA key of its own: with no SUPublicEDKey, Updater never
-        # starts Sparkle.
         # The passwords' Keychain group, with the signing team's prefix, so a build signed by anyone finds it.
         KavoomKeychainGroup: $(AppIdentifierPrefix)com.mbezruchko.mn.passwords
+        # Sparkle, set for release builds only (SPARKLE_… above): with no SUPublicEDKey, Updater never starts it.
+        # Updater runs its own checks and stages what it finds, so Sparkle's own schedule and installs stay off.
+        SUPublicEDKey: $(SPARKLE_PUBLIC_KEY)
+        SUFeedURL: $(SPARKLE_FEED_URL)
         SUEnableAutomaticChecks: false
         SUAutomaticallyUpdate: false
         LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)

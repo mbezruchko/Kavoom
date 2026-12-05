@@ -28,7 +28,7 @@ with macOS updates.
 | **Your data** | Spaces, pins and favorites in `Library.json`, profiles in `Profiles.json`, open tabs in `Session.json`, history in SQLite (one file per profile), all under `~/Library/Application Support/Kavoom`. Writes are debounced and atomic, and a file that can't be read is set aside, never overwritten. |
 | **Reader** | Mozilla's Readability, run in the page, shown in Kavoom's own typography. |
 | **Web apps** | A site installed as an app is a small app of its own in `~/Applications/Kavoom Apps` that hands every launch to Kavoom, so the page runs in Kavoom with your sign-ins, extensions and blocking. |
-| **Updates** | Sparkle 2 is built in but off: Kavoom has no update feed or signing key yet. |
+| **Updates** | Release builds update themselves with Sparkle 2: each GitHub release carries the appcast, and every update is signed with Kavoom's EdDSA key as well as Developer ID and notarized. A ready update waits on a card in the sidebar and installs on Restart or quit. Debug builds never update. `scripts/release.sh` makes a release. |
 
 The source is organized by feature: `Sidebar`, `Tabs`, `Web`, `Extensions`, `Passwords`, `Import`, `Profiles`,
 `CommandBar`, `Desk` (every tab at once), `Peek`, `WebApps`, `Developer`, `MCP` (AI apps), `Settings`, `Window` and

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- How scripts/release.sh exports the archive: signed with Developer ID for use outside the App Store. Xcode makes
+     or renews the Developer ID provisioning profile the passwords' keychain group needs. -->
+<plist version="1.0">
+<dict>
+	<key>method</key>
+	<string>developer-id</string>
+	<key>signingStyle</key>
+	<string>automatic</string>
+	<key>teamID</key>
+	<string>7F46K3XVUD</string>
+	<key>destination</key>
+	<string>export</string>
+</dict>
+</plist>

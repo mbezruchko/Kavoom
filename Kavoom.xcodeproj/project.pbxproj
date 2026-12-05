@@ -3198,6 +3198,8 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.mbezruchko.mn;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = macosx;
+				SPARKLE_FEED_URL = "https://github.com/mbezruchko/kavoom/releases/latest/download/appcast.xml";
+				SPARKLE_PUBLIC_KEY = "1IPD7qN/wboPrIY2vmtnadPjY37W5g3dovZvjr7DXRU=";
 				STRIP_STYLE = "non-global";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;

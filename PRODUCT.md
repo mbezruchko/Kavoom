@@ -244,8 +244,7 @@ Must keep:
 
 ### To decide
 
-Nothing in the sources settles these yet: passkeys (they need Apple's browser passkey entitlement); shipping updates
-(Sparkle is built in but off, with no feed or signing key, and builds come from source); syncing spaces, tabs or
+Nothing in the sources settles these yet: passkeys (they need Apple's browser passkey entitlement); syncing spaces, tabs or
 settings between Macs; other platforms; languages beyond English and Simplified Chinese.
 
 ## Open questions for the owner
