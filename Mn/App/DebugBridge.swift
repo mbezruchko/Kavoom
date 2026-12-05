@@ -2064,6 +2064,30 @@ enum DebugBridge {
             let screen = window.convertPoint(toScreen: NSPoint(x: f[0], y: window.frame.height - f[1]))
             cg.location = CGPoint(x: screen.x, y: (NSScreen.screens.first?.frame.height ?? 0) - screen.y)
             if let event = NSEvent(cgEvent: cg) { window.sendEvent(event) }
+        case "gearclicks":
+            // gearclicks <ms> [n] [single]: n presses (2) on the gear's spot, <ms> apart, handed to the window as the Mac
+            // sends them with the pointer still: each a double-click's next (clickCount 1, 2, …) unless `single`. Logs
+            // what each press landed on and whether Settings show after it.
+            let f = arg.split(separator: " ").map(String.init)
+            let gap = (Double(f.first ?? "") ?? 150) / 1000, count = f.count > 1 ? Int(f[1]) ?? 2 : 2
+            let single = f.contains("single")
+            guard let window = controller.window else { break }
+            let gear = controller.sidebar.settingsButton
+            let point = gear.convert(NSPoint(x: gear.bounds.midX, y: gear.bounds.midY), to: nil)
+            for i in 0..<count {
+                DispatchQueue.main.asyncAfter(deadline: .now() + gap * Double(i)) {
+                    let clicks = single ? 1 : i + 1
+                    let hit = window.contentView?.hitTest(window.contentView?.superview?.convert(point, from: nil) ?? point)
+                    let name = hit === controller.sidebar.settingsButton ? "gear" : hit === controller.sidebar.settingsBackButton ? "arrow" : hit.map { "\(type(of: $0))" } ?? "nil"
+                    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                        if let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                          windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1) {
+                            window.sendEvent(event)
+                        }
+                    }
+                    debugLog("gearclicks press \(i + 1) clicks=\(clicks) on=\(name) settings=\(controller.showsSettings)")
+                }
+            }
         case "mouse":
             // mouse <down|drag|up|move|moved|click|rclick> x y [shift|cmd|opt|keep]  (window points, top-left origin)
             let f = arg.split(separator: " ").map(String.init)

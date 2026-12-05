@@ -466,6 +466,9 @@ final class BrowserRootView: SpaceFrameView {
     /// `withSwitch`: taken away by a switch between spaces, it goes as the page you leave does (`PageCardView
     /// .leavingFade`), the card and what's on it as one, off the next space's pages, rather than what's on it first
     /// and then its ground, which left the ground alone for a moment, dark over nothing.
+    ///
+    /// Turned mid-way (closed as they come, asked for again as they go), the card and what's on it carry on from where
+    /// they're drawn: closed before they were in, they never show in full first.
     func showSettings(_ view: NSView?, animated: Bool, withSwitch: Bool = false, completion: (@MainActor @Sendable () -> Void)? = nil) {
         settingsShowing += 1
         let showing = settingsShowing
@@ -479,6 +482,11 @@ final class BrowserRootView: SpaceFrameView {
         let swapping = entering && !settingsCard.isHidden && settingsCard.cover != nil && settingsCard.cover !== view
         let content = view ?? settingsCard.cover
         let moving = [settingsCard, content].compactMap { $0 }
+        // How far the card and what's on it are drawn now; what isn't on it yet isn't drawn at all.
+        let cardShown = settingsCard.isHidden ? 0 : Self.drawnOpacity(settingsCard)
+        let onCard = !settingsCard.isHidden && content != nil && settingsCard.cover === content
+        let contentShown = onCard ? content.map(Self.drawnOpacity) ?? 0 : 0
+        let contentTransform = onCard ? content.flatMap(Self.drawnTransform) : nil
         for layer in moving.compactMap(\.layer) {
             layer.removeAnimation(forKey: "settings.opacity")
             layer.removeAnimation(forKey: "settings.transform")
@@ -532,20 +540,42 @@ final class BrowserRootView: SpaceFrameView {
         let near = 1 + Tokens.Motion.settingsDepth
         if !entering, withSwitch {
             let fade = still ? PageCardView.leavingFade(whole: duration) : duration
-            animate(settingsCard, "opacity", from: 1, to: 0, delay: 0, length: fade, timing: Tokens.Motion.drawer)
+            animate(settingsCard, "opacity", from: cardShown, to: 0, delay: 0, length: fade, timing: Tokens.Motion.drawer)
+            // What's on it goes with it as it's drawn, partway in as it may be.
+            animate(content, "opacity", from: contentShown, to: contentShown, delay: 0, length: fade, timing: Tokens.Motion.drawer)
+            if let contentTransform { animate(content, "transform", from: contentTransform, to: contentTransform, delay: 0, length: fade, timing: Tokens.Motion.drawer) }
             DispatchQueue.main.asyncAfter(deadline: .now() + fade, execute: finish)
             return
         }
         if entering {
-            if !swapping { animate(settingsCard, "opacity", from: 0, to: 1, delay: 0, length: leaving, timing: Tokens.Motion.easeOut) }
-            animate(content, "opacity", from: 0, to: 1, delay: coming, length: duration - coming, timing: Tokens.Motion.easeOut)
-            if still { animate(content, "transform", from: scaled(content, near), to: CATransform3DIdentity, delay: coming, length: duration - coming, timing: curve.timing) }
+            if !swapping { animate(settingsCard, "opacity", from: cardShown, to: 1, delay: 0, length: leaving, timing: Tokens.Motion.easeOut) }
+            // Settings settle onto the card once its ground has come; asked for again as they went, they come back at once
+            // from where they'd got to.
+            let wait = contentShown > 0 ? 0 : coming
+            let start = contentTransform ?? (contentShown > 0 ? CATransform3DIdentity : scaled(content, near))
+            animate(content, "opacity", from: contentShown, to: 1, delay: wait, length: duration - coming, timing: Tokens.Motion.easeOut)
+            if still { animate(content, "transform", from: start, to: CATransform3DIdentity, delay: wait, length: duration - coming, timing: curve.timing) }
         } else {
-            animate(content, "opacity", from: 1, to: 0, delay: 0, length: leaving, timing: Tokens.Motion.easeOut)
-            if still { animate(content, "transform", from: CATransform3DIdentity, to: scaled(content, near), delay: 0, length: leaving, timing: curve.timing) }
-            animate(settingsCard, "opacity", from: 1, to: 0, delay: coming, length: duration - coming, timing: Tokens.Motion.easeOut)
+            animate(content, "opacity", from: contentShown, to: 0, delay: 0, length: leaving, timing: Tokens.Motion.easeOut)
+            if still { animate(content, "transform", from: contentTransform ?? CATransform3DIdentity, to: scaled(content, near), delay: 0, length: leaving, timing: curve.timing) }
+            // The ground goes after them, as much later as they'd come over it: closed before they showed, it goes at once.
+            animate(settingsCard, "opacity", from: cardShown, to: 0, delay: coming * Double(contentShown), length: duration - coming, timing: Tokens.Motion.easeOut)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: finish)
+    }
+
+    /// How opaque `view` is drawn: partway through Settings' card coming or going, or as it rests.
+    private static func drawnOpacity(_ view: NSView) -> CGFloat {
+        if let layer = view.layer, layer.animation(forKey: "settings.opacity") != nil, let shown = layer.presentation() {
+            return CGFloat(shown.opacity)
+        }
+        return view.alphaValue
+    }
+
+    /// How Settings are drawn on their card partway through coming or going; nil at rest, in their place.
+    private static func drawnTransform(_ view: NSView) -> CATransform3D? {
+        guard let layer = view.layer, layer.animation(forKey: "settings.transform") != nil else { return nil }
+        return layer.presentation()?.transform
     }
 
     /// The second page in split view.

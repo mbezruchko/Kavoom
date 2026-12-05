@@ -1189,6 +1189,9 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private var otherProfilesListing = GroupListing<OtherProfilesKey>()
     /// The IDs "Not Listed" shows data for.
     private var unlistedListing = GroupListing<[UUID]>()
+    /// When Settings, put in a window a moment ago, have come in (`viewDidMoveToWindow`): what can wait for that waits,
+    /// rather than hold up their coming and the back arrow, which takes a press from the moment it shows.
+    private var arrives: CFTimeInterval = 0
     /// Reloads that are being gathered into one layout (`layingOutOnce`), and whether any of them asked for it.
     private var heldLayouts = 0
     private var layoutIsWanted = false
@@ -2239,6 +2242,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         keyToken = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
         }
+        arrives = CACurrentMediaTime() + (Tokens.Motion.reduceMotion ? Tokens.Motion.crossfade : Tokens.Motion.spaceSwitch.duration * Tokens.Motion.debugSlowdown)
         layingOutOnce {
             refresh()
             // A profile made or removed while this tab wasn't showing.
@@ -2721,8 +2725,16 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private func reloadUnlisted() {
         Task { @MainActor [weak self] in
             let found = await Profiles.shared.orphans()
-            // The same data as is listed: its rows stay as they are.
+            // The same data as is listed: its rows stay as they are. None, with none listed: nothing to make or lay out.
             guard let self, self.unlistedListing.shown != found else { return }
+            if found.isEmpty, self.unlistedGroup.rows.isEmpty { self.unlistedListing.show(found); return }
+            // Settings still coming in: the rows are made once they're in. Each takes about a millisecond, and there can
+            // be many (test runs leave a hundred and more under the Dev build's name), which the slide shouldn't wait on.
+            let wait = self.arrives - CACurrentMediaTime()
+            if wait > 0 {
+                try? await Task.sleep(for: .seconds(wait))
+                guard self.unlistedListing.shown != found else { return }
+            }
             self.unlistedListing.show(found)
             self.unlistedGroup.removeAllRows()
             for id in found {

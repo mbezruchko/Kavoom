@@ -224,9 +224,14 @@ final class BrowserWindow: NSWindow {
             UndoClock.lastPageInput = Date()
             sidebarHasTheClick = false
         }
+        if event.type == .leftMouseDown, let fresh = Self.freshPress(event, after: runPressView, in: self) {
+            sendEvent(fresh)
+            return
+        }
         if event.type == .leftMouseDown {
             let hit = contentView?.hitTest(event.locationInWindow)
             sidebarHasTheClick = sidebar.map { hit?.isDescendant(of: $0) == true } ?? false
+            if event.clickCount <= 1 { runPressView = hit }
         }
         // A click in a page counts too: a web app (Figma, Docs) keeps its own undo, which a click can change.
         if event.type == .leftMouseDown, contentView?.hitTest(event.locationInWindow).map(Self.isInPage) == true {
@@ -243,6 +248,22 @@ final class BrowserWindow: NSWindow {
         if routeTitlebarEvent(event) { return }
         if swallowsPanelPress(event) { return }
         super.sendEvent(event)
+    }
+
+    /// What took the press that began the run of clicks under way. The Mac hands the rest of a run (a double-click's
+    /// second press, the pointer kept still) to it, not to what lies there now; one that has gone from sight by then
+    /// (the back arrow over the gear, once Settings have closed) never hears it, and the press is lost.
+    private weak var runPressView: NSView?
+
+    /// A press counted as the next of a run whose first press went to a view now gone from sight (`runPressView`): the
+    /// same press as a first one, for what lies there now to take. Nil otherwise, a double-click on what's still there
+    /// staying one.
+    static func freshPress(_ event: NSEvent, after first: NSView?, in window: NSWindow) -> NSEvent? {
+        guard event.type == .leftMouseDown, event.clickCount > 1, let first,
+              first.window !== window || first.isHiddenOrHasHiddenAncestor else { return nil }
+        return NSEvent.mouseEvent(with: .leftMouseDown, location: event.locationInWindow, modifierFlags: event.modifierFlags,
+                                  timestamp: event.timestamp, windowNumber: event.windowNumber, context: nil,
+                                  eventNumber: event.eventNumber, clickCount: 1, pressure: event.pressure)
     }
 
     /// Side buttons go back and forward in every page window, as in Chrome; on release, with the press taken too (#345).

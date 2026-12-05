@@ -1072,7 +1072,7 @@ final class SidebarView: NSView {
         addSubview(newSpaceButton)
         settingsBackButton.alphaValue = 0
         settingsBackButton.isHidden = true
-        settingsBackButton.onClick = { [weak self] _ in self?.onCloseSettings?() }
+        settingsBackButton.onClick = { [weak self] _ in self?.settingsSpotPressed() }
         bottomBar.addSubview(settingsBackButton)
         addSubview(bottomBar)
         settingsTitle.alphaValue = 0
@@ -1093,7 +1093,7 @@ final class SidebarView: NSView {
             guard let self else { return }
             self.delegate?.sidebarShowDownloads(from: self.downloadsButton)
         }
-        settingsButton.onClick = { [weak self] _ in self?.onOpenSettings?() }
+        settingsButton.onClick = { [weak self] _ in self?.settingsSpotPressed() }
         // A menu, as Arc's + is: a tab, a folder or a space, which a single space has no other button for.
         newSpaceButton.onClick = { [weak self] _ in self?.showAddMenu() }
         address.onClick = { [weak self] _ in self?.delegate?.sidebarOpenCommandBar() }
@@ -2715,19 +2715,34 @@ final class SidebarView: NSView {
         return views
     }
 
+    /// Counts the sections' comings and goings, so one that ends late leaves a later one be.
+    private var settingsTurn = 0
+
     /// Shows Settings' sections in place of the space's, or (nil) the space's again. They slide in as the next space's
     /// rows do, a whole width from the right as the space's go off to the left, on the space switch's curve, and back
     /// out the same way; the title and the back arrow fade in for the space's name and the gear. With Reduce Motion
     /// they only fade. From the keyboard too it moves: the sidebar changing what it holds is the window's layout
-    /// changing, as a split is.
+    /// changing, as a split is. Turned mid-way (the back arrow pressed as they come in, the gear as they go, a swipe
+    /// back let go), everything carries on from where it's drawn rather than from where it would have come to rest.
     func showSettings(_ column: NSView?, named title: String? = nil, animated: Bool) {
         guard column !== settingsColumn else { return }
         if column != nil {
             settingsTitle.name = title ?? String(localized: "Settings", comment: "Over Settings' sections in the sidebar, where the space's name is.")
         }
         let old = settingsColumn
-        // A swipe back has the sections partway out already: the close carries on from there.
-        let carried = settingsSwipeOffset
+        // Where the sections (or days) in the sidebar are drawn now: in place, partway in or out, or where a swipe back
+        // let go of them. The space's rows go with them, a width to their left; with none in the sidebar, they're home.
+        let shown = old ?? subviews.first { $0 is SidebarModeColumn }
+        let shownX = shown.map(Self.drawnSlide)
+        // And how far each fade has got.
+        var drawnAlphas: [ObjectIdentifier: CGFloat] = [:]
+        for view in spaceChrome + [settingsTitle, settingsBackButton] + spaceContent + [shown].compactMap({ $0 }) {
+            drawnAlphas[ObjectIdentifier(view)] = Self.drawnAlpha(view)
+        }
+        /// New to the sidebar, the sections aren't drawn at all.
+        func drawn(_ view: NSView) -> CGFloat { drawnAlphas[ObjectIdentifier(view)] ?? 0 }
+        settingsTurn += 1
+        let turn = settingsTurn
         settingsColumn = column
         resetSettingsSwipe()
         let entering = column != nil
@@ -2744,15 +2759,20 @@ final class SidebarView: NSView {
         settingsTitle.refreshInk()
         settingsSettled = false
         Tokens.Motion.withoutAnimation {
+            // Whatever moves them now gives way to what follows from where they're drawn (`shownX`), so no slide still
+            // under way is added onto it.
             for view in spaceContent + [column, old].compactMap({ $0 }) {
                 view.layer?.removeAnimation(forKey: "settings.slide")
+                view.layer?.removeAnimation(forKey: "slide")
                 view.layer?.transform = CATransform3DIdentity
             }
         }
         needsLayout = true
         layoutSubtreeIfNeeded()
         let finish = { [weak self] in
-            guard let self, self.settingsColumn === column else { return }
+            // Turned again since, or caught on the way in by a swipe back, which settles them itself
+            // (`settleSettings`): not this one's to end.
+            guard let self, self.settingsTurn == turn, !(entering && self.settingsSwipe.state == .tracking) else { return }
             for view in self.spaceContent { view.layer?.removeAnimation(forKey: "settings.slide") }
             if entering {
                 self.spaceContent.forEach { $0.alphaValue = 0 }
@@ -2786,25 +2806,47 @@ final class SidebarView: NSView {
             fade.timingFunction = Tokens.Motion.easeOut
             layer.add(fade, forKey: "settings.opacity")
         }
-        for view in chromeAway { fade(view, from: 1, to: 0, share: reduce ? 1 : 0.6) }
-        for view in chromeBack where view !== topSeparator { fade(view, from: 0, to: 1, share: reduce ? 1 : 0.8) }
+        for view in chromeAway { fade(view, from: drawn(view), to: 0, share: reduce ? 1 : 0.6) }
+        for view in chromeBack where view !== topSeparator { fade(view, from: drawn(view), to: 1, share: reduce ? 1 : 0.8) }
         if reduce {
             // Nothing slides: the rows and the sections cross-fade where they stand.
             let going: [NSView] = entering ? spaceContent : [old].compactMap { $0 }
             let coming: [NSView] = entering ? [column].compactMap { $0 } : spaceContent
-            for view in going { view.alphaValue = 0; fade(view, from: 1, to: 0, share: 1) }
-            for view in coming { fade(view, from: 0, to: 1, share: 1) }
+            for view in going { view.alphaValue = 0; fade(view, from: drawn(view), to: 0, share: 1) }
+            for view in coming { fade(view, from: drawn(view), to: 1, share: 1) }
         } else {
             let width = bounds.width
             if entering {
-                if let column { Tokens.Motion.slide(column, fromOffsetX: width, curve: curve, fromKeyboard: true) }
-                for view in spaceContent { Self.slideAside(view, from: 0, to: -width, curve: curve) }
+                // New to the sidebar, the sections come a whole width from the right; still going, from where they got to.
+                if let column { Tokens.Motion.slide(column, fromOffsetX: column === shown ? shownX ?? width : width, curve: curve, fromKeyboard: true) }
+                for view in spaceContent { Self.slideAside(view, from: (shownX ?? width) - width, to: -width, curve: curve) }
             } else {
-                if let old { Self.slideAside(old, from: carried, to: width, curve: curve) }
-                for view in spaceContent { Tokens.Motion.slide(view, fromOffsetX: carried - width, curve: curve, fromKeyboard: true) }
+                let from = shownX ?? 0
+                if let old { Self.slideAside(old, from: from, to: width, curve: curve) }
+                for view in spaceContent { Tokens.Motion.slide(view, fromOffsetX: from - width, curve: curve, fromKeyboard: true) }
             }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: finish)
+    }
+
+    /// How far across the sidebar `view` is drawn: partway through a slide of Settings' sections or the rows beside
+    /// them, where a swipe holds it, or home (0).
+    private static func drawnSlide(_ view: NSView) -> CGFloat {
+        guard let layer = view.layer else { return 0 }
+        if layer.animation(forKey: "slide") != nil || layer.animation(forKey: "settings.slide") != nil,
+           let shown = layer.presentation()?.value(forKeyPath: "transform.translation.x") as? CGFloat {
+            return shown
+        }
+        return layer.transform.m41
+    }
+
+    /// How opaque `view` is drawn: partway through a fade for Settings coming or going, or as it rests.
+    private static func drawnAlpha(_ view: NSView) -> CGFloat {
+        guard !view.isHidden else { return 0 }
+        if let layer = view.layer, layer.animation(forKey: "settings.opacity") != nil, let shown = layer.presentation() {
+            return CGFloat(shown.opacity)
+        }
+        return view.alphaValue
     }
 
     #if DEBUG
@@ -2855,11 +2897,22 @@ final class SidebarView: NSView {
         if settingsSettled { spaceContent.forEach { $0.alphaValue = 0 } }
     }
 
+    /// The gear and the back arrow share one spot, and a press there does what the one showing offers: Settings (or
+    /// History) open close, and closed open. Either button may get the press meant for the other: the Mac hands a
+    /// quick second press with the pointer still (a double-click's second) to whatever took the first, not to what lies
+    /// there now, so the arrow coming in over the gear would never hear it.
+    private func settingsSpotPressed() {
+        if showsSettings { onCloseSettings?() } else { onOpenSettings?() }
+    }
+
     /// While Settings shows, only its sections, the back arrow and the sidebar's own toggle take the pointer; anywhere
-    /// else in the sidebar moves the window, as its empty room does.
+    /// else in the sidebar moves the window, as its empty room does. The back arrow takes it from the moment it starts
+    /// to show; once they're going, the gear coming back under it does, however soon and however quick the press (one
+    /// the Mac counts as a double-click's second, the pointer not having moved), so they can be asked for again at once:
+    /// the arrow has nothing left to do.
     override func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
-        guard showsSettings, let hit else { return hit }
+        guard showsSettings, let hit else { return hit === settingsBackButton ? settingsButton : hit }
         let live = [settingsColumn, settingsBackButton, sidebarButton].compactMap { $0 }
         return live.contains { hit === $0 || hit.isDescendant(of: $0) } ? hit : self
     }
@@ -2869,7 +2922,7 @@ final class SidebarView: NSView {
     /// Two fingers sideways over Settings' sections: they follow toward where the space's rows are, and letting go
     /// far enough (or with a flick) that way closes Settings. Up and down scrolls them. Returns whether it took the event.
     private var settingsSwipe: (state: SwipeState, x: CGFloat, y: CGFloat, samples: [(time: TimeInterval, dx: CGFloat)]) = (.idle, 0, 0, [])
-    /// How far the sections are drawn toward the right, for a close to carry on from.
+    /// How far the fingers have the sections toward the right, for letting go to close them or spring them back from.
     private var settingsSwipeOffset: CGFloat = 0
     private var settingsUndecided = SpaceSwipe.Undecided()
 
@@ -2913,7 +2966,9 @@ final class SidebarView: NSView {
             case .sideways:
                 break
             }
-            settingsSwipe.x = settingsUndecided.x / pointScale
+            // Caught still sliding in, or springing back from the last swipe, the sections are picked up where they're drawn.
+            settingsSwipe.x = SpaceSwipe.travel(toOffset: Self.drawnSlide(column), width: column.bounds.width, hasLeft: true, hasRight: false)
+                + settingsUndecided.x / pointScale
             settingsSwipe.y = settingsUndecided.y
             settingsSwipe.state = .tracking
         } else if event.phase == .ended || event.phase == .cancelled {
@@ -2958,6 +3013,7 @@ final class SidebarView: NSView {
         guard let column = settingsColumn else { return }
         let offset = settingsSwipeOffset
         settingsSwipeOffset = 0
+        let turn = settingsTurn
         let width = bounds.width, curve = Tokens.Motion.spaceSwitch
         Tokens.Motion.withoutAnimation {
             column.layer?.transform = CATransform3DIdentity
@@ -2968,7 +3024,8 @@ final class SidebarView: NSView {
             for view in spaceContent { Self.slideAside(view, from: offset - width, to: -width, curve: curve) }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + (offset == 0 ? 0 : curve.duration * Tokens.Motion.debugSlowdown)) { [weak self] in
-            guard let self, self.settingsColumn === column, self.settingsSwipe.state != .tracking else { return }
+            // Closed and opened again meanwhile: the rows are that turn's to put away.
+            guard let self, self.settingsTurn == turn, self.settingsColumn === column, self.settingsSwipe.state != .tracking else { return }
             for view in self.spaceContent {
                 view.layer?.removeAnimation(forKey: "settings.slide")
                 view.alphaValue = 0
