@@ -130,16 +130,17 @@ struct UpdateReadyTests {
         #endif
     }
 
-    @Test func checksEveryFewHoursAndOnWakeAtMostHourly() {
+    /// A new version's card shows within about an hour of its release: a check is due an hour after the last, at
+    /// launch or on wake as on the timer, and never sooner.
+    @Test func checksOnceAnHour() {
         let now = Date(timeIntervalSince1970: 2_000_000_000)
-        #expect(UpdateSchedule.shouldCheck(lastCheck: nil, now: now, onWake: false))
-        #expect(!UpdateSchedule.shouldCheck(lastCheck: now.addingTimeInterval(-3 * 3600), now: now, onWake: false))
-        #expect(UpdateSchedule.shouldCheck(lastCheck: now.addingTimeInterval(-4 * 3600), now: now, onWake: false))
-        // On wake: once an hour has passed.
-        #expect(!UpdateSchedule.shouldCheck(lastCheck: now.addingTimeInterval(-30 * 60), now: now, onWake: true))
-        #expect(UpdateSchedule.shouldCheck(lastCheck: now.addingTimeInterval(-61 * 60), now: now, onWake: true))
+        #expect(UpdateSchedule.shouldCheck(lastCheck: nil, now: now))
+        #expect(!UpdateSchedule.shouldCheck(lastCheck: now.addingTimeInterval(-30 * 60), now: now))
+        #expect(!UpdateSchedule.shouldCheck(lastCheck: now.addingTimeInterval(-59 * 60), now: now))
+        #expect(UpdateSchedule.shouldCheck(lastCheck: now.addingTimeInterval(-60 * 60), now: now))
+        #expect(UpdateSchedule.shouldCheck(lastCheck: now.addingTimeInterval(-5 * 3600), now: now))
         // Clock set back.
-        #expect(UpdateSchedule.shouldCheck(lastCheck: now.addingTimeInterval(3600), now: now, onWake: false))
+        #expect(UpdateSchedule.shouldCheck(lastCheck: now.addingTimeInterval(3600), now: now))
     }
 
     private func feed(_ items: String) -> Data {

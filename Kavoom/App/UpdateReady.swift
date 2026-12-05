@@ -111,20 +111,19 @@ nonisolated enum VersionName {
     }
 }
 
-/// Background update checks: every few hours, and after waking if it's been a while, at most once an hour.
+/// Background update checks: once an hour, looked for at launch, on wake and every few minutes in between, so a new
+/// version's card shows within about an hour of its release. The feed is a small file; a check costs next to nothing.
 nonisolated enum UpdateSchedule {
-    /// Sparkle's SUScheduledCheckInterval; also how often a staged update is checked against the feed.
-    static let interval: TimeInterval = 4 * 60 * 60
-    /// The least time between two checks, however many wakes come between.
-    static let minimumGap: TimeInterval = 60 * 60
+    /// How long after one check the next is due; also how often a staged update is checked against the feed.
+    static let interval: TimeInterval = 60 * 60
 
-    /// On wake, after `minimumGap`; on the timer, after `interval`.
-    static func shouldCheck(lastCheck: Date?, now: Date, onWake: Bool) -> Bool {
+    /// Whether a check is due: none yet, or `interval` since the last.
+    static func shouldCheck(lastCheck: Date?, now: Date) -> Bool {
         guard let lastCheck else { return true }
         let since = now.timeIntervalSince(lastCheck)
         // Clock set back.
         if since < 0 { return true }
-        return since >= (onWake ? minimumGap : interval)
+        return since >= interval
     }
 }
 

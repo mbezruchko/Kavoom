@@ -4,6 +4,11 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+### New
+
+- Kavoom looks for updates every hour, and at launch and on wake when it's been an hour, so a new version shows on
+  the sidebar card within about an hour of its release.
+
 ## [0.9.5] - 2026-12-05
 
 Fixes from a security review of the whole app.

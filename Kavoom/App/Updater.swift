@@ -1,7 +1,7 @@
 import AppKit
 import Sparkle
 
-/// Automatic updates via Sparkle. Checks every few hours and on wake; a ready update shows on the sidebar card and
+/// Automatic updates via Sparkle. Checks once an hour (`UpdateSchedule`); a ready update shows on the sidebar card and
 /// installs on Restart or quit. `QuietUserDriver` replaces Sparkle's windows; manual checks show progress on the card
 /// and a toast only for "checking" or nothing found.
 final class Updater {
@@ -94,22 +94,25 @@ final class Updater {
         let updater = SPUUpdater(hostBundle: .main, applicationBundle: .main, userDriver: driver, delegate: delegate)
         guard (try? updater.start()) != nil else { return }
         self.updater = updater
-        // Sparkle stops its own checks once an update is staged; this timer keeps comparing it with the feed.
-        let clock = Timer(timeInterval: 30 * 60, repeats: true) { _ in MainActor.assumeIsolated { Updater.shared.checkQuietly(onWake: false) } }
-        clock.tolerance = 5 * 60
+        // Sparkle's own schedule is off (and it stops checking once an update is staged): this timer looks every few
+        // minutes whether a check is due, so one comes about an hour after the last, and keeps comparing a staged
+        // update with the feed.
+        let clock = Timer(timeInterval: 10 * 60, repeats: true) { _ in MainActor.assumeIsolated { Updater.shared.checkQuietly() } }
+        clock.tolerance = 2 * 60
         RunLoop.main.add(clock, forMode: .common)
         self.clock = clock
-        // Check after waking, once the network is back.
+        // At launch, and after waking, once the network is there: a Mac that was off or asleep past a check catches up.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15) { MainActor.assumeIsolated { Updater.shared.checkQuietly() } }
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 20) { MainActor.assumeIsolated { Updater.shared.checkQuietly(onWake: true) } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 20) { MainActor.assumeIsolated { Updater.shared.checkQuietly() } }
         }
     }
 
-    /// A silent check: Sparkle stages what it finds, or with an update staged, Kavoom compares it with the feed
-    /// (`found(_:state:reply:)`).
-    func checkQuietly(onWake: Bool) {
+    /// A silent check, when one is due (`UpdateSchedule`): Sparkle stages what it finds, or with an update staged,
+    /// Kavoom compares it with the feed (`found(_:state:reply:)`).
+    func checkQuietly() {
         guard let updater, !updater.sessionInProgress, restart == .none,
-              UpdateSchedule.shouldCheck(lastCheck: updater.lastUpdateCheckDate, now: Date(), onWake: onWake) else { return }
+              UpdateSchedule.shouldCheck(lastCheck: updater.lastUpdateCheckDate, now: Date()) else { return }
         updater.checkForUpdatesInBackground()
     }
 
