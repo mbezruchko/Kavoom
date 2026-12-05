@@ -4,8 +4,9 @@ import WebKit
 
 /// Dark pages: a page without a dark look of its own is drawn dark, one that has its own is left alone.
 ///
-/// Settings › Appearance › Dark pages turns it on always, while the Mac is dark, or not at all, and the site panel's
-/// Dark page dropdown sets one site Automatic, On, Off or Force (`SiteChoice`). Where it's on, the page is first told dark is preferred (the web view's
+/// Settings › Appearance › Dark pages turns it on always, while the Mac is dark, between two times of day
+/// (`DarkSchedule`), or not at all, and the site panel's Dark page dropdown sets one site Automatic, On, Off or Force
+/// (`SiteChoice`). Where it's on, the page is first told dark is preferred (the web view's
 /// appearance is dark, so `prefers-color-scheme: dark` matches and a site with its own dark theme uses it). A page
 /// that still draws itself light is darkened by Dark Reader's dynamic theme (`darkreader.js`, run by dark-pages.js in
 /// Mn's own script world, with Dark Reader's site fixes from `DarkReaderFixes`), which rewrites the site's own
@@ -16,8 +17,9 @@ import WebKit
 /// as it now looks. Where dark pages aren't wanted, a page is asked for its light look, or the Mac's (`look`). Pure black backgrounds draws white as black instead of a dark gray. Reader has its own themes and
 /// its own web view, and isn't touched.
 enum DarkPages {
+    /// Settings' choices, in the order its menu lists them: `scheduled` is dark between the schedule's two times.
     enum Mode: String, CaseIterable {
-        case off, system, always
+        case off, system, scheduled, always
     }
 
     /// Where the choices are kept; tests use their own.
@@ -40,6 +42,8 @@ enum DarkPages {
             // The way it was last on, here or in Settings, for View › Dark Pages (⇧⌘D) to turn it back on that way.
             if newValue != .off { defaults.set(newValue.rawValue, forKey: lastOnKey) }
             defaults.set(newValue.rawValue, forKey: modeKey)
+            // On a Schedule as the clock has it now, with a timer to its next change; any other choice stops it.
+            followSchedule()
             refreshAll()
         }
     }
@@ -156,12 +160,14 @@ enum DarkPages {
 
     // MARK: Deciding
 
-    /// Whether pages should be dark: the site's own choice first, then the setting.
-    static func wants(mode: Mode, systemIsDark: Bool, site: Bool?) -> Bool {
+    /// Whether pages should be dark: the site's own choice first, then the setting. `scheduleIsDark`: the schedule
+    /// has pages dark now (`DarkSchedule`), for On a Schedule.
+    static func wants(mode: Mode, systemIsDark: Bool, scheduleIsDark: Bool, site: Bool?) -> Bool {
         if let site { return site }
         switch mode {
         case .off: return false
         case .system: return systemIsDark
+        case .scheduled: return scheduleIsDark
         case .always: return true
         }
     }
@@ -188,10 +194,10 @@ enum DarkPages {
     /// light or dark space, a private window) cross-fade as the Mac changes (`AppearanceCrossfade`). `chosen`: a look
     /// was chosen for the page; `standsBack`: dark pages stand back from it (`standsBack(for:)`); `applies`: its
     /// address is one dark pages are for; `site`: the site's own choice (`choice(for:)`).
-    static func followsMac(chosen: Bool, standsBack: Bool, applies: Bool, mode: Mode, site: Bool?, forced: Bool) -> Bool {
+    static func followsMac(chosen: Bool, standsBack: Bool, applies: Bool, mode: Mode, scheduleIsDark: Bool, site: Bool?, forced: Bool) -> Bool {
         guard !chosen else { return false }
         func drawn(systemIsDark: Bool) -> (look: NSAppearance.Name, wanted: Bool) {
-            let wanted = !standsBack && applies && wants(mode: mode, systemIsDark: systemIsDark, site: site)
+            let wanted = !standsBack && applies && wants(mode: mode, systemIsDark: systemIsDark, scheduleIsDark: scheduleIsDark, site: site)
             return (look(wanted: wanted, forced: forced, siteOff: site == false, systemIsDark: systemIsDark), wanted)
         }
         return drawn(systemIsDark: true) != drawn(systemIsDark: false)
@@ -218,23 +224,34 @@ enum DarkPages {
     private static let lastOnKey = "DarkPagesLastOn"
 
     /// Whether the setting draws websites dark now (a site's own choice aside): the menu item's check.
-    static var isOn: Bool { wants(mode: mode, systemIsDark: systemIsDark, site: nil) }
+    static var isOn: Bool { wants(mode: mode, systemIsDark: systemIsDark, scheduleIsDark: scheduleIsDark, site: nil) }
 
     /// What the shortcut turns the setting to: off from dark; from off, the way it was last on, if that draws dark
-    /// now, else Always: When the Mac Is Dark on a light Mac would change nothing you can see.
-    static func toggled(from mode: Mode, lastOn: Mode?, systemIsDark: Bool) -> Mode {
-        if wants(mode: mode, systemIsDark: systemIsDark, site: nil) { return .off }
-        return lastOn == .system && systemIsDark ? .system : .always
+    /// now, else Always: When the Mac Is Dark on a light Mac, or On a Schedule outside its hours, would change
+    /// nothing you can see. Either way On a Schedule ends, as choosing another setting ends it, until it's chosen
+    /// again or the shortcut brings it back inside its hours.
+    static func toggled(from mode: Mode, lastOn: Mode?, systemIsDark: Bool, scheduleIsDark: Bool) -> Mode {
+        if wants(mode: mode, systemIsDark: systemIsDark, scheduleIsDark: scheduleIsDark, site: nil) { return .off }
+        switch lastOn {
+        case .system where systemIsDark: return .system
+        case .scheduled where scheduleIsDark: return .scheduled
+        default: return .always
+        }
     }
 
     /// Websites dark or not, from wherever you are, without Settings.
     static func toggle() {
-        mode = toggled(from: mode, lastOn: defaults.string(forKey: lastOnKey).flatMap(Mode.init(rawValue:)), systemIsDark: systemIsDark)
+        // While pages follow the schedule they show what it said last, and the shortcut undoes that, even in the
+        // second before its timer brings the next change. Otherwise its hours are read off the clock, for whether
+        // turning it back on draws pages dark now: the timer only keeps them while it's followed.
+        if mode != .scheduled { followSchedule() }
+        mode = toggled(from: mode, lastOn: defaults.string(forKey: lastOnKey).flatMap(Mode.init(rawValue:)), systemIsDark: systemIsDark,
+                       scheduleIsDark: scheduleIsDark)
     }
 
     /// Whether pages at this address should be dark now.
     static func wants(_ url: URL?) -> Bool {
-        wants(mode: mode, systemIsDark: systemIsDark, site: choice(for: url))
+        wants(mode: mode, systemIsDark: systemIsDark, scheduleIsDark: scheduleIsDark, site: choice(for: url))
     }
 
     /// Only web pages, files and Mn's own pages; an extension's own page is its own business.
@@ -348,7 +365,7 @@ enum DarkPages {
         let seen = seen(for: store, url: url)
         let top = !standsBack && applies(to: url) && wants(url)
         return [
-            "on": !standsBack && wants(mode: mode, systemIsDark: systemIsDark, site: nil), "sitesOn": standsBack ? [] : sitesOn.sorted(), "sitesOff": sitesOff.sorted(),
+            "on": !standsBack && isOn, "sitesOn": standsBack ? [] : sitesOn.sorted(), "sitesOff": sitesOff.sorted(),
             "sitesForced": standsBack ? [] : sitesForced.sorted(), "topWanted": top, "topForced": top && isForced(url),
             "native": nativeSites(in: nativeScope(of: store)).sorted(), "prepaint": prepaintCSS(black: black, color: seen?.color),
             "marker": seen?.marker ?? NSNull(), "theme": theme(black: black),
@@ -589,7 +606,7 @@ enum DarkPages {
         guard entries[ObjectIdentifier(webView)]?.webView === webView else { return false }
         let url = webView.url
         return followsMac(chosen: chosenLook(of: webView) != nil, standsBack: standsBack(for: webView), applies: applies(to: url),
-                          mode: mode, site: choice(for: url), forced: isForced(url))
+                          mode: mode, scheduleIsDark: scheduleIsDark, site: choice(for: url), forced: isForced(url))
     }
 
     /// The look chosen for this page alone, light or dark whatever the Mac and dark pages say (`Tab.chosenLook`).

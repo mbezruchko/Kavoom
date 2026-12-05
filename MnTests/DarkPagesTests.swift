@@ -12,19 +12,26 @@ struct DarkPagesTests {
     // MARK: Deciding
 
     @Test func settingAndMacDecideWithoutASiteChoice() {
-        #expect(!DarkPages.wants(mode: .off, systemIsDark: false, site: nil))
-        #expect(!DarkPages.wants(mode: .off, systemIsDark: true, site: nil))
-        #expect(!DarkPages.wants(mode: .system, systemIsDark: false, site: nil))
-        #expect(DarkPages.wants(mode: .system, systemIsDark: true, site: nil))
-        #expect(DarkPages.wants(mode: .always, systemIsDark: false, site: nil))
-        #expect(DarkPages.wants(mode: .always, systemIsDark: true, site: nil))
+        for scheduled in [false, true] {
+            #expect(!DarkPages.wants(mode: .off, systemIsDark: false, scheduleIsDark: scheduled, site: nil))
+            #expect(!DarkPages.wants(mode: .off, systemIsDark: true, scheduleIsDark: scheduled, site: nil))
+            #expect(!DarkPages.wants(mode: .system, systemIsDark: false, scheduleIsDark: scheduled, site: nil))
+            #expect(DarkPages.wants(mode: .system, systemIsDark: true, scheduleIsDark: scheduled, site: nil))
+            #expect(DarkPages.wants(mode: .always, systemIsDark: false, scheduleIsDark: scheduled, site: nil))
+            #expect(DarkPages.wants(mode: .always, systemIsDark: true, scheduleIsDark: scheduled, site: nil))
+        }
+        // On a Schedule: dark in its hours, whatever the Mac.
+        for macDark in [false, true] {
+            #expect(DarkPages.wants(mode: .scheduled, systemIsDark: macDark, scheduleIsDark: true, site: nil))
+            #expect(!DarkPages.wants(mode: .scheduled, systemIsDark: macDark, scheduleIsDark: false, site: nil))
+        }
     }
 
     @Test func aSiteChoiceWinsOverTheSetting() {
         for mode in DarkPages.Mode.allCases {
             for dark in [false, true] {
-                #expect(DarkPages.wants(mode: mode, systemIsDark: dark, site: true))
-                #expect(!DarkPages.wants(mode: mode, systemIsDark: dark, site: false))
+                #expect(DarkPages.wants(mode: mode, systemIsDark: dark, scheduleIsDark: dark, site: true))
+                #expect(!DarkPages.wants(mode: mode, systemIsDark: dark, scheduleIsDark: dark, site: false))
             }
         }
     }
@@ -38,14 +45,18 @@ struct DarkPagesTests {
     }
 
     @Test func everyCombination() {
-        // setting × Mac × site choice × page already dark
+        // setting × Mac × schedule × site choice × page already dark
         for mode in DarkPages.Mode.allCases {
             for macDark in [false, true] {
-                for site in [nil, false, true] as [Bool?] {
-                    for pageDark in [false, true] {
-                        let wanted = site ?? (mode == .always || mode == .system && macDark)
-                        let darkened = DarkPages.darkens(wants: DarkPages.wants(mode: mode, systemIsDark: macDark, site: site), pageIsDark: pageDark)
-                        #expect(darkened == (wanted && !pageDark), "\(mode) mac dark \(macDark) site \(String(describing: site)) page dark \(pageDark)")
+                for scheduleDark in [false, true] {
+                    for site in [nil, false, true] as [Bool?] {
+                        for pageDark in [false, true] {
+                            let wanted = site ?? (mode == .always || mode == .system && macDark || mode == .scheduled && scheduleDark)
+                            let wants = DarkPages.wants(mode: mode, systemIsDark: macDark, scheduleIsDark: scheduleDark, site: site)
+                            let darkened = DarkPages.darkens(wants: wants, pageIsDark: pageDark)
+                            #expect(darkened == (wanted && !pageDark),
+                                    "\(mode) mac dark \(macDark) schedule dark \(scheduleDark) site \(String(describing: site)) page dark \(pageDark)")
+                        }
                     }
                 }
             }
@@ -67,14 +78,23 @@ struct DarkPagesTests {
 
     /// ⇧⌘D: off from dark; from off, back the way it was last on when that draws dark now, else Always.
     @Test func theShortcutTurnsDarkPagesOnAndOff() {
-        #expect(DarkPages.toggled(from: .always, lastOn: nil, systemIsDark: false) == .off)
-        #expect(DarkPages.toggled(from: .system, lastOn: nil, systemIsDark: true) == .off)
+        func toggled(from mode: DarkPages.Mode, lastOn: DarkPages.Mode?, systemIsDark: Bool, scheduleIsDark: Bool = false) -> DarkPages.Mode {
+            DarkPages.toggled(from: mode, lastOn: lastOn, systemIsDark: systemIsDark, scheduleIsDark: scheduleIsDark)
+        }
+        #expect(toggled(from: .always, lastOn: nil, systemIsDark: false) == .off)
+        #expect(toggled(from: .system, lastOn: nil, systemIsDark: true) == .off)
         // When the Mac Is Dark on a light Mac draws nothing dark: the shortcut makes it dark now.
-        #expect(DarkPages.toggled(from: .system, lastOn: .system, systemIsDark: false) == .always)
-        #expect(DarkPages.toggled(from: .off, lastOn: nil, systemIsDark: false) == .always)
-        #expect(DarkPages.toggled(from: .off, lastOn: .always, systemIsDark: true) == .always)
-        #expect(DarkPages.toggled(from: .off, lastOn: .system, systemIsDark: true) == .system)
-        #expect(DarkPages.toggled(from: .off, lastOn: .system, systemIsDark: false) == .always)
+        #expect(toggled(from: .system, lastOn: .system, systemIsDark: false) == .always)
+        #expect(toggled(from: .off, lastOn: nil, systemIsDark: false) == .always)
+        #expect(toggled(from: .off, lastOn: .always, systemIsDark: true) == .always)
+        #expect(toggled(from: .off, lastOn: .system, systemIsDark: true) == .system)
+        #expect(toggled(from: .off, lastOn: .system, systemIsDark: false) == .always)
+        // On a Schedule ends either way: off inside its hours, Always outside them, where it draws nothing dark.
+        #expect(toggled(from: .scheduled, lastOn: .scheduled, systemIsDark: false, scheduleIsDark: true) == .off)
+        #expect(toggled(from: .scheduled, lastOn: .scheduled, systemIsDark: true, scheduleIsDark: false) == .always)
+        // From off it comes back only inside its hours.
+        #expect(toggled(from: .off, lastOn: .scheduled, systemIsDark: false, scheduleIsDark: true) == .scheduled)
+        #expect(toggled(from: .off, lastOn: .scheduled, systemIsDark: true, scheduleIsDark: false) == .always)
     }
 
     /// The way it was last on is kept however it was set, in Settings too, for the shortcut to turn it back on.
@@ -195,13 +215,16 @@ struct DarkPagesTests {
     /// The Mac going light or dark cross-fades a window that keeps its own look only for a page the Mac's look
     /// draws another way (`AppearanceCrossfade`).
     @Test func onlyAPageAskedForTheMacsLookOrDarkenedWithItFollowsTheMac() {
-        func follows(chosen: Bool = false, standsBack: Bool = false, applies: Bool = true, mode: DarkPages.Mode, site: Bool? = nil,
-                     forced: Bool = false) -> Bool {
-            DarkPages.followsMac(chosen: chosen, standsBack: standsBack, applies: applies, mode: mode, site: site, forced: forced)
+        func follows(chosen: Bool = false, standsBack: Bool = false, applies: Bool = true, mode: DarkPages.Mode, scheduleIsDark: Bool = false,
+                     site: Bool? = nil, forced: Bool = false) -> Bool {
+            DarkPages.followsMac(chosen: chosen, standsBack: standsBack, applies: applies, mode: mode, scheduleIsDark: scheduleIsDark, site: site, forced: forced)
         }
         // Dark pages off: asked for the Mac's look. "When the Mac is dark": darkened only then.
         #expect(follows(mode: .off))
         #expect(follows(mode: .system))
+        // On a Schedule: outside its hours asked for the Mac's look, inside them dark whatever the Mac.
+        #expect(follows(mode: .scheduled, scheduleIsDark: false))
+        #expect(!follows(mode: .scheduled, scheduleIsDark: true))
         // Always dark, or on for the site: dark (or light to be darkened, forced) whatever the Mac.
         #expect(!follows(mode: .always))
         #expect(!follows(mode: .off, site: true))

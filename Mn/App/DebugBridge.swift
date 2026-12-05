@@ -1793,10 +1793,18 @@ enum DebugBridge {
         case "spaceswitcher": controller.debugSpaceSwitcher(arg)
         case "appearance":
             NSApp.appearance = arg == "dark" ? NSAppearance(named: .darkAqua) : arg == "light" ? NSAppearance(named: .aqua) : nil
-        // darkpages off|system|always: Settings › Appearance › Dark pages. darksite on|off|follow: the site panel's
+        // darkpages off|system|scheduled|always: Settings › Appearance › Dark pages. darkschedule HH:MM HH:MM: its
+        // schedule's hours, to the minute (Settings lists half hours). darksite on|off|follow: the site panel's
         // Dark page row for the page in front. darkstate: what the page script found there, in the debug log.
         // darkblack on|off: Settings › Appearance › Pure black backgrounds.
         case "darkpages": if let mode = DarkPages.Mode(rawValue: arg) { DarkPages.mode = mode }
+        case "darkschedule":
+            let minutes = arg.split(separator: " ").compactMap { time -> Int? in
+                let parts = time.split(separator: ":").compactMap { Int($0) }
+                guard parts.count == 2, (0..<24).contains(parts[0]), (0..<60).contains(parts[1]) else { return nil }
+                return parts[0] * 60 + parts[1]
+            }
+            if minutes.count == 2 { DarkPages.schedule = DarkSchedule(start: minutes[0], end: minutes[1]) }
         case "darkblack": DarkPages.pureBlack = arg == "on"
         case "darksite": DarkPages.setChoice(arg == "follow" ? nil : arg == "on", for: controller.tabManager.selectedTab?.url)
         // darkforce on|off: the site panel's Force dark row for the page in front.

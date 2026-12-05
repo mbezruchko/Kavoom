@@ -76,6 +76,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settleSpaceNameStyle()
         // The Mac going light or dark (at sunset too) cross-fades every window into its new look.
         AppearanceCrossfade.start()
+        // Dark pages On a Schedule go dark and light at its times, cross-fading the same way.
+        DarkPages.watchSchedule()
         // Search history by meaning: its model found, or fetched once if it's on.
         MeaningSearch.refresh()
         Tutorial.migrate()
@@ -530,12 +532,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// View › Dark Pages (⇧⌘D): Settings › Appearance › Dark pages on or off, without going to Settings, said in a
     /// toast over the page in the window you're in: a page dark on its own looks the same either way. Kavoom Mini says
     /// it over its own page; another kind of window (a popup, Passwords) says nothing, as a browser window behind it
-    /// would say it where you aren't looking. The menu item's check says it too.
+    /// would say it where you aren't looking. The menu item's check says it too. On a Schedule ends either way, and the
+    /// toast says so; brought back inside its hours, the toast says till when.
     @objc func toggleDarkPages(_ sender: Any?) {
+        let was = DarkPages.mode
         DarkPages.toggle()
         let on = DarkPages.isOn
-        let text = on ? String(localized: "Dark pages on", comment: "Toast after View › Dark Pages (Shift-Command-D) turned Settings › Appearance › Dark pages on: websites without a dark look of their own are drawn dark.")
-                      : String(localized: "Dark pages off", comment: "Toast after View › Dark Pages (Shift-Command-D) turned Settings › Appearance › Dark pages off: websites are drawn as they are.")
+        let text = if was == .scheduled {
+            on ? String(localized: "Dark pages on, schedule turned off", comment: "Toast after View › Dark Pages (Shift-Command-D) turned Settings › Appearance › Dark pages from On a Schedule, outside its hours, to Always: websites are drawn dark now, and no longer by the schedule.")
+               : String(localized: "Dark pages off, schedule turned off", comment: "Toast after View › Dark Pages (Shift-Command-D) turned Settings › Appearance › Dark pages from On a Schedule, inside its hours, to Off: websites are drawn as they are, and the schedule no longer darkens them.")
+        } else if DarkPages.mode == .scheduled {
+            String(localized: "Dark pages on until \(DarkSchedule.title(DarkPages.schedule.end))", comment: "Toast after View › Dark Pages (Shift-Command-D) turned Settings › Appearance › Dark pages back On a Schedule, inside its hours. The placeholder is the time they end, like 7:00 AM.")
+        } else if on {
+            String(localized: "Dark pages on", comment: "Toast after View › Dark Pages (Shift-Command-D) turned Settings › Appearance › Dark pages on: websites without a dark look of their own are drawn dark.")
+        } else {
+            String(localized: "Dark pages off", comment: "Toast after View › Dark Pages (Shift-Command-D) turned Settings › Appearance › Dark pages off: websites are drawn as they are.")
+        }
         let symbol = on ? "moon" : "sun.max"
         if let mini = MiniWindowController.key {
             Toast.show(text, symbol: symbol, duration: 2, over: mini.overlay, area: mini.overlay.bounds)

@@ -3,7 +3,7 @@ import WebKit
 
 /// The look going from light to dark or back, cross-faded instead of flipped: the Mac's appearance changing (by hand,
 /// or on its own at sunset), and dark pages drawing the pages on screen another way (View › Dark Pages ⇧⌘D, Settings
-/// › Appearance › Dark pages and Pure black backgrounds, a site's own Dark page choice).
+/// › Appearance › Dark pages and Pure black backgrounds, On a Schedule's times coming, a site's own Dark page choice).
 ///
 /// Just before the change, each window it changes is pictured as the window server shows it, its pages included
 /// (`WKWebView.windowPicture`), and the picture is laid over the window. It holds still there while the window draws

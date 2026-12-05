@@ -1221,6 +1221,16 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private let pageZoom = DropdownButton()
     private let interfaceSize = DropdownButton()
     private let darkPages = DropdownButton()
+    /// On a Schedule's hours, under Dark pages while it's chosen: when websites go dark, and when they go back.
+    private let darkFrom = DropdownButton()
+    private let darkUntil = DropdownButton()
+    /// The times each of them lists, as minutes of the day (`DarkSchedule.choices`).
+    private var darkFromTimes: [Int] = []
+    private var darkUntilTimes: [Int] = []
+    private lazy var darkFromRow = FormRow(title: String(localized: "Dark from", comment: "A setting in Settings › Appearance, under Dark pages and shown while it's On a Schedule: the time of day websites start being drawn dark, like 9:00 PM."),
+                                           control: darkFrom)
+    private lazy var darkUntilRow = FormRow(title: String(localized: "Dark until", comment: "A setting in Settings › Appearance, under Dark pages and shown while it's On a Schedule: the time of day websites stop being drawn dark, like 7:00 AM. A time before the start is the next morning."),
+                                            control: darkUntil)
     private let pureBlackToggle = Toggle()
     private lazy var pureBlackRow: FormRow = {
         let row = FormRow(title: String(localized: "Pure black backgrounds", comment: "A setting in Settings › Appearance, under Dark pages and shown while it's on: darkened websites are black instead of dark gray."),
@@ -1679,12 +1689,8 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         sideToken = NotificationCenter.default.addObserver(forName: BrowserRootView.sidebarSideChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.sidebarRightToggle.isOn = BrowserRootView.sidebarOnRight }
         }
-        // And View › Dark Pages (⇧⌘D) turns dark pages on and off.
-        darkPagesToken = DarkPages.changed.observe { [weak self] in
-            guard let self else { return }
-            self.darkPages.selectedIndex = DarkPages.Mode.allCases.firstIndex(of: DarkPages.mode) ?? 0
-            self.refreshPureBlack()
-        }
+        // And View › Dark Pages (⇧⌘D) turns dark pages on and off, ending a schedule.
+        darkPagesToken = DarkPages.changed.observe { [weak self] in self?.refreshDarkPages() }
         largeNamesToggle.onChange = { on in SpaceHeaderView.isLarge = on }
         appearanceGroup.add(FormRow(title: String(localized: "Large space names", comment: "A setting in Settings › Appearance."),
                                     detail: String(localized: "Shows the space’s name large and light above its tabs. When off, it’s a plain heading.", comment: "Explanation under “Large space names” in Settings › Appearance."),
@@ -1719,13 +1725,22 @@ final class SettingsView: NSView, NSTextFieldDelegate {
             let title = switch mode {
             case .off: String(localized: "Off", comment: "A choice for “Dark pages” in Settings › Appearance: websites are shown as they are.")
             case .system: String(localized: "When the Mac Is Dark", comment: "A choice for “Dark pages” in Settings › Appearance: websites are drawn dark while macOS is in Dark Mode.")
+            case .scheduled: String(localized: "On a Schedule", comment: "A choice for “Dark pages” in Settings › Appearance: websites are drawn dark between two times of day, set in the rows under it, like 9:00 PM to 7:00 AM.")
             case .always: String(localized: "Always", comment: "A choice for “Dark pages” in Settings › Appearance: websites are always drawn dark.")
             }
             return DropdownButton.Option(title: title)
         }
         darkPages.onSelect = { [weak self] index in
             DarkPages.mode = DarkPages.Mode.allCases[index]
-            self?.refreshPureBlack()
+            self?.refreshDarkPages()
+        }
+        darkFrom.onSelect = { [weak self] index in
+            guard let self, self.darkFromTimes.indices.contains(index) else { return }
+            DarkPages.schedule.start = self.darkFromTimes[index]
+        }
+        darkUntil.onSelect = { [weak self] index in
+            guard let self, self.darkUntilTimes.indices.contains(index) else { return }
+            DarkPages.schedule.end = self.darkUntilTimes[index]
         }
         // Dark Reader's license asks for its notice, which is in Acknowledgments; this is where people look for what
         // draws pages dark.
@@ -1734,11 +1749,15 @@ final class SettingsView: NSView, NSTextFieldDelegate {
                                          String(localized: "Uses Dark Reader, by Dark Reader Ltd.", comment: "After the explanation under “Dark pages” in Settings › Appearance. Dark Reader is the name of the open-source dark mode engine, Dark Reader Ltd. its maker: keep both as they are."))
         let darkRow = FormRow(title: String(localized: "Dark pages", comment: "A setting in Settings › Appearance: websites without a dark look of their own are drawn dark."),
                               detail: darkDetail, control: darkPages)
-        darkRow.keywords = String(localized: "dark mode light appearance night theme black invert", comment: "Words that find the Dark pages setting with Find a setting in Settings. Not shown.")
+        darkRow.keywords = [String(localized: "dark mode light appearance night theme black invert", comment: "Words that find the Dark pages setting with Find a setting in Settings. Not shown."),
+                            String(localized: "schedule time evening morning timer", comment: "More words that find the Dark pages setting with Find a setting in Settings, for its On a Schedule choice. Not shown.")]
+            .joined(separator: " ")
         appearanceGroup.add(darkRow)
+        appearanceGroup.add(darkFromRow)
+        appearanceGroup.add(darkUntilRow)
         pureBlackToggle.onChange = { on in DarkPages.pureBlack = on }
         appearanceGroup.add(pureBlackRow)
-        refreshPureBlack()
+        refreshDarkPages()
         motionToggle.onChange = { on in Tokens.Motion.reducesMotionHere = on }
         appearanceGroup.add(FormRow(title: String(localized: "Reduce motion", comment: "A setting in Settings › Appearance."),
                                     detail: String(localized: "Things appear in place instead of sliding or growing. Fades stay.", comment: "Explanation under “Reduce motion” in Settings › Appearance."),
@@ -3964,10 +3983,30 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         }
     }
 
-    private func refreshPureBlack() {
-        let shown = DarkPages.mode != .off
-        guard pureBlackRow.isAvailable != shown else { return }
-        pureBlackRow.isAvailable = shown
+    /// Dark pages' menu and the rows under it that depend on its choice: the schedule's hours while it's On a Schedule,
+    /// Pure black backgrounds while it's on at all.
+    private func refreshDarkPages() {
+        let mode = DarkPages.mode
+        darkPages.selectedIndex = DarkPages.Mode.allCases.firstIndex(of: mode) ?? 0
+        let schedule = DarkPages.schedule
+        // Times as the Mac writes them now, 12- or 24-hour as you have it.
+        func show(_ minute: Int, in menu: DropdownButton, times: inout [Int]) {
+            times = DarkSchedule.choices(with: minute)
+            let titles = times.map { DarkSchedule.title($0) }
+            if menu.options.map(\.title) != titles { menu.options = titles.map { DropdownButton.Option(title: $0) } }
+            menu.selectedIndex = times.firstIndex(of: minute) ?? 0
+        }
+        show(schedule.start, in: darkFrom, times: &darkFromTimes)
+        show(schedule.end, in: darkUntil, times: &darkUntilTimes)
+        let detail = schedule.start == schedule.end
+            ? String(localized: "The same time as the start, so websites aren’t drawn dark.", comment: "Under “Dark until” in Settings › Appearance when it's set to the same time as “Dark from”: there are no dark hours.")
+            : ""
+        let scheduled = mode == .scheduled, black = mode != .off
+        guard darkUntilRow.detailText != detail || darkFromRow.isAvailable != scheduled || pureBlackRow.isAvailable != black else { return }
+        darkUntilRow.detailText = detail
+        darkFromRow.isAvailable = scheduled
+        darkUntilRow.isAvailable = scheduled
+        pureBlackRow.isAvailable = black
         laidOutWidth = -1
         needsLayout = true
     }
@@ -4233,9 +4272,8 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         favoritesPerRow.selectedIndex = FavoritesView.perRowChoices.firstIndex(of: FavoritesView.perRow) ?? 0
         interfaceSize.selectedIndex = InterfaceScale.steps.firstIndex(of: InterfaceScale.current) ?? InterfaceScale.steps.firstIndex(of: 1) ?? 0
         pageZoom.selectedIndex = ZoomLevels.steps.firstIndex { abs($0 - ZoomLevels.defaultZoom) < 0.001 } ?? ZoomLevels.steps.firstIndex(of: 1) ?? 0
-        darkPages.selectedIndex = DarkPages.Mode.allCases.firstIndex(of: DarkPages.mode) ?? 0
         pureBlackToggle.isOn = DarkPages.pureBlack
-        refreshPureBlack()
+        refreshDarkPages()
         saveToggle.isOn = PasswordCapture.offersToSave(in: profile)
         fillToggle.isOn = Autofill.isOn(in: profile)
         translateOffer.isOn = PageTranslator.offers

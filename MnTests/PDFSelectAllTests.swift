@@ -9,18 +9,21 @@ import WebKit
 struct PDFDarkPagesTests {
     @Test func darkFollowsTheWindowAndDarkPages() {
         // Dark pages off (default): light in light and dark windows.
-        #expect(!PDFViewerView.isDark(chosen: nil, mode: .off, windowIsDark: false, site: nil))
-        #expect(!PDFViewerView.isDark(chosen: nil, mode: .off, windowIsDark: true, site: nil))
+        #expect(!PDFViewerView.isDark(chosen: nil, mode: .off, windowIsDark: false, scheduleIsDark: false, site: nil))
+        #expect(!PDFViewerView.isDark(chosen: nil, mode: .off, windowIsDark: true, scheduleIsDark: false, site: nil))
         // "When the Mac is dark" follows the window, so a light window on a dark Mac stays light.
-        #expect(!PDFViewerView.isDark(chosen: nil, mode: .system, windowIsDark: false, site: nil))
-        #expect(PDFViewerView.isDark(chosen: nil, mode: .system, windowIsDark: true, site: nil))
-        #expect(PDFViewerView.isDark(chosen: nil, mode: .always, windowIsDark: false, site: nil))
+        #expect(!PDFViewerView.isDark(chosen: nil, mode: .system, windowIsDark: false, scheduleIsDark: false, site: nil))
+        #expect(PDFViewerView.isDark(chosen: nil, mode: .system, windowIsDark: true, scheduleIsDark: false, site: nil))
+        #expect(PDFViewerView.isDark(chosen: nil, mode: .always, windowIsDark: false, scheduleIsDark: false, site: nil))
+        // On a Schedule: dark in its hours, whatever the window.
+        #expect(PDFViewerView.isDark(chosen: nil, mode: .scheduled, windowIsDark: false, scheduleIsDark: true, site: nil))
+        #expect(!PDFViewerView.isDark(chosen: nil, mode: .scheduled, windowIsDark: true, scheduleIsDark: false, site: nil))
         // The site choice overrides the setting.
-        #expect(!PDFViewerView.isDark(chosen: nil, mode: .always, windowIsDark: true, site: false))
-        #expect(PDFViewerView.isDark(chosen: nil, mode: .off, windowIsDark: false, site: true))
+        #expect(!PDFViewerView.isDark(chosen: nil, mode: .always, windowIsDark: true, scheduleIsDark: false, site: false))
+        #expect(PDFViewerView.isDark(chosen: nil, mode: .off, windowIsDark: false, scheduleIsDark: false, site: true))
         // The moon overrides everything.
-        #expect(PDFViewerView.isDark(chosen: true, mode: .off, windowIsDark: false, site: false))
-        #expect(!PDFViewerView.isDark(chosen: false, mode: .always, windowIsDark: true, site: true))
+        #expect(PDFViewerView.isDark(chosen: true, mode: .off, windowIsDark: false, scheduleIsDark: false, site: false))
+        #expect(!PDFViewerView.isDark(chosen: false, mode: .always, windowIsDark: true, scheduleIsDark: false, site: true))
     }
 }
 

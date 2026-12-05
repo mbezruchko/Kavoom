@@ -281,13 +281,14 @@ final class PDFViewerView: NSView {
 
     /// Dark as dark pages would show a web page at this address (Settings › Appearance › Dark pages, the site's
     /// choice) in this window's appearance, not the Mac's; the moon overrides it.
-    static func isDark(chosen: Bool?, mode: DarkPages.Mode, windowIsDark: Bool, site: Bool?) -> Bool {
+    static func isDark(chosen: Bool?, mode: DarkPages.Mode, windowIsDark: Bool, scheduleIsDark: Bool, site: Bool?) -> Bool {
         if let chosen { return chosen }
-        return DarkPages.wants(mode: mode, systemIsDark: windowIsDark, site: site)
+        return DarkPages.wants(mode: mode, systemIsDark: windowIsDark, scheduleIsDark: scheduleIsDark, site: site)
     }
 
     private var isDark: Bool {
-        Self.isDark(chosen: chosenDark, mode: DarkPages.mode, windowIsDark: effectiveAppearance.isDark, site: DarkPages.choice(for: url))
+        Self.isDark(chosen: chosenDark, mode: DarkPages.mode, windowIsDark: effectiveAppearance.isDark, scheduleIsDark: DarkPages.scheduleIsDark,
+                    site: DarkPages.choice(for: url))
     }
 
     /// Flips this PDF from how it's shown.

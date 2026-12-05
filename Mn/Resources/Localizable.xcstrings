@@ -19474,6 +19474,53 @@
         }
       }
     },
+    "Dark from" : {
+      "comment" : "A setting in Settings › Appearance, under Dark pages and shown while it's On a Schedule: the time of day websites start being drawn dark, like 9:00 PM.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dunkel ab"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oscuras desde"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sombres à partir de"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escuras a partir de"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Темные с"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Темні з"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "深色开始时间"
+          }
+        }
+      }
+    },
     "Dark pages off" : {
       "comment" : "Toast after View › Dark Pages (Shift-Command-D) turned Settings › Appearance › Dark pages off: websites are drawn as they are.",
       "localizations" : {
@@ -19521,6 +19568,53 @@
         }
       }
     },
+    "Dark pages off, schedule turned off" : {
+      "comment" : "Toast after View › Dark Pages (Shift-Command-D) turned Settings › Appearance › Dark pages from On a Schedule, inside its hours, to Off: websites are drawn as they are, and the schedule no longer darkens them.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dunkle Seiten und Zeitplan aus"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Páginas oscuras y horario desactivados"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pages sombres et programmation désactivées"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Páginas escuras e programação desativadas"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Темные страницы и расписание выключены"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Темні сторінки й розклад вимкнено"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "深色网页和定时已关闭"
+          }
+        }
+      }
+    },
     "Dark pages on" : {
       "comment" : "Toast after View › Dark Pages (Shift-Command-D) turned Settings › Appearance › Dark pages on: websites without a dark look of their own are drawn dark.",
       "localizations" : {
@@ -19564,6 +19658,147 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "深色网页已打开"
+          }
+        }
+      }
+    },
+    "Dark pages on until %@" : {
+      "comment" : "Toast after View › Dark Pages (Shift-Command-D) turned Settings › Appearance › Dark pages back On a Schedule, inside its hours. The placeholder is the time they end, like 7:00 AM.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dunkle Seiten ein bis %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Páginas oscuras activadas hasta las %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pages sombres activées jusqu’à %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Páginas escuras ativadas até %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Темные страницы включены до %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Темні сторінки увімкнено до %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "深色网页已打开，直到 %@"
+          }
+        }
+      }
+    },
+    "Dark pages on, schedule turned off" : {
+      "comment" : "Toast after View › Dark Pages (Shift-Command-D) turned Settings › Appearance › Dark pages from On a Schedule, outside its hours, to Always: websites are drawn dark now, and no longer by the schedule.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dunkle Seiten ein, Zeitplan aus"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Páginas oscuras activadas, horario desactivado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pages sombres activées, programmation désactivée"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Páginas escuras ativadas, programação desativada"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Темные страницы включены, расписание выключено"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Темні сторінки увімкнено, розклад вимкнено"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "深色网页已打开，定时已关闭"
+          }
+        }
+      }
+    },
+    "Dark until" : {
+      "comment" : "A setting in Settings › Appearance, under Dark pages and shown while it's On a Schedule: the time of day websites stop being drawn dark, like 7:00 AM. A time before the start is the next morning.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dunkel bis"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oscuras hasta"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sombres jusqu’à"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escuras até"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Темные до"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Темні до"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "深色结束时间"
           }
         }
       }
@@ -21613,6 +21848,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "搜索图标或键入表情符号"
+          }
+        }
+      }
+    },
+    "schedule time evening morning timer" : {
+      "comment" : "More words that find the Dark pages setting with Find a setting in Settings, for its On a Schedule choice. Not shown.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "zeitplan uhrzeit abend morgen timer schedule"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "horario programar hora tarde noche mañana temporizador schedule"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "programmation horaire heure soir matin minuterie schedule"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "programação horário hora noite manhã temporizador schedule"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "schedule расписание время вечер утро таймер"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "schedule розклад час вечір ранок таймер"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "定时 时间表 时间 晚上 早上 计时 schedule"
           }
         }
       }
@@ -61690,6 +61972,53 @@
         }
       }
     },
+    "On a Schedule" : {
+      "comment" : "A choice for “Dark pages” in Settings › Appearance: websites are drawn dark between two times of day, set in the rows under it, like 9:00 PM to 7:00 AM.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach Zeitplan"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Programado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Programmées"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Programado"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По расписанию"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "За розкладом"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "定时"
+          }
+        }
+      }
+    },
     "On for this site" : {
       "comment" : "Under a row's name in the site panel's This Site group, what it's set to: on.",
       "localizations" : {
@@ -88321,6 +88650,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "页面上的图片会随问题一起发送，让 AI 能看到它们。"
+          }
+        }
+      }
+    },
+    "The same time as the start, so websites aren’t drawn dark." : {
+      "comment" : "Under “Dark until” in Settings › Appearance when it's set to the same time as “Dark from”: there are no dark hours.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieselbe Zeit wie der Beginn, daher werden Websites nicht dunkel dargestellt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es la misma hora que el inicio, así que los sitios web no se muestran oscuros."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "C’est la même heure que le début, les sites web ne sont donc pas assombris."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "É o mesmo horário do início, então os sites não ficam escuros."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "То же время, что и начало, поэтому сайты не затемняются."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Той самий час, що й початок, тому вебсайти не затемнюються."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "与开始时间相同，因此网站不会以深色显示。"
           }
         }
       }
