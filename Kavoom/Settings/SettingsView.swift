@@ -1077,6 +1077,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private let downloadTypesGroup = FormGroup()
     private let addFileTypeButton = PillButton(title: String(localized: "Add File Type…", comment: "Button beside the file types in Settings › Downloads: opens the sheet that makes a per-extension destination."))
     private let downloadPlaceRules = DropdownButton()
+    private let downloadSplitToggle = Toggle()
     private let downloadRulesGroup = FormGroup()
     private let downloadTestGroup = FormGroup()
     private let downloadRuleTest: FilledField = {
@@ -1528,6 +1529,13 @@ final class SettingsView: NSView, NSTextFieldDelegate {
                                     control: downloadPlaceRules)
         rulesPlaceRow.keywords = String(localized: "folder location downloads", comment: "Words that find the Save downloads to setting with Find a setting. Not shown.")
         downloadPlaceGroup.add(rulesPlaceRow)
+        downloadSplitToggle.isOn = DownloadManager.splitsLargeFiles
+        downloadSplitToggle.onChange = { DownloadManager.splitsLargeFiles = $0 }
+        let splitRow = FormRow(title: String(localized: "Download large files over several connections", comment: "A setting in Settings › Downloads: whether a large file may come over more than one connection at once."),
+                               detail: String(localized: "Faster from far-away servers. Kavoom starts with one connection and adds more only while that makes it faster.", comment: "Explanation under “Download large files over several connections” in Settings › Downloads."),
+                               control: downloadSplitToggle)
+        splitRow.keywords = String(localized: "speed faster parallel connections split segments threads", comment: "Words that find the Download large files over several connections setting with Find a setting. Not shown.")
+        downloadPlaceGroup.add(splitRow)
         addDownloadRuleButton.onClick = { [weak self] _ in self?.showDownloadRuleMenu() }
         addFileTypeButton.onClick = { [weak self] _ in
             guard let self else { return }

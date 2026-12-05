@@ -21,6 +21,19 @@ final class DownloadItem {
     fileprivate var replaces: URL?
     /// Set by a rule's Open: hand the finished file to its default app. Not saved with the item.
     fileprivate var opensWhenFinished = false
+    /// Fetched by Kavoom itself over several connections, in place of WebKit (`SplitDownload`).
+    fileprivate var split: SplitDownload?
+    /// The name a split download takes once it's all here; until then it comes into a hidden file beside it.
+    fileprivate var movesTo: URL?
+    /// The page it was downloaded from, for the file's Where From.
+    fileprivate var page: URL?
+    /// The user agent its page sent, for fetching it in parts: by then a tab opened just for the file is gone.
+    fileprivate var userAgent: String?
+    /// How many connections a split download is coming over.
+    fileprivate(set) var connections = 0
+    /// Where a split download had got to, with that much on disk: kept while it's coming, so it can go on even after
+    /// Kavoom quit unexpectedly.
+    fileprivate var checkpoint: SplitDownload.Saved?
     let sourceURL: URL?
     /// Bytes a second, smoothed over the last few seconds, for "time left".
     fileprivate(set) var speed: Double = 0
@@ -88,6 +101,9 @@ final class DownloadManager: NSObject {
         /// The profile it was downloaded in, when that isn't the first: a paused one goes on with that profile's
         /// sign-ins, and only that profile's extensions see it. Missing in lists saved before there were profiles.
         var profile: UUID?
+        /// A paused download Kavoom was fetching in parts: what's still to come, and where it goes once done.
+        var split: SplitDownload.Saved?
+        var movesTo: URL?
     }
 
     override init() {
@@ -104,6 +120,8 @@ final class DownloadManager: NSObject {
                 item.state = .paused
                 item.resumeData = entry.resumeData
                 item.replaces = entry.replaces
+                item.movesTo = entry.movesTo
+                if let split = entry.split { item.split = makeSplit(split, for: item) }
                 // One paused before there were profiles, or in the first, goes on in the first: never in whichever
                 // profile's page happens to be in front.
                 item.dataStore = Profiles.shared.profile(profile).store
@@ -125,14 +143,30 @@ final class DownloadManager: NSObject {
     private var token: SignalToken?
 
     private func save() {
-        let kept = items.filter { !$0.isPrivate && [.finished, .paused].contains($0.state) }.prefix(50).compactMap { item in
-            item.destination.map {
-                Saved(filename: item.filename, destination: $0, sourceURL: item.sourceURL, started: item.started, totalBytes: item.totalBytes,
-                      completedBytes: item.completedBytes, paused: item.state == .paused ? true : nil, resumeData: item.state == .paused ? item.resumeData : nil,
-                      replaces: item.state == .paused ? item.replaces : nil,
-                      profile: item.profile == Profile.defaultID ? nil : item.profile)
+        // One Kavoom is fetching in parts is kept as paused, from its last checkpoint, and so is one that failed: if
+        // Kavoom quits, unexpectedly or not, it's listed again to go on with, and its hidden file isn't left unseen.
+        func splitToKeep(_ item: DownloadItem) -> SplitDownload.Saved? {
+            switch item.state {
+            case .paused, .failed: item.split?.snapshot
+            case .downloading: item.split != nil ? item.checkpoint : nil
+            case .finished, .cancelled: nil
             }
         }
+        let kept = items.filter { !$0.isPrivate }
+            .compactMap { item -> (DownloadItem, SplitDownload.Saved?)? in
+                let split = splitToKeep(item)
+                return [.finished, .paused].contains(item.state) || split != nil ? (item, split) : nil
+            }
+            .prefix(50).compactMap { item, split -> Saved? in
+                let paused = item.state != .finished
+                return item.destination.map {
+                    Saved(filename: item.filename, destination: $0, sourceURL: item.sourceURL, started: item.started, totalBytes: item.totalBytes,
+                          completedBytes: split?.plan.written ?? item.completedBytes, paused: paused ? true : nil, resumeData: paused ? item.resumeData : nil,
+                          replaces: paused ? item.replaces : nil,
+                          profile: item.profile == Profile.defaultID ? nil : item.profile,
+                          split: split, movesTo: paused ? item.movesTo : nil)
+                }
+            }
         JSONStore.save(Array(kept), to: Paths.downloads)
     }
 
@@ -144,7 +178,7 @@ final class DownloadManager: NSObject {
     /// The last private window closed: its finished downloads leave the list (the files stay in Downloads).
     func forgetPrivate() {
         let before = items.count
-        items.filter { $0.isPrivate && $0.state == .paused }.forEach(discardPartial)
+        items.filter { $0.isPrivate && $0.state != .downloading && ($0.state == .paused || $0.split != nil) }.forEach(discardPartial)
         items.removeAll { $0.isPrivate && $0.state != .downloading }
         if items.count != before { changed.send(nil) }
     }
@@ -172,6 +206,12 @@ final class DownloadManager: NSObject {
     static var asksWhereToSave: Bool {
         get { UserDefaults.standard.bool(forKey: "DownloadsAskWhere") }
         set { UserDefaults.standard.set(newValue, forKey: "DownloadsAskWhere") }
+    }
+
+    /// Large files come over several connections when that's faster (`SplitDownload`). On unless turned off.
+    static var splitsLargeFiles: Bool {
+        get { UserDefaults.standard.object(forKey: "DownloadsSplitLargeFiles") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "DownloadsSplitLargeFiles") }
     }
 
     /// A download got its file and is under way: the window it came from shows it leaving for Downloads.
@@ -209,6 +249,8 @@ final class DownloadManager: NSObject {
         let item = DownloadItem(filename: download.originalRequest?.url?.lastPathComponent ?? "Download", sourceURL: download.originalRequest?.url,
                                 isPrivate: isPrivate, profile: Profiles.shared.profile(ofPage: download.webView).id)
         item.dataStore = download.webView?.configuration.websiteDataStore
+        item.page = download.originalRequest?.mainDocumentURL
+        item.userAgent = download.webView?.sentUserAgent
         attach(download, to: item)
         items.insert(item, at: 0)
         changed.send(item)
@@ -234,23 +276,28 @@ final class DownloadManager: NSObject {
             guard due else { return }
             DispatchQueue.main.async {
                 guard let item else { return }
-                let now = Date()
-                if let last = item.lastSample {
-                    let elapsed = now.timeIntervalSince(last.at)
-                    if elapsed >= 0.5 {
-                        let instant = Double(max(0, completed - last.bytes)) / elapsed
-                        item.speed = item.speed == 0 ? instant : item.speed * 0.75 + instant * 0.25
-                        item.lastSample = (now, completed)
-                    }
-                } else {
-                    item.lastSample = (now, completed)
-                }
-                item.fractionCompleted = fraction
-                item.completedBytes = completed
-                item.totalBytes = total
-                self?.changed.send(item)
+                self?.report(item, fraction: fraction, completed: completed, total: total)
             }
         }
+    }
+
+    /// Progress on a download's row, with its speed smoothed over the last few seconds.
+    private func report(_ item: DownloadItem, fraction: Double, completed: Int64, total: Int64) {
+        let now = Date()
+        if let last = item.lastSample {
+            let elapsed = now.timeIntervalSince(last.at)
+            if elapsed >= 0.5 {
+                let instant = Double(max(0, completed - last.bytes)) / elapsed
+                item.speed = item.speed == 0 ? instant : item.speed * 0.75 + instant * 0.25
+                item.lastSample = (now, completed)
+            }
+        } else {
+            item.lastSample = (now, completed)
+        }
+        item.fractionCompleted = fraction
+        item.completedBytes = completed
+        item.totalBytes = total
+        changed.send(item)
     }
 
     private func item(for download: WKDownload) -> DownloadItem? {
@@ -260,6 +307,8 @@ final class DownloadManager: NSObject {
     /// A paused download given up on: the part already downloaded goes too.
     private func discardPartial(_ item: DownloadItem) {
         item.resumeData = nil
+        item.split?.stop()
+        item.split = nil
         if let destination = item.destination { try? FileManager.default.removeItem(at: destination) }
     }
 
@@ -267,6 +316,15 @@ final class DownloadManager: NSObject {
         if item.state == .paused {
             discardPartial(item)
             item.state = .cancelled
+            changed.send(item)
+            return
+        }
+        // Kavoom's own parts stop at once, and what's arrived goes: canceled is given up on, and Try Again starts over.
+        if item.split != nil {
+            discardPartial(item)
+            item.state = .cancelled
+            item.speed = 0
+            item.lastSample = nil
             changed.send(item)
             return
         }
@@ -287,6 +345,14 @@ final class DownloadManager: NSObject {
 
     /// Stops a download where it is, keeping what's arrived so far when the server lets it go on from there.
     func pause(_ item: DownloadItem) {
+        if canPause(item), let split = item.split {
+            split.stop()
+            item.state = .paused
+            item.speed = 0
+            item.lastSample = nil
+            changed.send(item)
+            return
+        }
         guard canPause(item), let download = item.download else { return }
         item.state = .paused
         item.progressObservation = nil
@@ -312,7 +378,14 @@ final class DownloadManager: NSObject {
             self?.save()
             done()
         }
+        // A private window's parts go: nothing of it is kept for the next launch.
+        for item in items where item.isPrivate && item.state == .downloading && item.split != nil { discardPartial(item) }
         for item in items where !item.isPrivate && canPause(item) {
+            if let split = item.split {
+                split.stop()
+                item.state = .paused
+                continue
+            }
             guard let download = item.download else { continue }
             countdown.left += 1
             item.state = .paused
@@ -332,6 +405,10 @@ final class DownloadManager: NSObject {
     /// Goes on with a paused download in the same row: from where it stopped, or from the start when the server
     /// doesn't allow picking up partway.
     func resume(_ item: DownloadItem) {
+        if item.state == .paused, item.split != nil {
+            goOnSplit(item)
+            return
+        }
         guard item.state == .paused, let webView = webView(for: item) else { return }
         item.state = .downloading
         changed.send(item)
@@ -386,6 +463,133 @@ final class DownloadManager: NSObject {
         return Profiles.shared.listed(profile)?.store
     }
 
+    // MARK: Kavoom's own parts
+
+    /// The engine for a download Kavoom fetches in parts; what it says lands on the item's row.
+    private func makeSplit(_ saved: SplitDownload.Saved, for item: DownloadItem) -> SplitDownload {
+        SplitDownload(saved) { [weak self, weak item] split, event in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    // One stopped and replaced (paused, given up) may still have said something on its way out.
+                    guard let self, let item, item.split === split else { return }
+                    self.handle(event, for: item)
+                }
+            }
+        }
+    }
+
+    private func handle(_ event: SplitDownload.Event, for item: DownloadItem) {
+        switch event {
+        case .progress(let written, let total):
+            guard item.state == .downloading else { return }
+            report(item, fraction: total > 0 ? Double(written) / Double(total) : 0, completed: written, total: total)
+        case .connections(let count):
+            item.connections = count
+            debugLog("split download \(item.id.uuidString.prefix(8)): \(count) connection(s)")
+        case .noted(let line):
+            debugLog("split download \(item.id.uuidString.prefix(8)): \(line)")
+        case .checkpoint(let saved):
+            guard item.state == .downloading, !item.isPrivate else { return }
+            item.checkpoint = saved
+            save()
+        case .finished:
+            guard item.state == .downloading else { return }
+            item.split = nil
+            placeFinishedFile(item)
+            complete(item)
+        case .failed(let error, let changed):
+            guard item.state == .downloading else { return }
+            // The file on the server changed: what's here is of no use, and Try Again starts over in WebKit. The
+            // row keeps naming the hidden file, now gone, never the name it was to take: removing the row removes
+            // what it names, and that may be a file of yours it was to replace.
+            if changed { discardPartial(item) }
+            fail(item, error: error)
+        }
+    }
+
+    /// Goes on with a download fetched in parts, from where it stopped, with its profile's sign-ins. False when its
+    /// private window or profile is gone.
+    @discardableResult
+    private func goOnSplit(_ item: DownloadItem) -> Bool {
+        guard let split = item.split, let store = Self.store(for: item.dataStore, isPrivate: item.isPrivate, profile: item.profile) else { return false }
+        item.state = .downloading
+        item.failure = nil
+        item.speed = 0
+        item.lastSample = nil
+        changed.send(item)
+        Task {
+            let configuration = await Self.sessionConfiguration(for: store)
+            guard item.split === split, item.state == .downloading else { return }
+            split.start(configuration: configuration)
+        }
+        return true
+    }
+
+    /// Tries fetching a download in parts instead of WebKit: true once Kavoom's first part request came back as the
+    /// same file and the download is under way here, so WebKit's copy is to be cancelled. False leaves it to WebKit.
+    private func takeOver(_ download: WKDownload, item: DownloadItem, response: URLResponse, destination: URL, replacing: URL?) async -> Bool {
+        // The page's own store, kept from when the download started: a tab opened just for the file has closed by
+        // now, taking its web view.
+        guard Self.splitsLargeFiles, let request = download.originalRequest, SplitDownload.mayTake(request: request, response: response),
+              let http = response as? HTTPURLResponse, let address = http.url, let source = request.url,
+              let store = Self.store(for: item.dataStore, isPrivate: item.isPrivate, profile: item.profile) else { return false }
+        // A file being replaced already comes into a hidden one; otherwise a hidden one beside where it goes.
+        let file = replacing != nil ? destination
+            : destination.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString)-\(destination.lastPathComponent).download")
+        let saved = SplitDownload.Saved(source: source, address: address, plan: SplitPlan(total: http.expectedContentLength),
+                                        validators: SplitValidators(http),
+                                        headers: SplitDownload.carriedHeaders(request, userAgent: item.userAgent ?? WebKitSetup.userAgent),
+                                        file: file)
+        // Not the item's until it's taken: paused or canceled while asking, WebKit's download is the one that stops.
+        let split = makeSplit(saved, for: item)
+        let configuration = await Self.sessionConfiguration(for: store)
+        let taken = await split.begin(configuration: configuration)
+        guard taken, item.state == .downloading, items.contains(where: { $0 === item }) else {
+            if taken {
+                split.stop()
+                try? FileManager.default.removeItem(at: file)
+            } else {
+                Diagnostics.note("Download not split", site: address.host(), "the server didn't send the same file in parts", isPrivate: item.isPrivate)
+            }
+            return false
+        }
+        item.split = split
+        item.connections = 1
+        item.download = nil
+        item.progressObservation = nil
+        if replacing == nil {
+            item.movesTo = destination
+            item.destination = file
+        }
+        // Marked as from the web from the start, as WebKit's files are: the mark goes with it to its name.
+        Self.markDownloaded(file, from: source, page: item.page, isPrivate: item.isPrivate)
+        // Kept from the start, so its hidden file is never left unlisted.
+        if !item.isPrivate {
+            item.checkpoint = saved
+            save()
+        }
+        return true
+    }
+
+    /// A session for fetching parts as the profile's pages would: its cookies (not "Strict" ones, which a link from
+    /// another site wouldn't carry either) and its proxies, never another profile's or the Mac's shared ones.
+    static func sessionConfiguration(for store: WKWebsiteDataStore) async -> URLSessionConfiguration {
+        let cookies = await store.httpCookieStore.allCookies().filter { $0.sameSitePolicy != .sameSiteStrict }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.timeoutIntervalForRequest = 30
+        configuration.timeoutIntervalForResource = 7 * 24 * 60 * 60
+        configuration.httpMaximumConnectionsPerHost = 1
+        configuration.proxyConfigurations = store.proxyConfigurations
+        // Its own jar, holding the profile's cookies; what the file's server sets isn't kept (set before closing it,
+        // since a closed jar takes nothing).
+        let jar = configuration.httpCookieStorage
+        cookies.forEach { jar?.setCookie($0) }
+        jar?.cookieAcceptPolicy = .never
+        return configuration
+    }
+
     func reveal(_ item: DownloadItem) {
         guard let url = item.destination else { return }
         NSWorkspace.shared.activateFileViewerSelecting([url])
@@ -410,6 +614,7 @@ final class DownloadManager: NSObject {
     /// attempt taking the old row's place.
     @discardableResult
     func retry(_ item: DownloadItem) -> Bool {
+        if [.failed, .cancelled].contains(item.state), item.split != nil { return goOnSplit(item) }
         guard canRetry(item), let webView = webView(for: item) else { return false }
         if let data = item.resumeData {
             item.resumeData = nil
@@ -463,7 +668,7 @@ final class DownloadManager: NSObject {
 
     /// A file the page made itself (blob:, data:) can't be fetched again.
     var canRetry: (DownloadItem) -> Bool {
-        { $0.resumeData != nil || ["http", "https"].contains($0.sourceURL?.scheme?.lowercased() ?? "") }
+        { $0.split != nil || $0.resumeData != nil || ["http", "https"].contains($0.sourceURL?.scheme?.lowercased() ?? "") }
     }
 
     #if DEBUG
@@ -562,7 +767,9 @@ final class DownloadManager: NSObject {
 
 extension DownloadManager: WKDownloadDelegate {
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String) async -> URL? {
-        let inProgress = Set(items.filter { $0.state == .downloading }.compactMap { $0.destination?.path })
+        // Names taken by downloads still coming: their files, and the names they take once done.
+        let inProgress = Set(items.filter { [.downloading, .paused].contains($0.state) }
+            .flatMap { [$0.destination, $0.movesTo, $0.replaces].compactMap { $0?.path } })
         let name = suggestedFilename.isEmpty ? "Download" : suggestedFilename
         var destination = Self.uniqueDestination(for: name, avoiding: inProgress)
         let window = windows.removeValue(forKey: ObjectIdentifier(download))
@@ -657,6 +864,12 @@ extension DownloadManager: WKDownloadDelegate {
             item.opensWhenFinished = opensWhenFinished
             changed.send(item)
             started.send((item, window))
+            // A large file from a server that sends parts may come faster over several connections, fetched by
+            // Kavoom; WebKit's own copy is then canceled.
+            if await takeOver(download, item: item, response: response, destination: destination, replacing: replacing) {
+                changed.send(item)
+                return nil
+            }
         }
         return destination
     }
@@ -713,36 +926,54 @@ extension DownloadManager: WKDownloadDelegate {
     func downloadDidFinish(_ download: WKDownload) {
         guard let item = item(for: download) else { return }
         helpers[item.id] = nil
-        // Done: now it takes the place of the file it replaces.
+        item.progressObservation = nil
+        if item.page == nil { item.page = download.originalRequest?.mainDocumentURL }
+        placeFinishedFile(item)
+        complete(item)
+    }
+
+    /// Done, so the file takes its name: the place of the file it replaces, or the name it was coming in under.
+    private func placeFinishedFile(_ item: DownloadItem) {
+        let fileManager = FileManager.default
         if let target = item.replaces, let temporary = item.destination {
             // Rechecked, since the folder may have changed during the download. A replaced file goes to the Trash;
             // anything else in the way gets a unique name beside it instead of keeping the hidden temp name.
-            let fileManager = FileManager.default
             if Self.isPlainFile(target), (try? fileManager.trashItem(at: target, resultingItemURL: nil)) != nil,
                (try? fileManager.moveItem(at: temporary, to: target)) != nil {
                 item.destination = target
             } else {
-                let beside = Self.uniqueDestination(for: target.lastPathComponent)
+                let beside = Self.uniqueDestination(for: target.lastPathComponent, in: target.deletingLastPathComponent())
                 if (try? fileManager.moveItem(at: temporary, to: beside)) != nil { item.destination = beside }
             }
             item.replaces = nil
+        } else if let target = item.movesTo, let temporary = item.destination {
+            // Nothing is replaced: a file that turned up at its name meanwhile keeps it, and this one goes beside it.
+            let place = fileManager.fileExists(atPath: target.path)
+                ? Self.uniqueDestination(for: target.lastPathComponent, in: target.deletingLastPathComponent()) : target
+            if (try? fileManager.moveItem(at: temporary, to: place)) != nil { item.destination = place }
+            item.movesTo = nil
         }
+    }
+
+    /// A download that's all here: listed as done at its real size, marked as from the web, and opened if a rule
+    /// says so.
+    private func complete(_ item: DownloadItem) {
         item.state = .finished
         item.fractionCompleted = 1
-        item.progressObservation = nil
+        item.speed = 0
         // The file's real size: a download that had to start over after a pause counts its first bytes twice.
         if let path = item.destination?.path, let size = (try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? Int64 {
             item.totalBytes = size
             item.completedBytes = size
         }
         if let destination = item.destination {
-            Self.markDownloaded(destination, from: item.sourceURL, page: download.originalRequest?.mainDocumentURL, isPrivate: item.isPrivate)
+            Self.markDownloaded(destination, from: item.sourceURL, page: item.page, isPrivate: item.isPrivate)
             // Bounce the Downloads stack in the Dock, like every Mac browser.
             DistributedNotificationCenter.default().post(name: .init("com.apple.DownloadFileFinished"), object: destination.path)
         }
         changed.send(item)
         if item.opensWhenFinished { openWhenFinished(item) }
-}
+    }
 
     /// Marks a finished file as downloaded from the web by Kavoom, as Safari does. WebKit marks it as from the
     /// internet but names no app, so opening it asked about a file "created by the app (null)". A private window's
@@ -780,13 +1011,20 @@ extension DownloadManager: WKDownloadDelegate {
         guard let item = item(for: download) else { return }
         // Pausing cancels the transfer underneath; the row stays paused, with what's needed to go on.
         if item.state == .paused { return }
-        helpers[item.id] = nil
         item.resumeData = resumeData
-        item.progressObservation = nil
         // Gave up (not paused): the hidden file goes, and the file it would have replaced stays as it was.
         if item.replaces != nil, resumeData == nil, let temporary = item.destination {
             try? FileManager.default.removeItem(at: temporary)
         }
+        fail(item, error: error)
+    }
+
+    /// It stopped short: failed, saying why in a few words, unless you canceled it.
+    private func fail(_ item: DownloadItem, error: Error) {
+        helpers[item.id] = nil
+        item.progressObservation = nil
+        item.speed = 0
+        item.lastSample = nil
         if item.state != .cancelled {
             item.state = .failed
             item.failure = Self.reason(for: error)

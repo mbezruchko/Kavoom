@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		006EC139738C59EDC619F428 /* SplitDownload.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BB31240FC8B75FF63457EFC /* SplitDownload.swift */; };
 		0088EA24C13634F6706F29A6 /* SiteRoutesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F5E4B94A5ED7DF563623EAD /* SiteRoutesTests.swift */; };
 		014A96AD83C30C818A4DE40A /* PublicSuffix.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9A2B989C8A22B08B0F9A0B7 /* PublicSuffix.swift */; };
 		014ECB3E0C34B4B17BD12097 /* DockProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E430C28BCA49D3406B5C052 /* DockProgress.swift */; };
@@ -108,6 +109,7 @@
 		25D8B5DA7342EAC340086EB3 /* Updater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DB96A8288D115C7A2038D60 /* Updater.swift */; };
 		2664056BE02B37ECE59A13F3 /* ExtensionBridgeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 456AF7CDF7B18B7AE8EB972D /* ExtensionBridgeTests.swift */; };
 		269F0F3FEE7239BF55DCB9B6 /* KeepOnTop.swift in Sources */ = {isa = PBXBuildFile; fileRef = 983BEA4B97DB044837A646FD /* KeepOnTop.swift */; };
+		26B18BEE28F8AA79836CD61B /* SplitDownloadTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F962FC904DE90A4C2DC8BE48 /* SplitDownloadTests.swift */; };
 		2705D73D2E1B7D1487600E99 /* ExtensionImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED1419F07B7B7D793ADF0E6E /* ExtensionImport.swift */; };
 		2711AF781679AE672A647BF1 /* ScreenSharingPromptTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE17222C3F129576B8008D34 /* ScreenSharingPromptTests.swift */; };
 		27A612E6A1AFCBA489332427 /* FormSheetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 656893859C997F18904D393D /* FormSheetTests.swift */; };
@@ -726,6 +728,7 @@
 		18CD749CB433C8C5EDF8BFC6 /* SpaceSwitchCostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceSwitchCostTests.swift; sourceTree = "<group>"; };
 		1A35A5DE189AA10453BC0407 /* AIChatPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIChatPanelView.swift; sourceTree = "<group>"; };
 		1A7570626AE71A52101D0A9E /* Readability.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = Readability.js; sourceTree = "<group>"; };
+		1BB31240FC8B75FF63457EFC /* SplitDownload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitDownload.swift; sourceTree = "<group>"; };
 		1BF814B939DBFA50627E4B4E /* SiteDataListTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiteDataListTests.swift; sourceTree = "<group>"; };
 		1C9B9A21FB7EE935CBF4A24C /* NewTabNote.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewTabNote.swift; sourceTree = "<group>"; };
 		1CCD98D8E746E2C89ADE3868 /* web-locks.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "web-locks.js"; sourceTree = "<group>"; };
@@ -1245,6 +1248,7 @@
 		F81AD3E4B9B0828FC8404D52 /* LocalizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizationTests.swift; sourceTree = "<group>"; };
 		F8DA4685F08CD4C498ED001F /* MCPKeys.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPKeys.swift; sourceTree = "<group>"; };
 		F8E92070577FCFC07A2A8ECF /* SideButtonTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SideButtonTests.swift; sourceTree = "<group>"; };
+		F962FC904DE90A4C2DC8BE48 /* SplitDownloadTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitDownloadTests.swift; sourceTree = "<group>"; };
 		F9916F12FE9711BC86C70C4E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		F9A2B989C8A22B08B0F9A0B7 /* PublicSuffix.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PublicSuffix.swift; sourceTree = "<group>"; };
 		FA130B478E402879165C92AF /* TabDropIndexTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabDropIndexTests.swift; sourceTree = "<group>"; };
@@ -1516,6 +1520,7 @@
 				18CD749CB433C8C5EDF8BFC6 /* SpaceSwitchCostTests.swift */,
 				E13488A0323BDB6C1842DBA3 /* SpaceSwitcherTests.swift */,
 				D56F001704AC8D12F12593AD /* SpaceSwitchLookTests.swift */,
+				F962FC904DE90A4C2DC8BE48 /* SplitDownloadTests.swift */,
 				47BBBE2F4E45A42BFA1AF235 /* SplitDropTests.swift */,
 				E70B72D0B27F2F3DE424CD86 /* SplitRowAlignmentTests.swift */,
 				AB247DEBA900ACF5513018E6 /* StartOverTests.swift */,
@@ -2166,6 +2171,7 @@
 				AF16568E6185877815839111 /* SiteIcons.swift */,
 				4A20DF7509F86734E4E6EA0B /* SiteJavaScript.swift */,
 				31CAD3B1FB94DDE37B5CA9CA /* SitePermissions.swift */,
+				1BB31240FC8B75FF63457EFC /* SplitDownload.swift */,
 				8C2F56E3931F04C7D44A58E9 /* StrictTransport.swift */,
 				567BF43554856A8FE7830787 /* SwipeNavigation.swift */,
 				DF674BE6A69728C7958FEEA3 /* VideoUpscale.swift */,
@@ -2672,6 +2678,7 @@
 				32E294FA737EF3C9800F8B6C /* SpaceSwitchCostTests.swift in Sources */,
 				7C74B1097A431AC86A7F09E9 /* SpaceSwitchLookTests.swift in Sources */,
 				5E2C962D0F651A364C5F1D10 /* SpaceSwitcherTests.swift in Sources */,
+				26B18BEE28F8AA79836CD61B /* SplitDownloadTests.swift in Sources */,
 				E7B6F07E0912A55C0C27381A /* SplitDropTests.swift in Sources */,
 				A53620F2B7F76652FB833840 /* SplitRowAlignmentTests.swift in Sources */,
 				0D10995585A5998AF18F408B /* StartOverTests.swift in Sources */,
@@ -2988,6 +2995,7 @@
 				28C1983A8CF8413441150232 /* SpaceEditor.swift in Sources */,
 				0F857B466C60951891ECD822 /* SpaceFrameView.swift in Sources */,
 				C1AE0B1D3525E64EA819C755 /* SpaceSwitcher.swift in Sources */,
+				006EC139738C59EDC619F428 /* SplitDownload.swift in Sources */,
 				9CE472229719DE6F0C59EC24 /* StartOver.swift in Sources */,
 				F99323C33CC73B26AE8EF208 /* StrictTransport.swift in Sources */,
 				C033FE809187A65C9041ABA3 /* SwipeNavigation.swift in Sources */,

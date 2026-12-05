@@ -19897,6 +19897,53 @@
         }
       }
     },
+    "Download large files over several connections" : {
+      "comment" : "A setting in Settings › Downloads: whether a large file may come over more than one connection at once.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Große Dateien über mehrere Verbindungen herunterladen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descargar archivos grandes por varias conexiones"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Télécharger les gros fichiers par plusieurs connexions"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baixar arquivos grandes por várias conexões"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загружать большие файлы через несколько соединений"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Викачувати великі файли через кілька зʼєднань"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通过多个连接下载大文件"
+          }
+        }
+      }
+    },
     "Downloading the model (250 MB): %@" : {
       "comment" : "Under “Search history by meaning” in Settings › AI Features, while its model downloads. The value is how much is done, like 42%.",
       "localizations" : {
@@ -20081,6 +20128,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "抹掉标签页、空间、历史记录、设置和网站登录状态，并重新设置 Kavoom。密码会保留。"
+          }
+        }
+      }
+    },
+    "Faster from far-away servers. Kavoom starts with one connection and adds more only while that makes it faster." : {
+      "comment" : "Explanation under “Download large files over several connections” in Settings › Downloads.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schneller bei weit entfernten Servern. Kavoom beginnt mit einer Verbindung und nimmt nur so lange weitere hinzu, wie es dadurch schneller wird."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Más rápido desde servidores lejanos. Kavoom empieza con una conexión y solo añade más mientras eso lo acelere."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus rapide depuis des serveurs éloignés. Kavoom commence avec une connexion et n’en ajoute d’autres que tant que cela accélère le téléchargement."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mais rápido com servidores distantes. O Kavoom começa com uma conexão e só adiciona mais enquanto isso acelerar o download."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Быстрее с далеких серверов. Kavoom начинает с одного соединения и добавляет новые, только пока это ускоряет загрузку."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Швидше з віддалених серверів. Kavoom починає з одного зʼєднання й додає нові, лише поки це пришвидшує викачування."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从远方的服务器下载更快。Kavoom 先用一个连接，只在能加快速度时才增加连接。"
           }
         }
       }
@@ -110307,6 +110401,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "空间"
+          }
+        }
+      }
+    },
+    "speed faster parallel connections split segments threads" : {
+      "comment" : "Words that find the Download large files over several connections setting with Find a setting. Not shown.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "geschwindigkeit schneller parallel verbindungen aufteilen segmente threads"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "velocidad más rápido paralelo conexiones dividir segmentos hilos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "vitesse plus rapide parallèle connexions diviser segments threads"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "velocidade mais rápido paralelo conexões dividir segmentos threads"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "скорость быстрее параллельно соединения потоки части сегменты"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "швидкість швидше паралельно зʼєднання потоки частини сегменти"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "速度 更快 并行 连接 分段 多线程"
           }
         }
       }

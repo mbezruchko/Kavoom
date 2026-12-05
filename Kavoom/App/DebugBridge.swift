@@ -2162,7 +2162,7 @@ enum DebugBridge {
             if arg == "pause" { DownloadManager.shared.pause(item) }
             if arg == "resume" { DownloadManager.shared.resume(item) }
             if arg == "cancel" { DownloadManager.shared.cancel(item) }
-            debugLog("dl => \(item.state) \(item.completedBytes)/\(item.totalBytes) \(item.destination?.lastPathComponent ?? "-")")
+            debugLog("dl => \(item.state) \(item.completedBytes)/\(item.totalBytes) \(item.destination?.lastPathComponent ?? "-") connections=\(item.connections) speed=\(Int(item.speed * 8 / 1_000_000)) Mbit/s")
         case "action": controller.sidebar.address.siteControlsButton.onClick?(NSEvent.mouseEvent(with: .leftMouseUp, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 0)!)
         case "importsuggest":
             // Which browsers and profiles the import would start with checked; reads no passwords.

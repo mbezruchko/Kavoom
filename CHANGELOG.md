@@ -4,6 +4,14 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+### New
+
+- Large downloads can come over several connections at once, as download managers do. Kavoom starts with one and
+  adds more, up to eight, only while that makes the file come faster: it helps most with far-away servers (one in
+  Sydney came about three times as fast) and changes nothing where one connection already fills your line. A server
+  that says it's had enough gets fewer. A download under way when Kavoom quits unexpectedly is listed again, to go
+  on from where it was. Settings › Downloads can turn it off.
+
 ## [0.9.6] - 2026-12-05
 
 Pins keep the names you give them, a crash in the sidebar is gone, and updates show within the hour.
