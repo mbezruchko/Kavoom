@@ -301,6 +301,29 @@ struct InterfaceScaleTests {
         }
     }
 
+    /// A page's holder looked at in a switch or a swipe (`PageCardView.scaledAboutMiddle`) keeps the transform AppKit
+    /// gives its layer for the scaled bounds: set to identity, the page leaving a switch drew a quarter larger at 125%.
+    @Test func aHolderInASwitchStaysAtTheScreensPoints() throws {
+        let (window, content) = window(scale: 1.25)
+        defer { window.close() }
+        let holder = ActualSizeView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
+        holder.wantsLayer = true
+        content.addSubview(holder)
+        let layer = try #require(holder.layer)
+        layer.transform = PageCardView.scaledAboutMiddle(holder, 1)
+        // The layer is drawn its frame's size, not its bounds' (500 × 250 points of page).
+        #expect(abs(layer.frame.width - 400) < 0.01 && abs(layer.frame.height - 200) < 0.01)
+        // At another scale (a look in depth) it's that much of the frame, about the middle.
+        layer.transform = PageCardView.scaledAboutMiddle(holder, 0.5)
+        #expect(abs(layer.frame.width - 200) < 0.01 && abs(layer.frame.midX - 200) < 0.01)
+        // At 100% it's what it always was.
+        let (plain, plainContent) = self.window(scale: 1)
+        defer { plain.close() }
+        let other = ActualSizeView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
+        plainContent.addSubview(other)
+        #expect(CATransform3DIsIdentity(PageCardView.scaledAboutMiddle(other, 1)))
+    }
+
     /// At 100% nothing moves: a holder's bounds are its frame.
     @Test func atTheUsualSizeAHolderIsItsFrame() {
         let (window, content) = window(scale: 1)

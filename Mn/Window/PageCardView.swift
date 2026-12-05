@@ -1058,12 +1058,8 @@ final class PageCardView: NSView {
             change.fillMode = .backwards
             layer.add(change, forKey: "space." + keyPath)
         }
-        /// The view at `scale` about its middle (its layer turns about its corner).
-        func scaled(_ view: NSView, _ scale: CGFloat) -> CATransform3D {
-            let middle = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
-            return CATransform3DMakeAffineTransform(CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
-                                                                      tx: middle.x * (1 - scale), ty: middle.y * (1 - scale)))
-        }
+        /// The view at `scale` about its middle, over AppKit's own transform for it (`scaledAboutMiddle`).
+        func scaled(_ view: NSView, _ scale: CGFloat) -> CATransform3D { Self.scaledAboutMiddle(view, scale) }
         let near = 1 + Tokens.Motion.spaceDepth
         let onward = slide.direction > 0
 
@@ -1123,7 +1119,7 @@ final class PageCardView: NSView {
         }
         if still, let leaving = old {
             along(leaving, "transform") { scaled(leaving, SpacePeek.look(at: $0, onward: onward).leaving.scale) }
-            Tokens.Motion.withoutAnimation { leaving.layer?.transform = onward ? scaled(leaving, near) : CATransform3DIdentity }
+            Tokens.Motion.withoutAnimation { leaving.layer?.transform = scaled(leaving, onward ? near : 1) }
         }
         let landing = DispatchWorkItem { [weak self] in self?.landSpaceSlide() }
         spaceSlide = ([veil, container], old, leavingWebView, container, landing)
@@ -1131,7 +1127,7 @@ final class PageCardView: NSView {
         // The coming page's content, once it's in the card: up to its place from where the look had it.
         return { view in
             guard still, Tokens.Motion.spaceComingMoves else { return }
-            animate(view, "transform", from: scaled(view, shown.coming.scale), to: CATransform3DIdentity,
+            animate(view, "transform", from: scaled(view, shown.coming.scale), to: scaled(view, 1),
                     delay: 0, length: max(duration, 0.001), timing: slide.curve.timing)
         }
     }
@@ -1611,7 +1607,7 @@ final class PageCardView: NSView {
         peekInk = nil
         Tokens.Motion.withoutAnimation {
             clip.layer?.opacity = 1
-            holder?.layer?.transform = CATransform3DIdentity
+            if let holder { holder.layer?.transform = scaledAboutMiddle(holder, 1) }
         }
         refreshGround()
         guard animated else {
@@ -1676,7 +1672,7 @@ final class PageCardView: NSView {
         // The switch's animations start from where the look had the page; underneath, it's itself again.
         Tokens.Motion.withoutAnimation {
             clip.layer?.opacity = 1
-            holder?.layer?.transform = CATransform3DIdentity
+            if let holder { holder.layer?.transform = scaledAboutMiddle(holder, 1) }
         }
         guard peek.direction == direction else {
             peek.picture.removeFromSuperview()
@@ -1686,12 +1682,21 @@ final class PageCardView: NSView {
         return (peek.share, peek.picture, peek.empty)
     }
 
-    /// `view` at `scale` about its middle (its layer turns about its corner).
-    private func scaledAboutMiddle(_ view: NSView, _ scale: CGFloat) -> CATransform3D {
+    /// `view` at `scale` about its middle (its layer turns about its corner), over the transform AppKit itself gives
+    /// its layer. A view whose bounds are scaled (a page's holder at another interface size, `ActualSizeView`) has a
+    /// layer in its bounds' points and a transform from AppKit taking those to its frame: set outright, even to
+    /// identity, that was lost, and the page drew at the interface size for as long as a switch or a swipe's look held
+    /// it, a quarter larger at 125%. At 1 it's the layer as AppKit has it.
+    static func scaledAboutMiddle(_ view: NSView, _ scale: CGFloat) -> CATransform3D {
         let middle = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
-        return CATransform3DMakeAffineTransform(CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
-                                                                  tx: middle.x * (1 - scale), ty: middle.y * (1 - scale)))
+        let look = CATransform3DMakeAffineTransform(CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
+                                                                      tx: middle.x * (1 - scale), ty: middle.y * (1 - scale)))
+        guard view.bounds.width > 0, view.bounds.height > 0, !InterfaceScale.same(view.bounds.size, view.frame.size) else { return look }
+        let own = CATransform3DMakeScale(view.frame.width / view.bounds.width, view.frame.height / view.bounds.height, 1)
+        return CATransform3DConcat(look, own)
     }
+
+    private func scaledAboutMiddle(_ view: NSView, _ scale: CGFloat) -> CATransform3D { Self.scaledAboutMiddle(view, scale) }
 
     /// The switch lands: what moved is put away, the page is as it was, and the page that left goes, unless it's been
     /// shown again meanwhile.
@@ -1708,7 +1713,7 @@ final class PageCardView: NSView {
         // The page that left is at its own size again, wherever it's shown next.
         if let left = slide.holder {
             left.layer?.removeAnimation(forKey: "space.transform")
-            Tokens.Motion.withoutAnimation { left.layer?.transform = CATransform3DIdentity }
+            Tokens.Motion.withoutAnimation { left.layer?.transform = scaledAboutMiddle(left, 1) }
         }
         holder?.layer?.removeAnimation(forKey: "space.transform")
         if let left = slide.holder, left.superview === slide.container {
