@@ -234,9 +234,23 @@ final class FindBarController: NSObject, NSTextFieldDelegate {
     /// What you were finding in each tab: switching away puts the bar away, and coming back brings it back.
     private let remembered = NSMapTable<WKWebView, NSString>.weakToStrongObjects()
 
-    func reposition() {
+    /// Keeps the bar at the top of the page as the page moves: at once with layout, or riding a slide of the pages (the
+    /// chat docking beside them) on its duration and curve, as the toasts do, instead of jumping when they land.
+    func reposition(slide: TimeInterval? = nil, timing: CAMediaTimingFunction = Tokens.Motion.drawer) {
         guard isVisible else { return }
+        let old = panel.frame
         panel.frame = frame
+        let dx = old.minX - panel.frame.minX, dy = old.minY - panel.frame.minY
+        guard let slide, abs(dx) > 0.5 || abs(dy) > 0.5, !Tokens.Motion.reduceMotion, let layer = panel.layer else { return }
+        // Added to whatever the layer's own transform is (the interface size can scale it), never in its place.
+        let move = CABasicAnimation(keyPath: "transform")
+        move.fromValue = NSValue(caTransform3D: CATransform3DMakeTranslation(dx, dy, 0))
+        move.toValue = NSValue(caTransform3D: CATransform3DIdentity)
+        move.isAdditive = true
+        move.duration = slide
+        move.timingFunction = timing
+        move.fillMode = .backwards
+        layer.add(move, forKey: "follow")
     }
 
     /// Another page came to the front. The other pane of a split: the bar moves over it and searches there. Another

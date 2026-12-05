@@ -1447,6 +1447,9 @@ final class BrowserRootView: SpaceFrameView {
 
     /// What's docked on the far side came or went: the traffic lights may move between the bar and the panel.
     var onFarPanelChange: (() -> Void)?
+    /// The pages are on their way to new places, over `duration` on `timing`: the chat docking beside them or leaving.
+    /// What floats over them (Find, a toast, a site's question) goes along, rather than waiting and jumping as they land.
+    var onPagesSlide: ((TimeInterval, CAMediaTimingFunction) -> Void)?
 
     /// A docked panel's frame on screen: up to the bar's top when it reaches there.
     private func farPanelViewFrame(_ panel: NSRect) -> NSRect {
@@ -1764,6 +1767,7 @@ final class BrowserRootView: SpaceFrameView {
             self.cardTween = nil
             self.needsLayout = true
         }
+        onPagesSlide?(curve.duration * Tokens.Motion.debugSlowdown, curve.timing)
     }
 
     // MARK: The floating chat
@@ -1821,6 +1825,7 @@ final class BrowserRootView: SpaceFrameView {
             self.cardTween = nil
             self.needsLayout = true
         }
+        onPagesSlide?(curve.duration * Tokens.Motion.debugSlowdown, curve.timing)
         let chat = chatPanel
         Tokens.Motion.animate(curve, evenFromKeyboard: true, moves: true) { chat.animator().frame = target }
     }

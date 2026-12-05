@@ -22,6 +22,8 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 - A link's page is loaded ahead once the pointer has rested on the link for a fifth of a second, rather than 60 ms,
   so pages aren't loaded one after another as the pointer slows over links while you read. In Low Power Mode, or with
   the Mac running hot, only a press on the link does.
+- Find on page, a toast such as the offer to translate, and a site's questions move along with the page as the AI
+  chat opens or closes beside it, rather than waiting where they were and jumping when it's done.
 
 ## [0.9.7] - 2026-12-05
 

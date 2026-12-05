@@ -136,6 +136,15 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             AgentControl.shared.reposition(in: self)
             self.placeFloatingUpdate()
         }
+        // The chat docking beside the page, or leaving: Find, a toast (a translation offer) and a site's question over the
+        // page go along with it, on the same curve.
+        root.onPagesSlide = { [weak self] duration, timing in
+            guard let self else { return }
+            self.findBar.reposition(slide: duration, timing: timing)
+            PermissionPrompt.reposition(in: self, slide: duration, timing: timing)
+            NoticeCard.reposition(in: self, slide: duration, timing: timing)
+            Toast.reposition(in: self, slide: duration, timing: timing)
+        }
         // A panel opened from the slid-out sidebar keeps it out until the panel closes, so it's never left floating alone.
         // So does the guide while it points at something in it.
         root.keepsRevealed = { [weak self] in
