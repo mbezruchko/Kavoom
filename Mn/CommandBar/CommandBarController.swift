@@ -112,8 +112,6 @@ protocol CommandBarHost: AnyObject {
     /// The address the bar opens over while editing it, or nil to center it over the page. `asked` is the one the
     /// caller named (a split pane's).
     func commandBarAnchor(asked: NSView?) -> NSView?
-    /// Over an anchor in the middle of the window (Mn Mini's title), the bar widens evenly both ways.
-    var commandBarCentersOnAnchor: Bool { get }
     /// Over a small field in a slim strip (Mn Mini's), the bar opens at that field's own size, inside the strip,
     /// rather than at the sidebar address's height, which would hang below the strip and cover what sits beside it.
     var commandBarFitsAnchor: Bool { get }
@@ -144,7 +142,6 @@ protocol CommandBarHost: AnyObject {
 }
 
 extension CommandBarHost {
-    var commandBarCentersOnAnchor: Bool { false }
     var commandBarFitsAnchor: Bool { false }
     var commandBarIsMovable: Bool { false }
     func commandBarOpen(_ kind: CommandResult.Kind, modifiers: NSEvent.ModifierFlags, editing: Bool) -> Bool { false }
@@ -470,10 +467,9 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
             // Fitted to a strip's field, it stays that field's width until suggestions need the room.
             let widest = host.commandBarFitsAnchor && results.isEmpty ? address.width : max(Tokens.Metric.commandBarWidth, address.width)
             let wide = min(max(wanted, address.width), widest, bounds.width - Tokens.Space.x2 - Tokens.Space.x4)
-            let start = host.commandBarCentersOnAnchor ? round(address.midX - wide / 2) : address.minX
             // A field that itself reaches nearer the edge keeps its place.
             let margin = min(Tokens.Space.x4, max(0, bounds.maxX - address.maxX))
-            let x = max(Tokens.Space.x2, min(start, bounds.maxX - margin - wide))
+            let x = max(Tokens.Space.x2, min(address.minX, bounds.maxX - margin - wide))
             return NSRect(x: x, y: address.minY, width: wide, height: fieldHeight + listHeight)
         }
         if let page = inPage {

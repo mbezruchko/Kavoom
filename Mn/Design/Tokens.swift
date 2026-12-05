@@ -134,8 +134,6 @@ enum Tokens {
         static let miniStripHeight: CGFloat = Pane.height
         /// The space's color around Mn Mini's page, on its sides and below: a thin, even frame.
         static let miniFrame: CGFloat = Space.x1 + 2
-        /// ⌘L's command bar over Mn Mini's strip, at its widest before you type.
-        static let miniAddressWidth: CGFloat = 480
         static let windowDefaultSize = NSSize(width: 1280, height: 820)
         /// A site installed as an app, the first time it opens: a working window, smaller than the browser's.
         static let webAppWindowSize = NSSize(width: 1120, height: 760)

@@ -268,14 +268,20 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
         // The arrow at its end, or a press held on it: the spaces, to open the page straight in any of them.
         strip.openButton.arrow.onClick = { [weak self] _ in self?.showOpenMenu() }
         strip.openButton.onHold = { [weak self] in self?.showOpenMenu() }
-        strip.title.onClick = { [weak self] _ in self?.openLocation(nil) }
-        strip.title.drop.onDrop = { [weak self] destination in
+        // The address acts as the one above a browser window's page does: a click edits it in place, a right-click
+        // opens Site Controls, a middle-click closes the page (here, the window), and a link dropped on it loads.
+        strip.address.onClick = { [weak self] _ in self?.openLocation(nil) }
+        strip.address.onRightClick = { [weak self] _ in self?.showSiteControls(); return nil }
+        strip.address.onMiddleClick = { [weak self] in self?.closeTab(nil) }
+        strip.address.drop.onDrop = { [weak self] destination in
             guard let self else { return false }
             self.tab.load(destination.url, httpFallback: destination.httpFallback)
             return true
         }
         strip.copyButton.onClick = { [weak self] _ in self?.copyPageURL(nil) }
         strip.siteButton.onClick = { [weak self] _ in self?.showSiteControls() }
+        strip.address.siteControls.onClick = { [weak self] _ in self?.showSiteControls() }
+        strip.address.siteControls.onRightClick = { [weak self] _ in self?.showSiteControls(); return nil }
         strip.pinButton.onClick = { [weak self] _ in
             guard let window = self?.window else { return }
             KeepOnTop.toggle(window)
@@ -527,11 +533,12 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func refreshStrip() {
-        strip.title.show(tab)
+        strip.show(tab)
         strip.openButton.show(openTitle, keys: Shortcuts.keys(for: #selector(openDocument(_:))))
         strip.openButton.isEnabled = tab.url != nil
         strip.copyButton.isEnabled = tab.url != nil
         strip.siteButton.isEnabled = tab.url != nil
+        strip.address.siteControls.isEnabled = tab.url != nil
         strip.showNavigation(canGoBack: tab.canGoBack, canGoForward: tab.canGoForward, isLoading: tab.isLoading)
         KeepOnTop.refresh(strip.pinButton, for: window)
         strip.needsLayout = true
@@ -645,7 +652,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
     }
 
     #if DEBUG
-    var debugAddressDrop: AddressDrop { strip.title.drop }
+    var debugAddressDrop: AddressDrop { strip.address.drop }
 
     func debugEnter(_ text: String) {
         if !commandBar.isVisible { commandBar.show(mode: .editCurrent) }
@@ -680,7 +687,8 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
     }
 
     var debugState: [String: Any] {
-        ["editing": commandBar.isVisible, "titleShown": !strip.title.isHidden, "title": strip.title.text,
+        ["editing": commandBar.isVisible, "titleShown": !strip.address.isHidden, "title": strip.address.text,
+         "siteControlsInAddress": strip.address.showsSiteControls,
          "space": space.name, "profile": Library.shared.directory.profile(tab.profile.id)?.name ?? "",
          "store": tab.webView?.configuration.websiteDataStore.identifier?.uuidString ?? (tab.webView == nil ? "no page" : "default"),
          "open": strip.openButton.title, "openEnabled": strip.openButton.isEnabled,
@@ -790,10 +798,11 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
         Toast.show(String(localized: "Link copied", comment: "Toast after the page's address is copied."), symbol: "link", over: overlay, area: overlay.bounds)
     }
 
-    /// The strip's Site Controls: the browser window's site panel for this page, Dark page and all (#225).
+    /// The strip's Site Controls: the browser window's site panel for this page, Dark page and all (#225), under the
+    /// button at the address's end, or the strip's own while the address has no room for it.
     func showSiteControls() {
         guard !isLeaving, !movedOut else { return }
-        SitePanel.toggle(in: self, from: strip.siteButton)
+        SitePanel.toggle(in: self, from: strip.siteControlsButton)
     }
 
     /// The site panel's Clear Cookies and Clear Cache, asking first over the page as a browser window does.
@@ -1002,9 +1011,8 @@ extension MiniWindowController: SwipeArrowHost {
 extension MiniWindowController: CommandBarHost {
     var commandBarOverlay: NSView { root.barLayer }
     var commandBarPageFrame: NSRect { root.card.frame }
-    /// Always over the page's site, in the middle of the strip, whatever opened it.
+    /// Always over the page's address, opened in place as the one above a browser window's page is, whatever opened it.
     func commandBarAnchor(asked: NSView?) -> NSView? { strip.anchor }
-    var commandBarCentersOnAnchor: Bool { true }
     var commandBarFitsAnchor: Bool { true }
     var commandBarTabs: TabManager? { MiniQuickOpen.tabs }
     var commandBarProfile: Profile { tab.profile }
@@ -1014,14 +1022,14 @@ extension MiniWindowController: CommandBarHost {
 
     func commandBarWillShow() {
         linkStatus.hide()
-        strip.title.isHidden = true
+        strip.isAddressCovered = true
     }
 
     func commandBarRestoreFocus() {
         if let webView = tab.webView { window?.makeFirstResponder(webView) }
     }
 
-    func commandBarDidHide() { strip.title.isHidden = false }
+    func commandBarDidHide() { strip.isAddressCovered = false }
 
     /// What you choose opens here, in place of this page; an open tab is gone to in its browser window.
     func commandBarOpen(_ kind: CommandResult.Kind, modifiers: NSEvent.ModifierFlags, editing: Bool) -> Bool {
@@ -1029,7 +1037,7 @@ extension MiniWindowController: CommandBarHost {
         guard let page = MiniQuickOpen.page(for: kind) else { return true }
         tab.isSearchTab = page.search
         tab.load(page.url, by: .you, httpFallback: page.httpFallback)
-        strip.title.isHidden = false
+        strip.isAddressCovered = false
         commandBarRestoreFocus()
         return true
     }
@@ -1167,8 +1175,14 @@ final class MiniRootView: SpaceFrameView {
 // MARK: - The top strip
 
 /// The strip on top, as slim as a split view pane's: the traffic lights, back, forward and reload after them as in an
-/// installed app's strip, the page's site in the middle, and Site Controls, Keep on Top, Copy Link and Open in, which
-/// names the space the page goes to, at the right end, lined up with the page's edge. Dragging it moves the window.
+/// installed app's strip, then the page's address as the bar above a browser window's page has it, and Keep on Top,
+/// Copy Link and Open in, which names the space the page goes to, at the right end, lined up with the page's edge.
+/// Dragging it moves the window, from the address too.
+///
+/// The address is the bar's own (`PaneAddressView`, the bar's `TopBarView.pill` and a split pane's strip): the site,
+/// named as the bar names it, plain text at the leading end across the room from reload to Keep on Top that turns a
+/// field under the pointer, Site Controls at its end showing only then. A click edits it in place; a drag that starts
+/// on it moves the window and isn't a click (`moveWindow`), as the strip is the window's only title bar.
 final class MiniStripView: NSView {
     /// The narrowest the address field opens: below this between reload and the buttons, it takes more of the strip.
     static let narrowestField: CGFloat = 160
@@ -1176,12 +1190,21 @@ final class MiniStripView: NSView {
     let backButton = MiniStripView.button("chevron.left", toolTip: Shortcuts.tooltip(String(localized: "Back", comment: "Tooltip of the sidebar's back button."), for: #selector(MiniWindowController.goBack(_:))))
     let forwardButton = MiniStripView.button("chevron.right", toolTip: Shortcuts.tooltip(String(localized: "Forward", comment: "Tooltip of the sidebar's forward button."), for: #selector(MiniWindowController.goForward(_:))))
     let reloadButton = MiniStripView.button("arrow.clockwise", toolTip: SidebarView.reloadTip(loading: false))
-    let title = MiniTitleView()
+    /// The page's address, as the bar above a browser window's page shows it and a split pane's strip on its card has it.
+    let address: PaneAddressView = {
+        let address = PaneAddressView()
+        address.spansRoom = true
+        address.siteControlsOnHover = true
+        // On the page's color: the neutral fills, which show on any color.
+        address.siteControls.isOnPage = true
+        return address
+    }()
     let copyButton = MiniStripView.button("link", toolTip: Shortcuts.tooltip(String(localized: "Copy Link", comment: "Edit menu item."),
                                                                             for: #selector(MiniWindowController.copyPageURL(_:))))
     /// Window › Keep on Top for this window: a pin, filled while it's on.
     let pinButton = MiniStripView.button("pin", toolTip: KeepOnTop.title)
-    /// Site Controls, as by a browser window's address: the site panel for this page (#225).
+    /// Site Controls (#225) of its own, right before Keep on Top, only while the address is too narrow to keep it at
+    /// its end: at any width there's one to click.
     let siteButton = MiniStripView.button("slider.horizontal.3", toolTip: String(localized: "Site Controls", comment: "Name of the button by the address that opens the site panel: its tooltip and VoiceOver name."))
 
     static func button(_ symbol: String, toolTip: String) -> IconButton {
@@ -1191,17 +1214,41 @@ final class MiniStripView: NSView {
         return button
     }
     let openButton = MiniOpenButton()
-    /// Where ⌘L's command bar opens: the address field's size, in the middle of the strip.
+    /// Laid under the address, so the window server leaves a press on it in the title bar's band to the address
+    /// (`TitleBandGuard`): otherwise it would move the window from there itself, and the release could still count as
+    /// a click and open the command bar after the move. The address moves the window itself (`moveWindow`).
+    let addressGuard = TitleBandGuard()
+    /// Where ⌘L's command bar opens: over the address, at its size, or wider over the buttons in a narrow window.
     let anchor = NSView()
     /// The traffic lights' width, kept clear on the left.
     var trafficLightsWidth: CGFloat = 52 { didSet { needsLayout = true } }
+    /// ⌘L's command bar is open over the address: it's out of sight under it.
+    var isAddressCovered = false { didSet { if isAddressCovered != oldValue { needsLayout = true } } }
+    /// Site Controls to open the panel from: the address's own, or the strip's while the address has no room for it.
+    var siteControlsButton: IconButton { siteButton.isHidden ? address.siteControls : siteButton }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         anchor.isHidden = true
-        // In the order they're seen, left to right, which is VoiceOver's.
-        [anchor, backButton, forwardButton, reloadButton, title, siteButton, pinButton, copyButton, openButton].forEach(addSubview)
+        // In the order they're seen, left to right, which is VoiceOver's; the address's guard, under it, is none.
+        [anchor, backButton, forwardButton, reloadButton, addressGuard, address, siteButton, pinButton, copyButton, openButton].forEach(addSubview)
         setAccessibilityElement(false)
+        // The address takes most of the window's only title bar: a press on it that moves off as a drag moves the
+        // window, as the rest of the strip does, rather than editing the address once the window has moved. Its Site
+        // Controls too, which lies over the guard with it.
+        for view in [address, address.siteControls] as [InteractiveView] {
+            view.onDragStart = { [weak self] press in self?.moveWindow(from: press) ?? false }
+        }
+    }
+
+    /// Moves the window with the pointer from a press on the address that became a drag, handed to the window server
+    /// as a drag on the title bar is (`performDrag`), so the window can go to another Space or snap as from any title
+    /// bar. Taken as a drag, the press is no longer a click (`InteractiveView.onDragStart`). Out of a window there's
+    /// nothing to move and it stays a press.
+    private func moveWindow(from press: NSEvent) -> Bool {
+        guard let window else { return false }
+        window.performDrag(with: press)
+        return true
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -1209,7 +1256,17 @@ final class MiniStripView: NSView {
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { true }
 
-    func refreshColors() { [title, openButton].forEach { $0.stateDidChange(animated: false) } }
+    func refreshColors() { [address, openButton].forEach { $0.stateDidChange(animated: false) } }
+
+    /// The page's address as the bar above a browser window's page names it (`TopBarView.addressText`): its site, or
+    /// what a page with no site is, with the not-secure mark when needed; before the page has an address, its title.
+    func show(_ tab: Tab) {
+        let name = TopBarView.addressText(for: tab.url)
+        let text = name.isEmpty ? tab.displayTitle : name
+        if address.text != text { address.text = text }
+        address.notSecure = tab.isNotSecure && tab.url != nil
+        needsLayout = true
+    }
 
     /// Back and Forward only when there's a page that way, dimmed otherwise, as in a browser window; Reload is Stop
     /// while the page loads, with what it does now in its tooltip.
@@ -1222,14 +1279,21 @@ final class MiniStripView: NSView {
 
     #if DEBUG
     var debugFrames: [String: [CGFloat]] {
-        let views: [(String, NSView)] = [("back", backButton), ("forward", forwardButton), ("reload", reloadButton), ("title", title),
+        let views: [(String, NSView)] = [("back", backButton), ("forward", forwardButton), ("reload", reloadButton), ("title", address),
                                          ("site", siteButton), ("pin", pinButton), ("copy", copyButton), ("open", openButton)]
-        var frames = Dictionary(uniqueKeysWithValues: views.map { ($0.0, [$0.1.frame.minX, $0.1.frame.width]) })
+        var frames = Dictionary(uniqueKeysWithValues: views.filter { !$0.1.isHidden }.map { ($0.0, [$0.1.frame.minX, $0.1.frame.width]) })
         let arrow = convert(openButton.arrow.frame, from: openButton)
         frames["openArrow"] = [arrow.minX, arrow.width]
         return frames
     }
     #endif
+
+    /// Whether the address keeps Site Controls at its end at `width`, as a pane's does: beside the whole address, or
+    /// beside enough of a cut one to read (`PaneAddressView.showsButton`).
+    private func addressKeepsSiteControls(width: CGFloat) -> Bool {
+        let fitting = address.fittingWidth + (address.hasSiteControls ? 0 : PaneAddressView.buttonRoom)
+        return PaneAddressView.showsButton(width: width, fitting: fitting, hasText: !address.text.isEmpty)
+    }
 
     override func layout() {
         super.layout()
@@ -1242,153 +1306,43 @@ final class MiniStripView: NSView {
             button.frame = NSRect(x: x, y: round(mid - b / 2), width: b, height: b)
             x += b
         }
-        let left = x + Tokens.Space.x1
+        // The address keeps as far from reload and from Keep on Top as the bar's does from its buttons above a browser
+        // window's page (`TopBarView.fieldInset`).
+        let inset = TopBarView.fieldInset
         // Open in sits in the window's top right corner concentric with it: as far in from the right edge as from the
         // top, a pill whose curve runs alongside the window's own (`MiniOpenButton`).
         let right = bounds.width - round((bounds.height - h) / 2)
-        // Narrow, the shortcut goes first, so the site keeps the room a pane's address keeps; then the site steps aside.
+        /// The address's room with Open in `open` wide and `buttons` of the strip's before it.
+        func room(open: CGFloat, buttons: CGFloat) -> CGFloat { right - open - Tokens.Space.x1 - b * buttons - inset - x - inset }
+        // Narrow, the shortcut goes first, so the address keeps Site Controls at its end; then Site Controls steps out
+        // to a button of its own before Keep on Top; then the address steps aside.
         openButton.showsKeys = true
-        if siteRoom(from: left, to: right - openButton.fittingWidth - Tokens.Space.x1 - b * 3) < Tokens.Pane.addressMinWidth {
-            openButton.showsKeys = false
-        }
-        let openWidth = min(openButton.fittingWidth, max(0, right - left - b * 3))
+        if !addressKeepsSiteControls(width: room(open: openButton.fittingWidth, buttons: 2)) { openButton.showsKeys = false }
+        // However narrow, Open in leaves room for the strip's three buttons, Site Controls first after reload.
+        let openWidth = min(openButton.fittingWidth, max(0, right - x - Tokens.Space.x1 - b * 3))
         openButton.frame = NSRect(x: right - openWidth, y: y, width: openWidth, height: h)
         copyButton.frame = NSRect(x: openButton.frame.minX - Tokens.Space.x1 - b, y: round(mid - b / 2), width: b, height: b)
         pinButton.frame = NSRect(x: copyButton.frame.minX - b, y: round(mid - b / 2), width: b, height: b)
-        // Site Controls first of the strip's end, as it ends the address in a browser window.
         siteButton.frame = NSRect(x: pinButton.frame.minX - b, y: round(mid - b / 2), width: b, height: b)
-        let buttons = siteButton.frame.minX
-        var width = title.width(in: siteRoom(from: left, to: buttons))
-        if width < Tokens.Space.x10 { width = 0 }
-        title.frame = NSRect(x: round(bounds.midX - width / 2), y: y, width: width, height: h)
-        // Editing the address opens in the room between reload and Site Controls, centered on the window where it can
-        // be, so it never crowds the buttons.
-        let fieldLeft = left + Tokens.Space.x2
-        let fieldRight = buttons - Tokens.Space.x2
-        let room = max(0, fieldRight - fieldLeft)
-        if room >= Self.narrowestField {
-            let field = min(Tokens.Metric.miniAddressWidth, room)
-            let fieldX = min(max(fieldLeft, round(bounds.midX - field / 2)), fieldRight - field)
-            anchor.frame = NSRect(x: fieldX, y: y, width: field, height: h)
+        let keeps = addressKeepsSiteControls(width: room(open: openWidth, buttons: 2))
+        siteButton.isHidden = keeps
+        address.hasSiteControls = keeps
+        let end = (keeps ? pinButton.frame.minX : siteButton.frame.minX) - inset
+        let field = NSRect(x: x + inset, y: y, width: max(0, end - x - inset), height: h)
+        let fits = PaneHeaderView.pillFits(field)
+        address.frame = fits ? field : NSRect(x: field.minX, y: y, width: 0, height: h)
+        address.isHidden = !fits || isAddressCovered
+        addressGuard.frame = address.frame
+        addressGuard.isHidden = address.isHidden
+        // Editing the address opens in place, over the address itself, as above a browser window's page.
+        if fits, field.width >= Self.narrowestField {
+            anchor.frame = field
         } else {
-            // A narrow window leaves too little room there: the field takes the strip from after reload to before the
-            // buttons at its end, over them if it must, so it's still wide enough to type in.
-            let start = left, end = max(start + Self.narrowestField, fieldRight)
+            // A narrow window leaves too little room there: the field takes the strip from the address's start to before
+            // the buttons at its end, over them if it must, so it's still wide enough to type in.
+            let start = field.minX, end = max(start + Self.narrowestField, field.maxX)
             anchor.frame = NSRect(x: start, y: y, width: min(end, bounds.width - Tokens.Sidebar.lightsX) - start, height: h)
         }
-    }
-
-    /// The room the site has: it stays in the middle of the window, as wide on both sides as the strip allows between
-    /// reload (`left`) and the buttons at its end (from `buttons`); with too little room it steps aside.
-    private func siteRoom(from left: CGFloat, to buttons: CGFloat) -> CGFloat {
-        max(0, min(bounds.midX - left, buttons - bounds.midX) - Tokens.Space.x2) * 2
-    }
-}
-
-/// The page's site in the middle of the strip, small and quiet, with the not-secure mark on a plain http page. Under
-/// the pointer it shows the address field's soft fill, and a click opens the command bar over it, as the sidebar's
-/// address does.
-final class MiniTitleView: InteractiveView {
-
-    // MARK: Dropping a link or words (#182)
-
-    /// Where a link, an address or words dropped on the field go (`AddressDrop`).
-    private(set) lazy var drop = AddressDrop(self)
-    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { drop.entered(sender) }
-    override func draggingExited(_ sender: NSDraggingInfo?) { drop.exited() }
-    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { drop.perform(sender) }
-    private let mark = NSImageView()
-    private let label = Label("", font: .systemFont(ofSize: Tokens.Pane.addressText), color: Tokens.Color.textSecondary)
-    private var themeToken: SignalToken?
-    private static let pad = Tokens.Space.x2 + 2
-    var text: String { label.stringValue }
-
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        layer?.cornerRadius = Tokens.Radius.control
-        layer?.cornerCurve = .continuous
-        mark.imageScaling = .scaleNone
-        mark.image = Tokens.Symbol.image(SitePanel.notSecureSymbol, size: Tokens.Symbol.inline)
-        mark.toolTip = SitePanel.notSecure
-        mark.isHidden = true
-        label.lineBreakMode = .byTruncatingMiddle
-        [mark, label].forEach(addSubview)
-        _ = drop
-        setAccessibilityRole(.button)
-        setAccessibilityHelp(String(localized: "Opens the command bar", comment: "Accessibility help of the address in the sidebar."))
-        themeToken = Brand.themeChanged.observe { [weak self] in self?.stateDidChange(animated: false) }
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    /// The full address when it fits (`FullAddress.shown`), else the site.
-    private var fullAddress: FullAddress.Parts?
-
-    func show(_ tab: Tab) {
-        let name = AddressView.name(of: tab.url)
-        label.stringValue = name.isEmpty ? tab.displayTitle : name
-        // A long host loses its start, never the domain that says whose site it is (#189).
-        label.lineBreakMode = name.isEmpty ? .byTruncatingTail : AddressView.lineBreak(forName: name)
-        fullAddress = name.isEmpty ? nil : FullAddress.parts(of: tab.url)
-        mark.isHidden = !tab.isNotSecure
-        let spoken = fullAddress?.whole ?? label.stringValue
-        setAccessibilityLabel(mark.isHidden ? spoken
-                              : String(localized: "\(spoken), \(SitePanel.notSecure)", comment: "Accessibility label of the address in the sidebar on a plain http page: the site, then that it's not secure."))
-        needsLayout = true
-    }
-
-    /// Width for the mark and full address, plus padding.
-    var fittingWidth: CGFloat {
-        let font = label.font ?? Tokens.Font.body()
-        let ink = fullAddress.map { ceil(($0.whole as NSString).size(withAttributes: [.font: font]).width) } ?? label.inkWidth
-        return chrome + ink
-    }
-
-    /// Non-text width: padding, plus the not-secure mark when shown.
-    private var chrome: CGFloat { Self.pad * 2 + 2 + (mark.isHidden ? 0 : Tokens.Space.x3 + Tokens.Space.x1) }
-
-    /// Field width in `available`: the full address's width, or the site's alone when only it fits
-    /// (`FullAddress.shown`), keeping the site centered with no gap.
-    func width(in available: CGFloat) -> CGFloat {
-        let whole = fittingWidth
-        guard let fullAddress, whole > available else { return min(whole, available) }
-        let font = label.font ?? Tokens.Font.body()
-        func measure(_ text: String) -> CGFloat { ceil((text as NSString).size(withAttributes: [.font: font]).width) }
-        guard FullAddress.shown(fullAddress, room: available - chrome, measure: measure) == .host else { return available }
-        return min(chrome + measure(fullAddress.host), available)
-    }
-
-    override func layout() {
-        super.layout()
-        var x = Self.pad
-        if !mark.isHidden {
-            mark.frame = NSRect(x: x, y: 0, width: Tokens.Space.x3, height: bounds.height)
-            x = mark.frame.maxX + Tokens.Space.x1
-        }
-        let h = label.lineHeight
-        label.frame = NSRect(x: x - Label.inset, y: label.centeredY(in: bounds.height), width: max(0, bounds.width - Self.pad - x + Label.inset * 2), height: h)
-        showFullAddress()
-    }
-
-    /// The full address if it fits, else the site: site in primary color, the rest secondary, brighter on hover.
-    private func showFullAddress() {
-        guard let fullAddress else { return }
-        FullAddress.show(fullAddress, in: label, room: label.frame.width - Label.inset * 2, color: Tokens.Color.textPrimary,
-                         quiet: isHovered ? Tokens.Color.textSecondary : Tokens.Color.textTertiary)
-    }
-
-    override func stateDidChange(animated: Bool) {
-        // Plain on the strip at rest; under the pointer, a page's neutral field, a step deeper when pressed.
-        let fill: NSColor? = isPressed ? Tokens.Color.pressedFill : isHovered ? Tokens.Color.fieldFill : nil
-        layer?.set(backgroundColor: fill.map { cgColor($0) }, animated: animated && !isHovered)
-        label.textColor = isHovered ? Tokens.Color.textPrimary : Tokens.Color.textSecondary
-        showFullAddress()
-        mark.contentTintColor = Tokens.Color.textSecondary
-    }
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        stateDidChange(animated: false)
     }
 }
 

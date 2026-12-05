@@ -713,10 +713,16 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   only on the page's side of light and dark, else the page's own background; the plain card ground until the page
   says. No space color or grain on it. Its ink is light or dark by contrast (`PageBar.inkAppearance`), its
   controls take the neutral fills (`isOnPage`), and a 1px hairline marks its foot only when the page under it is
-  within `PageBar.hairlineContrast` of it. Mn Mini's strip: back, forward and reload after the traffic lights, the
-  site in the middle of the window, and Site Controls, Keep on Top, Copy Link and Open in at its end; narrow, Open
-  in's shortcut gives way first, so the site keeps `Pane.addressMinWidth`, then the site steps aside. Open in alone
-  names the space the page goes to, the one you were in as it opened. It is a split pill: its round right end, after
+  within `PageBar.hairlineContrast` of it. Mn Mini's strip: back, forward and reload after the traffic lights, then
+  the address as the bar above a browser window's page has it, the same view at a split pane's strip's size
+  (`PaneAddressView`, 22pt): the site alone, named as that bar names it, plain text at the leading end across the
+  room from reload to Keep on Top, `TopBarView.fieldInset` from both, that turns a field under the pointer with Site
+  Controls at its end; a click edits it in place, a right-click opens Site Controls, a middle-click closes the window,
+  and a drag from it moves the window, as the strip is the window's only title bar (a `TitleBandGuard` under it keeps
+  the window server from taking the press, so the release never edits it after a move). Then Keep on Top, Copy
+  Link and Open in at its end. Narrow, Open in's shortcut gives way first, so the address keeps Site Controls at its
+  end; then Site Controls steps out to a button of its own before Keep on Top; then the address steps aside. Open in
+  alone names the space the page goes to, the one you were in as it opened. It is a split pill: its round right end, after
   a hairline, is a chevron of its own (`MiniOpenArrow`) whose menu, the spaces with the named one checked, opens the
   page straight in any of them; a press held on the words opens it too, and its end takes a wash a step deeper than
   the pill under the pointer or with its menu open. The menu lists the spaces in the sidebar's order, a profile's

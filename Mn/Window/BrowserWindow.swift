@@ -371,6 +371,9 @@ final class BrowserWindow: NSWindow {
     private func routeTitlebarEvent(_ event: NSEvent) -> Bool {
         switch event.type {
         case .leftMouseDown, .rightMouseDown:
+            // A new press starts afresh: the last one may have had no release, a window drag it started having gone to
+            // the window server (`performDrag`), and its control would otherwise take this press's drags and release.
+            if event.type == .leftMouseDown { pressTarget = nil }
             guard let target = control(at: event.locationInWindow) else { return false }
             pressTarget = target
             if event.type == .leftMouseDown {
