@@ -224,7 +224,10 @@ enum SidebarMenus {
             // A private window never writes where it's been into your pins.
             if !manager.isPrivate {
                 menu.addItem(Item(String(localized: "Pin This Page Instead", comment: "Item in a pinned tab's context menu in the sidebar. Makes the page it shows now the pinned one.")) {
-                    controller.libraryChange(String(localized: "Update Pinned Page", comment: "Undo action name, shown in Edit › Undo.")) { Library.shared.updateBookmark(bookmark.id, url: url) }
+                    controller.libraryChange(String(localized: "Update Pinned Page", comment: "Undo action name, shown in Edit › Undo.")) {
+                        // The pin takes the page's name too: the one it had was the old page's.
+                        Library.shared.updateBookmark(bookmark.id, title: TabManager.pinTitle(for: live, at: url), url: url)
+                    }
                 })
             }
         }
@@ -412,7 +415,9 @@ enum SidebarMenus {
             // A private window never writes where it's been into your favorites.
             if !manager.isPrivate {
                 menu.addItem(Item(String(localized: "Make This Page the Favorite", comment: "Item in a favorite's context menu.")) {
-                    controller.libraryChange(String(localized: "Update Favorite", comment: "Undo action name, shown in Edit › Undo.")) { Library.shared.updateBookmark(favorite.id, url: url) }
+                    controller.libraryChange(String(localized: "Update Favorite", comment: "Undo action name, shown in Edit › Undo.")) {
+                        Library.shared.updateBookmark(favorite.id, title: TabManager.pinTitle(for: live, at: url), url: url)
+                    }
                 })
             }
         }

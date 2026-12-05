@@ -3500,15 +3500,22 @@ extension BrowserWindowController: SidebarDelegate {
         // you were instead, so the page you were reading isn't simply gone.
         if let bookmarkID = tab.bookmarkID, let here = tab.url, let pin = Library.shared.bookmark(bookmarkID),
            TabManager.normalize(here) != TabManager.normalize(pin.url) {
+            // The page it was on, by the name a pin would give it: taken before the tab goes.
+            let title = TabManager.pinTitle(for: tab, at: here)
             tabManager.close(tab)
             // A private window never writes where it's been into your pins, so there's nothing to offer. Nor when you
             // turned the offer off: on a site like DeepSeek every new chat is a new address.
             guard !tabManager.isPrivate, Self.offersToPinWanderedPage else { return }
-            // A long page title would stretch the note across the page: the start of it says which pin.
-            let name = pin.title.count > 32 ? String(pin.title.prefix(31)).trimmingCharacters(in: .whitespaces) + "…" : pin.title
-            Toast.show(String(localized: "\(name) stays pinned to its own page", comment: "Toast after closing a pinned tab that had wandered to another page. The title is the pinned tab's."), symbol: "pin",
+            // The note names the page you were on, the one it offers to pin (the pin's own page is in the sidebar). A
+            // long title would stretch it across the page: its start says which.
+            let page = title ?? here.host() ?? here.absoluteString
+            let name = page.count > 32 ? String(page.prefix(31)).trimmingCharacters(in: .whitespaces) + "…" : page
+            Toast.show(String(localized: "\(name) isn’t pinned", comment: "Toast after closing a pinned tab that had wandered to another page: that page isn't the pinned one, which the pin keeps. The placeholder is the title of the page the tab was on."), symbol: "pin",
                        action: (String(localized: "Pin This Page", comment: "Button in the toast after closing a pinned tab that had wandered: pins the page it was on instead."), { [weak self] in
-                self?.libraryChange(String(localized: "Update Pinned Page", comment: "Undo action name, shown in the Edit menu as Undo Update Pinned Page.")) { Library.shared.updateBookmark(bookmarkID, url: here) }
+                // The pin takes the page's name too: the one it had was the old page's.
+                self?.libraryChange(String(localized: "Update Pinned Page", comment: "Undo action name, shown in the Edit menu as Undo Update Pinned Page.")) {
+                    Library.shared.updateBookmark(bookmarkID, title: title, url: here)
+                }
             }), duration: 5, in: self)
             return
         }

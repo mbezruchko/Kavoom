@@ -135,6 +135,23 @@ struct BookmarkTitleTests {
         #expect(TabManager.bookmarkTitle(title, url: URL(string: "https://github.com/mbezruchko/kavoom")!) == title)
         #expect(TabManager.bookmarkTitle("Results - Google Search", url: URL(string: "https://google.com/?q=x")!) == "Results - Google Search")
     }
+
+    /// A count a site puts first is of the moment: a pin's name leaves it out.
+    @Test func theCountBeforeATitleIsLeftOut() {
+        #expect(TabManager.withoutCount("(2) COMPLEX: Winter Blade Runner Ambience") == "COMPLEX: Winter Blade Runner Ambience")
+        #expect(TabManager.withoutCount("(99+) Inbox") == "Inbox")
+        // Nothing but the count, or brackets elsewhere: kept as it is.
+        #expect(TabManager.withoutCount("(2)") == "(2)")
+        #expect(TabManager.withoutCount("Results (2) here") == "Results (2) here")
+        #expect(TabManager.bookmarkTitle("(3) YouTube", url: URL(string: "https://www.youtube.com")!) == "YouTube")
+    }
+
+    /// A pin moved to the page its tab is on (Pin This Page) is named after that page, as pinning it would name it.
+    @MainActor @Test func aPinMovedToAPageTakesItsName() {
+        let url = URL(string: "https://www.youtube.com/watch?v=abc&list=RDabc")!
+        let tab = Tab(url: url, title: "(2) Oxxxymiron — Эминем | Барселона 19.05.2026 - YouTube", spaceID: UUID())
+        #expect(TabManager.pinTitle(for: tab, at: url) == "Oxxxymiron — Эминем | Барселона 19.05.2026 - YouTube")
+    }
 }
 
 /// Favorite tiles show selected, open, and moved-away like a pinned tab row.

@@ -1483,6 +1483,9 @@ final class TabManager {
     /// little. Any other page keeps the title its tab showed, which says which page it is ("mbezruchko/kavoom: A browser
     /// - GitHub" stays, never just "GitHub").
     static func bookmarkTitle(_ title: String, url: URL) -> String {
+        // A count a site puts first ("(2) …", YouTube's notifications, unread mail) is of that moment: a pin keeps the
+        // name without it.
+        let title = withoutCount(title)
         let path = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         guard path.isEmpty, url.query == nil else { return title }
         let separators = [" · ", " | ", " - ", " — ", " – ", ": "]
@@ -1494,6 +1497,20 @@ final class TabManager {
             if let last = parts.last, last.lowercased().replacingOccurrences(of: " ", with: "").contains(host), !host.isEmpty { return last }
         }
         return title
+    }
+
+    /// The title without a count in brackets before it: "(2) Video" is "Video", "(99+) Inbox" is "Inbox".
+    static func withoutCount(_ title: String) -> String {
+        guard let range = title.range(of: #"^\(\d+\+?\)\s+"#, options: .regularExpression) else { return title }
+        let rest = String(title[range.upperBound...])
+        return rest.trimmingCharacters(in: .whitespaces).isEmpty ? title : rest
+    }
+
+    /// What a pin moved to the page `tab` shows is called, the way pinning it would name it; nil when the page has no
+    /// name of its own, so the pin keeps its own.
+    static func pinTitle(for tab: Tab, at url: URL) -> String? {
+        let title = bookmarkTitle(tab.displayTitle, url: url).trimmingCharacters(in: .whitespacesAndNewlines)
+        return title.isEmpty || title == url.absoluteString ? nil : title
     }
 
     // MARK: Closing

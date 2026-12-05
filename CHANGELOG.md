@@ -9,6 +9,11 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 - Kavoom looks for updates every hour, and at launch and on wake when it's been an hour, so a new version shows on
   the sidebar card within about an hour of its release.
 
+### Fixed
+
+- Pin This Page names the pin after the page it now keeps, without a count like YouTube's "(2)". The note after
+  closing a pinned tab names the page you were on.
+
 ## [0.9.5] - 2026-12-05
 
 Fixes from a security review of the whole app.

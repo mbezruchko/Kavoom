@@ -1692,6 +1692,53 @@
         }
       }
     },
+    "%@ isn’t pinned" : {
+      "comment" : "Toast after closing a pinned tab that had wandered to another page: that page isn't the pinned one, which the pin keeps. The placeholder is the title of the page the tab was on.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ ist nicht fixiert"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ no está fijada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n’est pas épinglée"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A página “%@” não está fixada"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Страница «%@» не закреплена"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сторінка «%@» не закріплена"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”未固定"
+          }
+        }
+      }
+    },
     "%@ keeps its %lld passwords in a newer format Kavoom can’t read yet. Export them from %@’s Passwords page as a CSV file, then choose it here." : {
       "comment" : "Problem in the Import window. The placeholders are a browser's name, like Firefox, and how many passwords it has.",
       "localizations" : {
@@ -2791,53 +2838,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "以 %2$@ 开头的%1$@"
-          }
-        }
-      }
-    },
-    "%@ stays pinned to its own page" : {
-      "comment" : "Toast after closing a pinned tab that had wandered to another page. The title is the pinned tab's.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "„%@“ bleibt auf der eigenen Seite fixiert"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ sigue fijada a su propia página"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ reste épinglé à sa page"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A aba “%@” continua fixada na página original"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вкладка «%@» остается закрепленной за своей страницей"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вкладка «%@» залишається закріпленою за своєю сторінкою"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“%@”会固定在它自己的页面上"
           }
         }
       }
