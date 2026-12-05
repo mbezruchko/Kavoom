@@ -4,6 +4,11 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+## [0.9.7] - 2026-12-05
+
+Large downloads come over several connections when that's faster, and the ready-made aria2 and Motrix rules are
+gone.
+
 ### New
 
 - Large downloads can come over several connections at once, as download managers do. Kavoom starts with one and
