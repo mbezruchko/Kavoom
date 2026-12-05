@@ -1,0 +1,2466 @@
+import AppKit
+
+extension NSView {
+    /// Resolves a dynamic color for this view's appearance.
+    func cgColor(_ color: NSColor) -> CGColor {
+        var result = color.cgColor
+        effectiveAppearance.performAsCurrentDrawingAppearance { result = color.cgColor }
+        return result
+    }
+
+    /// The selected card's edge and shadow: a hairline and a faint shadow just under it, or neither. Its fill is
+    /// the caller's (`Tokens.Color.selectedFill`, or a tint of it).
+    func setLifted(_ lifted: Bool) {
+        guard let layer else { return }
+        Tokens.Motion.withoutAnimation {
+            layer.borderWidth = lifted ? Tokens.Metric.hairline : 0
+            layer.borderColor = cgColor(Tokens.Color.selectedEdge)
+            layer.shadowOpacity = lifted ? 1 : 0
+            layer.shadowColor = cgColor(Tokens.Color.liftShadow)
+            layer.shadowRadius = Tokens.Shadow.liftRadius
+            // A layer's y runs up unless its view is flipped: either way the shadow falls below.
+            layer.shadowOffset = CGSize(width: 0, height: isFlipped ? Tokens.Shadow.liftDrop : -Tokens.Shadow.liftDrop)
+        }
+    }
+}
+
+extension NSView {
+    /// The sidebar's card shadow-sm (`Tokens.Chrome.cardShadow`), on or off: tiny, straight down.
+    func setCardShadow(_ on: Bool) {
+        guard let layer else { return }
+        layer.shadowOpacity = on ? 1 : 0
+        guard on else { return }
+        layer.shadowColor = cgColor(Tokens.Chrome.cardShadow)
+        layer.shadowRadius = Tokens.Shadow.liftRadius
+        layer.shadowOffset = CGSize(width: 0, height: isFlipped ? Tokens.Shadow.liftDrop : -Tokens.Shadow.liftDrop)
+        refreshCardShadowPath()
+    }
+
+    /// The card is see-through: a shadow cast by its whole shape would show through it and darken it to a slab.
+    /// It's cast from a ring along the edge instead, so it only falls outside. Called again whenever the card is
+    /// sized; before it has a size, it casts none.
+    func refreshCardShadowPath() {
+        guard let layer, layer.shadowOpacity > 0 else { return }
+        let b = layer.bounds
+        guard b.width > 4, b.height > 4 else { layer.shadowPath = CGMutablePath(); return }
+        let r = min(layer.cornerRadius, b.height / 2), inner = b.insetBy(dx: 2, dy: 2)
+        let ring = CGMutablePath()
+        ring.addRoundedRect(in: b, cornerWidth: r, cornerHeight: r)
+        // The inner edge runs the other way round, so the shadow's nonzero fill leaves the middle empty.
+        var flip = CGAffineTransform(translationX: inner.midX * 2, y: 0).scaledBy(x: -1, y: 1)
+        if let reversed = CGPath(roundedRect: inner, cornerWidth: max(0, r - 2), cornerHeight: max(0, r - 2), transform: &flip) as CGPath? {
+            ring.addPath(reversed)
+        }
+        layer.shadowPath = ring
+    }
+}
+
+extension NSView {
+    /// The card's top edge catching the light: a one-pixel line just inside its upper rim, short of the corners.
+    func setCardRim(_ on: Bool) {
+        guard let layer else { return }
+        let rim = layer.sublayers?.first { $0.name == "rim" } ?? {
+            let line = CALayer()
+            line.name = "rim"
+            layer.addSublayer(line)
+            return line
+        }()
+        Tokens.Motion.withoutAnimation {
+            rim.isHidden = !on
+            guard on else { return }
+            let inset = max(layer.cornerRadius, 3)
+            let px = 1 / pixelScale
+            rim.frame = CGRect(x: inset, y: isFlipped ? 1 : bounds.height - 1 - px, width: max(0, bounds.width - inset * 2), height: px)
+            rim.backgroundColor = cgColor(Tokens.Chrome.rim)
+        }
+    }
+}
+
+extension NSView {
+    /// Whether something lying over this view is what's under the pointer at `windowPoint` (in the window's terms): a
+    /// floating panel it isn't part of, the sidebar slid out over the page, or a resize handle's strip. Tracking areas
+    /// fire by where a view is, whatever lies over it, so a tab row under Site Controls lit up as if the pointer were on
+    /// it (#216), and the address above the page lit up through the slid-out sidebar.
+    func isCovered(at windowPoint: NSPoint) -> Bool {
+        guard let window, let frame = window.contentView?.superview else { return false }
+        let point = frame.convert(windowPoint, from: nil)
+        let hit = frame.hitTest(point)
+        if let covered = isCovered(byWhatHolds: hit) { return covered }
+        // The traffic lights stand on the slid-out sidebar's top row, but they're the title bar's, outside the window's
+        // content: under them, what the content has there decides.
+        guard let content = window.contentView, let hit, hit !== content, !hit.isDescendant(of: content) else { return false }
+        return isCovered(byWhatHolds: content.hitTest(point)) ?? false
+    }
+
+    /// Up from what the pointer is on: not covered once that reaches this view, covered at a floating panel, the
+    /// slid-out sidebar or a resize handle's strip this view isn't part of (a press there takes the edge, and the
+    /// sidebar's lies over the sidebar's edge as well as the page's), and nil when it meets none of them.
+    private func isCovered(byWhatHolds hit: NSView?) -> Bool? {
+        var view = hit
+        while let current = view {
+            if current === self { return false }
+            if current is FloatingPanelView || current is ResizeHandle || (current as? SidebarContainer)?.isFloating == true {
+                return !isDescendant(of: current)
+            }
+            view = current.superview
+        }
+        return nil
+    }
+}
+
+extension CALayer {
+    /// Sets a property with a short fade, or instantly.
+    func set(backgroundColor color: CGColor?, animated: Bool, duration: TimeInterval = Tokens.Motion.quick) {
+        if animated {
+            let animation = CABasicAnimation(keyPath: "backgroundColor")
+            animation.fromValue = presentation()?.backgroundColor ?? backgroundColor
+            animation.toValue = color
+            animation.duration = duration
+            // A color changing in place: a state change, on the house ease-out.
+            animation.timingFunction = Tokens.Motion.easeOut
+            add(animation, forKey: "backgroundColor")
+        }
+        Tokens.Motion.withoutAnimation { backgroundColor = color }
+    }
+}
+
+/// Base for everything clickable we draw ourselves: tracks hover, press, selection and enabled state.
+class InteractiveView: NSView {
+    /// Hover shows and goes at once, both ways: a fade on something you sweep past a hundred times a day only reads
+    /// as lag (https://emilkowal.ski/ui/you-dont-need-animations#frequency-of-use).
+    var isHovered = false {
+        didSet {
+            guard oldValue != isHovered else { return }
+            stateDidChange(animated: false)
+            hoverChanged?(isHovered)
+        }
+    }
+    var hoverChanged: ((Bool) -> Void)?
+    var isPressed = false {
+        didSet {
+            guard oldValue != isPressed else { return }
+            stateDidChange(animated: false)
+            if pressScales { showPress(isPressed) } else if pressSinks { showSink(isPressed) }
+        }
+    }
+    /// Buttons and rows give under the finger: `Tokens.Motion.pressScale` while held, easing back on release.
+    var pressScales = false
+    /// Things that read as objects sink a point instead and settle back with weight (`showSink`).
+    var pressSinks = false
+    /// How far past its edges a press still counts, for a small control whose parent hands it the clicks around it
+    /// (the address's buttons take the field's rim). Its look stays its own size.
+    var pressOutset = NSEdgeInsets()
+    /// Where a press lands on this control: its bounds, grown by `pressOutset`.
+    var pressArea: NSRect {
+        NSRect(x: bounds.minX - pressOutset.left, y: bounds.minY - pressOutset.top,
+               width: bounds.width + pressOutset.left + pressOutset.right, height: bounds.height + pressOutset.top + pressOutset.bottom)
+    }
+    var isSelected = false {
+        didSet {
+            guard oldValue != isSelected else { return }
+            setAccessibilitySelected(isSelected)
+            stateDidChange(animated: false)
+        }
+    }
+    var isEnabled = true {
+        didSet {
+            guard oldValue != isEnabled else { return }
+            setAccessibilityEnabled(isEnabled)
+            stateDidChange(animated: false)
+        }
+    }
+
+    var onClick: ((NSEvent) -> Void)?
+    var onDoubleClick: (() -> Void)?
+    var onRightClick: ((NSEvent) -> NSMenu?)?
+    /// Held down a moment: the menu that opens instead of a click (Back and Forward's pages), worked with the button
+    /// still down as a menu bar's is; let go on an item, it's chosen, anywhere else, the menu stays.
+    var onHold: (() -> MenuPanel?)?
+    /// Called once the mouse moves far enough while pressed. Return true to take over the drag.
+    var onDragStart: ((NSEvent) -> Bool)?
+    /// Only sideways movement starts a drag, for something that moves along a row: a wobble up or down stays a click.
+    var dragsHorizontally = false
+    /// Fires the click on mouse down instead of mouse up (tabs feel faster this way).
+    var clicksOnMouseDown = false
+    /// The mouse-down behind the click being handled; nil when the click came from the keyboard or VoiceOver.
+    var currentPress: NSEvent? { mouseDownEvent }
+
+    private var trackingArea: NSTrackingArea?
+    private var mouseDownEvent: NSEvent?
+    private var dragging = false
+    private var holding: DispatchWorkItem?
+    private weak var heldMenu: MenuPanel?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layerContentsRedrawPolicy = .onSetNeedsDisplay
+        // A control's faint shadow and keyboard focus ring fall just outside it.
+        clipsToBounds = false
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    /// Decorative children (icons, labels, layers) never take clicks; they belong to this control.
+    /// Only nested controls of our own, or editable text, keep their clicks.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else { return nil }
+        var view: NSView? = hit
+        while let current = view, current !== self {
+            if current is InteractiveView { return hit }
+            if let field = current as? NSTextField, field.isEditable { return hit }
+            if current is NSButton || current is NSPopUpButton || current is NSSlider { return hit }
+            view = current.superview
+        }
+        return self
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let trackingArea { removeTrackingArea(trackingArea) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        trackingArea = area
+        // Keep hover honest after scrolling or relayout.
+        if let window, window.isVisible { refreshHover(at: window.mouseLocationOutsideOfEventStream) }
+    }
+
+    /// Hovered or not from where the pointer is (`windowPoint`, in the window's terms) and what lies over this control
+    /// there: for when either changes without the pointer crossing the control's edge, which is all its tracking area
+    /// reports.
+    func refreshHover(at windowPoint: NSPoint) {
+        // With the button held, something is being dragged: rows sliding under it aren't hovered.
+        let inside = bounds.contains(convert(windowPoint, from: nil)) && !isHiddenOrHasHiddenAncestor && NSEvent.pressedMouseButtons == 0
+            && !isCovered(at: windowPoint)
+        if inside != isHovered { isHovered = inside }
+    }
+
+    override func mouseEntered(with event: NSEvent) { isHovered = !isCovered(at: event.locationInWindow) }
+    override func mouseExited(with event: NSEvent) { isHovered = false; if !dragging { isPressed = false } }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        guard isEnabled else { return }
+        if event.clickCount == 2, let onDoubleClick {
+            onDoubleClick()
+            return
+        }
+        isPressed = true
+        mouseDownEvent = event
+        dragging = false
+        heldMenu = nil
+        if clicksOnMouseDown { onClick?(event) }
+        if onHold != nil { waitForHold() }
+    }
+
+    private func waitForHold() {
+        holding?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.isPressed, self.mouseDownEvent != nil, !self.dragging, let menu = self.onHold?() else { return }
+                self.heldMenu = menu
+                self.isPressed = false
+            }
+        }
+        holding = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Tokens.Motion.holdDelay, execute: work)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        if let heldMenu {
+            heldMenu.track(windowPoint: event.locationInWindow)
+            return
+        }
+        guard isEnabled, let start = mouseDownEvent, !dragging else { return }
+        let dx = event.locationInWindow.x - start.locationInWindow.x, dy = event.locationInWindow.y - start.locationInWindow.y
+        let distance = dragsHorizontally ? abs(dx) : hypot(dx, dy)
+        if distance > 4, let onDragStart {
+            holding?.cancel()
+            // Picked up, it's no longer being pressed: it doesn't keep the pressed look through the whole drag.
+            isPressed = false
+            if onDragStart(start) {
+                dragging = true
+                isPressed = false
+                mouseDownEvent = nil
+            }
+        }
+        if !dragging {
+            let inside = pressArea.contains(convert(event.locationInWindow, from: nil))
+            if inside != isPressed { isPressed = inside }
+        }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        defer { mouseDownEvent = nil; dragging = false }
+        holding?.cancel()
+        if let heldMenu {
+            // The menu it was held for: let go on an item chooses it; anywhere else, the menu stays for a click.
+            self.heldMenu = nil
+            heldMenu.chooseTracked(windowPoint: event.locationInWindow)
+            return
+        }
+        guard isEnabled, mouseDownEvent != nil else { isPressed = false; return }
+        let inside = pressArea.contains(convert(event.locationInWindow, from: nil))
+        isPressed = false
+        if inside && !clicksOnMouseDown { onClick?(event) }
+    }
+
+    /// VoiceOver's press (VO-Space) does what a click does, for any control drawn on this.
+    override func accessibilityPerformPress() -> Bool {
+        guard isEnabled, let onClick else { return false }
+        let event = NSApp.currentEvent ?? NSEvent.mouseEvent(with: .leftMouseUp, location: .zero, modifierFlags: [], timestamp: 0,
+                                                             windowNumber: window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 0)
+        guard let event else { return false }
+        onClick(event)
+        return true
+    }
+
+    /// Opens what a right-click opens, for the keyboard and VoiceOver: from the control's middle. A control whose
+    /// right-click acts by itself and returns no menu has already done so.
+    @discardableResult
+    func showContextMenu() -> Bool {
+        guard isEnabled, let onRightClick, let window else { return false }
+        let middle = NSPoint(x: bounds.midX, y: bounds.midY)
+        guard let event = NSEvent.mouseEvent(with: .rightMouseDown, location: convert(middle, to: nil), modifierFlags: [],
+                                             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                             context: nil, eventNumber: 0, clickCount: 1, pressure: 0) else { return false }
+        onRightClick(event)?.popUp(positioning: nil, at: middle, in: self)
+        return true
+    }
+
+    override func accessibilityPerformShowMenu() -> Bool { showContextMenu() }
+
+    /// Whether this control has a menu to show.
+    var offersMenu: Bool { onRightClick != nil }
+
+    /// VoiceOver offers Show Menu only on a control that has one.
+    override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+        if selector == #selector(NSView.accessibilityPerformShowMenu) { return offersMenu }
+        return super.isAccessibilitySelectorAllowed(selector)
+    }
+
+    // MARK: Accessibility
+
+    /// Roles VoiceOver treats as one element with role, name and state; its icons and labels aren't read separately (an
+    /// icon would read as its symbol name). Plain container views stay out so their controls are reached one by one.
+    static let controlRoles: Set<NSAccessibility.Role> = [.button, .checkBox, .radioButton, .popUpButton, .menuButton,
+                                                           .disclosureTriangle, .row, .cell, .slider, .incrementor, .link, .menuItem]
+    /// Container roles: an element only when named (a toolbar).
+    private static let containerRoles: Set<NSAccessibility.Role> = [.group, .toolbar, .list, .radioGroup, .sheet, .menu]
+
+    /// Set by `setAccessibilityElement`; overrides the role.
+    private var elementChoice: Bool?
+
+    override func setAccessibilityElement(_ isElement: Bool) {
+        elementChoice = isElement
+        super.setAccessibilityElement(isElement)
+    }
+
+    /// A control role, or no role but handles clicks.
+    var isAccessibilityControl: Bool {
+        guard let role = super.accessibilityRole(), role != .unknown else { return onClick != nil }
+        return Self.controlRoles.contains(role)
+    }
+
+    override func isAccessibilityElement() -> Bool {
+        if let elementChoice { return elementChoice }
+        if isAccessibilityControl { return true }
+        guard let role = super.accessibilityRole(), Self.containerRoles.contains(role) else { return false }
+        return !(super.accessibilityLabel() ?? "").isEmpty
+    }
+
+    /// A clickable view with no role reads as a button.
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        let own = super.accessibilityRole()
+        guard own == nil || own == .unknown, onClick != nil else { return own }
+        return .button
+    }
+
+    /// The given label, else the tooltip without its shortcut, else the shown text.
+    override func accessibilityLabel() -> String? {
+        if let own = super.accessibilityLabel(), !own.isEmpty { return own }
+        guard isAccessibilityControl else { return super.accessibilityLabel() }
+        if let tip = toolTip, !tip.isEmpty { return IconButton.withoutShortcut(tip) }
+        let words = Self.shownWords(in: self)
+        return words.isEmpty ? nil : words.joined(separator: ", ")
+    }
+
+    /// Text from the control's own labels, leading to trailing, excluding nested controls.
+    private static func shownWords(in view: NSView) -> [String] {
+        view.subviews.filter { !$0.isHidden }.flatMap { child -> [String] in
+            if child is InteractiveView { return [] }
+            if let field = child as? NSTextField, !field.isEditable {
+                let text = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                return text.isEmpty ? [] : [text]
+            }
+            return shownWords(in: child)
+        }
+    }
+
+    /// A control's icons and labels: read via the control, never alone.
+    static func isDecoration(_ element: Any) -> Bool {
+        // AppKit hands VoiceOver the cell instead of the control.
+        if let cell = element as? NSCell { return cell.controlView.map(isDecoration) ?? (cell is NSImageCell) }
+        if element is NSImageView { return true }
+        if let field = element as? NSTextField, !field.isEditable { return true }
+        return false
+    }
+
+    /// A control or drawn text line that speaks for its icons and labels. Groups keep their children.
+    private var isDrawnControlElement: Bool {
+        guard isAccessibilityElement() else { return false }
+        return !(super.accessibilityRole().map(Self.containerRoles.contains) ?? false)
+    }
+
+    override func accessibilityChildren() -> [Any]? {
+        let children = super.accessibilityChildren()
+        guard isDrawnControlElement else { return children }
+        return children?.filter { !Self.isDecoration($0) }
+    }
+
+    /// VoiceOver under the pointer hits the control, not its icon or text.
+    nonisolated override func accessibilityHitTest(_ point: NSPoint) -> Any? {
+        nonisolated(unsafe) var found: Any?
+        MainActor.assumeIsolated {
+            let hit = super.accessibilityHitTest(point)
+            found = isDrawnControlElement && hit.map(Self.isDecoration) == true ? self : hit
+        }
+        return found
+    }
+
+    // MARK: Keyboard
+
+    /// True while this control has keyboard focus.
+    private(set) var hasKeyboardFocus = false
+    /// Told when keyboard focus arrives or leaves, for controls that otherwise show only on hover.
+    var keyboardFocusChanged: ((Bool) -> Void)?
+
+    /// With Full Keyboard Access on, Tab reaches these controls as it does AppKit's own: a focus ring shows where
+    /// you are, and Space or Return presses. A click never moves focus here, so the mouse works as it always has.
+    override var acceptsFirstResponder: Bool {
+        guard Self.keyboardAccess, isEnabled, onClick != nil else { return false }
+        if let type = NSApp.currentEvent?.type, [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(type) { return false }
+        return true
+    }
+
+    override var canBecomeKeyView: Bool { acceptsFirstResponder && !isHiddenOrHasHiddenAncestor }
+
+    override func becomeFirstResponder() -> Bool {
+        guard super.becomeFirstResponder() else { return false }
+        setKeyboardFocus(true)
+        scrollToVisible(bounds)
+        return true
+    }
+
+    override func resignFirstResponder() -> Bool {
+        guard super.resignFirstResponder() else { return false }
+        setKeyboardFocus(false)
+        return true
+    }
+
+    static var keyboardAccess: Bool {
+        #if DEBUG
+        if debugKeyboardAccess { return true }
+        #endif
+        return NSApp.isFullKeyboardAccessEnabled
+    }
+    #if DEBUG
+    /// Debug builds: Tab reaches drawn controls without turning on Full Keyboard Access, for testing.
+    static var debugKeyboardAccess = false
+    #endif
+
+    private func setKeyboardFocus(_ focused: Bool) {
+        guard hasKeyboardFocus != focused else { return }
+        hasKeyboardFocus = focused
+        keyboardFocusChanged?(focused)
+        updateFocusRing()
+    }
+
+    override func keyDown(with event: NSEvent) {
+        let plain = event.modifierFlags.intersection([.command, .option, .control]).isEmpty
+        // Space, Return or Enter press the focused control.
+        if hasKeyboardFocus, plain, [49, 36, 76].contains(event.keyCode), accessibilityPerformPress() { return }
+        // Control-Return opens the right-click menu, as it does across the Mac with Full Keyboard Access.
+        if hasKeyboardFocus, event.modifierFlags.intersection([.command, .option, .control]) == .control,
+           [36, 76].contains(event.keyCode), showContextMenu() { return }
+        super.keyDown(with: event)
+    }
+
+    /// Keyboard focus, drawn as the design has it rather than the system's blue: a ring in the window's accent just
+    /// outside the control, following its rounded shape. Only the keyboard brings it; a click never does.
+    private var focusRing: CAShapeLayer?
+    /// A field's ring: brighter, with a soft glow of the accent around it (the address).
+    var focusRingGlows = false
+
+    override var focusRingType: NSFocusRingType {
+        get { .none }
+        set {}
+    }
+
+    private func updateFocusRing() {
+        guard hasKeyboardFocus, let layer else {
+            focusRing?.removeFromSuperlayer()
+            focusRing = nil
+            return
+        }
+        layer.masksToBounds = false
+        let ring = focusRing ?? CAShapeLayer()
+        let width = Tokens.Metric.focusRing, out = Tokens.Metric.focusGap + width / 2
+        let rect = bounds.insetBy(dx: -out, dy: -out)
+        let radius = min(layer.cornerRadius + out, rect.height / 2, rect.width / 2)
+        Tokens.Motion.withoutAnimation {
+            ring.path = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
+            ring.fillColor = nil
+            ring.lineWidth = width
+            let accent = Brand.Theme.for(self).accent
+            ring.strokeColor = cgColor(accent.withAlphaComponent(focusRingGlows ? 0.9 : Tokens.Color.focusAlpha))
+            ring.shadowPath = focusRingGlows ? ring.path?.copy(strokingWithWidth: width, lineCap: .round, lineJoin: .round, miterLimit: 0) : nil
+            ring.shadowColor = cgColor(accent)
+            ring.shadowRadius = Tokens.Material.focusGlow
+            ring.shadowOffset = .zero
+            ring.shadowOpacity = focusRingGlows ? 0.5 : 0
+            ring.zPosition = 10
+            if ring.superlayer == nil { layer.addSublayer(ring) }
+        }
+        focusRing = ring
+    }
+
+    override func layout() {
+        super.layout()
+        // AppKit can turn clipping back on for a backing layer; the shadow and the ring need it off.
+        if layer?.masksToBounds == true { layer?.masksToBounds = false }
+        if hasKeyboardFocus { updateFocusRing() }
+    }
+
+    override func otherMouseUp(with event: NSEvent) {
+        if event.buttonNumber == 2, bounds.contains(convert(event.locationInWindow, from: nil)) { onMiddleClick?() }
+    }
+    var onMiddleClick: (() -> Void)?
+
+    /// A control's menu always comes from `onRightClick`, so a right-click, Control-Return and VoiceOver's Show Menu
+    /// all find the same one. Final, so no control can give a menu that only the mouse reaches.
+    override final func menu(for event: NSEvent) -> NSMenu? {
+        onRightClick?(event)
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        stateDidChange(animated: false)
+        updateFocusRing()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        stateDidChange(animated: false)
+    }
+
+    /// Subclasses redraw their state here.
+    func stateDidChange(animated: Bool) {}
+}
+
+/// A round swatch of a color, as the space editor's presets (`LookSwatch`) and a folder's colors (`ColorSwatch`) show
+/// one: ringed when it's the one in use, swelling under the pointer to meet its edge, with a firmer edge than a panel's
+/// so black still reads on a dark panel and white on a light one.
+class RoundSwatch: InteractiveView {
+    /// The color's disc, painted by `paint`.
+    let fill = CAGradientLayer()
+    private let ring = CALayer()
+    /// Off in a menu (a folder's colors), where the menu keeps the keyboard and the first swatch would wear the focus
+    /// ring for as long as the menu is open.
+    var takesKeyboardFocus = true
+
+    override var acceptsFirstResponder: Bool { takesKeyboardFocus && super.acceptsFirstResponder }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        layer?.addSublayer(ring)
+        layer?.addSublayer(fill)
+        fill.masksToBounds = true
+        setAccessibilityRole(.radioButton)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        stateDidChange(animated: false)
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        stateDidChange(animated: false)
+    }
+
+    override func stateDidChange(animated: Bool) {
+        Tokens.Motion.withoutAnimation {
+            effectiveAppearance.performAsCurrentDrawingAppearance {
+                ring.frame = bounds
+                ring.cornerRadius = bounds.width / 2
+                ring.borderWidth = 2
+                ring.borderColor = (isSelected ? Tokens.Color.textPrimary.withAlphaComponent(0.85) : .clear).cgColor
+                // Chosen, the swatch sits inside a fine ring; under the pointer it swells to meet the edge.
+                let inset: CGFloat = isSelected ? 3.5 : (isHovered ? 0 : 2)
+                fill.frame = bounds.insetBy(dx: inset, dy: inset)
+                fill.cornerRadius = fill.frame.width / 2
+                fill.borderWidth = Tokens.Metric.hairline
+                fill.borderColor = Tokens.Color.textTertiary.withAlphaComponent(0.3).cgColor
+                paint()
+            }
+        }
+        setAccessibilityValue(NSNumber(value: isSelected ? 1 : 0))
+    }
+
+    /// Paints the disc, in the swatch's own appearance, once `fill` is placed.
+    func paint() {}
+}
+
+/// A round swatch of one plain color.
+class ColorSwatch: RoundSwatch {
+    var color: NSColor { didSet { stateDidChange(animated: false) } }
+
+    init(color: NSColor, name: String) {
+        self.color = color
+        super.init(frame: .zero)
+        toolTip = name
+        setAccessibilityLabel(name)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func paint() {
+        let c = color.cgColor
+        fill.colors = [c, c]
+    }
+}
+
+/// A square icon button: back, forward, reload, close, and friends. `Metric.iconButton` with a `Symbol.glyph` by
+/// default; inside a row or a field, `.compact` (`Metric.compactIconButton`, `Symbol.compactGlyph`).
+final class IconButton: InteractiveView {
+    private let imageView = NSImageView()
+    var symbol: String { didSet { imageView.image = Tokens.Symbol.image(symbol, size: symbolSize); needsLayout = true } }
+    /// A full-color image instead of a symbol (extension icons).
+    var image: NSImage? {
+        didSet {
+            imageView.image = image ?? Tokens.Symbol.image(symbol, size: symbolSize)
+            imageView.imageScaling = image == nil ? .scaleNone : .scaleProportionallyDown
+        }
+    }
+    /// A glyph drawn in code in place of the symbol: a template image, centered and tinted exactly like one.
+    var glyph: NSImage? {
+        didSet {
+            imageView.image = glyph ?? Tokens.Symbol.image(symbol, size: symbolSize)
+            imageView.imageScaling = .scaleNone
+            needsLayout = true
+        }
+    }
+    /// How big a full-color image is drawn; a site's icon by default.
+    var imageSide = Tokens.Metric.favicon { didSet { needsLayout = true } }
+    var tint: NSColor = Tokens.Color.icon { didSet { stateDidChange(animated: false) } }
+    var radius: CGFloat = Tokens.Radius.control { didSet { layer?.cornerRadius = radius } }
+    var showsFillAtRest = false { didSet { stateDidChange(animated: false) } }
+    /// The symbol's size; a button that lives on through a change of the sidebar's size takes the new one.
+    var symbolSize: CGFloat {
+        didSet {
+            guard oldValue != symbolSize, image == nil, glyph == nil else { return }
+            imageView.image = Tokens.Symbol.image(symbol, size: symbolSize)
+            needsLayout = true
+        }
+    }
+
+    /// The two sizes an icon button comes in.
+    enum Size {
+        /// The toolbar, the bottom bar, a pane's header, the find bar, a panel's close: big and easy to press.
+        case regular
+        /// Inside a row or a field: a tab's close and mute, the address's Reader and extensions.
+        case compact
+        var side: CGFloat { self == .regular ? Tokens.Metric.iconButton : Tokens.Metric.compactIconButton }
+        var glyph: CGFloat { self == .regular ? Tokens.Symbol.glyph : Tokens.Symbol.compactGlyph }
+    }
+
+    convenience init(symbol: String, size: Size = .regular, toolTip: String? = nil) {
+        self.init(symbol: symbol, size: size.side, symbolSize: size.glyph, toolTip: toolTip)
+    }
+
+    init(symbol: String, size: CGFloat, symbolSize: CGFloat, toolTip: String? = nil) {
+        self.symbol = symbol
+        self.symbolSize = symbolSize
+        super.init(frame: NSRect(x: 0, y: 0, width: size, height: size))
+        pressScales = true
+        layer?.cornerRadius = radius
+        layer?.cornerCurve = .continuous
+        imageView.image = Tokens.Symbol.image(symbol, size: symbolSize)
+        imageView.imageScaling = .scaleNone
+        // Read the button's label, not the symbol name ("split view horizontally left").
+        imageView.setAccessibilityElement(false)
+        addSubview(imageView)
+        self.toolTip = toolTip
+        setAccessibilityRole(.button)
+    }
+
+    /// The tooltip is the button's name, so VoiceOver reads whatever it says now (Reload or Stop, Mute or Unmute).
+    /// The shortcut the tooltip ends with stays out of it: "Back", not "Back (⌘[)".
+    override var toolTip: String? {
+        didSet { setAccessibilityLabel(toolTip.map(Self.withoutShortcut)) }
+    }
+
+    /// "Back (⌘[)" → "Back". Full-width parentheses too, as a translation may set them ("返回（⌘[）").
+    static func withoutShortcut(_ tip: String) -> String {
+        tip.replacingOccurrences(of: #"\s*[(（][⌃⌥⇧⌘][^()（）]*[)）]\s*$"#, with: "", options: .regularExpression)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var intrinsicContentSize: NSSize { frame.size }
+
+    override func layout() {
+        super.layout()
+        if image != nil {
+            let side = imageSide
+            imageView.frame = NSRect(x: (bounds.width - side) / 2, y: (bounds.height - side) / 2, width: side, height: side)
+        } else if glyph == nil {
+            // The symbol's ink, not its image, in the middle.
+            let ink = Tokens.Symbol.inkOffset(symbol, size: symbolSize)
+            imageView.frame = bounds.offsetBy(dx: -ink.width, dy: isFlipped ? ink.height : -ink.height)
+        } else {
+            // Over a video, the glyph's own ink goes in the middle of the circle (a play triangle leans right in
+            // its image).
+            let ink = isOverMedia ? glyphInk : .zero
+            imageView.frame = bounds.offsetBy(dx: -ink.width, dy: isFlipped ? ink.height : -ink.height)
+        }
+    }
+
+    /// Where the glyph's ink sits from its image's middle, for `isOverMedia`; set with the glyph.
+    var glyphInk: CGSize = .zero { didSet { needsLayout = true } }
+
+    /// Chosen, it's the soft card (`applyRowStyle`) rather than the hover fill: a choice among many, like an icon
+    /// in a grid.
+    var selectsAsCard = false { didSet { stateDidChange(animated: false) } }
+
+    /// The window's own toolbar and bottom bar: a step crisper glyph (`Color.chromeIcon`); the usual quiet hover
+    /// and press fills.
+    var isChrome = false { didSet { if isChrome { tint = Tokens.Color.chromeIcon } } }
+    /// On a page's own color (the bar above the page), not the frame: the neutral hover and press fills, which show
+    /// on any color, rather than the frame's white washes.
+    var isOnPage = false { didSet { if isOnPage != oldValue { stateDidChange(animated: false) } } }
+
+    /// Over a playing video (the mini player): a white glyph on a soft shadow, a round target, and white washes for
+    /// hover and press (`Color.mediaHover`, `mediaPressed`) that show over any picture. The glyph's shadow goes
+    /// while the wash is under it, so the wash isn't ringed by it. Selected, it's a switch that's on: its plate stays
+    /// (`Color.mediaOn`).
+    var isOverMedia = false {
+        didSet {
+            guard isOverMedia != oldValue else { return }
+            if isOverMedia {
+                tint = .white
+                radius = bounds.width / 2
+                layer?.shadowColor = .black
+                layer?.shadowRadius = 4
+                layer?.shadowOffset = .zero
+            }
+            stateDidChange(animated: false)
+        }
+    }
+
+    override func stateDidChange(animated: Bool) {
+        if isOverMedia {
+            let fill: NSColor? = !isEnabled ? nil
+                : isSelected ? (isPressed ? Tokens.Color.mediaOnPressed : isHovered ? Tokens.Color.mediaOnHover : Tokens.Color.mediaOn)
+                : isPressed ? Tokens.Color.mediaPressed : isHovered ? Tokens.Color.mediaHover : nil
+            layer?.set(backgroundColor: fill?.cgColor, animated: animated && !isHovered)
+            Tokens.Motion.withoutAnimation { layer?.shadowOpacity = fill == nil ? 0.6 : 0 }
+            imageView.contentTintColor = image == nil ? tint : nil
+            imageView.alphaValue = isEnabled ? 1 : Tokens.Opacity.disabled
+            return
+        }
+        if selectsAsCard {
+            applyRowStyle(animated: animated)
+            imageView.contentTintColor = image == nil ? (isSelected ? Tokens.Color.textPrimary : tint) : nil
+            imageView.alphaValue = isEnabled ? 1 : Tokens.Opacity.disabled
+            return
+        }
+        // On the window's frame, hover and press are washes of the space's own color, like the rows beside them.
+        let pressed = isChrome && !isOnPage ? Tokens.Chrome.pressed : Tokens.Color.pressedFill
+        let hover = isChrome && !isOnPage ? Tokens.Chrome.hover : Tokens.Color.hoverFill
+        let fill: NSColor? = !isEnabled ? nil : isPressed ? pressed : (isHovered || isSelected) ? hover : showsFillAtRest ? Tokens.Color.fieldFill : nil
+        layer?.set(backgroundColor: fill.map { cgColor($0) }, animated: animated && !isHovered)
+        imageView.contentTintColor = image == nil ? tint : nil
+        imageView.alphaValue = isEnabled ? 1 : Tokens.Opacity.disabled
+    }
+
+}
+
+/// A plain text label that never wraps and never accepts clicks.
+final class Label: NSTextField {
+    init(_ text: String = "", font: NSFont = Tokens.Font.body(), color: NSColor = Tokens.Color.textPrimary) {
+        super.init(frame: .zero)
+        stringValue = text
+        self.font = font
+        textColor = color
+        isEditable = false
+        isSelectable = false
+        isBordered = false
+        drawsBackground = false
+        lineBreakMode = .byTruncatingTail
+        maximumNumberOfLines = 1
+        cell?.truncatesLastVisibleLine = true
+        usesSingleLineMode = true
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    /// Long text fades out at its end instead of "…", with the same cut whether or not a hover button covers it, so it
+    /// doesn't shift on hover. The owner calls `fadeTail` after placing it.
+    var fadesTail = false {
+        didSet { lineBreakMode = fadesTail ? .byClipping : .byTruncatingTail }
+    }
+
+    /// Fade length.
+    static let tailFade = Tokens.Space.x4
+
+    /// Fades out before `end` (local coordinates; where a button covers it), or at its own end when it doesn't fit. No
+    /// fade when it fits uncovered.
+    func fadeTail(endingAt end: CGFloat? = nil) {
+        #if DEBUG
+        fadesAsked += 1
+        #endif
+        let room = bounds.width - Label.inset * 2
+        let stop = end ?? (inkWidth > room + 0.5 ? bounds.width - Label.inset : nil)
+        // Called on every row layout: skip when size and stop are unchanged.
+        let wanted = Fade(size: bounds.size, stop: stop)
+        if wanted == lastFade, (stop == nil || bounds.width <= 0) == (layer?.mask == nil) { return }
+        lastFade = wanted
+        guard let stop, bounds.width > 0 else {
+            if layer?.mask != nil { layer?.mask = nil }
+            return
+        }
+        wantsLayer = true
+        guard let layer else { return }
+        let fade = (layer.mask as? CAGradientLayer) ?? CAGradientLayer()
+        let start = max(0, stop - Self.tailFade)
+        Tokens.Motion.withoutAnimation {
+            fade.frame = layer.bounds
+            fade.startPoint = CGPoint(x: 0, y: 0.5)
+            fade.endPoint = CGPoint(x: 1, y: 0.5)
+            fade.colors = [NSColor.black.cgColor, NSColor.black.cgColor, NSColor.clear.cgColor, NSColor.clear.cgColor]
+            let width = bounds.width
+            fade.locations = [0, NSNumber(value: Double(start / width)), NSNumber(value: Double(max(start, stop) / width)), 1]
+        }
+        if layer.mask !== fade { layer.mask = fade }
+    }
+
+    /// Last drawn fade: size and stop.
+    private struct Fade: Equatable {
+        var size: NSSize
+        var stop: CGFloat?
+    }
+    private var lastFade: Fade?
+
+    /// New backing scale: `centeredY` was for the old pixels, so the parent relayouts.
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        superview?.needsLayout = true
+    }
+
+    /// Exact width of the text, plus the cell's own padding.
+    var textWidth: CGFloat { inkWidth + Tokens.Space.x2 }
+
+    /// Text width without `textWidth`'s padding, for pill layout. Styled text is measured as drawn, tracking included.
+    /// Cached per text, font and tracking since sidebar rows ask on every layout.
+    var inkWidth: CGFloat {
+        let font = self.font ?? Tokens.Font.body()
+        let text = stringValue
+        // Invalidated when text or font is set through the label; also checked here for changes made via the cell.
+        if let measured = measuredInk, measured.text == text, measured.fontName == font.fontName, measured.pointSize == font.pointSize {
+            return measured.width
+        }
+        let styled = attributedStringValue
+        let kern = styled.length > 0 ? styled.attribute(.kern, at: 0, effectiveRange: nil) as? NSNumber : nil
+        let width = kern != nil ? ceil(styled.size().width) : ceil((text as NSString).size(withAttributes: [.font: font]).width)
+        measuredInk = MeasuredInk(text: text, fontName: font.fontName, pointSize: font.pointSize, width: width)
+        return width
+    }
+
+    /// Cached `inkWidth` and its inputs. Tracking isn't stored: it only comes with styled text set through the label,
+    /// which invalidates the cache.
+    private struct MeasuredInk: Equatable {
+        var text: String
+        var fontName: String
+        var pointSize: CGFloat
+        var width: CGFloat
+    }
+    private var measuredInk: MeasuredInk? { didSet { if measuredInk == nil { lastFade = nil } } }
+
+    override var stringValue: String { didSet { measuredInk = nil; knownLineHeight = nil } }
+    override var attributedStringValue: NSAttributedString { didSet { measuredInk = nil; knownLineHeight = nil } }
+    override var font: NSFont? { didSet { measuredInk = nil; knownLineHeight = nil } }
+
+    #if DEBUG
+    /// For tests.
+    var hasMeasuredInk: Bool { measuredInk != nil }
+    /// For tests.
+    var fadesAsked = 0
+    #endif
+
+    /// The label's built-in inset on each side, so text can sit exactly where it's placed.
+    static let inset: CGFloat = 2
+
+    /// Height of one line in this label's font: measured once, again only once AppKit says its size may have changed
+    /// (its text, font or look), since a row asks at every layout.
+    var lineHeight: CGFloat {
+        if let knownLineHeight { return knownLineHeight }
+        let height = ceil(intrinsicContentSize.height)
+        knownLineHeight = height
+        return height
+    }
+    private var knownLineHeight: CGFloat?
+
+    override func invalidateIntrinsicContentSize() {
+        knownLineHeight = nil
+        super.invalidateIntrinsicContentSize()
+    }
+
+    private struct CapsKey: Hashable {
+        var fontName: String
+        var pointSize: CGFloat
+        var lineHeight: CGFloat
+    }
+    private static var capsOffsets: [CapsKey: CGFloat] = [:]
+
+    /// How far below the line's middle the caps' middle sits, measured once per font by drawing capitals (cell insets
+    /// and font metrics both affect it).
+    static func capsBelowMiddle(of font: NSFont, lineHeight: CGFloat) -> CGFloat {
+        let key = CapsKey(fontName: font.fontName, pointSize: font.pointSize, lineHeight: lineHeight)
+        if let known = capsOffsets[key] { return known }
+        let probe = NSTextField(labelWithString: "HOEX")
+        probe.font = font
+        probe.frame = NSRect(x: 0, y: 0, width: ceil(probe.intrinsicContentSize.width) + 4, height: lineHeight)
+        let scale: CGFloat = 4
+        var offset: CGFloat = 0
+        if let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(probe.frame.width * scale), pixelsHigh: Int(lineHeight * scale),
+                                      bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                      bytesPerRow: 0, bitsPerPixel: 0) {
+            rep.size = probe.frame.size
+            probe.cacheDisplay(in: probe.bounds, to: rep)
+            var top = -1, bottom = -1
+            for y in 0..<rep.pixelsHigh {
+                var inked = false
+                for x in 0..<rep.pixelsWide where (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.5 { inked = true; break }
+                if inked { if top < 0 { top = y }; bottom = y }
+            }
+            if top >= 0 { offset = (CGFloat(top) + CGFloat(bottom + 1)) / 2 / scale - lineHeight / 2 }
+        }
+        capsOffsets[key] = offset
+        return offset
+    }
+}
+
+extension NSTextField {
+    /// Y that centers the caps in `height` on pixel boundaries. Centering the line box leaves caps low (the system font
+    /// draws caps below the line's middle, more at larger sizes). Fields use the same placement as labels so text
+    /// doesn't jump when one replaces the other.
+    func centeredY(in height: CGFloat) -> CGFloat {
+        // The screen's pixels to a point of the field's, at whatever interface size it's drawn.
+        let scale = pixelScale
+        let lineHeight = ceil(intrinsicContentSize.height)
+        // Flipped views run y down, so the text moves up by the offset.
+        let below = Label.capsBelowMiddle(of: font ?? Tokens.Font.body(), lineHeight: lineHeight)
+        let y = (height - lineHeight) / 2 + ((superview?.isFlipped ?? true) ? -below : below)
+        return (y * scale).rounded() / scale
+    }
+}
+
+/// A view that paints a single flat color from a dynamic NSColor, following appearance changes.
+class ColorView: NSView {
+    var color: NSColor? { didSet { refresh(animated: false) } }
+    /// The edge's color, redrawn for light and dark like the fill (its width is the layer's own).
+    var edgeColor: NSColor? { didSet { refresh(animated: false) } }
+
+    init(color: NSColor? = nil) {
+        self.color = color
+        super.init(frame: .zero)
+        wantsLayer = true
+        refresh(animated: false)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+
+    func setColor(_ color: NSColor?, animated: Bool, duration: TimeInterval = Tokens.Motion.standard) {
+        self.color = color
+        if animated { refresh(animated: true, duration: duration) }
+    }
+
+    private func refresh(animated: Bool, duration: TimeInterval = Tokens.Motion.quick) {
+        layer?.set(backgroundColor: color.map { cgColor($0) }, animated: animated, duration: duration)
+        if let edgeColor { Tokens.Motion.withoutAnimation { layer?.borderColor = cgColor(edgeColor) } }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refresh(animated: false)
+    }
+}
+
+/// Our scroll bar: a slim rounded thumb, no track, visible only while scrolling.
+final class SlimScroller: NSScroller {
+    override class var isCompatibleWithOverlayScrollers: Bool { true }
+
+    override class func scrollerWidth(for controlSize: NSControl.ControlSize, scrollerStyle: NSScroller.Style) -> CGFloat {
+        Tokens.Space.x2 + Tokens.Space.x1
+    }
+
+    override func drawKnobSlot(in slotRect: NSRect, highlight flag: Bool) {}
+
+    override func drawKnob() {
+        let knob = rect(for: .knob)
+        let width: CGFloat = isHovered ? 6 : 4
+        let rect = NSRect(x: knob.maxX - width - 2, y: knob.minY + 2, width: width, height: max(knob.height - 4, width))
+        Tokens.Color.textTertiary.setFill()
+        NSBezierPath(roundedRect: rect, xRadius: width / 2, yRadius: width / 2).fill()
+    }
+
+    private var isHovered = false
+    private var trackingArea: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let trackingArea { removeTrackingArea(trackingArea) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        trackingArea = area
+    }
+
+    override func mouseEntered(with event: NSEvent) { super.mouseEntered(with: event); isHovered = true; needsDisplay = true }
+    override func mouseExited(with event: NSEvent) { super.mouseExited(with: event); isHovered = false; needsDisplay = true }
+}
+
+/// A scroll view whose scrollers lie over what it shows and never take room from it. A Mac with a mouse plugged in
+/// prefers scrollers that do, and gives every scroll view that style again whatever it was set to: then what the
+/// view shows gets narrower whenever a scroller appears, and a layout can't know its width from its frame.
+final class OverlayScrollView: NSScrollView {
+    override var scrollerStyle: NSScroller.Style {
+        get { super.scrollerStyle }
+        set { super.scrollerStyle = .overlay }
+    }
+}
+
+extension NSScrollView {
+    /// Swaps in our slim scroller.
+    func useSlimScroller() {
+        scrollerStyle = .overlay
+        verticalScroller = SlimScroller()
+        hasVerticalScroller = true
+        autohidesScrollers = true
+    }
+}
+
+/// The primary action on a screen: the dark filled pill (`ButtonLook.primary`), one per screen. Kept for the forms
+/// that still build on it; new code uses `PillButton(style: .prominent)`, which looks the same.
+final class PrimaryButton: InteractiveView {
+    private let label: Label
+    /// Kept for callers from when the primary took its window's accent; the primary is dark whatever the theme.
+    var fixedTheme: Brand.Theme? { didSet { stateDidChange(animated: false) } }
+    /// For actions that can't be undone (Clear History, Delete): red, whatever the space.
+    var isDestructive = false { didSet { stateDidChange(animated: false) } }
+    /// Set both to draw the button in other colors, like a light button on the brand's blue.
+    var customFill: NSColor? { didSet { stateDidChange(animated: false) } }
+    var customInk: NSColor? { didSet { stateDidChange(animated: false) } }
+    /// Moves the title off center, to leave room for something beside it (a keycap).
+    var labelOffset: CGFloat = 0 { didSet { needsLayout = true } }
+
+    init(title: String) {
+        written = title
+        label = Label(title, font: Tokens.Font.control(), color: Tokens.Color.onPrimary)
+        super.init(frame: .zero)
+        pressScales = true
+        layer?.cornerCurve = .continuous
+        addSubview(label)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(title)
+        stateDidChange(animated: false)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    private var written = ""
+    var title: String {
+        get { written }
+        set { written = newValue; label.stringValue = newValue; setAccessibilityLabel(newValue); needsLayout = true }
+    }
+
+    var fittingWidth: CGFloat { label.textWidth + Tokens.Space.x8 }
+
+    override var intrinsicContentSize: NSSize { NSSize(width: ceil(max(fittingWidth, 72)), height: Tokens.Page.controlHeight) }
+
+    override func layout() {
+        super.layout()
+        layer?.cornerRadius = bounds.height / 2
+        let h = label.lineHeight
+        label.frame = NSRect(x: Tokens.Space.x4 + labelOffset, y: label.centeredY(in: bounds.height), width: bounds.width - Tokens.Space.x8, height: h)
+        label.alignment = .center
+    }
+
+    override func stateDidChange(animated: Bool) {
+        // The space's own accent unless told otherwise, as `PillButton(.prominent)`.
+        let theme = Brand.Theme.for(self)
+        let tint = customFill ?? (isDestructive ? Tokens.Color.destructive : theme.accent)
+        label.textColor = applyButtonLook(.primary, tint: tint, ink: customInk ?? (isDestructive ? .white : customFill.map(Brand.ink(on:)) ?? theme.onAccent))
+    }
+}
+
+/// A text button: quiet text that fills under the pointer ("Clear", "Skip"), or with `form` the secondary look
+/// (`ButtonLook.secondary`). Kept for the forms that still build on it; new code uses `PillButton`.
+final class TextButton: InteractiveView {
+    let label: Label
+    /// The secondary look (white, a hairline, a faint shadow) rather than text alone.
+    var showsFillAtRest = false { didSet { needsLayout = true; stateDidChange(animated: false) } }
+    /// Overrides the label color (destructive actions).
+    var textColor: NSColor? { didSet { stateDidChange(animated: false) } }
+    /// Moves the title off center, to leave room for something beside it (a keycap).
+    var labelOffset: CGFloat = 0 { didSet { needsLayout = true } }
+
+    init(title: String, font: NSFont = Tokens.Font.small(.medium)) {
+        written = title
+        label = Label(title, font: font, color: Tokens.Color.textSecondary)
+        super.init(frame: .zero)
+        pressScales = true
+        layer?.cornerRadius = Tokens.Radius.control
+        layer?.cornerCurve = .continuous
+        addSubview(label)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(title)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    private var written = ""
+    var title: String {
+        get { written }
+        set {
+            written = newValue
+            label.stringValue = newValue
+            setAccessibilityLabel(newValue)
+            invalidateIntrinsicContentSize(); needsLayout = true; superview?.needsLayout = true
+        }
+    }
+
+    /// Says what just happened in place of the title for a moment ("Cleared"), then goes back.
+    func flash(_ text: String, for seconds: TimeInterval = 1.6) {
+        let original = title
+        title = text
+        isEnabled = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            self?.title = original
+            self?.isEnabled = true
+        }
+    }
+
+    /// The button used in forms and windows: the secondary look.
+    static func form(_ title: String) -> TextButton {
+        let button = TextButton(title: title, font: Tokens.Font.control())
+        button.showsFillAtRest = true
+        return button
+    }
+
+    /// `textWidth` already carries the label's own inset; the label is centered, so the padding is even.
+    var fittingWidth: CGFloat { label.textWidth + (showsFillAtRest ? Tokens.Space.x6 : Tokens.Space.x3) }
+
+    /// Distance from the button edge to its text at fitting width, so text-only buttons align with content above and
+    /// below.
+    var textInset: CGFloat { (fittingWidth - label.inkWidth) / 2 }
+
+    /// So stacks and form rows can size it like any control.
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: ceil(fittingWidth), height: showsFillAtRest ? Tokens.Page.controlHeight : Tokens.Space.x7Height)
+    }
+
+    override func layout() {
+        super.layout()
+        if showsFillAtRest {
+            layer?.cornerRadius = bounds.height / 2
+            updateButtonShadowPath()
+        }
+        let h = label.lineHeight
+        label.alignment = .center
+        label.frame = NSRect(x: labelOffset, y: label.centeredY(in: bounds.height), width: bounds.width, height: h)
+    }
+
+    override func stateDidChange(animated: Bool) {
+        let ink = applyButtonLook(showsFillAtRest ? .secondary : .quiet)
+        // Text-only buttons use the disabled ink rather than fading.
+        if !showsFillAtRest { alphaValue = 1 }
+        // Custom-colored text (Back and Skip on the welcome's blue) fades its own color; the neutral gray goes muddy
+        // there.
+        label.textColor = isEnabled || showsFillAtRest ? textColor ?? ink : textColor.map(Self.disabledInk) ?? Tokens.Color.textDisabled
+        label.alphaValue = 1
+    }
+
+    /// Share of a custom color kept when disabled: fainter, still 3:1 on its intended background.
+    nonisolated static let disabledFade: CGFloat = 0.8
+
+    /// `color` faded for a disabled button, in the current appearance.
+    nonisolated static func disabledInk(_ color: NSColor) -> NSColor {
+        NSColor(name: nil) { appearance in
+            var faded = color
+            appearance.performAsCurrentDrawingAppearance {
+                let resolved = color.usingColorSpace(.sRGB) ?? color
+                faded = resolved.withAlphaComponent(resolved.alphaComponent * disabledFade)
+            }
+            return faded
+        }
+    }
+
+}
+
+/// A text field on a soft fill, ringed in the accent while typing: the one look for fields in panels and windows.
+final class FilledField: NSView {
+    let field: NSTextField
+    var stringValue: String {
+        get { field.stringValue }
+        set { field.stringValue = newValue }
+    }
+    /// The focus ring's color; nil takes its window's accent.
+    var tint: NSColor? { didSet { updateColors() } }
+
+    /// A symbol before the text (the magnifying glass on a search field), or nil.
+    private let symbolView: NSImageView?
+
+    /// A search field, as every page and panel has it: the magnifying glass, then the text.
+    static func search(_ placeholder: String) -> FilledField {
+        let field = FilledField(placeholder: placeholder, symbol: "magnifyingglass")
+        field.field.setAccessibilityLabel(placeholder)
+        return field
+    }
+
+    init(placeholder: String, secure: Bool = false, font: NSFont = Tokens.Font.body(), symbol: String? = nil) {
+        symbolView = symbol.map { name in
+            let view = NSImageView(image: Tokens.Symbol.image(name, size: Tokens.Symbol.inline))
+            view.contentTintColor = Tokens.Color.textTertiary
+            view.imageScaling = .scaleNone
+            return view
+        }
+        if secure {
+            let secureField = NSSecureTextField()
+            secureField.font = font
+            secureField.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [.font: font, .foregroundColor: Tokens.Color.textTertiary])
+            field = secureField
+        } else {
+            field = PlainTextField(font: font, placeholder: placeholder)
+        }
+        super.init(frame: .zero)
+        field.isBordered = false
+        field.isBezeled = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.textColor = Tokens.Color.textPrimary
+        field.cell?.isScrollable = true
+        field.cell?.wraps = false
+        wantsLayer = true
+        layer?.cornerRadius = Tokens.Radius.field
+        layer?.cornerCurve = .continuous
+        layer?.borderWidth = 1.5
+        addSubview(field)
+        symbolView.map { addSubview($0) }
+        NotificationCenter.default.addObserver(self, selector: #selector(editingChanged), name: NSControl.textDidBeginEditingNotification, object: field)
+        NotificationCenter.default.addObserver(self, selector: #selector(editingChanged), name: NSControl.textDidEndEditingNotification, object: field)
+        updateColors()
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    private var isEditing: Bool { field.currentEditor() != nil }
+
+    @objc private func editingChanged() { updateColors() }
+
+    /// Shows the focus ring as soon as the field takes focus, not on first keystroke; watches the first responder since
+    /// the delegate isn't told.
+    private var responderWatch: NSKeyValueObservation?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        responderWatch = window?.observe(\.firstResponder, options: [.new]) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.updateColors() }
+        }
+        updateColors()
+    }
+
+    /// The page look: white with a hairline edge and a faint shadow, like the secondary button beside it, where a
+    /// panel's field is a soft fill. A page's header sets it for its search.
+    var isOutlined = false { didSet { updateColors(); needsLayout = true } }
+
+    /// Invalid content: the border turns the warning color, so a blocked form shows which field holds it up.
+    var isInvalid = false { didSet { guard isInvalid != oldValue else { return }; updateColors() } }
+
+    private func updateColors() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = (isOutlined ? Tokens.Color.controlFill : Tokens.Color.fieldFill).cgColor
+            let ring = (tint ?? Brand.Theme.for(self).accent).withAlphaComponent(Tokens.Color.focusAlpha)
+            layer?.borderColor = (isInvalid ? Tokens.Color.destructive
+                                             : isEditing ? ring : isOutlined ? Tokens.Color.controlEdge : .clear).cgColor
+            layer?.borderWidth = isInvalid || isEditing ? 1.5 : isOutlined ? Tokens.Metric.hairline : 1.5
+            layer?.shadowOpacity = isOutlined ? 1 : 0
+            layer?.shadowColor = Tokens.Color.controlShadow.cgColor
+            layer?.shadowRadius = Tokens.Shadow.controlRadius
+            layer?.shadowOffset = CGSize(width: 0, height: -Tokens.Shadow.controlDrop)
+        }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateColors()
+    }
+
+    override func mouseDown(with event: NSEvent) { window?.makeFirstResponder(field) }
+    /// Its padding is the field's: a press there types, never drags the window.
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    /// Capsule ends instead of the field's corners: a search or address field standing on its own in a panel.
+    var isPill = false { didSet { needsLayout = true } }
+
+    override func layout() {
+        super.layout()
+        layer?.cornerRadius = isPill ? bounds.height / 2 : Tokens.Radius.field
+        if isOutlined {
+            let r = layer?.cornerRadius ?? 0
+            layer?.shadowPath = CGPath(roundedRect: bounds, cornerWidth: r, cornerHeight: r, transform: nil)
+        }
+        let h = ceil(field.intrinsicContentSize.height)
+        var x = (isPill ? Tokens.Space.x3 : Tokens.Space.x2) + 2
+        if let symbolView {
+            let side = Tokens.Space.x4
+            symbolView.frame = NSRect(x: isPill ? Tokens.Space.x3 : Tokens.Space.x2, y: round((bounds.height - side) / 2), width: side, height: side)
+            x = symbolView.frame.maxX + Tokens.Space.x1
+        }
+        field.frame = NSRect(x: x, y: field.centeredY(in: bounds.height), width: bounds.width - x - Tokens.Space.x3, height: h)
+    }
+}
+
+/// A choice that's on or off, drawn as a pill with a check: used where several things can be picked at once.
+final class ChoicePill: InteractiveView {
+    private let label: Label
+    private let check = NSImageView()
+    var onChange: ((Bool) -> Void)?
+    var isOn = true { didSet { stateDidChange(animated: true) } }
+    /// Nil takes its window's accent.
+    var tint: NSColor? { didSet { stateDidChange(animated: false) } }
+
+    init(title: String) {
+        label = Label(title, font: Tokens.Font.body(), color: Tokens.Color.textPrimary)
+        super.init(frame: .zero)
+        layer?.cornerRadius = Tokens.Radius.field
+        layer?.cornerCurve = .continuous
+        [check, label].forEach { addSubview($0) }
+        onClick = { [weak self] _ in
+            guard let self else { return }
+            self.isOn.toggle()
+            self.onChange?(self.isOn)
+        }
+        setAccessibilityRole(.checkBox)
+        setAccessibilityLabel(title)
+        stateDidChange(animated: false)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// `textWidth` already carries the cell's padding, so only the check and the edges are added.
+    var fittingWidth: CGFloat { ceil(Tokens.Space.x2 + Tokens.Space.x3 + Tokens.Space.x1 + label.inkWidth + Tokens.Space.x3) }
+
+    override func accessibilityValue() -> Any? { isOn ? 1 : 0 }
+
+    override func layout() {
+        super.layout()
+        let side = Tokens.Space.x3
+        check.frame = NSRect(x: Tokens.Space.x2, y: (bounds.height - side) / 2, width: side, height: side)
+        let h = label.lineHeight
+        label.frame = NSRect(x: check.frame.maxX + Tokens.Space.x1 - Label.inset, y: label.centeredY(in: bounds.height), width: label.inkWidth + Label.inset * 2, height: h)
+    }
+
+    override func stateDidChange(animated: Bool) {
+        // A check and a word, nothing behind them until the pointer comes: the choice reads from the check alone.
+        let tint = tint ?? Brand.Theme.for(self).accent
+        let fill: NSColor? = isPressed ? Tokens.Color.pressedFill : isHovered ? Tokens.Color.hoverFill : nil
+        layer?.set(backgroundColor: fill.map { cgColor($0) }, animated: animated && !isHovered)
+        label.textColor = isOn ? Tokens.Color.textPrimary : Tokens.Color.textSecondary
+        check.image = Tokens.Symbol.image(isOn ? "checkmark" : "plus", size: Tokens.Symbol.inline)
+        check.contentTintColor = isOn ? tint : Tokens.Color.textTertiary
+    }
+}
+
+/// A slide switch, as on a good piece of hardware: a small round knob in a recessed track. Off, a porcelain knob on
+/// the left of a neutral track; on, the knob slides right and the track fills with the space's own accent, so on
+/// reads at a glance. It stretches a little while held, so a press reads at once; with Reduce Motion it moves at
+/// once and only the color fades.
+final class Toggle: InteractiveView {
+    private let knob = CALayer()
+    /// The track's recess: shade under its upper lip.
+    private let recess = CAGradientLayer()
+    var onChange: ((Bool) -> Void)?
+    var isOn = false { didSet { if oldValue != isOn { update(animated: window != nil) } } }
+
+    init(isOn: Bool = false) {
+        self.isOn = isOn
+        super.init(frame: NSRect(origin: .zero, size: Tokens.Metric.toggleSize))
+        layer?.cornerRadius = Tokens.Metric.toggleSize.height / 2
+        layer?.cornerCurve = .continuous
+        layer?.borderWidth = Tokens.Metric.hairline
+        layer?.masksToBounds = false
+        recess.cornerCurve = .continuous
+        layer?.addSublayer(recess)
+        knob.cornerRadius = Tokens.Metric.toggleKnob / 2
+        knob.cornerCurve = .continuous
+        knob.borderWidth = 0.5
+        knob.shadowOpacity = 1
+        layer?.addSublayer(knob)
+        onClick = { [weak self] _ in
+            guard let self, self.isEnabled else { return }
+            self.isOn.toggle()
+            self.onChange?(self.isOn)
+        }
+        setAccessibilityRole(.checkBox)
+        setAccessibilitySubrole(.switch)
+        update(animated: false)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var intrinsicContentSize: NSSize { Tokens.Metric.toggleSize }
+    override func accessibilityValue() -> Any? { isOn ? 1 : 0 }
+
+    private var inset: CGFloat { (bounds.height - Tokens.Metric.toggleKnob) / 2 }
+
+    private var knobFrame: CGRect {
+        let side = Tokens.Metric.toggleKnob
+        // Held, the knob stretches toward the middle, as if about to go.
+        let width = side + (isPressed ? 4 : 0)
+        return CGRect(x: isOn ? bounds.width - width - inset : inset, y: inset, width: width, height: side)
+    }
+
+    override func layout() {
+        super.layout()
+        layer?.cornerRadius = bounds.height / 2
+        Tokens.Motion.withoutAnimation {
+            recess.frame = bounds
+            recess.cornerRadius = bounds.height / 2
+            knob.frame = knobFrame
+        }
+    }
+
+    private func update(animated: Bool) {
+        if animated && !Tokens.Motion.reduceMotion {
+            // The knob travels its short way eased out, from wherever it is, like a slider meeting its stop.
+            let move = CABasicAnimation(keyPath: "position.x")
+            move.fromValue = knob.presentation()?.position.x ?? knob.position.x
+            move.toValue = knobFrame.midX
+            move.duration = Tokens.Motion.state
+            move.timingFunction = Tokens.Motion.easeOut
+            knob.add(move, forKey: "move")
+        }
+        Tokens.Motion.withoutAnimation { knob.frame = knobFrame }
+        paint(fading: animated)
+    }
+
+    override func stateDidChange(animated: Bool) {
+        // Pressing stretches the knob at once; letting go puts it back.
+        Tokens.Motion.withoutAnimation { knob.frame = knobFrame }
+        paint(fading: animated)
+    }
+
+    private func paint(fading: Bool) {
+        // Off, the recess: a matte track a step darker than what it's set in, deeper under the pointer (`Switch`).
+        // On, the track is the space's accent, a step deeper under the pointer and pressed.
+        typealias S = Tokens.Switch
+        let accent = Brand.Theme.for(self).accent
+        let track = isOn ? (isPressed ? accent.withSystemEffect(.pressed) : isHovered ? accent.withSystemEffect(.rollover) : accent)
+            : (isPressed ? S.trackPressed : isHovered ? S.trackHover : S.track)
+        layer?.set(backgroundColor: cgColor(track), animated: fading, duration: Tokens.Motion.state)
+        knob.set(backgroundColor: cgColor(isOn ? S.knobOn : S.knob), animated: fading, duration: Tokens.Motion.state)
+        Tokens.Motion.withoutAnimation {
+            layer?.borderColor = cgColor(isOn ? S.edgeOn : S.edge)
+            recess.colors = [cgColor(S.recess), cgColor(NSColor.clear)]
+            recess.startPoint = CGPoint(x: 0.5, y: isFlipped ? 0 : 1)
+            recess.endPoint = CGPoint(x: 0.5, y: isFlipped ? S.recessDepth : 1 - S.recessDepth)
+            knob.borderColor = cgColor(S.knobEdge)
+            knob.shadowColor = cgColor(S.knobShadow)
+            knob.shadowRadius = S.knobShadowRadius
+            knob.shadowOffset = CGSize(width: 0, height: isFlipped ? S.knobShadowDrop : -S.knobShadowDrop)
+        }
+        alphaValue = isEnabled ? 1 : Tokens.Opacity.disabled
+    }
+}
+
+/// Dropdown menus in a column (a settings group) share the widest one's width.
+final class DropdownWidthGroup {
+    private let members = NSHashTable<DropdownButton>.weakObjects()
+    private var updating = false
+
+    func add(_ button: DropdownButton) {
+        members.add(button)
+        button.widthGroup = self
+    }
+
+    var width: CGFloat { members.allObjects.filter { !$0.showsPictureOnly }.map(\.naturalWidth).max() ?? 0 }
+
+    /// A member's choices changed: recompute the width.
+    func changed() {
+        guard !updating else { return }
+        updating = true
+        defer { updating = false }
+        for button in members.allObjects {
+            button.invalidateIntrinsicContentSize()
+            button.superview?.needsLayout = true
+        }
+    }
+}
+
+final class DropdownButton: InteractiveView {
+    struct Option {
+        var title: String
+        var image: NSImage?
+        init(title: String, image: NSImage? = nil) { self.title = title; self.image = image }
+    }
+    private let label = Label("", font: Tokens.Font.control(), color: Tokens.Color.textPrimary)
+    private let icon = NSImageView()
+    private let chevron = NSImageView()
+    /// Something its menu offers to do, after the choices: it runs, and the choice stays what it was.
+    struct Action {
+        var title: String
+        var symbol: String?
+        var run: () -> Void
+    }
+    var options: [Option] = [] { didSet { refresh() } }
+    var selectedIndex = 0 { didSet { refresh() } }
+    var onSelect: ((Int) -> Void)?
+    /// Under the choices, after a line: making a new thing to choose ("New Profile…").
+    var actions: [Action] = []
+    /// Secondary look, or primary where it stands in for a filled answer. `tint` uses the window's accent as the fill.
+    var look: ButtonLook = .secondary { didSet { stateDidChange(animated: false) } }
+    /// The menu follows the button's appearance, not the window's (a card in the page's look).
+    var menuTakesOwnLook = false
+    var tint: NSColor? { didSet { stateDidChange(animated: false) } }
+    private var openedAt: TimeInterval = 0
+    private var menuOpen = false { didSet { stateDidChange(animated: false) } }
+
+    static let iconSide: CGFloat = Tokens.Space.x4
+    /// From the button's edge to its icon or title: the menu's items line up with it.
+    static let textInset: CGFloat = Tokens.Space.x3
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        pressScales = true
+        layer?.cornerRadius = Tokens.Radius.row
+        layer?.cornerCurve = .continuous
+        chevron.image = Tokens.Symbol.image("chevron.up.chevron.down", size: Tokens.Symbol.inline)
+        chevron.imageScaling = .scaleNone
+        icon.imageScaling = .scaleProportionallyUpOrDown
+        [icon, label, chevron].forEach { addSubview($0) }
+        clicksOnMouseDown = true
+        onClick = { [weak self] _ in self?.openMenu() }
+        setAccessibilityRole(.popUpButton)
+        stateDidChange(animated: false)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    private var current: Option? { options.indices.contains(selectedIndex) ? options[selectedIndex] : nil }
+
+    /// Where there's little room, only the choice's picture shows; its name is in the tooltip and for VoiceOver.
+    /// For choices that each have a picture.
+    var showsPictureOnly = false { didSet { if showsPictureOnly != oldValue { refresh() } } }
+
+    private func refresh() {
+        label.stringValue = current?.title ?? ""
+        label.isHidden = showsPictureOnly
+        if showsPictureOnly { toolTip = current?.title }
+        else if isEnabled { toolTip = nil }
+        // A neutral globe where a site's icon is missing, so the column of pictures never has a gap.
+        let pictured = options.contains { $0.image != nil }
+        icon.image = current?.image ?? (pictured ? MenuPanel.placeholder : nil)
+        icon.contentTintColor = Tokens.Color.icon
+        icon.isHidden = icon.image == nil
+        setAccessibilityValue(label.stringValue)
+        invalidateIntrinsicContentSize()
+        needsLayout = true
+        superview?.needsLayout = true
+        widthGroup?.changed()
+    }
+
+    /// Shared width so stacked menus line up.
+    weak var widthGroup: DropdownWidthGroup? { didSet { oldValue?.changed(); widthGroup?.changed() } }
+
+    /// Fits the longest choice, like a pop-up button.
+    var naturalWidth: CGFloat {
+        let widest = options.map { ($0.title as NSString).size(withAttributes: [.font: Tokens.Font.control()]).width }.max() ?? 0
+        let iconWidth: CGFloat = options.contains { $0.image != nil } ? Self.iconSide + Tokens.Space.x2 : 0
+        if showsPictureOnly { return ceil(Self.textInset + iconWidth + 10 + Self.textInset) }
+        return ceil(Self.textInset + iconWidth + widest + Tokens.Space.x3 + 10 + Self.textInset)
+    }
+
+    override var intrinsicContentSize: NSSize {
+        let shared = showsPictureOnly ? 0 : widthGroup?.width ?? 0
+        return NSSize(width: max(naturalWidth, shared), height: Tokens.Page.controlHeight)
+    }
+
+    override func layout() {
+        super.layout()
+        updateButtonShadowPath()
+        var x = Self.textInset
+        if !icon.isHidden {
+            icon.frame = NSRect(x: x, y: (bounds.height - Self.iconSide) / 2, width: Self.iconSide, height: Self.iconSide)
+            x = icon.frame.maxX + Tokens.Space.x2
+        }
+        chevron.frame = NSRect(x: bounds.width - Self.textInset - 10, y: (bounds.height - 14) / 2, width: 10, height: 14)
+        label.frame = NSRect(x: x - Label.inset, y: label.centeredY(in: bounds.height), width: max(0, chevron.frame.minX - x - Tokens.Space.x1), height: label.lineHeight)
+        // A choice cut short (a long profile name) shows whole under the pointer (#189).
+        if !showsPictureOnly, isEnabled { toolTip = label.frame.width < label.textWidth - Tokens.Space.x1 ? current?.title : nil }
+    }
+
+    func openMenu() {
+        guard isEnabled, !options.isEmpty, MenuPanel.current?.anchor !== self else { return }
+        var items: [MenuPanel.Entry] = options.enumerated().map { index, option in
+            .item(MenuPanel.Item(title: option.title, image: option.image, isChecked: index == selectedIndex) { [weak self] in
+                guard let self else { return }
+                self.selectedIndex = index
+                self.onSelect?(index)
+            })
+        }
+        if !actions.isEmpty {
+            items.append(.separator)
+            items += actions.map { action in .item(MenuPanel.Item(title: action.title, symbol: action.symbol, action: action.run)) }
+        }
+        openedAt = ProcessInfo.processInfo.systemUptime
+        menuOpen = true
+        MenuPanel.show(items, from: self, placement: .over(selectedIndex, textInset: Self.textInset), minWidth: bounds.width,
+                       appearance: menuTakesOwnLook ? effectiveAppearance : nil) { [weak self] in
+            self?.menuOpen = false
+        }
+    }
+
+    // Press, drag to an item and let go: chosen in one movement, as macOS menus allow.
+    override func mouseDragged(with event: NSEvent) {
+        guard let menu = MenuPanel.current, menu.anchor === self else { return super.mouseDragged(with: event) }
+        menu.track(windowPoint: event.locationInWindow)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        super.mouseUp(with: event)
+        guard let menu = MenuPanel.current, menu.anchor === self else { return }
+        // A quick click leaves the menu open; a press held or dragged onto an item chooses it.
+        let held = ProcessInfo.processInfo.systemUptime - openedAt > 0.35
+        let onButton = bounds.contains(convert(event.locationInWindow, from: nil))
+        if held && !onButton { menu.chooseTracked(windowPoint: event.locationInWindow) }
+    }
+
+    override func keyDown(with event: NSEvent) {
+        // Up or Down opens it, as a pop-up button does.
+        if hasKeyboardFocus, [125, 126].contains(event.keyCode) { openMenu(); return }
+        super.keyDown(with: event)
+    }
+
+    override var offersMenu: Bool { true }
+    override func accessibilityPerformShowMenu() -> Bool { openMenu(); return true }
+
+    override func stateDidChange(animated: Bool) {
+        let ink = applyButtonLook(look, tint: look == .primary ? tint : nil)
+        // Open menus highlight the control, unless the filled look already does.
+        if menuOpen, look == .secondary { layer?.set(backgroundColor: cgColor(Tokens.Color.controlHover), animated: false) }
+        label.textColor = ink
+        chevron.contentTintColor = look == .primary ? ink : Tokens.Color.textSecondary
+        alphaValue = isEnabled ? 1 : Tokens.Opacity.disabled
+    }
+}
+
+/// Kavoom's own menu, drawn rather than the system's, for choosing from a list (a dropdown's options) or acting on
+/// something (a button's few actions): a solid panel with a hairline edge and the panel shadow, 15pt items, a soft gray
+/// row under the pointer or the arrow keys, a check at the trailing end of the chosen one. It arrives in a quick fade
+/// from a touch smaller and leaves the same way; opened or closed from the keyboard it's simply there.
+/// Keys: Up and Down move, Return or Space chooses, Esc closes, and typing a name jumps to it. Right-click menus stay
+/// the system's, except the sidebar's own, which match its +.
+final class MenuPanel: FloatingPanelView {
+    override var replacesExtensionPopup: Bool { true }
+    enum Entry {
+        case item(Item)
+        /// A quiet heading over the items after it ("Save Downloads To").
+        case header(String)
+        case separator
+    }
+
+    struct Item {
+        var title: String
+        var image: NSImage?
+        var symbol: String?
+        var isChecked = false
+        var isDestructive = false
+        var isEnabled = true
+        /// Its keyboard shortcut as the menu bar has it now ("⌘T"), quiet at the trailing end; empty for none.
+        var shortcut: String
+        var action: () -> Void
+
+        init(title: String, image: NSImage? = nil, symbol: String? = nil, isChecked: Bool = false, isDestructive: Bool = false,
+             isEnabled: Bool = true, shortcut: String = "", action: @escaping () -> Void) {
+            self.title = title; self.image = image; self.symbol = symbol; self.isChecked = isChecked
+            self.isDestructive = isDestructive; self.isEnabled = isEnabled; self.shortcut = shortcut; self.action = action
+        }
+    }
+
+    /// Where it opens: with item `index` right over the control, its text `textInset` from the control's edge, as a
+    /// pop-up button's menu does (below it when there's no room); under the control, as a button's menu does; outside
+    /// what the control is on, from `edge` (in the window's terms) on its side away from it, `toLeft` for one on the
+    /// left of it, its top level with the control's, as the Downloads panel opens beside the sidebar (the sidebar's +),
+    /// moved up as far as the window needs; or with its top left corner at a point in the window, as a right-click's
+    /// menu opens under the pointer.
+    enum Placement { case over(Int, textInset: CGFloat), below, outside(edge: CGFloat, toLeft: Bool), at(NSPoint) }
+
+    /// The menu that's open, if any. Panels that close on Esc or a click elsewhere leave those to it while it's open.
+    static weak var current: MenuPanel?
+    /// Opened by a gesture still under way (a swipe held on the page's history, `show(workedByGesture:)`): its scrolls
+    /// are how it's worked, not a reason to close, and those over it go on to what's under it, which follows the
+    /// gesture: opened under the pointer, it would take the rest of the gesture, its end too, and letting go would do
+    /// nothing. Nor does the pointer at rest there pick an item; it does once it moves.
+    private(set) var isWorkedByGesture = false
+    /// Where the pointer was as it opened, on the screen.
+    private var pointerAtOpen = NSPoint.zero
+    /// Out of the way of hits for a moment, to find what's under it (`view(under:)`).
+    private var passesHits = false
+    private(set) weak var anchor: NSView?
+
+    private let entries: [Entry]
+    private var rows: [Row] = []
+    private let scroll = NSScrollView()
+    /// Whether a scroll over it gives at the ends: only when there's more than shows.
+    var bouncesAtTheEnds: Bool { scroll.verticalScrollElasticity != .none }
+    /// How far its items start below its top edge, past its own padding (none: the window's title bar never adds any).
+    var contentInsetTop: CGFloat { scroll.contentInsets.top }
+    private let list = FlippedView()
+    /// One soft gray pill that glides from row to row under the pointer, rather than each row lighting on its own.
+    private let pill = ColorView(color: Tokens.Color.highlight)
+    private var highlighted: Int? {
+        didSet {
+            rows.enumerated().forEach { $0.element.isHighlighted = $0.offset == highlighted }
+            movePill(from: oldValue)
+            // VoiceOver follows the arrow keys through the items, as it does in a system menu.
+            if oldValue != highlighted { NSAccessibility.post(element: self, notification: .selectedChildrenChanged) }
+        }
+    }
+
+    /// Its items, straight under the menu for VoiceOver, without the scroll view they're drawn in between.
+    override func accessibilityChildren() -> [Any]? { rows }
+    override func accessibilitySelectedChildren() -> [Any]? { highlighted.map { [rows[$0]] } }
+    /// The neutral picture for an item whose own is missing (a site with no favicon yet).
+    static var placeholder: NSImage { Tokens.Symbol.image("globe", size: Tokens.TypeSize.body) }
+    private var monitor: Any?
+    private var observers: [NSObjectProtocol] = []
+    private var onClose: (() -> Void)?
+    private var typed = ""
+    private var typedAt: TimeInterval = 0
+
+    private static let pad = Tokens.Space.x1
+    private static let rowHeight = Tokens.Page.controlHeight
+    private static let headerHeight = Tokens.Space.x7Height
+    private static let separatorHeight = Tokens.Space.x2 + 1
+    /// From a row's edge to its icon or text, and from its check to the trailing edge.
+    private static let rowInset = Tokens.Space.x2 + 2
+    private static let margin = Tokens.Space.x2
+
+    private init(entries: [Entry]) {
+        self.entries = entries
+        super.init(frame: .zero)
+        radius = Tokens.Radius.panel
+        scroll.drawsBackground = false
+        // Never pushed down under the window's title bar: opening up there (the sidebar's +, level with its button),
+        // AppKit's inset for it shifted the items down out of the menu and gave it a scroller.
+        scroll.automaticallyAdjustsContentInsets = false
+        scroll.contentInsets = NSEdgeInsetsZero
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.verticalScrollElasticity = .none
+        scroll.useSlimScroller()
+        scroll.documentView = list
+        addSubview(scroll)
+        pill.wantsLayer = true
+        pill.layer?.cornerRadius = Tokens.Radius.row
+        pill.layer?.cornerCurve = .continuous
+        pill.alphaValue = 0
+        list.addSubview(pill)
+        let hasImages = entries.contains { if case .item(let item) = $0 { return item.image != nil || item.symbol != nil }; return false }
+        for entry in entries {
+            switch entry {
+            case .item(let item):
+                let row = Row(item, reservesIcon: hasImages)
+                let index = rows.count
+                row.onClick = { [weak self] _ in self?.choose(index) }
+                row.hoverChanged = { [weak self] hovered in
+                    guard let self else { return }
+                    // Opened by a gesture under the pointer at rest: the fingers pick, not where the pointer happens to be.
+                    if hovered, self.isWorkedByGesture, NSEvent.mouseLocation == self.pointerAtOpen { return }
+                    if hovered { self.highlighted = self.rows[index].item.isEnabled ? index : nil } else if self.highlighted == index { self.highlighted = nil }
+                }
+                rows.append(row)
+                list.addSubview(row)
+                row.setAccessibilityParent(self)
+            case .header(let text):
+                list.addSubview(Label.section(text))
+            case .separator:
+                list.addSubview(ColorView(color: Tokens.Color.separator))
+            }
+        }
+        setAccessibilityElement(true)
+        setAccessibilityRole(.menu)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    private var contentHeight: CGFloat {
+        Self.pad * 2 + entries.map { entry -> CGFloat in
+            switch entry {
+            case .item: Self.rowHeight
+            case .header: Self.headerHeight
+            case .separator: Self.separatorHeight
+            }
+        }.reduce(0, +)
+    }
+
+    /// The top of item `index` in the list.
+    private func top(ofItem index: Int) -> CGFloat {
+        var y = Self.pad, seen = 0
+        for entry in entries {
+            switch entry {
+            case .item:
+                if seen == index { return y }
+                seen += 1
+                y += Self.rowHeight
+            case .header: y += Self.headerHeight
+            case .separator: y += Self.separatorHeight
+            }
+        }
+        return y
+    }
+
+    private var fittingWidth: CGFloat {
+        let font = Tokens.Font.body()
+        let widest = rows.map { ceil(($0.item.title as NSString).size(withAttributes: [.font: font]).width) }.max() ?? 0
+        let icon: CGFloat = rows.first?.reservesIcon == true ? DropdownButton.iconSide + Tokens.Space.x2 : 0
+        // The shortcuts share one column at the trailing end, where a check would be.
+        let keys = rows.map { $0.item.shortcut.isEmpty ? 0 : ceil(($0.item.shortcut as NSString).size(withAttributes: [.font: font]).width) }.max() ?? 0
+        return Self.pad * 2 + Self.rowInset + icon + widest + Tokens.Space.x6 + max(Row.checkSide, keys) + Self.rowInset
+    }
+
+    // MARK: Showing
+
+    /// Opens a menu from `anchor`. `closed` runs once it's gone, chosen or not.
+    @discardableResult
+    /// `appearance`: the menu's light or dark, when it differs from the window's. `workedByGesture`: opened by a
+    /// gesture still under way, which works it (`isWorkedByGesture`).
+    static func show(_ entries: [Entry], from anchor: NSView, placement: Placement = .below, minWidth: CGFloat = 0,
+                     appearance: NSAppearance? = nil, workedByGesture: Bool = false, closed: (() -> Void)? = nil) -> MenuPanel? {
+        current?.close(animated: false)
+        guard let window = anchor.window, let host = window.contentView else { closed?(); return nil }
+        let menu = MenuPanel(entries: entries)
+        menu.appearance = appearance
+        menu.anchor = anchor
+        menu.onClose = closed
+        menu.isWorkedByGesture = workedByGesture
+        menu.pointerAtOpen = NSEvent.mouseLocation
+
+        let width = ceil(max(menu.fittingWidth, minWidth + Self.pad * 2))
+        // Placed in the window's terms (y up), in the menu's own points: the interface size (`InterfaceScale`) makes
+        // a window's points more or fewer than the content's, and the menu is as large as the views it opens from.
+        let k = host.pointScale
+        func inPoints(_ rect: NSRect) -> NSRect { NSRect(x: rect.minX / k, y: rect.minY / k, width: rect.width / k, height: rect.height / k) }
+        let a = inPoints(anchor.convert(anchor.bounds, to: nil))
+        let area = inPoints(host.convert(host.bounds, to: nil)).insetBy(dx: Self.margin, dy: Self.margin)
+        let full = menu.contentHeight
+        let height = min(full, area.height)
+        var x = a.minX, maxY: CGFloat
+        var growsY: CGFloat = 0
+        var scrollTo: CGFloat = 0
+        func fits(_ top: CGFloat) -> Bool { top <= area.maxY && top - height >= area.minY }
+        switch placement {
+        case .over(let index, let inset):
+            // The chosen item's text right over the button's.
+            x = a.minX + inset - Self.pad - Self.rowInset
+            let rowMid = menu.top(ofItem: index) + Self.rowHeight / 2
+            let aligned = a.midY + rowMid
+            if height == full, fits(aligned) {
+                maxY = aligned
+                growsY = rowMid / height
+            } else if fits(a.minY - Tokens.Space.x1) {
+                maxY = a.minY - Tokens.Space.x1
+            } else if fits(a.maxY + Tokens.Space.x1 + height) {
+                maxY = a.maxY + Tokens.Space.x1 + height
+                growsY = 1
+            } else {
+                // Taller than the room: as close to aligned as the window allows, scrolled to the chosen item.
+                maxY = min(max(aligned, area.minY + height), area.maxY)
+                scrollTo = min(max(0, rowMid - (maxY - a.midY)), full - height)
+                growsY = min(max((maxY - a.midY) / height, 0), 1)
+            }
+        case .below:
+            if fits(a.minY - Tokens.Space.x1) {
+                maxY = a.minY - Tokens.Space.x1
+            } else if fits(a.maxY + Tokens.Space.x1 + height) {
+                maxY = a.maxY + Tokens.Space.x1 + height
+                growsY = 1
+            } else {
+                maxY = area.maxY
+            }
+        case .outside(let edge, let toLeft):
+            x = toLeft ? edge / k - width : edge / k
+            maxY = fits(a.maxY) ? a.maxY : min(max(a.maxY, area.minY + height), area.maxY)
+        case .at(let windowPoint):
+            // Under the pointer, as a right-click's menu opens; above it where there's no room below.
+            let point = NSPoint(x: windowPoint.x / k, y: windowPoint.y / k)
+            x = point.x
+            maxY = fits(point.y) ? point.y : fits(point.y + height) ? point.y + height : area.maxY
+            growsY = maxY == point.y ? 0 : 1
+        }
+        x = min(max(x, area.minX), max(area.minX, area.maxX - width))
+        let rect = NSRect(x: x, y: maxY - height, width: width, height: height)
+        menu.frame = host.convert(NSRect(x: rect.minX * k, y: rect.minY * k, width: rect.width * k, height: rect.height * k), from: nil)
+        let from: CGFloat
+        if case .at(let point) = placement { from = point.x / k } else { from = a.midX }
+        menu.growsFrom = CGPoint(x: min(max((from - x) / width, 0), 1), y: growsY)
+        // All of it showing, a scroll over it moves nothing: no give at the ends either.
+        menu.scroll.verticalScrollElasticity = full > height ? .automatic : .none
+        host.addSubview(menu)
+        menu.layoutSubtreeIfNeeded()
+        menu.scroll.contentView.scroll(to: NSPoint(x: 0, y: scrollTo))
+        menu.scroll.reflectScrolledClipView(menu.scroll.contentView)
+        if case .over(let index, _) = placement, menu.rows.indices.contains(index), menu.rows[index].item.isEnabled {
+            menu.highlighted = index
+        }
+        menu.arrive()
+        current = menu
+        menu.watch(window)
+        NSAccessibility.post(element: menu, notification: .created)
+        if let index = menu.highlighted { Announcement.post(menu.rows[index].item.title) }
+        return menu
+    }
+
+    override func layout() {
+        super.layout()
+        scroll.frame = bounds
+        let width = bounds.width
+        list.frame = NSRect(x: 0, y: 0, width: width, height: contentHeight)
+        var y = Self.pad, index = 0
+        for view in list.subviews where view !== pill {
+            if let row = view as? Row {
+                row.frame = NSRect(x: Self.pad, y: y, width: width - Self.pad * 2, height: Self.rowHeight)
+                y += Self.rowHeight
+                index += 1
+            } else if let label = view as? Label {
+                label.frame = NSRect(x: Self.pad + Self.rowInset - Label.inset, y: y + Self.headerHeight - Tokens.Space.x1 - label.lineHeight - 2,
+                                     width: width - (Self.pad + Self.rowInset) * 2, height: label.lineHeight)
+                y += Self.headerHeight
+            } else {
+                view.frame = NSRect(x: Self.pad + Self.rowInset, y: y + floor(Self.separatorHeight / 2), width: width - (Self.pad + Self.rowInset) * 2,
+                                    height: Tokens.Metric.hairline)
+                y += Self.separatorHeight
+            }
+        }
+        if let highlighted, rows.indices.contains(highlighted) { Tokens.Motion.withoutAnimation { pill.frame = rows[highlighted].frame } }
+    }
+
+    /// The highlight glides from where it was to the row now under the pointer. From the keyboard, or arriving from
+    /// nothing, it's simply there; leaving every row, it fades.
+    private func movePill(from old: Int?) {
+        guard let highlighted, rows.indices.contains(highlighted) else {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = Tokens.Motion.quick
+                context.timingFunction = Tokens.Motion.easeOut
+                pill.animator().alphaValue = 0
+            }
+            return
+        }
+        let target = rows[highlighted].frame
+        if old == nil || pill.alphaValue == 0 || Tokens.Motion.isFromKey || Tokens.Motion.reduceMotion {
+            pill.layer?.removeAllAnimations()
+            Tokens.Motion.withoutAnimation { pill.frame = target }
+            pill.alphaValue = 1
+        } else {
+            pill.alphaValue = 1
+            Tokens.Motion.glide(pill, to: target, duration: Tokens.Motion.highlightGlide, timing: Tokens.Motion.easeOut)
+        }
+    }
+
+    /// Pressed, the highlight darkens a step.
+    fileprivate func showPressed(_ pressed: Bool) { pill.color = pressed ? Tokens.Color.pressedFill : Tokens.Color.highlight }
+
+    // MARK: Closing
+
+    private func watch(_ window: NSWindow) {
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]) { [weak self] event in
+            guard let self else { return event }
+            return self.handle(event)
+        }
+        let center = NotificationCenter.default
+        for name in [NSWindow.didResignKeyNotification, NSWindow.didResizeNotification, NSWindow.willCloseNotification] {
+            observers.append(center.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.close(animated: false) }
+            })
+        }
+        observers.append(center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.close(animated: false) }
+        })
+    }
+
+    func close(animated: Bool = true) {
+        guard Self.current === self || monitor != nil else { return }
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+        if Self.current === self { Self.current = nil }
+        let closed = onClose
+        onClose = nil
+        if animated { leave() } else { removeFromSuperview() }
+        closed?()
+    }
+
+    /// Grows out of the control that opened it: from `Motion.enterScale` with a fade, anchored at that control, eased
+    /// out, whether a click or a key opened it. With Reduce Motion it only fades.
+    private func arrive() {
+        Tokens.Motion.present(self, from: .point(growsFrom), entering: true)
+    }
+
+    /// Leaves quicker and subtler than it came: a fade as it eases a touch smaller toward its control, from wherever
+    /// it is, so a quick open and close never jumps.
+    private func leave() {
+        dismissing = true
+        Tokens.Motion.present(self, from: .point(growsFrom), entering: false) { [weak self] in self?.removeFromSuperview() }
+    }
+
+    private func choose(_ index: Int) {
+        guard rows.indices.contains(index), rows[index].item.isEnabled else { return }
+        let action = rows[index].item.action
+        close()
+        action()
+    }
+
+    // MARK: Pointer and keys
+
+    private func row(at windowPoint: NSPoint) -> Int? {
+        rows.firstIndex { $0.bounds.contains($0.convert(windowPoint, from: nil)) && $0.item.isEnabled }
+    }
+
+    /// The pointer moving with the button still held from the dropdown that opened it.
+    func track(windowPoint: NSPoint) {
+        highlighted = row(at: windowPoint)
+    }
+
+    func chooseTracked(windowPoint: NSPoint) {
+        if let index = row(at: windowPoint) { choose(index) }
+    }
+
+    private func handle(_ event: NSEvent) -> NSEvent? {
+        let inSameWindow = event.window === window
+        let inside = inSameWindow && bounds.contains(convert(event.locationInWindow, from: nil))
+        switch event.type {
+        case .keyDown:
+            return handleKey(event) ? nil : event
+        case .scrollWheel:
+            if isWorkedByGesture {
+                guard inside, let under = view(under: event.locationInWindow) else { return event }
+                under.scrollWheel(with: event)
+                return nil
+            }
+            if inside { return event }
+            close(animated: false)
+            return event
+        default:
+            if inside { return event }
+            // A click elsewhere closes the menu and goes no further in this window, as with any menu.
+            close()
+            return inSameWindow ? nil : event
+        }
+    }
+
+    /// What a click or scroll at `windowPoint` (in the window's terms) would reach if this menu weren't there.
+    func view(under windowPoint: NSPoint) -> NSView? {
+        guard let content = window?.contentView else { return nil }
+        passesHits = true
+        defer { passesHits = false }
+        return content.hitTest(content.superview?.convert(windowPoint, from: nil) ?? windowPoint)
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { passesHits ? nil : super.hitTest(point) }
+
+    /// The item the pointer or the keys are on.
+    var highlightedIndex: Int? { highlighted }
+    /// Puts the highlight on item `index`, as the arrow keys would.
+    func highlightItem(_ index: Int) {
+        guard rows.indices.contains(index), rows[index].item.isEnabled, highlighted != index else { return }
+        highlight(index)
+    }
+    /// Its items' titles, in order.
+    var itemTitles: [String] { rows.map(\.item.title) }
+
+    /// True when the key was the menu's.
+    func handleKey(_ event: NSEvent) -> Bool {
+        let mods = event.modifierFlags.intersection([.command, .control, .option])
+        if !mods.isEmpty {
+            // A shortcut: the menu steps aside and lets it through.
+            close(animated: false)
+            return false
+        }
+        switch event.keyCode {
+        case 53: close(); return true                                     // Esc
+        case 125: move(1); return true                                    // Down
+        case 126: move(-1); return true                                   // Up
+        case 115: move(-rows.count); return true                          // Home
+        case 119: move(rows.count); return true                           // End
+        case 36, 76: if let highlighted { choose(highlighted) } else { close() }; return true   // Return, Enter
+        case 48: close(); return true                                     // Tab
+        case 49 where typed.isEmpty || ProcessInfo.processInfo.systemUptime - typedAt > 1:      // Space
+            if let highlighted { choose(highlighted) }
+            return true
+        default:
+            guard let text = event.characters, !text.isEmpty, text.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }) else { return true }
+            typeSelect(text)
+            return true
+        }
+    }
+
+    private func move(_ step: Int) {
+        let enabled = rows.indices.filter { rows[$0].item.isEnabled }
+        guard !enabled.isEmpty else { return }
+        let next: Int
+        if let highlighted, let at = enabled.firstIndex(of: highlighted) {
+            next = enabled[min(max(at + step, 0), enabled.count - 1)]
+        } else {
+            next = step > 0 ? enabled.first! : enabled.last!
+        }
+        highlight(next)
+    }
+
+    private func highlight(_ index: Int) {
+        highlighted = index
+        let row = rows[index]
+        list.scrollToVisible(row.frame)
+        Announcement.post(row.item.title)
+    }
+
+    /// Typing a name jumps to the first item that starts with it; a pause of a second starts over.
+    private func typeSelect(_ text: String) {
+        let now = ProcessInfo.processInfo.systemUptime
+        typed = now - typedAt > 1 ? text : typed + text
+        typedAt = now
+        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive, .anchored]
+        if let index = rows.indices.first(where: { rows[$0].item.isEnabled && rows[$0].item.title.range(of: typed, options: options) != nil }) {
+            highlight(index)
+        }
+    }
+
+    // MARK: Rows
+
+    fileprivate final class Row: InteractiveView {
+        let item: Item
+        let reservesIcon: Bool
+        private let icon = NSImageView()
+        private let label: Label
+        private let check = NSImageView()
+        private let keys: Label
+        static let checkSide: CGFloat = 12
+        var isHighlighted = false { didSet { if oldValue != isHighlighted { stateDidChange(animated: false) } } }
+
+        init(_ item: Item, reservesIcon: Bool) {
+            self.item = item
+            self.reservesIcon = reservesIcon
+            label = Label(item.title, font: Tokens.Font.body(), color: item.isDestructive ? Tokens.Color.destructive : Tokens.Color.textPrimary)
+            // The shortcut in quiet type at the trailing end, as the Mac's menus set it.
+            keys = Label(item.shortcut, font: Tokens.Font.body(), color: Tokens.Color.textTertiary)
+            keys.alignment = .right
+            keys.isHidden = item.shortcut.isEmpty
+            super.init(frame: .zero)
+            layer?.cornerRadius = Tokens.Radius.row
+            layer?.cornerCurve = .continuous
+            if let image = item.image {
+                icon.image = image
+                icon.imageScaling = .scaleProportionallyUpOrDown
+            } else if let symbol = item.symbol {
+                icon.image = Tokens.Symbol.image(symbol, size: Tokens.TypeSize.body)
+                icon.imageScaling = .scaleNone
+                icon.contentTintColor = item.isDestructive ? Tokens.Color.destructive : Tokens.Color.icon
+            } else if reservesIcon {
+                // Every item has its picture: a neutral globe where one is missing, so the column stays aligned.
+                icon.image = MenuPanel.placeholder
+                icon.imageScaling = .scaleNone
+                icon.contentTintColor = Tokens.Color.icon
+            }
+            check.image = Tokens.Symbol.image("checkmark", size: Tokens.Symbol.inline)
+            check.imageScaling = .scaleNone
+            check.isHidden = !item.isChecked
+            [icon, label, keys, check].forEach { addSubview($0) }
+            isEnabled = item.isEnabled
+            setAccessibilityRole(.menuItem)
+            setAccessibilityLabel(item.title)
+            if !item.shortcut.isEmpty { setAccessibilityHelp(item.shortcut) }
+            setAccessibilityValue(item.isChecked ? String(localized: "selected", comment: "What VoiceOver says after a checked item in one of Kavoom's menus.") : nil)
+            stateDidChange(animated: false)
+        }
+
+        required init?(coder: NSCoder) { fatalError() }
+
+        override func layout() {
+            super.layout()
+            var x = MenuPanel.rowInset
+            if reservesIcon {
+                let side = DropdownButton.iconSide
+                icon.frame = NSRect(x: x, y: (bounds.height - side) / 2, width: side, height: side)
+                x = icon.frame.maxX + Tokens.Space.x2
+            }
+            let side = Self.checkSide + 4
+            check.frame = NSRect(x: bounds.width - MenuPanel.rowInset - side, y: (bounds.height - side) / 2, width: side, height: side)
+            var end = check.frame.minX
+            if !keys.isHidden {
+                let width = keys.inkWidth + 2
+                keys.frame = NSRect(x: bounds.width - MenuPanel.rowInset - width - Label.inset, y: keys.centeredY(in: bounds.height),
+                                    width: width + Label.inset * 2, height: keys.lineHeight)
+                end = min(end, keys.frame.minX + Label.inset)
+            }
+            label.frame = NSRect(x: x - Label.inset, y: label.centeredY(in: bounds.height),
+                                 width: max(0, end - Tokens.Space.x2 - x + Label.inset * 2), height: label.lineHeight)
+        }
+
+        override func stateDidChange(animated: Bool) {
+            // The highlight is the menu's one gliding pill (`MenuPanel.pill`); the chosen item has its check, in the
+            // window's accent.
+            check.contentTintColor = Brand.Theme.for(self).accent
+            sequence(first: superview, next: { $0?.superview }).lazy.compactMap { $0 as? MenuPanel }.first?.showPressed(isPressed)
+            alphaValue = isEnabled ? 1 : Tokens.Opacity.disabled
+            setAccessibilitySelected(isHighlighted)
+        }
+    }
+}
+
+/// A state, said calmly: a check in its window's accent and a few words ("Kavoom is your default browser").
+final class StatusLabel: NSView {
+    private let check = NSImageView()
+    private let label: Label
+    init(_ text: String, symbol: String = "checkmark.circle.fill") {
+        label = Label(text, font: Tokens.Font.body(.medium), color: Tokens.Color.textSecondary)
+        super.init(frame: .zero)
+        check.image = Tokens.Symbol.image(symbol, size: Tokens.TypeSize.body)
+        [check, label].forEach { addSubview($0) }
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        check.contentTintColor = Brand.Theme.for(self).accent
+    }
+
+    override var intrinsicContentSize: NSSize { NSSize(width: 16 + Tokens.Space.x2 + label.inkWidth + Label.inset, height: Tokens.Space.x7Height) }
+
+    override func layout() {
+        super.layout()
+        check.frame = NSRect(x: 0, y: (bounds.height - 16) / 2, width: 16, height: 16)
+        label.frame = NSRect(x: 16 + Tokens.Space.x2 - Label.inset, y: label.centeredY(in: bounds.height), width: label.inkWidth + Label.inset * 2, height: label.lineHeight)
+    }
+}
+
+/// A few choices on one soft track, the chosen one on a raised pill that slides to it. Words or icons; every
+/// two- or three-way choice in Kavoom uses this, so they all look and move the same.
+final class SlidingSwitch: NSView {
+    /// `styled` shows its title in its own font (the Reader's "Serif" in a serif).
+    enum Item { case text(String), styled(String, NSFont), symbol(String, toolTip: String) }
+    var selectedIndex = 0 { didSet { if oldValue != selectedIndex { layoutPill(animated: window != nil) } } }
+    var onChange: ((Int) -> Void)?
+    private let items: [Item]
+    private let track = ColorView(color: Tokens.Color.fieldFill)
+    private let pill = ColorView(color: Tokens.Color.panelBackground)
+    private var labels: [Label] = []
+    private var icons: [NSImageView] = []
+    private let inset: CGFloat = 3
+
+    init(_ items: [Item]) {
+        self.items = items
+        super.init(frame: .zero)
+        for view in [track, pill] {
+            view.wantsLayer = true
+            view.layer?.cornerCurve = .continuous
+            addSubview(view)
+        }
+        pill.layer?.shadowOpacity = 1
+        pill.layer?.shadowRadius = 1.5
+        pill.layer?.shadowOffset = CGSize(width: 0, height: -0.5)
+        for item in items {
+            switch item {
+            case .text(let title), .styled(let title, _):
+                var font = Tokens.Font.body(.medium)
+                if case .styled(_, let own) = item { font = own }
+                let label = Label(title, font: font, color: Tokens.Color.textSecondary)
+                labels.append(label)
+                addSubview(label)
+            case .symbol(let name, let tip):
+                let icon = NSImageView(image: Tokens.Symbol.image(name))
+                icon.imageScaling = .scaleNone
+                icon.toolTip = tip
+                icons.append(icon)
+                addSubview(icon)
+            }
+        }
+        // One VoiceOver group with radio-button segments.
+        setAccessibilityElement(true)
+        setAccessibilityRole(.radioGroup)
+        // One radio button per choice for VoiceOver, each chosen with a press.
+        segments = items.enumerated().map { i, item in
+            let element = SegmentElement()
+            element.setAccessibilityParent(self)
+            switch item {
+            case .text(let title), .styled(let title, _): element.setAccessibilityLabel(title)
+            case .symbol(_, let tip): element.setAccessibilityLabel(tip)
+            }
+            element.press = { [weak self] in self?.choose(i) }
+            return element
+        }
+        setAccessibilityChildren(segments)
+    }
+
+    private var segments: [SegmentElement] = []
+
+    private func choose(_ index: Int) {
+        guard index != selectedIndex else { return }
+        selectedIndex = index
+        onChange?(index)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    private var segmentWidth: CGFloat { (bounds.width - inset * 2) / CGFloat(max(items.count, 1)) }
+
+    private func segment(_ i: Int) -> NSRect {
+        NSRect(x: inset + CGFloat(i) * segmentWidth, y: inset, width: segmentWidth, height: bounds.height - inset * 2)
+    }
+
+    override func layout() {
+        super.layout()
+        track.frame = bounds
+        track.layer?.cornerRadius = min(bounds.height / 2, Tokens.Radius.field + inset)
+        // Each title spans its whole segment, centered, so bold or not it sits in the middle.
+        for (i, label) in labels.enumerated() {
+            let r = segment(i)
+            label.alignment = .center
+            label.frame = NSRect(x: r.minX, y: r.minY + label.centeredY(in: r.height), width: r.width, height: label.lineHeight)
+        }
+        for (i, icon) in icons.enumerated() { icon.frame = segment(i) }
+        for (i, element) in segments.enumerated() { element.setAccessibilityFrameInParentSpace(segment(i)) }
+        layoutPill(animated: false)
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            pill.layer?.shadowColor = NSColor.black.withAlphaComponent(0.14).cgColor
+        }
+    }
+
+    private func layoutPill(animated: Bool) {
+        let target = segment(selectedIndex)
+        // Concentric with the track: the pill's corners follow the track's at the same inset.
+        pill.layer?.cornerRadius = max((track.layer?.cornerRadius ?? 0) - inset, 0)
+        // The same glide as every moving selection: from where it's drawn, eased out; from the keyboard or with
+        // Reduce Motion it simply lands (`Motion.glide` skips the movement then).
+        if animated && !Tokens.Motion.isFromKey && pill.frame.width > 0 {
+            Tokens.Motion.glide(pill, to: target, duration: Tokens.Motion.highlightGlide, timing: Tokens.Motion.easeOut)
+        } else {
+            pill.layer?.removeAnimation(forKey: "glide")
+            Tokens.Motion.withoutAnimation { pill.frame = target }
+        }
+        for (i, label) in labels.enumerated() {
+            label.textColor = i == selectedIndex ? Tokens.Color.textPrimary : Tokens.Color.textSecondary
+        }
+        for (i, icon) in icons.enumerated() { icon.contentTintColor = i == selectedIndex ? Tokens.Color.textPrimary : Tokens.Color.icon }
+        for (i, element) in segments.enumerated() { element.setAccessibilityValue(i == selectedIndex ? 1 : 0) }
+    }
+
+    /// The labels span whole segments, so a click anywhere lands on the switch, not on a label.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        frame.contains(point) ? self : nil
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let x = convert(event.locationInWindow, from: nil).x
+        choose(min(max(Int((x - inset) / segmentWidth), 0), items.count - 1))
+    }
+}
+
+/// One choice of a sliding switch, for VoiceOver: a radio button that a press chooses.
+nonisolated private final class SegmentElement: NSAccessibilityElement {
+    var press: (@MainActor () -> Void)?
+
+    override init() {
+        super.init()
+        setAccessibilityRole(.radioButton)
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        let press = press
+        MainActor.assumeIsolated { press?() }
+        return true
+    }
+}
+
+/// Speaks a short line through VoiceOver (a toast, a match count, the row you moved to) without moving focus.
+/// Nothing is posted while VoiceOver is off.
+enum Announcement {
+    static func post(_ text: String, priority: NSAccessibilityPriorityLevel = .medium) {
+        guard !text.isEmpty, NSWorkspace.shared.isVoiceOverEnabled else { return }
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                             userInfo: [.announcement: text, .priority: priority.rawValue])
+    }
+}
+
+/// Keyboard focus for drawn controls that aren't buttons (the space editor's color wheel, sliders and direction
+/// knob): Tab reaches them with Full Keyboard Access on, as it does buttons, and while one has focus it's ringed in
+/// the accent, as a button is. A click never gives them focus, so the mouse works as it always has.
+final class KeyboardFocus {
+    private weak var view: NSView?
+    private var ring: CAShapeLayer?
+
+    init(_ view: NSView) { self.view = view }
+
+    var accepts: Bool {
+        guard InteractiveView.keyboardAccess else { return false }
+        if let type = NSApp.currentEvent?.type, [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(type) { return false }
+        return true
+    }
+
+    /// Shows or hides the ring, drawn along `shape` (in the view's own coordinates) just outside it.
+    func show(_ focused: Bool, around shape: CGPath) {
+        guard focused, let view, let layer = view.layer else {
+            ring?.removeFromSuperlayer()
+            ring = nil
+            return
+        }
+        layer.masksToBounds = false
+        let ring = self.ring ?? CAShapeLayer()
+        Tokens.Motion.withoutAnimation {
+            ring.path = shape
+            ring.fillColor = nil
+            ring.lineWidth = Tokens.Metric.focusRing
+            ring.strokeColor = view.cgColor(Brand.Theme.for(view).accent.withAlphaComponent(Tokens.Color.focusAlpha))
+            ring.zPosition = 10
+            if ring.superlayer == nil { layer.addSublayer(ring) }
+        }
+        self.ring = ring
+    }
+
+    /// Which arrow a key is, if any: -1 for left or down, 1 for right or up, with whether it was up or down.
+    static func arrow(_ event: NSEvent) -> (step: Double, vertical: Bool)? {
+        switch event.keyCode {
+        case 123: (-1, false)
+        case 124: (1, false)
+        case 125: (-1, true)
+        case 126: (1, true)
+        default: nil
+        }
+    }
+}

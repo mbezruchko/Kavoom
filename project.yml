@@ -1,4 +1,4 @@
-name: Mn
+name: Kavoom
 options:
   bundleIdPrefix: com.mbezruchko
   deploymentTarget:
@@ -22,7 +22,7 @@ settings:
     DEAD_CODE_STRIPPING: YES
     CODE_SIGN_STYLE: Manual
     DEVELOPMENT_TEAM: 7F46K3XVUD
-    # Every word Mn says is in Resources/Localizable.xcstrings (and the permission prompts in InfoPlist.xcstrings):
+    # Every word Kavoom says is in Resources/Localizable.xcstrings (and the permission prompts in InfoPlist.xcstrings):
     # the compiler lists each String(localized:) it finds, so the catalog can be kept in step with the code.
     SWIFT_EMIT_LOC_STRINGS: YES
     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
@@ -44,22 +44,22 @@ settings:
       APP_DISPLAY_NAME: Kavoom
       CODE_SIGN_IDENTITY: "Apple Development"
       CODE_SIGN_STYLE: Automatic
-      # Keep Mn's own function names in the shipped app (only local symbols are stripped), so a freeze note in
-      # Help › Report a Problem says what was running instead of "Mn+0x…" (#89). Costs a little size, no speed.
+      # Keep Kavoom's own function names in the shipped app (only local symbols are stripped), so a freeze note in
+      # Help › Report a Problem says what was running instead of "Kavoom+0x…" (#89). Costs a little size, no speed.
       STRIP_STYLE: non-global
       CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
       OTHER_CODE_SIGN_FLAGS: "--timestamp"
 targets:
-  Mn:
+  Kavoom:
     type: application
     platform: macOS
     sources:
-      - path: Mn
+      - path: Kavoom
         # Notes for whoever works on the design, not for the app. The icon goes in whole, below.
         excludes: [Design/DESIGN.md, Resources/AppIcon.icon/**, Resources/AppIcon.icns]
       # The icon in Icon Composer's format: Liquid Glass layers Xcode compiles into the asset catalog for macOS 26.
       # Resources/AppIcon.icns, flattened from it by scripts/make_icon.swift, is the icon on macOS 15 (below).
-      - path: Mn/Resources/AppIcon.icon
+      - path: Kavoom/Resources/AppIcon.icon
         type: file
         buildPhase: resources
       # The release notes the app shows after an update: this version's section of the changelog, in Chinese
@@ -68,39 +68,39 @@ targets:
         buildPhase: resources
       - path: CHANGELOG.zh-Hans.md
         buildPhase: resources
-      # The licenses About Mn › Acknowledgments shows: the same files as the repository's, never a copy.
+      # The licenses About Kavoom › Acknowledgments shows: the same files as the repository's, never a copy.
       - path: LICENSE
         buildPhase: resources
       - path: THIRD_PARTY_NOTICES.md
         buildPhase: resources
-      # Mn's own site fixes (AdFilters.swift).
-      - path: Mn/Resources/mn-fixes.txt
+      # Kavoom's own site fixes (AdFilters.swift).
+      - path: Kavoom/Resources/kavoom-fixes.txt
         buildPhase: resources
-      # What Mn and its picture helper say to each other.
-      - path: MnImageDecoder/PictureService.swift
-      # What Mn and its PDF helper say to each other.
-      - path: MnPDFRenderer/PDFService.swift
+      # What Kavoom and its picture helper say to each other.
+      - path: KavoomImageDecoder/PictureService.swift
+      # What Kavoom and its PDF helper say to each other.
+      - path: KavoomPDFRenderer/PDFService.swift
     dependencies:
       - package: Sparkle
       # Reads the pictures websites send (site icons and the like) in a sandbox of its own: Contents/XPCServices.
-      - target: MnImageDecoder
+      - target: KavoomImageDecoder
         embed: true
         codeSign: true
       # Opens the PDFs the viewer shows, from the web or your Mac, in a sandbox of its own: Contents/XPCServices.
-      - target: MnPDFRenderer
+      - target: KavoomPDFRenderer
         embed: true
         codeSign: true
       # The small app each site installed as an app runs (File › Install as App…): copied out of here into the
-      # app Mn makes, which is then signed on this Mac.
-      - target: MnWebApp
+      # app Kavoom makes, which is then signed on this Mac.
+      - target: KavoomWebApp
         embed: true
         codeSign: true
         copy:
           destination: executables
     info:
-      path: Mn/Info.plist
+      path: Kavoom/Info.plist
       properties:
-        # The languages Mn speaks, so macOS offers them in Language & Region and the frameworks' own words
+        # The languages Kavoom speaks, so macOS offers them in Language & Region and the frameworks' own words
         # (Sparkle's update windows) follow. A language joins only once its catalogs are fully translated; xcodegen
         # adds it to the project's known regions from the catalogs themselves.
         CFBundleLocalizations: [en, de, es, fr, pt-BR, ru, uk, zh-Hans]
@@ -112,20 +112,20 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.productivity
         NSHumanReadableCopyright: © 2026 Michael Bezruchko
-        # Updates are off until Mn has a feed and an EdDSA key of its own: with no SUPublicEDKey, Updater never
+        # Updates are off until Kavoom has a feed and an EdDSA key of its own: with no SUPublicEDKey, Updater never
         # starts Sparkle.
         # The passwords' Keychain group, with the signing team's prefix, so a build signed by anyone finds it.
-        MnKeychainGroup: $(AppIdentifierPrefix)com.mbezruchko.mn.passwords
+        KavoomKeychainGroup: $(AppIdentifierPrefix)com.mbezruchko.mn.passwords
         SUEnableAutomaticChecks: false
         SUAutomaticallyUpdate: false
         LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
-        NSPrincipalClass: $(PRODUCT_MODULE_NAME).MnApplication
+        NSPrincipalClass: $(PRODUCT_MODULE_NAME).KavoomApplication
         NSHighResolutionCapable: true
         NSSupportsAutomaticTermination: false
         NSSupportsSuddenTermination: false
-        # AppleScript, Shortcuts and osascript: what they can do is in Resources/Mn.sdef.
+        # AppleScript, Shortcuts and osascript: what they can do is in Resources/Kavoom.sdef.
         NSAppleScriptEnabled: true
-        OSAScriptingDefinition: Mn.sdef
+        OSAScriptingDefinition: Kavoom.sdef
         # What macOS shows when it asks for each permission. Translations go in Resources/InfoPlist.xcstrings, keyed
         # by these names; keep its English the same as here.
         NSCameraUsageDescription: Websites you visit can ask to use your camera.
@@ -145,7 +145,7 @@ targets:
             CFBundleTypeRole: Viewer
           # What a site installed as an app (#165) sends when it's opened or quit: only that app's small app asks.
           - CFBundleURLName: Kavoom web app
-            CFBundleURLSchemes: [mn-webapp]
+            CFBundleURLSchemes: [kavoom-webapp]
             CFBundleTypeRole: Viewer
         CFBundleDocumentTypes:
           - CFBundleTypeName: HTML document
@@ -171,35 +171,35 @@ targets:
     postBuildScripts:
       - name: Full-size icon for macOS 15
         script: cp "$SCRIPT_INPUT_FILE_0" "$SCRIPT_OUTPUT_FILE_0"
-        inputFiles: [$(SRCROOT)/Mn/Resources/AppIcon.icns]
+        inputFiles: [$(SRCROOT)/Kavoom/Resources/AppIcon.icns]
         outputFiles: [$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/AppIcon.icns]
     settings:
       base:
-        # The browser is Kavoom (it was Mn): Kavoom.app, while the code keeps its module's name. Its bundle identifier
-        # stays, so its settings, data, sign-ins and passwords stay with it.
+        # The browser was called Mn before it was Kavoom. Its bundle identifiers (com.mbezruchko.mn…) stay, so its
+        # settings, data, sign-ins and passwords stay with it.
         PRODUCT_NAME: Kavoom
-        PRODUCT_MODULE_NAME: Mn
-        CODE_SIGN_ENTITLEMENTS: Mn/Mn.entitlements
+        PRODUCT_MODULE_NAME: Kavoom
+        CODE_SIGN_ENTITLEMENTS: Kavoom/Kavoom.entitlements
         SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/CLlama
         LIBRARY_SEARCH_PATHS: $(SRCROOT)/Vendor/llama/lib
-  MnWebApp:
+  KavoomWebApp:
     type: tool
     platform: macOS
     sources:
-      - path: MnWebApp
+      - path: KavoomWebApp
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.mbezruchko.mn.webapp
         SKIP_INSTALL: YES
-  # Mn's picture helper (MnImageDecoder/main.swift): the App Sandbox with no network and no files.
-  MnImageDecoder:
+  # Kavoom's picture helper (KavoomImageDecoder/main.swift): the App Sandbox with no network and no files.
+  KavoomImageDecoder:
     type: xpc-service
     platform: macOS
     sources:
-      - path: MnImageDecoder
+      - path: KavoomImageDecoder
         excludes: ["*.entitlements"]
     info:
-      path: MnImageDecoder/Info.plist
+      path: KavoomImageDecoder/Info.plist
       properties:
         CFBundleDisplayName: Kavoom Image Decoder
         CFBundleShortVersionString: $(MARKETING_VERSION)
@@ -210,18 +210,18 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.mbezruchko.mn.imagedecoder
-        CODE_SIGN_ENTITLEMENTS: MnImageDecoder/MnImageDecoder.entitlements
+        CODE_SIGN_ENTITLEMENTS: KavoomImageDecoder/KavoomImageDecoder.entitlements
         SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
         SKIP_INSTALL: YES
-  # Mn's PDF helper (MnPDFRenderer/main.swift): the App Sandbox with no network and no files.
-  MnPDFRenderer:
+  # Kavoom's PDF helper (KavoomPDFRenderer/main.swift): the App Sandbox with no network and no files.
+  KavoomPDFRenderer:
     type: xpc-service
     platform: macOS
     sources:
-      - path: MnPDFRenderer
+      - path: KavoomPDFRenderer
         excludes: ["*.entitlements"]
     info:
-      path: MnPDFRenderer/Info.plist
+      path: KavoomPDFRenderer/Info.plist
       properties:
         CFBundleDisplayName: Kavoom PDF Renderer
         CFBundleShortVersionString: $(MARKETING_VERSION)
@@ -234,16 +234,16 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.mbezruchko.mn.pdfrenderer
-        CODE_SIGN_ENTITLEMENTS: MnPDFRenderer/MnPDFRenderer.entitlements
+        CODE_SIGN_ENTITLEMENTS: KavoomPDFRenderer/KavoomPDFRenderer.entitlements
         SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
         SKIP_INSTALL: YES
-  MnTests:
+  KavoomTests:
     type: bundle.unit-test
     platform: macOS
     sources:
-      - path: MnTests
+      - path: KavoomTests
     dependencies:
-      - target: Mn
+      - target: Kavoom
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.mbezruchko.mn.tests
@@ -252,10 +252,10 @@ targets:
         BUNDLE_LOADER: $(TEST_HOST)
         SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/CLlama
 schemes:
-  Mn:
+  Kavoom:
     build:
       targets:
-        Mn: all
-        MnTests: [test]
+        Kavoom: all
+        KavoomTests: [test]
     test:
-      targets: [MnTests]
+      targets: [KavoomTests]

@@ -1,8 +1,8 @@
 #!/bin/bash
 # Fails when app code sets an animation's duration with a number instead of a Tokens.Motion role
-# (DESIGN.md › Motion). Durations live in Mn/Design/Tokens.swift; everything else names a role.
+# (DESIGN.md › Motion). Durations live in Kavoom/Design/Tokens.swift; everything else names a role.
 #
-#   scripts/check-motion.sh            checks Mn/
+#   scripts/check-motion.sh            checks Kavoom/
 #   scripts/check-motion.sh <dir>...   checks those folders instead
 #
 # The one exception is the download: its flight into the button and its progress ring keep their own timing.
@@ -11,12 +11,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 dirs=("$@")
-[ ${#dirs[@]} -eq 0 ] && dirs=(Mn)
+[ ${#dirs[@]} -eq 0 ] && dirs=(Kavoom)
 
 # file|text on the line
 ALLOWED=(
   # The download's progress ring: it follows the download, not a role.
-  "Mn/Sidebar/SidebarView.swift|ease.duration = downloading ?"
+  "Kavoom/Sidebar/SidebarView.swift|ease.duration = downloading ?"
 )
 
 # Where a duration is set: Core Animation, AppKit's animation context, a transaction, a Curve, or the duration
@@ -29,7 +29,7 @@ while IFS= read -r hit; do
   rest=${hit#*:}
   line=${rest%%:*}
   text=${rest#*:}
-  [ "$file" = "Mn/Design/Tokens.swift" ] && continue
+  [ "$file" = "Kavoom/Design/Tokens.swift" ] && continue
   # What's set: from the duration to the end of the expression. Multiplying a role (`* debugSlowdown`, `* 0.7`) is
   # fine; a number standing on its own isn't. 0 means instant, which is no animation at all.
   value=$(printf '%s\n' "$text" | perl -ne '

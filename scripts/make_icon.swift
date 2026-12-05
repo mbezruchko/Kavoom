@@ -1,6 +1,6 @@
 import AppKit
-// Flattens Mn/Resources/AppIcon.icon (Icon Composer's format: the Liquid Glass layers Xcode compiles for macOS 26)
-// into Mn/Resources/AppIcon.icns, every size up to 1024, for macOS 15: the icon as macOS 26 draws it in the default
+// Flattens Kavoom/Resources/AppIcon.icon (Icon Composer's format: the Liquid Glass layers Xcode compiles for macOS 26)
+// into Kavoom/Resources/AppIcon.icns, every size up to 1024, for macOS 15: the icon as macOS 26 draws it in the default
 // style. Run it after changing the icon (in Icon Composer, or its SVG layers):
 //
 //   swift scripts/make_icon.swift [preview folder]
@@ -28,7 +28,7 @@ let app = work.appendingPathComponent("Icon.app/Contents")
 try FileManager.default.createDirectory(at: app.appendingPathComponent("Resources"), withIntermediateDirectories: true)
 try FileManager.default.createDirectory(at: app.appendingPathComponent("MacOS"), withIntermediateDirectories: true)
 try FileManager.default.copyItem(atPath: "/usr/bin/true", toPath: app.appendingPathComponent("MacOS/Icon").path)
-run("/usr/bin/xcrun", ["actool", root.appendingPathComponent("Mn/Resources/AppIcon.icon").path,
+run("/usr/bin/xcrun", ["actool", root.appendingPathComponent("Kavoom/Resources/AppIcon.icon").path,
                        "--compile", app.appendingPathComponent("Resources").path, "--platform", "macosx",
                        "--minimum-deployment-target", "15.4", "--app-icon", "AppIcon", "--target-device", "mac",
                        "--output-partial-info-plist", work.appendingPathComponent("partial.plist").path])
@@ -64,8 +64,8 @@ for points in [16, 32, 128, 256, 512] {
     try render(standard, points, scale: 1).write(to: iconset.appendingPathComponent("icon_\(points)x\(points).png"))
     try render(standard, points, scale: 2).write(to: iconset.appendingPathComponent("icon_\(points)x\(points)@2x.png"))
 }
-run("/usr/bin/iconutil", ["-c", "icns", iconset.path, "-o", root.appendingPathComponent("Mn/Resources/AppIcon.icns").path])
-print("wrote Mn/Resources/AppIcon.icns")
+run("/usr/bin/iconutil", ["-c", "icns", iconset.path, "-o", root.appendingPathComponent("Kavoom/Resources/AppIcon.icns").path])
+print("wrote Kavoom/Resources/AppIcon.icns")
 
 if let previews {
     try FileManager.default.createDirectory(at: previews, withIntermediateDirectories: true)

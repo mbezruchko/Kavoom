@@ -1,14 +1,14 @@
 #!/bin/zsh
-# Refreshes the ad engine Mn runs uBlock Origin's filter lists with: Ghostery's adblocker
+# Refreshes the ad engine Kavoom runs uBlock Origin's filter lists with: Ghostery's adblocker
 # (github.com/ghostery/adblocker, MPL-2.0), bundled unminified into one script by esbuild, with its license notices
-# kept. Only the engine ships; the lists and the scriptlets it runs are downloaded by the app (Mn/Web/AdFilters.swift).
+# kept. Only the engine ships; the lists and the scriptlets it runs are downloaded by the app (Kavoom/Web/AdFilters.swift).
 #
 #   scripts/update_ad_engine.sh [version]
 set -euo pipefail
 
 repo=${0:A:h:h}
 version=${1:-2.20.3}
-out=$repo/Mn/Resources/AdEngine
+out=$repo/Kavoom/Resources/AdEngine
 work=$(mktemp -d)
 trap 'rm -rf $work' EXIT
 
@@ -24,7 +24,7 @@ export { parse } from 'tldts-experimental';" > entry.js
   --outfile=$out/ghostery-adblocker.js
 
 {
-  print "Mn/Resources/AdEngine/ghostery-adblocker.js bundles these packages, unmodified:"
+  print "Kavoom/Resources/AdEngine/ghostery-adblocker.js bundles these packages, unmodified:"
   print
   for package in node_modules/@ghostery/* node_modules/@remusao/* node_modules/tldts-core node_modules/tldts-experimental; do
     python3 -I -c "import json,sys; d=json.load(open(sys.argv[1])); print(f\"- {d['name']} {d['version']} ({d['license']})\")" $package/package.json

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Builds MnTests/Fixtures/firefox-profile: a tiny Firefox profile with known keys, written from NSS's documented
-formats with Python's hashlib and the openssl command (not Mn's code), so the importer is tested against
+"""Builds KavoomTests/Fixtures/firefox-profile: a tiny Firefox profile with known keys, written from NSS's documented
+formats with Python's hashlib and the openssl command (not Kavoom's code), so the importer is tested against
 an outside answer. Primary password: "" (none). One login: https://example.com / octocat / mn-firefox-test."""
 import base64, hashlib, json, os, sqlite3, subprocess, sys
 

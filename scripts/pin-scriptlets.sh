@@ -1,7 +1,7 @@
 #!/bin/zsh
-# Pins the ad blocking scriptlets a release accepts (Mn/Web/AdFilters.swift, pinnedScriptletRevisions).
+# Pins the ad blocking scriptlets a release accepts (Kavoom/Web/AdFilters.swift, pinnedScriptletRevisions).
 #
-# uBlock Origin's scriptlets (GPL-3.0) never ship in Mn: each Mac downloads them from Ghostery's CDN. But the app
+# uBlock Origin's scriptlets (GPL-3.0) never ship in Kavoom: each Mac downloads them from Ghostery's CDN. But the app
 # only runs a download whose SHA-256 is one it was released with, so a compromised CDN can't put code of its own in
 # every page. This fetches the newest revision Ghostery publishes, checks that its file hashes to its name, prints the
 # hash, and puts it first in the pins, keeping the one before it so a Mac with the last release's copy keeps it while
@@ -12,7 +12,7 @@
 set -euo pipefail
 
 repo=${0:A:h:h}
-source_file=$repo/Mn/Web/AdFilters.swift
+source_file=$repo/Kavoom/Web/AdFilters.swift
 base=https://cdn.ghostery.com/adblocker/resources/ublock-resources-json
 work=$(mktemp -d)
 trap 'rm -rf $work' EXIT
@@ -57,4 +57,4 @@ text, n = re.subn(r'(pinnedScriptletRevisions: \[String\] = \[).*?(\n    \])', l
 if n != 1: sys.exit('pinnedScriptletRevisions not found in ' + path)
 open(path, 'w').write(text)" $source_file $revision ${current[@]}
 
-echo "Pinned $revision in Mn/Web/AdFilters.swift${current[1]:+, keeping ${current[1]}}"
+echo "Pinned $revision in Kavoom/Web/AdFilters.swift${current[1]:+, keeping ${current[1]}}"

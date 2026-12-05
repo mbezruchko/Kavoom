@@ -1,13 +1,13 @@
 #!/bin/zsh
-# Refreshes Mn's built-in ad and tracker blocking: EasyList and EasyPrivacy, with the regional lists that supplement
+# Refreshes Kavoom's built-in ad and tracker blocking: EasyList and EasyPrivacy, with the regional lists that supplement
 # EasyList for sites in other languages, so a page in any of them comes without its ads by default.
 #
 # The lists are converted to WebKit content-blocker rules with AdGuard's SafariConverterLib, run here as a
 # separate tool (it is GPL-3.0; only its output ships in the app). Only lists under a license that lets their
 # converted rules ship in the app are here (CC BY-SA or CC BY, see THIRD_PARTY_NOTICES.md); lists under the GPL alone
-# are downloaded by the app instead (Mn/Web/AdFilters.swift).
+# are downloaded by the app instead (Kavoom/Web/AdFilters.swift).
 #
-# They become two groups of rules, each under WebKit's limit, compressed, in Mn/Resources/Blocklists:
+# They become two groups of rules, each under WebKit's limit, compressed, in Kavoom/Resources/Blocklists:
 #   ads      EasyList and the regional lists. Together, because a regional list is a supplement to EasyList: its
 #            exceptions undo what EasyList blocks wrongly on its sites, and in WebKit an exception reaches only the
 #            rules of its own rule list.
@@ -21,11 +21,11 @@
 set -euo pipefail
 
 repo=${0:A:h:h}
-out=$repo/Mn/Resources/Blocklists
-tools=${MN_TOOLS:-$HOME/Library/Caches/Mn-build}
+out=$repo/Kavoom/Resources/Blocklists
+tools=${KAVOOM_TOOLS:-$HOME/Library/Caches/Kavoom-build}
 converter_version=v4.3.2
 converter=$tools/SafariConverterLib-$converter_version/.build/release/ConverterTool
-# Mn's minimum macOS is 15.4, which ships Safari 18.4's content blocker.
+# Kavoom's minimum macOS is 15.4, which ships Safari 18.4's content blocker.
 safari_version=18.4
 # WebKit refuses a rule list longer than this.
 max_rules=150000

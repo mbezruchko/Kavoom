@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Refreshes the Dark Reader engine behind dark pages (#134): the `darkreader` npm package (its dynamic theme, MIT) and
-# the site fixes from the Dark Reader repository at the same version, in Mn/Resources/DarkReader.
+# the site fixes from the Dark Reader repository at the same version, in Kavoom/Resources/DarkReader.
 #
 #   scripts/update-darkreader.sh            the version pinned below
 #   scripts/update-darkreader.sh 4.9.140    another one (pick one that's been out a couple of weeks)
@@ -8,7 +8,7 @@
 # It writes:
 #   darkreader.js           the package's darkreader.js, with two changes: instead of putting its proxy into the page as
 #                           an inline <script> (which a page's Content-Security-Policy can block), it asks for it with an
-#                           event, and Mn's own page-world script runs it (see DarkPages.swift); and a rule waiting
+#                           event, and Kavoom's own page-world script runs it (see DarkPages.swift); and a rule waiting
 #                           on a picture that failed to load keeps the picture rather than dropping it from its value.
 #   darkreader-proxy.js     that proxy (the package's `injectProxy`), as it is, for the page's own world.
 #   darkreader-fixes.config src/config/dynamic-theme-fixes.config from the repository, unchanged.
@@ -17,7 +17,7 @@
 set -euo pipefail
 
 repo=${0:A:h:h}
-out=$repo/Mn/Resources/DarkReader
+out=$repo/Kavoom/Resources/DarkReader
 version=${1:-4.9.134}
 
 work=$(mktemp -d)
@@ -57,7 +57,7 @@ for (let i = src.indexOf('{', start); i < src.length; i++) {
 const proxy = src.slice(start, end);
 new Function('return ' + proxy);
 fs.writeFileSync(proxyOut, `// Dark Reader's proxy (https://darkreader.org, MIT; see THIRD_PARTY_NOTICES.md), from darkreader.js by
-// scripts/update-darkreader.sh. Mn runs it in the page's own world when its Dark Reader asks (DarkPages.swift).
+// scripts/update-darkreader.sh. Kavoom runs it in the page's own world when its Dark Reader asks (DarkPages.swift).
 ${proxy}
 `);
 

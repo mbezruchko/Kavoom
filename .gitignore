@@ -58,8 +58,8 @@ CLAUDE.local.md
 # Kept on the maintainer's Mac only: internal notes and a third-party test package.
 /PASSWORDS.md
 /EXTENSIONS.md
-/MnTests/Fixtures/custom-progress-bar.crx
-/MnTests/Fixtures/ublock-scriptlets.json
+/KavoomTests/Fixtures/custom-progress-bar.crx
+/KavoomTests/Fixtures/ublock-scriptlets.json
 
 # llama.cpp, built by scripts/build-llama.sh
 /Vendor/llama.cpp/
