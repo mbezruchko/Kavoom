@@ -1,6 +1,6 @@
 # Changelog
 
-Every release of Mn, newest first. The app shows the notes for the version you're running.
+Every release of Kavoom, newest first. The app shows the notes for the version you're running.
 
 ## [Unreleased]
 

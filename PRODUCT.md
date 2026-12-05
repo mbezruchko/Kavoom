@@ -1,15 +1,15 @@
 # Kavoom, the product
 
 What Kavoom is, who it's for, what it holds to, and the behavior each part of it must keep, so that no update loses
-them. It sits above [DESIGN.md](Mn/Design/DESIGN.md), which says how things look and move down to the point and the
+them. It sits above [DESIGN.md](Kavoom/Design/DESIGN.md), which says how things look and move down to the point and the
 millisecond. This document says what they're for and points to the DESIGN.md section that has the detail.
 
 ## What Kavoom is
 
 A lightweight, open-source browser for macOS, in Swift and AppKit on the WebKit that ships with the system: no
 Chromium, no Electron. It's small, its engine's security fixes arrive with macOS updates, and it behaves as a Mac app
-because it is one. It began as a fork of Zigzag and was called Mn: the code, its folders, the bundle identifier and
-the app's data keep that name, so nothing anyone saved was lost to the rename.
+because it is one. It began as a fork of Zigzag and was called Mn: its bundle identifiers and the label its saved passwords
+carry keep that name, so nothing saved was lost to the rename.
 
 Its shape: spaces, each with a color the whole window wears; a sidebar that carries back, forward, reload, the
 address, favorites, pinned pages and tabs; the page on a card beside it. Around that: split view, a mini player, Peek,
@@ -49,7 +49,7 @@ page, are to be reworked: until then they stay as they were.)
    step of that color, and the one accent is the space's own.
    *In practice:* check new UI in light and dark, in several spaces, solid and see-through (DESIGN.md › Space color).
 5. **Calm chrome, the page first.** Thin icons, light type, no boxes, Kavoom's own drawn controls. *In practice:*
-   build from `Mn/Design` and `Tokens.swift`; a view never invents a color, size or duration (DESIGN.md › Character).
+   build from `Kavoom/Design` and `Tokens.swift`; a view never invents a color, size or duration (DESIGN.md › Character).
 6. **Private by default.** Nothing a person browses, types or saves leaves their Mac unless they ask.
    *In practice:* every connection Kavoom makes on its own is listed in README.md › Privacy; translation and history
    search by meaning run on the Mac; pages load ahead only on the same site, for links that can't act.
@@ -179,7 +179,7 @@ Must keep:
 ### Your data, import and protection
 
 Import reads Arc, Chromium browsers (Dia among them), Safari, Firefox and Orion. Data is written atomically under
-`~/Library/Application Support/Mn`; passwords are Keychain items. Ad blocking, cookie pop-ups, dark pages and
+`~/Library/Application Support/Kavoom`; passwords are Keychain items. Ad blocking, cookie pop-ups, dark pages and
 sandboxed decoding of pictures and PDFs are built in. Details: README.md › How it's built, Privacy. Tests:
 `ImportTests`, `SaveFailureTests`, `SecurityFixesTests`.
 
@@ -251,8 +251,8 @@ settings between Macs; other platforms; languages beyond English and Simplified 
 ## Open questions for the owner
 
 - **The shade on a space switch.** Commit 417c413 took the page's shade away as "an experiment". Keep it off?
-- **Mn or Kavoom in the docs.** README.md says Kavoom ("Kavoom Dev" for Debug builds); CONTRIBUTING.md and DESIGN.md
-  still say Mn ("Mn Dev"), and DESIGN.md's mark is the "25 / Mn" cell. Is that cell still the mark?
+- **The "25 / Mn" cell.** DESIGN.md still calls it the mark, while the icon is the watermelon. Is the cell still
+  the mark anywhere?
 - **The brand's color.** DESIGN.md › Materials puts brand moments (onboarding, Import, About) on `SkyBackdrop`'s
   blue and navy; the welcome is now the icon's green. Green for every brand moment, or the welcome alone?
 - **DESIGN.md behind the space look.** Surfaces › Space editor names See-through and Grain but not Tint.

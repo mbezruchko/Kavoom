@@ -1,5 +1,5 @@
 name: Feature request
-description: An idea for something Mn should do, or do better.
+description: An idea for something Kavoom should do, or do better.
 labels: ["enhancement"]
 body:
   - type: markdown
@@ -9,7 +9,7 @@ body:
     id: problem
     attributes:
       label: What you're trying to do
-      description: The problem or the moment where Mn gets in your way.
+      description: The problem or the moment where Kavoom gets in your way.
     validations:
       required: true
   - type: textarea

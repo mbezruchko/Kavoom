@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in Mn doesn't work, or a site breaks in it.
+description: Something in Kavoom doesn't work, or a site breaks in it.
 labels: ["bug"]
 body:
   - type: markdown
@@ -50,8 +50,8 @@ body:
   - type: input
     id: mn-version
     attributes:
-      label: Mn version
-      description: The version and build from Mn › About Mn.
+      label: Kavoom version
+      description: The version and build from Kavoom › About Kavoom.
       placeholder: 0.7.6 (70)
     validations:
       required: true
@@ -68,7 +68,7 @@ body:
     attributes:
       label: Diagnostics
       description: |
-        Optional. Help › Report a Problem… › Show Report writes a plain text report: Mn's version, your Mac, your
+        Optional. Help › Report a Problem… › Show Report writes a plain text report: Kavoom's version, your Mac, your
         extensions, what went wrong lately and on which sites, and crash reports. It never holds the pages' addresses,
         your tabs or history. Read it first, then paste the parts that help here.
       render: text

@@ -3,7 +3,7 @@
 **Kavoom. Web goes boom.**
 
 A lightweight, open-source browser for macOS, built on the WebKit that ships with the system. It used to be called
-Mn: the code, its folders and the app's data keep that name.
+Mn: its bundle identifiers (`com.mbezruchko.mn…`) and the label its saved passwords carry keep that name.
 
 Kavoom is a fork of [Zigzag](https://github.com/ZigaoWang/zigzag) by Zigao Wang, forked at `8fe5839`. It's early:
 expect rough edges, and builds come from source for now.
@@ -18,14 +18,14 @@ with macOS updates.
 |---|---|
 | **Pages** | One `WKWebView` per tab. Tabs you haven't used in a while can be suspended: the web view is released and the tab keeps its snapshot and state, then reloads when you come back. Private windows use a non-persistent data store. |
 | **Extensions** | WebKit's web extension support (`WKWebExtensionController`, the reason for the macOS 15.4 minimum). Kavoom downloads the CRX3 package from the Chrome Web Store, checks its signatures, and loads it. Chrome APIs WebKit doesn't have (history, bookmarks, downloads, notifications, side panels, offscreen pages, web sign-in, tab audio, new tab pages, user scripts, proxies and more) are answered by Kavoom itself through a small bridge, checked against each extension's own permissions. A search engine an extension gives (`search_provider`) joins the choices in Settings, used only once you pick it. Native messaging connects the helper apps of 1Password and other extensions. |
-| **Sandboxing** | Pictures and PDFs from websites are read in two sandboxed XPC helpers, `MnImageDecoder` and `MnPDFRenderer`, with no network and no file access, so a malformed image or PDF can't reach your passwords or profiles. The PDF viewer draws the pages the helper renders; the app never opens a site's PDF itself. |
+| **Sandboxing** | Pictures and PDFs from websites are read in two sandboxed XPC helpers, `KavoomImageDecoder` and `KavoomPDFRenderer`, with no network and no file access, so a malformed image or PDF can't reach your passwords or profiles. The PDF viewer draws the pages the helper renders; the app never opens a site's PDF itself. |
 | **Secure connections** | Certificate warnings say what's wrong under Details. A site that asked for secure connections only, by its HSTS header or on Chromium's preload list (bundled, about 95,000 names, read in place only when a warning needs it), gets no Visit anyway, as in Safari and Chrome. A site that asks for a certificate to identify you is offered the ones in your Keychain that it would take, as in Safari: add one by opening its .p12 in Keychain Access. |
 | **Ad blocking** | EasyList and EasyPrivacy, with the regional lists that supplement them (RU AdList and its counters, EasyList China, Germany, Italy, Spanish, Dutch, Hebrew, Czech and Slovak, Liste FR, Liste AR, IndianList), converted ahead of time with SafariConverterLib into two content rule lists (`WKContentRuleListStore`), each with a companion that keeps filters naming no site off whole pages, as in the blockers the lists are written for; compiled once and cached. uBlock Origin's lists and the builds of RU AdList and AdGuard Russian for it, downloaded as they expire, are matched by Ghostery's adblocker engine in its own JavaScript context, and each page gets the scriptlets and hiding rules its site needs as it starts to load. |
 | **Dark pages** | Dark Reader's dynamic theme and its site fixes, bundled, in a script world of its own. Pages are told the window is dark first, so a site with its own dark theme uses it and is left alone. |
 | **Cookie pop-ups** | DuckDuckGo's Autoconsent and its rules, bundled, in a script world of its own. |
 | **Passwords** | Saved as Keychain items, so iCloud Keychain syncs them and Touch ID unlocks them. Passkeys need Apple's browser passkey entitlement, which Kavoom doesn't have yet. Autofill is a small content script that only fills fields you can see. |
 | **Import** | Reads each browser's own files: Arc's `StorableSidebar.json`, Chromium's bookmarks and SQLite history, Safari's `Bookmarks.plist`, Firefox's `places.sqlite`, Orion's `favourites.plist` and `history`. Chromium passwords are decrypted with the key from that browser's Keychain item, after macOS asks you. |
-| **Your data** | Spaces, pins and favorites in `Library.json`, profiles in `Profiles.json`, open tabs in `Session.json`, history in SQLite (one file per profile), all under `~/Library/Application Support/Mn`. Writes are debounced and atomic, and a file that can't be read is set aside, never overwritten. |
+| **Your data** | Spaces, pins and favorites in `Library.json`, profiles in `Profiles.json`, open tabs in `Session.json`, history in SQLite (one file per profile), all under `~/Library/Application Support/Kavoom`. Writes are debounced and atomic, and a file that can't be read is set aside, never overwritten. |
 | **Reader** | Mozilla's Readability, run in the page, shown in Kavoom's own typography. |
 | **Web apps** | A site installed as an app is a small app of its own in `~/Applications/Kavoom Apps` that hands every launch to Kavoom, so the page runs in Kavoom with your sign-ins, extensions and blocking. |
 | **Updates** | Sparkle 2 is built in but off: Kavoom has no update feed or signing key yet. |
@@ -77,19 +77,19 @@ brew install xcodegen
 git clone https://github.com/mbezruchko/mn-browser.git
 cd mn-browser
 xcodegen generate
-open Mn.xcodeproj
+open Kavoom.xcodeproj
 ```
 
-Run the **Mn** scheme. Debug builds run as a separate app, "Kavoom Dev" (`com.mbezruchko.mn.dev`), with their own
+Run the **Kavoom** scheme. Debug builds run as a separate app, "Kavoom Dev" (`com.mbezruchko.mn.dev`), with their own
 data, so they never touch your everyday Kavoom.
 
-`project.yml` is the source of truth; `Mn.xcodeproj` is generated from it. To sign with your own team, change
+`project.yml` is the source of truth; `Kavoom.xcodeproj` is generated from it. To sign with your own team, change
 `DEVELOPMENT_TEAM` and the `PRODUCT_BUNDLE_IDENTIFIER`s in `project.yml` and run `xcodegen generate` again.
 
 Run the tests:
 
 ```sh
-TEST_RUNNER_MN_TEST_VAULT=memory xcodebuild test -project Mn.xcodeproj -scheme Mn
+TEST_RUNNER_KAVOOM_TEST_VAULT=memory xcodebuild test -project Kavoom.xcodeproj -scheme Kavoom
 ```
 
 ## Feedback

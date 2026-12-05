@@ -1,6 +1,6 @@
 # Security
 
-Mn is a browser and keeps people's passwords, so security reports matter a lot. Thank you for taking the
+Kavoom is a browser and keeps people's passwords, so security reports matter a lot. Thank you for taking the
 time to report one responsibly.
 
 ## Reporting a vulnerability
@@ -15,7 +15,7 @@ privately instead:
 Please include:
 
 - What the issue is and what an attacker could do with it.
-- The Mn version and build (Mn › About Mn) and your macOS version.
+- The Kavoom version and build (Kavoom › About Kavoom) and your macOS version.
 - Steps to reproduce it, as small as you can make them. A test page or proof of concept helps a lot.
 - Whether it needs anything unusual: a particular site, extension, setting or a local attacker.
 - How you'd like to be credited, if at all.
@@ -24,7 +24,7 @@ Please don't include real passwords or personal data in your report. Use test ac
 
 ## What to expect
 
-Mn has one maintainer, so these are aims rather than promises:
+Kavoom has one maintainer, so these are aims rather than promises:
 
 - An acknowledgment, usually within a few days.
 - An initial assessment, and a plan if it's confirmed, usually within two weeks.
@@ -40,22 +40,22 @@ Security fixes go into the latest version on `main`. Please check the issue on a
 
 ## Scope
 
-In scope: the Mn app and its code in this repository. That includes:
+In scope: the Kavoom app and its code in this repository. That includes:
 
 - The password manager, passkeys, autofill and import from other browsers.
-- Extension support: installing from the Chrome Web Store or a folder, the Chrome APIs Mn adds, native
+- Extension support: installing from the Chrome Web Store or a folder, the Chrome APIs Kavoom adds, native
   messaging, and user scripts for script managers like Tampermonkey and Violentmonkey.
 - AI apps over MCP: the local server, its key and how it's stored and copied, what tools can reach (private
-  windows, passwords, Mn's own pages) and how page content is marked in tool results. AppleScript and
+  windows, passwords, Kavoom's own pages) and how page content is marked in tool results. AppleScript and
   JavaScript from Apple Events too.
-- The sandboxed helpers that read pictures and PDFs from websites (MnImageDecoder and MnPDFRenderer).
+- The sandboxed helpers that read pictures and PDFs from websites (KavoomImageDecoder and KavoomPDFRenderer).
 - Secure connections: certificate warnings, Visit anyway, sites on the HSTS preload list, and trusting servers
   on this Mac in Developer Mode.
 - Site permissions (camera, microphone, screen sharing, location, notifications, pop-ups, opening apps, WebRTC,
   JavaScript), the permission card that asks for them, and Protect IP address from WebRTC.
 - Downloads, file types (Save and Open) and download rules, and links that open other apps.
-- Private windows, profiles, Mn Mini and sites installed as apps.
-- Content blocking, dark pages and cookie banner handling, including the filter lists and scriptlets Mn
+- Private windows, profiles, Kavoom Mini and sites installed as apps.
+- Content blocking, dark pages and cookie banner handling, including the filter lists and scriptlets Kavoom
   downloads.
 
 Out of scope:

@@ -4,7 +4,7 @@ with the same version heading and date, a summary line, and ### 新功能 and ##
 -->
 # 更新日志
 
-Mn 的每个版本，最新的在最上面。App 会显示你正在用的版本的发行说明。
+Kavoom 的每个版本，最新的在最上面。App 会显示你正在用的版本的发行说明。
 
 ## [Unreleased]
 

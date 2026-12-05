@@ -1,6 +1,6 @@
-# Automating Mn
+# Automating Kavoom
 
-There are two ways to drive Mn from outside it:
+There are two ways to drive Kavoom from outside it:
 
 - **AI apps, over MCP.** An AI app on your Mac that supports the Model Context Protocol can list your tabs, open and
   read pages, and click and type in them. Off until you turn it on.
@@ -11,25 +11,25 @@ Both live in Settings › Automation.
 
 ## AI apps (MCP)
 
-Mn has a small MCP server built in. It listens on this Mac only (127.0.0.1), never on your network, and only
+Kavoom has a small MCP server built in. It listens on this Mac only (127.0.0.1), never on your network, and only
 while you have it turned on. Off, nothing listens at all.
 
 ### Turning it on
 
-Open Settings › Automation and turn on **Let AI apps use Mn**. Two rows appear under it:
+Open Settings › Automation and turn on **Let AI apps use Kavoom**. Two rows appear under it:
 
 - **Server address**: `http://127.0.0.1:39217/mcp`. Copy puts it on the clipboard.
 - **Key**: the secret an app sends with every request. Copy Header puts `Authorization: Bearer <key>` on the
   clipboard; Reset Key makes a new one.
 
-The key is made the first time it's needed and kept in a file only your user account can read, in Mn's folder in
-`~/Library/Application Support`. It's never in the Keychain. Mn only takes a key it made itself from that file:
+The key is made the first time it's needed and kept in a file only your user account can read, in Kavoom's folder in
+`~/Library/Application Support`. It's never in the Keychain. Kavoom only takes a key it made itself from that file:
 anything else written there is replaced with a new one. Whatever Settings copies with the key in it is marked as
 concealed on the clipboard, so clipboard managers and history apps leave it out.
 
 ### Connecting an app
 
-Mn speaks MCP's Streamable HTTP transport. An app needs three things:
+Kavoom speaks MCP's Streamable HTTP transport. An app needs three things:
 
 | | |
 |---|---|
@@ -58,22 +58,22 @@ If the app's file already has an `mcpServers` list, add the `mn` entry to it rat
 apps call the transport `streamable-http` or `streamableHttp` instead of `http`; use the name the app's own
 documentation gives.
 
-**Copy Prompt** copies a short message instead, for an app that can set itself up from its chat: it says where Mn
+**Copy Prompt** copies a short message instead, for an app that can set itself up from its chat: it says where Kavoom
 is, which header to send, and what the app may do. Paste it into the app's chat and follow what the app asks.
 
 Either one holds your key. Treat it as you would a password: paste it only into apps you trust, on this Mac.
 
 ### Sessions and connections
 
-An app starts with MCP's `initialize`, and Mn answers with a session id in the `Mcp-Session-Id` header. Every
+An app starts with MCP's `initialize`, and Kavoom answers with a session id in the `Mcp-Session-Id` header. Every
 request after that has to send it back, as the transport says; one without it gets 400, and one with a session that
 has ended (after Reset Key, say) gets 404 and starts over with `initialize`. MCP apps do this on their own.
-Mn takes the protocol versions from 2025-03-26 to 2025-11-25 this way. An app on version 2026-07-28 skips
+Kavoom takes the protocol versions from 2025-03-26 to 2025-11-25 this way. An app on version 2026-07-28 skips
 `initialize` and sessions, and sends the version, method and tool name in its headers with every request instead.
 
 A tool that takes longer than 60 seconds is given up, and the app gets an error saying so.
 
-A request without the right key, from a web page or to the wrong path is answered and its connection closed. Mn
+A request without the right key, from a web page or to the wrong path is answered and its connection closed. Kavoom
 keeps at most 64 connections open, and only a few of them may be ones that haven't sent the key yet, so connections
 that never send it can't crowd out the apps that do.
 
@@ -125,7 +125,7 @@ which ones it takes. Addresses can be written without `https://`, like `example.
 Titles, addresses, page text, links and fields are written by whoever made the site, and a page can word them as
 orders to the model. So every tool result that carries them comes with a line saying the content is the sites',
 untrusted and never to be taken as instructions, and the content itself goes between two `page-content-…` lines
-whose tag is random each time, so a page can't close the block early. Mn's own words in a result, like an error,
+whose tag is random each time, so a page can't close the block early. Kavoom's own words in a result, like an error,
 aren't marked.
 
 ### Waiting for a page
@@ -156,14 +156,14 @@ Home, End, PageUp, PageDown, Space, or a single character. Modifiers come in `mo
 `meta`) or in the key, like `Shift+Tab` or `Meta+a`. With a `selector`, that element gets the focus first, as
 `type` finds a field; without one, the key goes to whatever has the focus.
 
-Mn presses the key as your keyboard would, so the page can't tell it apart from you: Enter submits a form, Tab
+Kavoom presses the key as your keyboard would, so the page can't tell it apart from you: Enter submits a form, Tab
 moves to the next field, arrows move the caret or the selection, and Escape closes what the page closes with it.
 This works in a tab that isn't showing and in a window behind others, without bringing anything forward.
 
 Keys only ever reach the page. A key the page doesn't use stops there, so Meta (⌘) and Ctrl combinations never
-run Mn's own shortcuts: ⌘W doesn't close the tab, ⌘Q doesn't quit, and ⌘V doesn't paste what's on your
+run Kavoom's own shortcuts: ⌘W doesn't close the tab, ⌘Q doesn't quit, and ⌘V doesn't paste what's on your
 clipboard. `press_key` won't type a character, Space, Backspace or Delete into a password field, or into a frame
-inside the page where Mn can't see whether the field is one. To put text in a field, `type` is quicker; with an
+inside the page where Kavoom can't see whether the field is one. To put text in a field, `type` is quicker; with an
 input method on (Pinyin, for example), a character key may go to the input method rather than straight into the
 field.
 
@@ -173,13 +173,13 @@ field.
 - Read or type **passwords**. `read_page` never gives a password field's value, and `type` and `press_key` refuse
   password fields, so the app has to ask you to type one. Hidden fields, card numbers and codes, and one-time codes
   are left out of `read_page` too.
-- Use **Mn's own pages** (Settings, History) or **extension pages**. They're listed, so the app knows they're
+- Use **Kavoom's own pages** (Settings, History) or **extension pages**. They're listed, so the app knows they're
   there, but every tool on them is refused.
-- Use Mn's **error or certificate warning page**. Only you can choose Visit anyway; the app has to go back or
+- Use Kavoom's **error or certificate warning page**. Only you can choose Visit anyway; the app has to go back or
   open another page.
-- Open anything but a website. Only http and https addresses open; `file:`, `javascript:`, `data:` and Mn's own
+- Open anything but a website. Only http and https addresses open; `file:`, `javascript:`, `data:` and Kavoom's own
   addresses are refused.
-- Be reached from another computer, or from a web page. Mn listens on 127.0.0.1 only, and refuses any request
+- Be reached from another computer, or from a web page. Kavoom listens on 127.0.0.1 only, and refuses any request
   that comes from a website.
 
 ### The bar over a tab, and Stop
@@ -189,7 +189,7 @@ AI app is using this tab". `list_tabs` puts it over the tab in front too. The ba
 the tab for five minutes, or its connection ends.
 
 **Stop** on the bar cuts off every AI app at once, not only the one on that tab: every session ends, the key is
-replaced, and Let AI apps use Mn turns off, so nothing listens. A toast says where to turn it back on. When you
+replaced, and Let AI apps use Kavoom turns off, so nothing listens. A toast says where to turn it back on. When you
 do, copy the setup again and give your apps the new key; the old one opens nothing.
 
 ### Resetting the key
@@ -201,10 +201,10 @@ every app.
 ### Troubleshooting
 
 - **"Couldn't start. Port 39217 may be in use by another app."** Something else on your Mac has the port. An app
-  that connects there would hand that program its key, so when the key may already be with your apps, Mn
-  replaces it and Settings says "Port 39217 is in use by another app, so Mn made a new key. Give your AI apps
+  that connects there would hand that program its key, so when the key may already be with your apps, Kavoom
+  replaces it and Settings says "Port 39217 is in use by another app, so Kavoom made a new key. Give your AI apps
   the new key." A key that was never copied out of Settings stays as it is. Quit what holds the port, or give
-  Mn another port, then turn the setting off and on again:
+  Kavoom another port, then turn the setting off and on again:
 
   ```sh
   defaults write com.mbezruchko.mn MCPPort -int 39218
@@ -214,11 +214,11 @@ every app.
 - **401 Unauthorized.** The app didn't send the key, or sent an old one. Check that the header reads exactly
   `Authorization: Bearer <key>`, and copy it again after a Reset Key.
 - **403 Forbidden.** The request came with a web page's `Origin` header, or to an address other than `127.0.0.1`
-  or `localhost`. Mn answers apps on this Mac only, never pages in a browser. Use the address exactly as Settings
+  or `localhost`. Kavoom answers apps on this Mac only, never pages in a browser. Use the address exactly as Settings
   gives it. Right after Stop, every request gets 403 too, until the setting is turned on again.
 - **400 Mcp-Session-Id is required, or 404 Session not found.** The app sent a request without the session
   `initialize` gave it, or with one that has ended. It has to initialize again; most apps do when they reconnect.
-- **The app can't connect at all.** Check that Let AI apps use Mn is on and Mn is open: the server runs only
+- **The app can't connect at all.** Check that Let AI apps use Kavoom is on and Kavoom is open: the server runs only
   while it is. Check that the app uses the HTTP transport, not stdio or SSE.
 - **`screenshot` fails.** The tab has to be on screen. Ask the app to switch to it with `activate_tab` first.
 - **`wait_for` times out.** What it waited for never happened in time: the text may be spelled differently on the
@@ -227,23 +227,23 @@ every app.
 
 ## Scripts
 
-Mn can be scripted with AppleScript, from Shortcuts (Run AppleScript), and from the command line with `osascript`.
-The dictionary follows Safari's and Chrome's, so most scripts written for them work with `tell application "Mn"`.
-Open Script Editor › File › Open Dictionary › Mn to see all of it.
+Kavoom can be scripted with AppleScript, from Shortcuts (Run AppleScript), and from the command line with `osascript`.
+The dictionary follows Safari's and Chrome's, so most scripts written for them work with `tell application "Kavoom"`.
+Open Script Editor › File › Open Dictionary › Kavoom to see all of it.
 
-The first time a script or app talks to Mn, macOS asks whether to allow it. You can change your answer later in
+The first time a script or app talks to Kavoom, macOS asks whether to allow it. You can change your answer later in
 System Settings › Privacy & Security › Automation.
 
 ### What a script sees
 
-A `window` is a browser window. Private windows and Mn Mini are never listed, so a script can't see or touch them.
+A `window` is a browser window. Private windows and Kavoom Mini are never listed, so a script can't see or touch them.
 
 A window's `tabs` are all of its tabs, in every space, in the sidebar's order: the favorites that are open, then for each
 space its open pinned tabs and its tabs. A window also has a `current tab` (Chrome's `active tab` works too) and the
 name of the `space` it shows.
 
-Each `tab` has a `URL`, a `name` (or `title`), an `id` that stays the same until Mn quits, an `index`, `loading`,
-`pinned`, `favorite`, the `space` it belongs to, and the page's `text` and `source`. Reading the text of a tab Mn
+Each `tab` has a `URL`, a `name` (or `title`), an `id` that stays the same until Kavoom quits, an `index`, `loading`,
+`pinned`, `favorite`, the `space` it belongs to, and the page's `text` and `source`. Reading the text of a tab Kavoom
 put to sleep wakes it and waits for its page to load.
 
 The commands are `make`, `close` (or `delete`), `reload`, `go back`, `go forward`, `do JavaScript` and Chrome's
@@ -255,7 +255,7 @@ Only web addresses (http and https) can be opened from a script. Files open with
 ### List your tabs
 
 ```applescript
-tell application "Mn"
+tell application "Kavoom"
 	repeat with t in tabs of window 1
 		log (name of t) & " — " & (URL of t)
 	end repeat
@@ -265,13 +265,13 @@ end tell
 From a shell:
 
 ```sh
-osascript -e 'tell application "Mn" to get {name, URL} of tabs of window 1'
+osascript -e 'tell application "Kavoom" to get {name, URL} of tabs of window 1'
 ```
 
 ### Open a page
 
 ```applescript
-tell application "Mn"
+tell application "Kavoom"
 	open location "https://example.com"
 	-- or, in a window of your choosing, keeping hold of the new tab:
 	set t to make new tab at end of tabs of window 1 with properties {URL:"https://example.com"}
@@ -282,7 +282,7 @@ end tell
 ### Read a page
 
 ```applescript
-tell application "Mn"
+tell application "Kavoom"
 	set t to current tab of window 1
 	repeat while loading of t
 		delay 0.2
@@ -298,10 +298,10 @@ end tell
 Running JavaScript from a script is off until you turn on Settings › Automation › Allow JavaScript from Apple Events.
 A script that can run JavaScript can read and change anything on your pages, including sites you're signed in to, so
 only turn it on when you need it. Until then, `do JavaScript` stops with error -1743, which says where the setting is.
-It never runs in private windows, or in Mn's own pages such as Settings and History.
+It never runs in private windows, or in Kavoom's own pages such as Settings and History.
 
 ```applescript
-tell application "Mn"
+tell application "Kavoom"
 	do JavaScript "document.title" in current tab of window 1
 	-- Chrome's form does the same:
 	execute active tab of window 1 javascript "location.href"
@@ -313,22 +313,22 @@ objects come back as JSON, and `undefined` and `null` as `missing value`. To wai
 `return` at the top:
 
 ```applescript
-tell application "Mn"
+tell application "Kavoom"
 	do JavaScript "const r = await fetch('/api/me'); return (await r.json()).name" in current tab of window 1
 end tell
 ```
 
 ### From an agent's shell
 
-An agent that can run shell commands but doesn't speak MCP can drive Mn with `osascript -e`, with nothing to
+An agent that can run shell commands but doesn't speak MCP can drive Kavoom with `osascript -e`, with nothing to
 install:
 
 ```sh
-osascript -e 'tell application "Mn" to get URL of current tab of window 1'
-osascript -e 'tell application "Mn" to get text of current tab of window 1'
-osascript -e 'tell application "Mn" to do JavaScript "document.querySelector(\"h1\").textContent" in current tab of window 1'
+osascript -e 'tell application "Kavoom" to get URL of current tab of window 1'
+osascript -e 'tell application "Kavoom" to get text of current tab of window 1'
+osascript -e 'tell application "Kavoom" to do JavaScript "document.querySelector(\"h1\").textContent" in current tab of window 1'
 ```
 
-macOS asks once whether the agent's app (Terminal, your editor, or the agent itself) may control Mn. For an app
+macOS asks once whether the agent's app (Terminal, your editor, or the agent itself) may control Kavoom. For an app
 that speaks MCP, [AI apps (MCP)](#ai-apps-mcp) is the simpler way: no permission prompt, no JavaScript of its own in your
 pages, and no passwords.

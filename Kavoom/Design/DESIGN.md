@@ -1,10 +1,10 @@
-# Mn's design language
+# Kavoom's design language
 
 Thin, calm and warm: each space is a soft color of its own, and the whole window wears it. The chrome on top is
 light: thin icons, light type with a clear hierarchy, no boxes, lines only where they structure something, and every
 fill a wash of the space's own color, so a space feels like yours rather than a gray template. Motion is short,
 eased out, never bouncy, and gets out of the way. The references are Arc's color per space without its complexity,
-Aside's polish, and the interaction craft of animations.dev. Still unmistakably Mn: the "25 / Mn" cell
+Aside's polish, and the interaction craft of animations.dev. Still unmistakably Kavoom: the "25 / Mn" cell
 exactly as it is, the see-through frame, the sidebar that carries back, forward, reload and the
 address.
 
@@ -14,16 +14,16 @@ Arc's warmth and a color per space, set with the care of a good piece of hardwar
 confident jump in size, thin precise line drawings, a few small details that each do something, and controls you want
 to touch. Warm and friendly, never techy: no monospace, no capitals for effect, no readouts.
 
-- **Typeface: SF Pro, tuned.** Mn keeps the system face on purpose: it renders natively at every size, covers every
+- **Typeface: SF Pro, tuned.** Kavoom keeps the system face on purpose: it renders natively at every size, covers every
   script a page title can be in, and its display cut is the Univers-like grotesque this direction wants. What makes it
   ours is how it's set: light weights, one large display size against small text, display type tracked tight
   (`Font.voiceKern`), and tabular figures where numbers mark something (`Font.figures`).
-- **Case, decided once.** Every word Mn says is in its normal case, titles included: "History", "Downloads",
+- **Case, decided once.** Every word Kavoom says is in its normal case, titles included: "History", "Downloads",
   buttons, labels, menu items, tooltips ("New Tab", "Clear", "Close Duplicates"). No lowercase styling. Content keeps
   its own case: a page's title, a site's name, what you typed.
 - **Confident contrast.** Rows at 13pt and labels at 11pt, nothing in between; the space's name is the one heading
   over them, a semibold step at the rows' size, or 26 light where it's set large.
-- **Line drawings** (`LineGlyph`): where a stock symbol says too little, Mn draws its own on a 16pt square with
+- **Line drawings** (`LineGlyph`): where a stock symbol says too little, Kavoom draws its own on a 16pt square with
   one 1.1pt stroke, round caps and joins, 1.5pt margins: the sidebar toggle, the plus for new tab and new space,
   downloads (its circle shares the stroke, so the progress ring lies on it). Every other symbol is SF's light weight.
 - **No extra accent color.** What's on or chosen takes the space's own accent (`Brand.Theme.accent`); there is no
@@ -102,7 +102,7 @@ draws the whole window larger or smaller at once: its content view's bounds are 
 so views keep laying out in these points and AppKit draws them at the scale they're shown at, crisp. No view scales
 a size of its own for it. Web content is never part of it: a page, Reader's article and an extension's panel sit in
 an `ActualSizeView`, which undoes the interface size (only that: the mini player drawing a page larger stays so) so
-WebKit lays them out and draws them 1:1, a page keeping its own zoom (History, Mn's own page, zooms by the interface
+WebKit lays them out and draws them 1:1, a page keeping its own zoom (History, Kavoom's own page, zooms by the interface
 size to match Settings). A layer drawn by hand takes `pixelScale`, not the backing scale, for its `contentsScale`,
 and a bitmap drawn at exactly its pixels (a favicon) takes its frame from `onWholePixels`: at 110% a point is 2.2
 pixels on Retina, and a picture between pixels is resampled, soft. The traffic lights, the window's own, are put on
@@ -113,7 +113,7 @@ SF Pro, one weight per role. Secondary text is light gray and never bold; select
 space's name in the sidebar is the one heading there, in the case you typed it and the space's own ink
 (`Brand.Theme.ink`): 13 semibold in a row's 30pt slot (`SpaceHeaderView.nameFont`), the start for a new install, a plain
 heading anyone coming from Arc reads at a glance; or, with Large space names (Settings › Appearance, or the name's
-right-click), 26 light, tracked tight (`Font.spaceName`), low in a 36pt slot. Someone who used Mn before small
+right-click), 26 light, tracked tight (`Font.spaceName`), low in a 36pt slot. Someone who used Kavoom before small
 became the start keeps the large names they had (`settleSpaceNameStyle`).
 
 | Text | Token | Size, weight | For |
@@ -154,7 +154,7 @@ The browser window's compact scale (`Tokens.Sidebar`, `Tokens.Pane`):
 | Address | 30pt soft field, radius 8, `Chrome.field` and no line, its buttons 26pt with 14pt glyphs, 2pt in from its ends so their corners run with its own, and the host at 13pt as far in from the left end as Site Controls' ink ends from the right (`AddressView.contentInset`, 8.5pt; the bar's field across the page keeps the same at both ends, and the same radius 8, never a capsule, so the buttons at its end keep inside its corners), Translate first on a page in another language (on while it's shown translated, a click shows the original), then Reader, then Site Controls, which ends the field; up to 3 pinned extensions after the field, outside it (`AddressView.shelf`): in the sidebar the field gives them its end, the first 4pt after the field, the last 2pt from the row's end so reload stands over it; above the page they come last of all, after the page's tools, the field ending 4pt before them, always showing while the field's own buttons wait for the pointer. Dragged to reorder as the space icons are (the pin stays faint in its place, a see-through copy follows the pointer, a 2pt accent line marks the gap), hiding from the right (furthest from the field) before the host or the prompt is cut (and never below 72pt for it), each pin the same 26pt button as Reader and Site Controls, unframed with a control's corners, the extension's icon at 16pt in the middle, 2pt between every button; a count is a 12pt dark pill with 9pt semibold white figures in the button's bottom-right corner, 1pt inside it (the same pill, 3pt in, on a Site Controls tile); in Site Controls a 16pt round pin button (control fill, hairline, 9pt glyph, 20pt target) 2pt inside the tile's top-right corner, the top-left when the tile has a count: always there and filled (pin.fill) while pinned, an outline pin on hover otherwise, dimmed at the limit, and Pin to Address in the tile's menu; the accent ring from the keyboard |
 | Favorites | As many to a row as fit 56pt wide (3 at the usual width), or 2, 3 or 4 as chosen in Settings; 44pt soft tiles 8pt apart, 18pt icons, radius 12, `Chrome.field`; a fine `Chrome.openEdge` while the page is loaded (not while it sleeps or waits since a relaunch), the card while it's the one you're on; the × chip 14pt, 3pt inside the corner |
 | Space name | As typed, its ink on the icon column: 13 semibold in a 30pt slot; large, 26 light (`Font.spaceName`), kern -0.6, 36pt slot |
-| Rows | The pages' rows: 14pt text (`Font.sidebarRow`), 38pt tall, 4pt apart, 18pt favicons; icons at 14pt from the sidebar's edge, titles at 40; a pinned page that's open has a fine `Chrome.openEdge`, as a favorite does, only while its page is loaded. A tab whose page isn't running looks the same however it got there (put to sleep, or not loaded yet since Mn reopened, #205): in the Tabs list, a split's parts, the ⌃Tab switcher and Show All Tabs, the sleeping ring (a hairline of even dashes in `textTertiary`, 1.5pt out, the icon at 82% inside it); a pinned page or favorite that isn't running has no edge and no ring, as one never opened. Its hover card, or a favorite's tooltip, says why: asleep, and what that freed, or not loaded since Mn reopened; a running page's hover card says about how much memory it holds, its share of its process, so a heavy tab is found where you point at it |
+| Rows | The pages' rows: 14pt text (`Font.sidebarRow`), 38pt tall, 4pt apart, 18pt favicons; icons at 14pt from the sidebar's edge, titles at 40; a pinned page that's open has a fine `Chrome.openEdge`, as a favorite does, only while its page is loaded. A tab whose page isn't running looks the same however it got there (put to sleep, or not loaded yet since Kavoom reopened, #205): in the Tabs list, a split's parts, the ⌃Tab switcher and Show All Tabs, the sleeping ring (a hairline of even dashes in `textTertiary`, 1.5pt out, the icon at 82% inside it); a pinned page or favorite that isn't running has no edge and no ring, as one never opened. Its hover card, or a favorite's tooltip, says why: asleep, and what that freed, or not loaded since Kavoom reopened; a running page's hover card says about how much memory it holds, its share of its process, so a heavy tab is found where you point at it |
 | Selected row | `Chrome.card` with a 1px `Chrome.cardEdge` and a shadow-sm, radius 6; hover is `Chrome.hover`, pressed `Chrome.pressed` |
 | Folders | A folder's or a group's row: a stack of cards (`IconChoice.stackSymbol`), a chosen icon cut out of its front card, an emoji or a picture of your own in its place; the name in `Font.sidebarFolder` (a row's, semibold) and the chevron right after it. Open, showing pages while shut, or colored, it sits on its area, as Dia sets a folder apart: its row and the rows in it on a rounded field (`Sidebar.areaRadius`, 12) with a hairline edge, `Chrome.area` (a deeper step of the space by day, a lighter one at night) or its color's (`FolderColor`: seven presets or one of your own from the space editor's wheel, a tinted glass about half see-through, the name and stack in a muted shade of the hue). The rows in an area stop `Sidebar.areaInset` (4) short of its trailing edge and it runs 4 past its last row, a folder in a folder on an area of its own, set in a step; an area, and a shut folder's row without one, stands `Sidebar.areaGap` further off what's around it (8pt in all), so opening a folder moves nothing but what's below it; none under the folder row an area opens from. The area grows and folds with its rows, on their curve. The color comes from the dots at the top of the folder's menu, the space editor's swatches (`RoundSwatch`), the last one the wheel |
 | Row buttons | 20pt targets, 11pt glyphs: close, and a speaker beside the half that plays |
@@ -230,7 +230,7 @@ One look for each state, everywhere:
 - Increase Contrast (the Mac's, `Tokens.Contrast`): hairlines, edges, separators, quiet text, icons, the chrome's
   fills and the controls' borders take their stronger versions (`Color.dynamic(light:dark:highLight:highDark:)`),
   quiet and tertiary text at AA or better on every surface and frame; every window draws again when it changes.
-  With it or Reduce Transparency, floating panels are opaque. Debug builds force it with MN_HIGH_CONTRAST=1 or
+  With it or Reduce Transparency, floating panels are opaque. Debug builds force it with KAVOOM_HIGH_CONTRAST=1 or
   `contrast on|off|system`.
 - Drop target: the accent at 14% with a 1.5pt accent edge; an insertion is a 2pt accent line with round ends. A
   carried item stays faint in place (`CarriedCopy.faint`) while a see-through copy follows the pointer, lifted a
@@ -362,7 +362,7 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
 - A closed tab's row folds away: it takes no more clicks, and its height closes as it fades, in step with the rows
   below gliding up. A new one (a new tab, a link opened in one, a tab moved in, a group or folder opened) does the
   same backwards: the rows below glide down and its height opens as it fades in.
-- Reduce Motion (the Mac's, or Settings › Appearance › Reduce motion for Mn alone): nothing slides, scales or
+- Reduce Motion (the Mac's, or Settings › Appearance › Reduce motion for Kavoom alone): nothing slides, scales or
   travels; fades and color changes still play (`Motion.animate(moves:)`), anything showing up or going crossfades
   in place in `crossfade` (120ms), and a space switch cross-fades the list in place instead of sliding it.
 - Arrivals and departures in lists: a new tab's row opens its height from nothing as it fades in; a closed one folds
@@ -390,7 +390,7 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   ink centered on the lights' line (`Symbol.inkOffset`), in `Color.chromeIcon`, no fill until the pointer is on it.
   The address: a soft field of the space's color (`Chrome.field`, the host in `textPrimary`, its own small buttons ending in Site Controls,
   the accent ring from the keyboard), any pinned extensions just after it, outside the field, as Zen and Chrome have them. A link, an address or words dragged over any address field (the sidebar's, the
-  bar above the page's, a pane strip's, Mn Mini's) get the accent drop ring around the field, and let go they
+  bar above the page's, a pane strip's, Kavoom Mini's) get the accent drop ring around the field, and let go they
   load in that field's page, or search for the words (`AddressDrop`, #182). Favorites: small soft tiles four to a row in the same look. The space's name
   over its pinned tabs. The tab you're on: the light card of the color, which slides when you pick another. A split row (two pages, or a tile group's three or four) is one row: a part
   of one width for each page in reading order (`TabRowView.splitParts`), a `Color.separator` hairline between them 8pt
@@ -473,14 +473,14 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   Focus follows the pointer (`PaneHoverFocus`): the pane it comes into and rests on, slow there for
   `Motion.paneFocusDelay` (50ms), becomes the one you're in, as a click would make it, so a pointer crossing a pane
   on its way elsewhere changes nothing. Coming into a pane counts, not moving about inside one, and never with a
-  button held, something open over the page (a menu, a panel, the command bar, find), or a field of Mn's own taking
+  button held, something open over the page (a menu, a panel, the command bar, find), or a field of Kavoom's own taking
   the keys; a press or a key while it waits calls it off.
   A tile group's panes (#160) have no swap or layout buttons: their places are where they were dropped. Its ink is
   light or dark by contrast with its page's color, as the bar above the page's is (`PaneHeaderView.ground`).
   Pressed and moved 4pt, the strip picks its pane up (`PaneDrag`), as every drag goes: the pane stays faint, a small
   rounded picture of its page follows the pointer, and the drop hint shows where it lands ("Swap Places", "Move Top
   Left"): another pane's middle swaps, the page's edges and corners take a half or quarter as for a tab, the sidebar's
-  list (its line) makes it a tab of its own there, outside every window a new window (⌥: Mn Mini). Esc, or its own
+  list (its line) makes it a tab of its own there, outside every window a new window (⌥: Kavoom Mini). Esc, or its own
   place, changes nothing; one ⌘Z puts it back. Up in the bar above the page the strip moves the window instead.
 - **Zoom Pane** (#160): a terminal's or editor's "maximize pane", in Peek's look: the pane (live, the same page, never
   reloaded) grows out of its place to Peek's card frame over the rest, which stay live under Peek's dimming
@@ -498,7 +498,7 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
 - **Windows** (#167): each window has its own tabs, as in Chrome and Safari; pinned tabs and favorites are every
   window's. A tab dragged out of the sidebar follows the drag-and-drop model: over another window's sidebar that
   list makes room where it lands, its row faint in the room. Let go there, or over that window's page, and it moves in,
-  on screen; let go outside Mn and it becomes a window of its own (with ⌥, Mn Mini). The page moves as it is,
+  on screen; let go outside Kavoom and it becomes a window of its own (with ⌥, Kavoom Mini). The page moves as it is,
   never reloaded, a split or tile group whole. A window a move leaves with no tabs closes, unless it's the only one,
   and one ⌘Z in the window they went to sends them back. A private window keeps its tabs to itself.
   With Settings › Tabs › Windows share a space’s tabs on (#162), every everyday window lists the same tabs instead, as
@@ -670,9 +670,9 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   Going away from where it lands (pushed down past the screen's bottom, its corner above), it starts from still
   rather than carrying on off the screen. A pinch resizes it about the point under the pointer, giving way past its smallest and largest
   and coming back to them as it's let go, its size kept as an edge's resize is. AppKit sends a pinch only to the key
-  window of the app in front, so every pinch Mn gets is looked at first and one on the card is the card's, key or
-  not; with Mn behind another app none reaches Mn at all, and two fingers spreading or closing over the card are read
-  off the trackpad itself (MultitouchSupport, `TrackpadTouches`), only while it shows and Mn isn't in front. All the
+  window of the app in front, so every pinch Kavoom gets is looked at first and one on the card is the card's, key or
+  not; with Kavoom behind another app none reaches Kavoom at all, and two fingers spreading or closing over the card are read
+  off the trackpad itself (MultitouchSupport, `TrackpadTouches`), only while it shows and Kavoom isn't in front. All the
   scrolls its panel gets are the card's (`MiniPlayerPanel.sendEvent`): macOS sends the rest of a two-finger move at
   where the pointer was before the card carried it on, off the card by then, where AppKit dropped the fingers' lift;
   the momentum after a lift counts as one too, and a quarter second without a word from the fingers. Let go a quarter of its width or more
@@ -689,31 +689,31 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   goes, the tab still fading.
   Let go with ⌘ held, it stays where it's let go, settling a margin in only within 16pt of an edge, and keeps its
   distance from the screen's nearest corner. Pointed at, it takes the keyboard (and the trackpad's gestures) at once,
-  without bringing Mn in front of the app you're in, and gives it back as the pointer leaves: to Mn's window it was
+  without bringing Kavoom in front of the app you're in, and gives it back as the pointer leaves: to Kavoom's window it was
   in, or to the app in front; clicked, it keeps it: Space plays or pauses, Esc and ⌘W close it. Double-click it, or its arrow or site name, to go back to the
   tab, in its own space, its window coming forward. Minimize makes it a pill in the card's corner, `Radius.tile`, on
   `panelBackground`: the video live in a 54 by 32 thumbnail, the tab's title, play or pause, and expand; a click
   brings the card back there. The video plays on all the while. (Not the sidebar's Now Playing row: that shows only
   for a tab you can hear, and a silent video plays on too.)
 - **Mini player when you leave** (`AutoPictureInPicture`, #238): off unless Settings › Tabs › Show a mini player when
-  you leave Mn is on. Leave Mn for another app or desktop while the tab you're on (the focused half of a split,
+  you leave Kavoom is on. Leave Kavoom for another app or desktop while the tab you're on (the focused half of a split,
   a private window's) plays a video you were watching, with sound and in view, and the video moves into the window's
-  mini player (`MiniPlayer.takeOnLeaving`), never macOS's Picture in Picture. Only a real switch: Mn stays in the
-  background for 0.8 s with an app of yours in front (not Spotlight, a menu bar item, a system prompt, Mn itself
+  mini player (`MiniPlayer.takeOnLeaving`), never macOS's Picture in Picture. Only a real switch: Kavoom stays in the
+  background for 0.8 s with an app of yours in front (not Spotlight, a menu bar item, a system prompt, Kavoom itself
   or one of its web apps). Back in front of that tab, it goes back in its page; back on another tab or window, it
   plays on until you go to its tab. Picture in Picture or full screen you started, a mini player already showing, a
-  video the page won't let float (`disablePictureInPicture`), and Mn Mini's page are left alone.
+  video the page won't let float (`disablePictureInPicture`), and Kavoom Mini's page are left alone.
 - **Full screen in the page** (`PageFullScreen`, #168): with Settings › Tabs › Full screen videos fill set to The Page,
   or a site's own Full screen fills the page row in its controls, a page's full screen (a player's button, its key)
   fills the page card, or its pane in a split, in black, the window's chrome as it was. No bar, no note: the player's
   own controls say it's in full screen, and Esc, in the page or anywhere in the window, leaves it.
-- **The bar of a one-page window** (`PageBar`, Mn Mini and installed apps): the page's own color, as a web app's
+- **The bar of a one-page window** (`PageBar`, Kavoom Mini and installed apps): the page's own color, as a web app's
   title bar is in Chrome and Safari, the page under it edge to edge so the two read as one surface. The color is the
   site's theme color (WebKit picks its light or dark one), an installed app's manifest `theme_color` after it, each
   only on the page's side of light and dark, else the page's own background; the plain card ground until the page
   says. No space color or grain on it. Its ink is light or dark by contrast (`PageBar.inkAppearance`), its
   controls take the neutral fills (`isOnPage`), and a 1px hairline marks its foot only when the page under it is
-  within `PageBar.hairlineContrast` of it. Mn Mini's strip: back, forward and reload after the traffic lights, then
+  within `PageBar.hairlineContrast` of it. Kavoom Mini's strip: back, forward and reload after the traffic lights, then
   the address as the bar above a browser window's page has it, the same view at a split pane's strip's size
   (`PaneAddressView`, 22pt): the site alone, named as that bar names it, plain text at the leading end across the
   room from reload to Keep on Top, `TopBarView.fieldInset` from both, that turns a field under the pointer with Site
@@ -752,7 +752,7 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
 - **Built-in pages** (History, Settings, Passwords): one plain `Color.surface` (the column of places in Passwords in a
   light tint of their window's space, `Brand.Theme.for(view).wash`), `PageTitleView` (wordmark, hairline, title) at
   the top left, `PageHeader` with search and actions at the right, `ListItem` for a column of places, quiet rows.
-- **Settings** are no tab: ⌘, (or mn://settings) puts their sections in the sidebar in place of the space's rows, as
+- **Settings** are no tab: ⌘, (or kavoom://settings) puts their sections in the sidebar in place of the space's rows, as
   the sidebar's own rows (its size, its card on the chosen one, its section labels), "Settings" where the space's
   name is, and the chosen section on one card over the pages and the bar above them, whatever panes are under it.
   The sections slide in as the next space's rows do, a whole width from the right as the space's go off to the left
@@ -791,7 +791,7 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   you go; Return, Esc or a click outside closes it, and one ⌘Z puts back what it changed. New Profile makes one at
   once, called by its number, and opens it there with that name selected; under a hairline it then chooses which
   extensions the profile starts with, when another has any. Esc before anything's changed takes it away again.
-- **Menu** (`MenuPanel`): Mn draws its own; only right-click menus are the system's, except the sidebar's empty
+- **Menu** (`MenuPanel`): Kavoom draws its own; only right-click menus are the system's, except the sidebar's empty
   space, whose menu is the +'s. The floating panel's
   surface and its one shadow, `Radius.panel`, a hairline `panelEdge`. `body` items
   `Metric.controlHeight` tall with `Radius.row`, inset 4pt; every item has its picture slot, a neutral globe where a
@@ -852,7 +852,7 @@ calm: things drawn as objects under one light straight above. `Materials.swift` 
 - **Light**: highlights on top edges, shadows straight down, tinted with the navy (`Material.shadowInk`), deeper in
   dark mode (`darkShadowGain`). Every lifted thing has two shadows, a tight contact one and a soft ambient one
   (`CastShadow`, from a path, so they cost nothing to move).
-- **`SkyBackdrop`**: the world they stand in. Mn's own colors as a sky (pale ribbon blue by day, deep navy by
+- **`SkyBackdrop`**: the world they stand in. Kavoom's own colors as a sky (pale ribbon blue by day, deep navy by
   night), a few soft drifting fields (`Atmosphere`), grain, and a pool of light from above. `tint` leans it toward
   the space in front. Never stock gradients.
 - **`GlassSurface`**: the one panel. Liquid Glass (frost before macOS 26) under a wash brighter at the top, a glow
@@ -874,7 +874,7 @@ calm: things drawn as objects under one light straight above. `Materials.swift` 
   light. Typing, the accent rings it with a soft glow.
 - **`EmbossedWordmark`**: the "25 / Mn" cell as an object: solid navy with a fine top light by day, the ribbon's
   pale blue, beveled, by night; a glint follows the pointer only while it's over the mark.
-- **A brand moment's words**: the wordmark, one headline (`Material.headline`, semibold) saying plainly what Mn
+- **A brand moment's words**: the wordmark, one headline (`Material.headline`, semibold) saying plainly what Kavoom
   is, one quiet line (`largeText`, `textSecondary`), then the one big action.
 - **Recipes**: `MaterialShape.rounded` (continuous corners as a path), `GradientStroke` (rims, bevels, lips),
   `InnerShadow` (recesses), `MaterialMotion` (the ease-out, poses, tilt), `OcclusionPause`.
@@ -920,7 +920,7 @@ One box is left: Site Controls' Dark page choice is still a dropdown.
 
 ## The voice
 
-Mn speaks in one type style: SF Pro Light, tracked in by 2.3% of its size, in normal case. It's what makes the app
+Kavoom speaks in one type style: SF Pro Light, tracked in by 2.3% of its size, in normal case. It's what makes the app
 feel like itself, so it's used only where the app is naming something: a space's name set large (26), a page's title (26), a
 panel's title (Downloads, 26), the welcome (`Welcome.titleSize`), and in its own case the address bar's text (22 for a
 new tab, the sidebar's size over the address). Everything else is SF Pro Regular in normal case.
