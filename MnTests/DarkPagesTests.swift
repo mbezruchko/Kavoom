@@ -162,6 +162,69 @@ struct DarkPagesTests {
         #expect(DarkPages.look(wanted: false, forced: false, siteOff: false, systemIsDark: false) == .aqua)
     }
 
+    /// A change of the choices cross-fades a window only for a page it draws another way (`AppearanceCrossfade`).
+    @Test func onlyAPageDrawnAnotherWayChangesItsLook() {
+        func changes(_ look: NSAppearance.Name? = .darkAqua, to next: NSAppearance.Name = .darkAqua, darkened: Bool?, native: Bool?,
+                     wanted: Bool, forced: Bool = false, black: Bool = false) -> Bool {
+            DarkPages.changesLook(from: look, to: next, darkened: darkened, native: native, wanted: wanted, forced: forced, blackChanged: black)
+        }
+        // Asked for the other look: a site following the Mac's switches its theme, whatever else.
+        #expect(changes(.aqua, to: .darkAqua, darkened: false, native: false, wanted: true))
+        #expect(changes(.darkAqua, to: .aqua, darkened: false, native: false, wanted: false))
+        // A light page darkened now, and one no longer.
+        #expect(changes(darkened: false, native: false, wanted: true))
+        #expect(changes(darkened: true, native: false, wanted: false))
+        // Dark on its own: dark pages on or off, it's drawn the same. Forced, it's darkened all the same.
+        #expect(!changes(darkened: false, native: true, wanted: true))
+        #expect(!changes(darkened: false, native: true, wanted: false))
+        #expect(changes(darkened: false, native: true, wanted: true, forced: true))
+        // Already as the choices want it.
+        #expect(!changes(darkened: true, native: false, wanted: true))
+        #expect(!changes(darkened: false, native: false, wanted: false))
+        // Pure black turned on or off: only a darkened page shows it.
+        #expect(changes(darkened: true, native: false, wanted: true, black: true))
+        #expect(!changes(darkened: false, native: true, wanted: true, black: true))
+        #expect(!changes(darkened: false, native: false, wanted: false, black: true))
+        // A page that hasn't said yet how it looks is darkened from its start where dark pages are wanted.
+        #expect(changes(darkened: nil, native: nil, wanted: true))
+        #expect(!changes(darkened: nil, native: nil, wanted: false))
+        // A web view not asked for a look yet.
+        #expect(changes(nil, to: .aqua, darkened: nil, native: nil, wanted: false))
+    }
+
+    /// The Mac going light or dark cross-fades a window that keeps its own look only for a page the Mac's look
+    /// draws another way (`AppearanceCrossfade`).
+    @Test func onlyAPageAskedForTheMacsLookOrDarkenedWithItFollowsTheMac() {
+        func follows(chosen: Bool = false, standsBack: Bool = false, applies: Bool = true, mode: DarkPages.Mode, site: Bool? = nil,
+                     forced: Bool = false) -> Bool {
+            DarkPages.followsMac(chosen: chosen, standsBack: standsBack, applies: applies, mode: mode, site: site, forced: forced)
+        }
+        // Dark pages off: asked for the Mac's look. "When the Mac is dark": darkened only then.
+        #expect(follows(mode: .off))
+        #expect(follows(mode: .system))
+        // Always dark, or on for the site: dark (or light to be darkened, forced) whatever the Mac.
+        #expect(!follows(mode: .always))
+        #expect(!follows(mode: .off, site: true))
+        #expect(!follows(mode: .system, site: true, forced: true))
+        // Off for the site: light whatever the Mac.
+        #expect(!follows(mode: .system, site: false))
+        // A look chosen for the page is the page's.
+        #expect(!follows(chosen: true, mode: .off))
+        #expect(!follows(chosen: true, mode: .system))
+        // Dark pages standing back, or not for this address: never darkened, still asked for the Mac's look.
+        #expect(follows(standsBack: true, mode: .always))
+        #expect(follows(applies: false, mode: .always))
+        #expect(!follows(standsBack: true, mode: .always, site: false))
+    }
+
+    /// Pages hear of a change in sight first, as a window's picture waits for them, then those drawn ahead in a
+    /// window, then the rest, each in the order given.
+    @Test func pagesInSightHearOfAChangeFirst() {
+        let pages = ["away", "ahead", "shown", "away 2", "shown 2", "ahead 2"]
+        let order = DarkPages.refreshOrder(pages, inWindow: { !$0.hasPrefix("away") }, inSight: { $0.hasPrefix("shown") })
+        #expect(order == ["shown", "shown 2", "ahead", "ahead 2", "away", "away 2"])
+    }
+
     @Test func aSubdomainsChoiceTakesThePlaceOfItsSites() {
         withDefaults {
             DarkPages.mode = .system
@@ -339,6 +402,35 @@ struct DarkPagesTests {
         let messages = try await heard(loading: { $0.load(data, mimeType: "image/png", characterEncodingName: "", baseURL: URL(string: "https://picture.test/a.png")!) })
         #expect(messages.contains { $0["darkened"] as? Bool == false })
         #expect(!messages.contains { $0["darkened"] as? Bool == true })
+    }
+
+    /// Asked to look again for a window's cross-fade (`AppearanceCrossfade`), a page answers once it has looked and
+    /// had its next frame, or a moment later where it isn't being drawn, as a web view outside a window isn't.
+    @Test func lookingAgainAnswersOnceThePageHasLooked() async throws {
+        let name = "DarkPagesTests-\(UUID().uuidString)"
+        let saved = DarkPages.defaults
+        DarkPages.defaults = UserDefaults(suiteName: name)!
+        defer {
+            DarkPages.defaults.removePersistentDomain(forName: name)
+            DarkPages.defaults = saved
+            DarkPages.refreshAll()
+        }
+        DarkPages.mode = .always
+        let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 600), configuration: WKWebViewConfiguration())
+        DarkPages.attach(to: webView)
+        let loading = Loading()
+        webView.navigationDelegate = loading
+        await withCheckedContinuation { done in
+            loading.done = done
+            webView.loadHTMLString("<html><body style='background:#fff'><p>Light</p></body></html>", baseURL: URL(string: "https://look-again.test/"))
+        }
+        let settled = try await webView.callAsyncJavaScript(DarkPages.recheckAndSettle, arguments: [:], in: nil, contentWorld: DarkPages.world)
+        #expect(settled as? Bool == true)
+        let started = Date()
+        await withCheckedContinuation { (answered: CheckedContinuation<Void, Never>) in
+            DarkPages.recheck(webView) { answered.resume() }
+        }
+        #expect(Date().timeIntervalSince(started) < 2)
     }
 
     // MARK: Sites seen dark

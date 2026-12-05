@@ -74,6 +74,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
         guard !Self.isHostingTests else { return }
         settleSpaceNameStyle()
+        // The Mac going light or dark (at sunset too) cross-fades every window into its new look.
+        AppearanceCrossfade.start()
         // Search history by meaning: its model found, or fetched once if it's on.
         MeaningSearch.refresh()
         Tutorial.migrate()

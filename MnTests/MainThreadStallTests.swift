@@ -194,6 +194,17 @@ import WebKit
         #expect(ran == ["a2", "b"])
     }
 
+    /// Dark pages queue every page again for a new change: one still waiting from the last takes its new place.
+    @Test func removedAndAddedAgainTakesItsNewPlace() {
+        let queue = StagedQueue<String>(perStep: 1, interval: 0.02)
+        for key in ["a", "b", "c"] { queue.add(key) {} }
+        for key in ["c", "a", "b"] {
+            queue.remove(key)
+            queue.add(key) {}
+        }
+        #expect(queue.pending == ["c", "a", "b"])
+    }
+
     @Test func removedNeverRuns() async {
         let queue = StagedQueue<Int>(perStep: 2, interval: 0.02)
         var ran: [Int] = []

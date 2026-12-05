@@ -324,6 +324,12 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   mid-slide carries on from where the card is. From the keyboard, with Reduce Motion or while dragging, it lands.
 - Space color: switching spaces cross-fades the frame, its color, gradient, grain and mode in one `large` fade; pointing at a preset in the space editor tries it on the
   window at once, and moving off puts back what you have.
+- Light and dark: the Mac's appearance changing (at sunset too) and dark pages turned on or off (⇧⌘D, Settings, a
+  site's choice) cross-fade each window they change (`AppearanceCrossfade`). A picture of the window as it was, pages
+  included, holds over it until it and its pages have drawn the new look (at most `appearanceHold`, 300ms), so no page
+  is seen restyling, then fades off it in `large`, eased out (`appearanceFade`; the crossfade with Reduce Motion). It
+  takes no clicks, a click, a scroll or a key fades it at once, and a switch while it fades carries on from what's on
+  screen. A window without a page cross-fades on the render server, as a space's mode does.
 - One highlight that moves: in a menu, the soft gray pill glides from row to row (`highlightGlide`, the state role) instead of
   each row lighting on its own. A list of places (Settings' sections) glides its selection the same way
   (`SelectionGlide`). From the keyboard it simply lands.

@@ -47,7 +47,11 @@ enum DarkPages {
     /// Settings › Appearance › Pure black backgrounds: a darkened page's white becomes black instead of a dark gray.
     static var pureBlack: Bool {
         get { defaults.bool(forKey: blackKey) }
-        set { defaults.set(newValue, forKey: blackKey); refreshAll() }
+        set {
+            let was = pureBlack
+            defaults.set(newValue, forKey: blackKey)
+            refreshAll(blackChanged: was != newValue)
+        }
     }
 
     /// Sites (hosts without "www.") turned on, or off, in the site panel. A site covers its subdomains.
@@ -165,6 +169,44 @@ enum DarkPages {
     /// Whether Mn draws the page dark: only when it's wanted and the page isn't dark already. A page not looked
     /// at yet (`pageIsDark` nil) is darkened from the start, so it never shows white first.
     static func darkens(wants: Bool, pageIsDark: Bool?) -> Bool { wants && pageIsDark != true }
+
+    /// Whether a change of the choices draws a page another way: it's asked for the other look (`look`), it's darkened
+    /// where it wasn't or no longer is, or it's darkened in the other black. Only then does its window cross-fade
+    /// (`AppearanceCrossfade`): a page dark on its own looks the same with dark pages on or off. `darkened` and
+    /// `native`: what its script last said (`State`), nil before it has said; `forced`: the site is set to Force,
+    /// which darkens it even dark on its own.
+    static func changesLook(from look: NSAppearance.Name?, to next: NSAppearance.Name, darkened: Bool?, native: Bool?,
+                            wanted: Bool, forced: Bool, blackChanged: Bool) -> Bool {
+        if look != next { return true }
+        let darkens = wanted && (forced || native != true)
+        if darkens != (darkened ?? false) { return true }
+        return darkens && blackChanged
+    }
+
+    /// Whether the Mac going light or dark draws a page another way: it's asked for the Mac's look (`look`), or dark
+    /// pages are wanted on it only while the Mac is dark. Only then does a window that keeps its own light or dark (a
+    /// light or dark space, a private window) cross-fade as the Mac changes (`AppearanceCrossfade`). `chosen`: a look
+    /// was chosen for the page; `standsBack`: dark pages stand back from it (`standsBack(for:)`); `applies`: its
+    /// address is one dark pages are for; `site`: the site's own choice (`choice(for:)`).
+    static func followsMac(chosen: Bool, standsBack: Bool, applies: Bool, mode: Mode, site: Bool?, forced: Bool) -> Bool {
+        guard !chosen else { return false }
+        func drawn(systemIsDark: Bool) -> (look: NSAppearance.Name, wanted: Bool) {
+            let wanted = !standsBack && applies && wants(mode: mode, systemIsDark: systemIsDark, site: site)
+            return (look(wanted: wanted, forced: forced, siteOff: site == false, systemIsDark: systemIsDark), wanted)
+        }
+        return drawn(systemIsDark: true) != drawn(systemIsDark: false)
+    }
+
+    /// The order open pages hear of a change in (`refreshAll`): the ones in sight first, as a window's picture held
+    /// over the change waits for them (`AppearanceCrossfade`), then the others in a window (drawn ahead, hidden),
+    /// then the rest.
+    static func refreshOrder<Page>(_ pages: [Page], inWindow: (Page) -> Bool, inSight: (Page) -> Bool) -> [Page] {
+        var shown: [Page] = [], hidden: [Page] = [], away: [Page] = []
+        for page in pages {
+            if !inWindow(page) { away.append(page) } else if inSight(page) { shown.append(page) } else { hidden.append(page) }
+        }
+        return shown + hidden + away
+    }
 
     /// Whether the Mac is in Dark Mode (the app's own appearance, which follows it).
     static var systemIsDark: Bool {
@@ -472,7 +514,13 @@ enum DarkPages {
                 DispatchQueue.main.async {
                     if mode == .system { refreshAll(); return }
                     entries = entries.filter { $0.value.webView != nil }
-                    entries.values.compactMap(\.webView).forEach(applyLook)
+                    for webView in entries.values.compactMap(\.webView) {
+                        let was = webView.appearance?.name
+                        applyLook(to: webView)
+                        // Asked for the other look, the page draws itself again: its window's picture waits for that
+                        // (`AppearanceCrossfade`).
+                        if webView.appearance?.name != was { AppearanceCrossfade.restyled(webView) }
+                    }
                 }
             }
         }
@@ -484,10 +532,7 @@ enum DarkPages {
     private static func applyLook(to webView: WKWebView) {
         let url = webView.url
         let wanted = wanted(in: webView)
-        // Forced dark, the site is asked for its light look, which is darkened as a light site's is: its own dark
-        // look, which drew parts of it light, is what Force dark is for. A look chosen for the page is the page's,
-        // whatever dark pages would have asked.
-        let look = chosenLook(of: webView) ?? Self.look(wanted: wanted, forced: isForced(url), siteOff: choice(for: url) == false, systemIsDark: systemIsDark)
+        let look = Self.look(for: webView, wanted: wanted)
         let appearance = NSAppearance(named: look)
         if webView.appearance?.name != appearance?.name { webView.appearance = appearance }
         let tab = (webView as? BrowserWebView)?.owner
@@ -520,6 +565,31 @@ enum DarkPages {
     static func look(wanted: Bool, forced: Bool, siteOff: Bool, systemIsDark: Bool) -> NSAppearance.Name {
         if wanted { return forced ? .aqua : .darkAqua }
         return !siteOff && systemIsDark ? .darkAqua : .aqua
+    }
+
+    /// The look a web view's page is asked for now. Forced dark, the site is asked for its light look, which is
+    /// darkened as a light site's is: its own dark look, which drew parts of it light, is what Force dark is for. A
+    /// look chosen for the page is the page's, whatever dark pages would have asked.
+    private static func look(for webView: WKWebView, wanted: Bool) -> NSAppearance.Name {
+        let url = webView.url
+        return chosenLook(of: webView) ?? look(wanted: wanted, forced: isForced(url), siteOff: choice(for: url) == false, systemIsDark: systemIsDark)
+    }
+
+    /// Whether the choices as they are now draw a web view's page another way than it's drawn (`changesLook`).
+    private static func changesLook(of webView: WKWebView, blackChanged: Bool) -> Bool {
+        let wanted = wanted(in: webView)
+        let said = (webView as? BrowserWebView)?.owner?.darkPage
+        return changesLook(from: webView.appearance?.name, to: look(for: webView, wanted: wanted), darkened: said?.darkened, native: said?.native,
+                           wanted: wanted, forced: isForced(webView.url), blackChanged: blackChanged)
+    }
+
+    /// Whether the Mac going light or dark draws a web view's page another way (`followsMac(chosen:...)`). One dark
+    /// pages don't look after (Reader's, the chat's) takes its window's look, and changes only as its window does.
+    static func followsMac(_ webView: WKWebView) -> Bool {
+        guard entries[ObjectIdentifier(webView)]?.webView === webView else { return false }
+        let url = webView.url
+        return followsMac(chosen: chosenLook(of: webView) != nil, standsBack: standsBack(for: webView), applies: applies(to: url),
+                          mode: mode, site: choice(for: url), forced: isForced(url))
     }
 
     /// The look chosen for this page alone, light or dark whatever the Mac and dark pages say (`Tab.chosenLook`).
@@ -579,28 +649,37 @@ enum DarkPages {
     static func restoreGround(of webView: WKWebView) { applyLook(to: webView) }
 
     /// The setting, a site's choice or the Mac's appearance changed: every open page follows at once, without
-    /// reloading, and pages loaded later start the right way.
-    static func refreshAll() {
+    /// reloading, and pages loaded later start the right way. `blackChanged`: Pure black backgrounds was turned on
+    /// or off.
+    static func refreshAll(blackChanged: Bool = false) {
         entries = entries.filter { $0.value.webView != nil }
         // Every script put in before now is out of date, so a page that goes somewhere before its turn below gets the
         // new one all the same.
         generation += 1
-        // The look at once; the new script and the page's own change a few at a time, on screen first: all of them in
-        // one go held Mn up with many tabs open.
-        let webViews = entries.values.compactMap(\.webView).sorted { ($0.window != nil ? 0 : 1) < ($1.window != nil ? 0 : 1) }
+        // The look at once; the new script and the page's own change a few at a time, the ones in sight first (a
+        // window's picture of the change waits for them), then the others drawn ahead in a window: all of them in one
+        // go held Mn up with many tabs open.
+        let webViews = refreshOrder(entries.values.compactMap(\.webView), inWindow: { $0.window != nil }, inSight: { AppearanceCrossfade.isInSight($0) })
+        // A window showing a page this draws another way cross-fades into it, rather than the page flashing as it
+        // restyles and the bar above it changing after: pictured now, before anything changes (`AppearanceCrossfade`).
+        AppearanceCrossfade.willChange(pages: webViews.filter { $0.window != nil && changesLook(of: $0, blackChanged: blackChanged) })
         for webView in webViews {
             applyLook(to: webView)
+            // One still waiting from a change before takes its place in this one's order, rather than keeping its old.
+            refreshes.remove(ObjectIdentifier(webView))
             refreshes.add(ObjectIdentifier(webView)) { [weak webView] in
                 guard let webView else { return }
                 installIfStale(in: webView)
                 refresh(webView)
             }
         }
+        AppearanceCrossfade.changed()
         changed.send()
     }
 
     /// An open page, and each of its frames, told of the choices as they are now; one without the script yet (dark
-    /// pages just turned on there) is given it.
+    /// pages just turned on there) is given it. Once the top page has them, a picture of its window held over it for
+    /// the change waits for it to draw them (`AppearanceCrossfade.restyled`).
     private static func refresh(_ webView: WKWebView) {
         let store = webView.configuration.websiteDataStore
         let wanted = wanted(in: webView)
@@ -614,19 +693,43 @@ enum DarkPages {
                 if (d) { d.set(config); return true; }
                 return false;
                 """, asFunction: true, arguments: ["config": config, "wanted": wanted], in: frame, world: world) { result in
-                guard wanted, case .success(let had) = result, (had as? Bool) == false else { return }
                 MainActor.assumeIsolated {
+                    guard wanted, case .success(let had) = result, (had as? Bool) == false else {
+                        if frame == nil { AppearanceCrossfade.restyled(webView) }
+                        return
+                    }
                     webView.runOwnScript(proxyScript.source, in: frame, world: .page)
-                    webView.runOwnScript(script(for: store, url: webView.url).source, in: frame, world: world)
+                    webView.runOwnScript(script(for: store, url: webView.url).source, in: frame, world: world) { _ in
+                        MainActor.assumeIsolated { if frame == nil { AppearanceCrossfade.restyled(webView) } }
+                    }
                 }
             }
         }
     }
 
     /// The page script's own look again, for a page that changed without loading (a single-page app's new view).
-    static func recheck(_ webView: WKWebView) {
-        webView.runOwnScript("if (window.__mnDark) window.__mnDark.check();", asFunction: true, world: world)
+    /// `done` once it has looked and said what it found, and the page has had its next frame and what that frame set
+    /// going: Dark Reader starts a frame after it's asked to (`startSoon` in dark-pages.js). A page not being drawn
+    /// has no next frame: a moment later all the same.
+    static func recheck(_ webView: WKWebView, then done: (@MainActor () -> Void)? = nil) {
+        guard let done else {
+            webView.runOwnScript("if (window.__mnDark) window.__mnDark.check();", asFunction: true, world: world)
+            return
+        }
+        webView.runOwnScript(recheckAndSettle, asFunction: true, world: world) { _ in
+            MainActor.assumeIsolated { done() }
+        }
     }
+
+    /// `recheck` waiting for the page's next frame, and for a moment at most where it isn't being drawn.
+    static let recheckAndSettle = """
+        if (window.__mnDark) window.__mnDark.check();
+        await new Promise((settled) => {
+          requestAnimationFrame(() => setTimeout(settled, 0));
+          setTimeout(settled, 300);
+        });
+        return true;
+        """
 
     /// What the page script found on a page.
     struct State: Equatable {

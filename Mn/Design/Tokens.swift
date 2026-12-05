@@ -775,6 +775,14 @@ enum Tokens {
         /// How long the page leaving takes to fade off the new one in a switch, whatever their colors: short, so it only
         /// softens the cut. Longer, between a dark page and a light one, the dark one hung over the new page as a shade.
         static let spaceFade: TimeInterval = 0.2
+        /// The window going from light to dark or back (`AppearanceCrossfade`): its picture as it was fades off the new
+        /// look as the whole window changing does, in `large`, on the house ease-out every fade takes; with Reduce
+        /// Motion only the short crossfade.
+        static var appearanceFade: Curve { Curve(duration: Role.large.duration(), timing: easeOut) }
+        /// The longest that picture holds still over the window, waiting for its pages to have drawn the new look,
+        /// before it fades all the same: a page still busy restyling past it is seen finishing, rather than the window
+        /// seeming stuck.
+        static let appearanceHold: TimeInterval = 0.3
         static let spaceLeaving: Double = 0.4
         static let spaceComing: Double = 0.3
         static let exitScale: CGFloat = 0.98
