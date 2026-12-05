@@ -44,6 +44,14 @@ final class AddressView: InteractiveView {
     let readerButton = AddressView.button("doc.plaintext", toolTip: String(localized: "Show Reader", comment: "Tooltip of the address bar's Reader button."))
     /// Shown on a page in another language: translates it, and once translated shows it as it was.
     let translateButton = AddressView.button("translate", toolTip: "")
+    /// Shown on a page with a video or sound yt-dlp can download: opens the choices (`MediaPanel`).
+    let mediaButton = AddressView.button("arrow.down.to.line", toolTip: MediaPanel.buttonTitle)
+
+    func setMedia(available: Bool) {
+        guard available != wantsMedia else { return }
+        wantsMedia = available
+        reflow(animated: true)
+    }
 
     func setTranslate(available: Bool, translated: Bool) {
         wantsTranslate = available || translated
@@ -422,6 +430,8 @@ final class AddressView: InteractiveView {
         addSubview(readerButton)
         translateButton.isHidden = true
         addSubview(translateButton)
+        mediaButton.isHidden = true
+        addSubview(mediaButton)
         addSubview(siteControlsButton)
         shelf.owner = self
         _ = drop
@@ -513,7 +523,7 @@ final class AddressView: InteractiveView {
 
     /// Width of the unframed buttons, the pins aside (`buttonsOnly`, `shelfWidth`).
     var buttonsWidth: CGFloat {
-        let count = (wantsTranslate ? 1 : 0) + (wantsReader ? 1 : 0) + (wantsCapture ? 1 : 0) + 1
+        let count = (wantsTranslate ? 1 : 0) + (wantsReader ? 1 : 0) + (wantsMedia ? 1 : 0) + (wantsCapture ? 1 : 0) + 1
         return CGFloat(count) * Self.pinStep - 2
     }
 
@@ -542,6 +552,7 @@ final class AddressView: InteractiveView {
 
     private var wantsTranslate = false
     private var wantsReader = false
+    private var wantsMedia = false
     private var wantsCapture = false
     /// The buttons drawn in the field, those leaving aside.
     private var drawn = Set<ObjectIdentifier>()
@@ -573,7 +584,7 @@ final class AddressView: InteractiveView {
         if !lock.isHidden { x = lockFrame.maxX + Tokens.Space.x1 }
 
         var others: [IconButton] = []
-        for (button, wanted) in [(translateButton, wantsTranslate), (readerButton, wantsReader), (captureButton, wantsCapture)] {
+        for (button, wanted) in [(translateButton, wantsTranslate), (readerButton, wantsReader), (mediaButton, wantsMedia), (captureButton, wantsCapture)] {
             if wanted { others.append(button) } else { takeAway(button, animated: animated, removing: false) }
         }
         // Pins make room for the site: in the sidebar they take what the name and the field's buttons leave of the row;
@@ -686,7 +697,7 @@ final class AddressView: InteractiveView {
     /// rather than opening the command bar.
     override func hitTest(_ point: NSPoint) -> NSView? {
         let local = convert(point, from: superview)
-        for button in [translateButton, readerButton, captureButton, siteControlsButton] where !button.isHidden {
+        for button in [translateButton, readerButton, mediaButton, captureButton, siteControlsButton] where !button.isHidden {
             if button.pressArea.contains(button.convert(local, from: self)) { return button }
         }
         // Buttons alone: the gaps belong to the bar and drag the window.

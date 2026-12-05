@@ -128,3 +128,53 @@ its links and downloads are always handled by Kavoom itself.
 A rule stays out of private windows unless **Run in private windows** is turned on in its own sheet. Off, a private
 window never asks and never runs the rule; the link or download carries on as if no rule had matched. A private
 window's address, and the cookies a rule names, are what that promise protects.
+
+## A page's video or audio
+
+Apart from the rules, the address bar has a **Download Video or Audio** button, beside Translate and Reader. It shows
+on a web page yt-dlp has a site extractor for (a YouTube or Vimeo video, a tweet, a reel, a SoundCloud track), and on
+any page with a video of ten seconds or more. Nothing runs to decide that: Kavoom reads yt-dlp's own address patterns
+once per yt-dlp version, from the yt-dlp installed, and keeps them in its Tools folder. Until it has them, or with no
+yt-dlp yet, a short list of the best-known video sites stands in. A site's front page never shows the button.
+
+A click asks yt-dlp what the page has, with the page's cookies, and offers a few choices: the best quality, a couple
+of smaller sizes, the sound alone (M4A where the site has it), the sound as MP3, and the whole playlist when the page
+is one, or is in one. Putting the best picture together with its sound, and making an MP3, needs ffmpeg; without it
+only what comes as one file is offered, and the panel says so. A video locked behind DRM offers nothing, and the
+panel says why: the site isn't supported, wants you signed in, the video is gone, and so on. What yt-dlp said is kept
+for ten minutes, so the panel opens again at once.
+
+A live stream can be recorded: **Record from Now** records until you stop it or the stream ends, and **Record Audio
+Only** records just its sound. **Record from the Start** (`--live-from-start`) is offered too where the site allows it
+(YouTube, Twitch, TVer, mellow-fan) and the stream began within the last four hours, so a stream that has run for days
+never comes all at once. A stream or premiere still to come offers **Download When It Starts**: yt-dlp looks again
+every minute (`--wait-for-video 60`) and records it from its start once it's on; its row says it's waiting, and when it
+is to start. A stream that has ended downloads as any video does. Recording needs ffmpeg.
+
+While it records, the row shows how much has come and for how long, and its button is **Stop Recording**. Stopping
+interrupts yt-dlp as Ctrl-C would: it has ffmpeg finish the file with what it has and puts it in Downloads, and the
+row then shows the file. Should that take longer than a minute (and a second more per 100 MB recorded), it's stopped
+outright and the row says the recording couldn't be finished. Quitting Kavoom finishes a recording the same way,
+waiting up to ten seconds for it; one that isn't done by then is listed after the next launch as stopped. A download
+still waiting for its stream is simply canceled.
+
+The choice goes to Downloads like any download, into the folder downloads are saved to, named after the video's
+title and its id, with its progress, speed and time left. Cancel stops yt-dlp, and ffmpeg if it was running, and
+removes what had come so far. yt-dlp keeps its unfinished parts in a private temporary folder, never in Downloads, so
+Try Again after a failure goes on from them. A download still coming when Kavoom quits stops, and is listed after the
+next launch as stopped, with Try Again. A finished file is marked as downloaded from its page (Finder's Where From).
+
+yt-dlp runs as a list of arguments, never a shell line, with `--ignore-config`, so your own yt-dlp config can't add
+`--exec` or anything else that runs commands, and with its plugins turned off. It fetches 16 fragments at once
+(`-N 16`). Kavoom looks for yt-dlp and ffmpeg where Homebrew, MacPorts and pipx put them (`/opt/homebrew/bin`,
+`/usr/local/bin`, `/opt/local/bin`, `~/.local/bin`), since an app opened from Finder doesn't get your shell's `PATH`.
+
+The cookies yt-dlp gets are the tab's own profile's, for the page's site only (its domain and that domain's
+subdomains), written to a private temporary file only you can read and removed once yt-dlp is done. A private window's
+page uses the private window's own cookies, and its downloads are listed only in private windows, as any download
+there is.
+
+With no yt-dlp on the Mac, the panel offers **Install yt-dlp**: Kavoom downloads yt-dlp's own build for the Mac
+(`yt-dlp_macos`) from its latest GitHub release, together with that release's `SHA2-256SUMS`, and installs it in its
+Tools folder only if the checksum matches. Once a week it lets that copy update itself (`yt-dlp -U`); a yt-dlp from
+Homebrew or pip is left to them. Kavoom doesn't install ffmpeg.

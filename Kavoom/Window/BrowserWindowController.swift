@@ -87,6 +87,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     /// With the sidebar hidden, notes a link opened in a background tab (#272).
     lazy var newTabNote = NewTabNote(controller: self)
     lazy var peek = PeekController(controller: self)
+    /// The address bar's Download Video button for the page in front.
+    lazy var mediaOffer = MediaOffer(controller: self)
     /// A playing video you've left, in a small card over the page.
     lazy var miniPlayer = MiniPlayer(controller: self)
     var peekController: PeekController? { peek }
@@ -208,6 +210,10 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             Reader.prepare(webView)
         }
         sidebar.address.translateButton.onClick = { [weak self] _ in self?.translatePage() }
+        sidebar.address.mediaButton.onClick = { [weak self] _ in
+            guard let self else { return }
+            MediaPanel.toggle(in: self, from: self.sidebar.address.mediaButton)
+        }
         // The site pill above the page (#275) acts as the address: click opens the command bar over it, as in split
         // panes; right-click, middle-click and drop act as on the sidebar address.
         let pill = root.topBar.pill
@@ -1149,6 +1155,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         offerWebStoreExtension()
         updateReaderButton()
         updateTranslateButton()
+        mediaOffer.update()
         findBar.pageChanged()
     }
 
@@ -1762,6 +1769,34 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         floatingDownloads.present(arrival: .pop)
     }
 
+    /// Where a download's toast goes (`Toast.show(_:byDownloadsIn:)`): where the Downloads panel opens. With the
+    /// sidebar hidden, above the stand-in Downloads button, which comes back for it; with it shown, beside the sidebar,
+    /// its foot level with the Downloads button's. Nil where the button isn't to be seen: the top of the page then.
+    func downloadsToastFrame(size: NSSize) -> NSRect? {
+        let overlay = root.overlay
+        guard root.sidebarVisible || root.isSidebarFloatingVisible else {
+            showFloatingDownloads()
+            let button = floatingDownloads.frame
+            // Its edge in line with the button's outer edge, as the panel's.
+            let x = root.sidebarOnRight ? button.maxX - size.width : button.minX
+            return NSRect(x: x, y: button.minY - Tokens.Space.x2 - size.height, width: size.width, height: size.height)
+        }
+        let anchor = sidebar.downloadsAnchor
+        guard anchor.window != nil, !anchor.isHiddenOrHasHiddenAncestor else { return nil }
+        let button = anchor.convert(anchor.bounds, to: overlay)
+        let x = min(max(Tokens.Space.x2, root.besideSidebar(width: size.width)), overlay.bounds.width - size.width - Tokens.Space.x2)
+        let y = min(button.maxY - size.height, overlay.bounds.height - size.height - Tokens.Space.x2)
+        return NSRect(x: x, y: y, width: size.width, height: size.height)
+    }
+
+    /// The stand-in Downloads button, brought back for a download's toast, goes once the toast has.
+    func hideFloatingDownloadsAfterToast() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self, self.floatingDownloads.superview != nil else { return }
+            if Toast.isShowing(in: self) { self.hideFloatingDownloadsAfterToast() } else { self.hideFloatingDownloads() }
+        }
+    }
+
     /// The panel closed, or the sidebar came back: the stand-in steps away.
     func hideFloatingDownloads() {
         guard floatingDownloads.superview != nil, !DownloadsPanel.isOpen(in: window) else { return }
@@ -2213,6 +2248,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
                 if tab.bookmarkID != nil { sidebar.list.refreshRows() }
                 // Remove the translation offer for the previous page.
                 withdrawStaleTranslationOffer()
+                mediaOffer.update()
             }
             sidebar.update(tab: tab)
             showBarAddress(of: tab)
@@ -3190,6 +3226,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         if findBar.isVisible { findBar.hide() }
         if SitePanel.isOpen(in: window) { SitePanel.closeCurrent() }
         if DownloadsPanel.isOpen(in: window) { DownloadsPanel.closeCurrent() }
+        if let media = MediaPanel.current, media.window === window { media.close() }
         if let editor = SpaceEditorPanel.current, editor.window === window { editor.close() }
         // Nor the zoomed pane's Esc.
         if let monitor = zoomEscMonitor { NSEvent.removeMonitor(monitor) }
@@ -3480,6 +3517,7 @@ extension BrowserWindowController: TabHost {
         if commandBar.isVisible { commandBar.dismiss(restoringFocus: false) }
         SitePanel.closeCurrent()
         DownloadsPanel.closeCurrent()
+        MediaPanel.closeCurrent()
         SpaceEditorPanel.current?.close()
         iconPicker?.close()
         previews.hide()
@@ -4478,6 +4516,7 @@ extension BrowserWindowController: CommandBarHost {
         if desk.isVisible { desk.hide(openingTab: nil) }
         SitePanel.closeCurrent()
         DownloadsPanel.closeCurrent()
+        MediaPanel.closeCurrent()
         SpaceEditorPanel.current?.close()
         // Over a peek, Esc and ⌘L would go to the peek's page or the tab behind it: put the peek away first.
         peek.close()

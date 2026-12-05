@@ -38,12 +38,12 @@ final class DockProgress {
                            symbol: "exclamationmark.triangle",
                            action: DownloadManager.shared.canRetry(item)
                                ? (String(localized: "Try Again", comment: "Button in the toast when a download fails."), { DownloadManager.shared.retry(item) }) : nil,
-                           duration: 5, in: controller)
+                           duration: 5, byDownloadsIn: controller)
             } else {
                 Toast.show(String(localized: "Downloaded \(item.filename)", comment: "Toast when a download finishes; the file's name."),
                            symbol: "arrow.down.circle",
                            action: (String(localized: "Show", comment: "Button in the toast when a download finishes: shows the file in Finder."),
-                                    { DownloadManager.shared.reveal(item) }), duration: 3, in: controller)
+                                    { DownloadManager.shared.reveal(item) }), duration: 3, byDownloadsIn: controller)
             }
         }
         if !failed, controller.flyingDownloads.contains(item.id) {

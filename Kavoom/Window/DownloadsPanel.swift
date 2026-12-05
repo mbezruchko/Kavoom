@@ -125,6 +125,21 @@ final class DownloadRowView: InteractiveView, NSDraggingSource {
         let formatter = ByteCountFormatter()
         formatter.countStyle = .file
         switch item.state {
+        case .downloading where item.isWaitingToStart:
+            // A stream still to come: when it's to start, if the site said; Cancel stops waiting.
+            let waiting = String(localized: "Waiting for it to start", comment: "Under a download's name in the downloads panel: a live stream or premiere that hasn't started; it's recorded once it does.")
+            status.stringValue = ([waiting] + [item.media?.startsAt.map(MediaClock.when)].compactMap { $0 }).joined(separator: " · ")
+            actionButton.symbol = "xmark"
+            actionButton.toolTip = String(localized: "Cancel", comment: "Tooltip of a download's button in the downloads panel: stops the download.")
+        case .downloading where item.isRecording:
+            // A recording has no end to count down to: how much is here and for how long. Stop keeps it.
+            let recorded = formatter.string(fromByteCount: item.completedBytes)
+            let length = MediaClock.text(Date().timeIntervalSince(item.recordingSince ?? Date()))
+            status.stringValue = item.isStopping
+                ? String(localized: "Finishing the recording…", comment: "Under a download's name in the downloads panel: a live recording you stopped, its file being put together.")
+                : [String(localized: "Recording", comment: "Under a download's name in the downloads panel, before how much has been recorded and for how long: a live stream being recorded."), recorded, length].joined(separator: " · ")
+            actionButton.symbol = "stop.fill"
+            actionButton.toolTip = String(localized: "Stop Recording", comment: "Tooltip of a live recording's button in the downloads panel: stops it and keeps what was recorded.")
         case .downloading:
             let done = formatter.string(fromByteCount: item.completedBytes)
             let amount = item.totalBytes > 0 ? Self.progress(item.completedBytes, of: item.totalBytes, formatter) : done
@@ -169,7 +184,8 @@ final class DownloadRowView: InteractiveView, NSDraggingSource {
             actionButton.symbol = canRetry ? "arrow.clockwise" : "xmark"
             actionButton.toolTip = canRetry ? String(localized: "Try Again", comment: "Tooltip of a download's button in the downloads panel: downloads the file again.") : String(localized: "Remove", comment: "Tooltip of a download's button in the downloads panel: takes the download off the list.")
         }
-        bar.isHidden = item.state != .downloading && item.state != .paused
+        // A recording has no share done to show.
+        bar.isHidden = (item.state != .downloading && item.state != .paused) || item.isRecording
         stateDidChange(animated: false)
         pauseButton.isHidden = !(item.state == .paused || DownloadManager.shared.canPause(item))
         // A paused bar is quiet, so it reads as stopped.
@@ -649,6 +665,9 @@ final class DownloadsPanelView: FloatingPanelView {
             row.onAction = { [weak row] in
                 guard let item = row?.item else { return }
                 switch item.state {
+                // A recording stops and keeps what it has; finishing, it waits for that.
+                case .downloading where item.isRecording && !item.isWaitingToStart:
+                    if DownloadManager.shared.canStopRecording(item) { DownloadManager.shared.stopRecording(item) }
                 case .downloading, .paused: DownloadManager.shared.cancel(item)
                 case .finished where item.fileIsMissing:
                     if !DownloadManager.shared.downloadAgain(item) { DownloadManager.shared.remove(item) }

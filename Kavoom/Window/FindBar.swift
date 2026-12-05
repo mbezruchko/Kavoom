@@ -1419,7 +1419,11 @@ enum Toast {
         var hideWork: DispatchWorkItem?
         /// The object the toast is about, for toasts that should go with it (an offer for a tab's page).
         weak var owner: AnyObject?
+        /// Where it goes, for a toast that isn't at the top of the page (`show(_:byDownloadsIn:)`).
+        var spot: Spot?
     }
+    /// A toast's frame for its size; nil puts it at the top of the page after all.
+    typealias Spot = (NSSize) -> NSRect?
     private static var showing: [ObjectIdentifier: Showing] = [:]
 
     /// Duration for Undo toasts (tabs closed, pins removed, History cleared); longer while hovered.
@@ -1470,6 +1474,25 @@ enum Toast {
         state(for: controller.root.overlay).owner = owner
     }
 
+    /// A download finished or failed: said where the Downloads panel opens, by the Downloads button, rather than at the
+    /// top of the page, so a panel put away mid-download answers from where it was (`downloadsToastFrame`).
+    static func show(_ text: String, symbol: String?, action: (title: String, run: () -> Void)?, duration: TimeInterval,
+                     byDownloadsIn controller: BrowserWindowController) {
+        show(text, symbol: symbol, action: action, duration: duration, over: controller.root.overlay, area: area(in: controller),
+             spot: { [weak controller] size in controller?.downloadsToastFrame(size: size) })
+        controller.hideFloatingDownloadsAfterToast()
+    }
+
+    /// Whether this window shows a toast now.
+    static func isShowing(in controller: BrowserWindowController) -> Bool {
+        let state = state(for: controller.root.overlay)
+        guard let toast = state.toast else { return false }
+        return toast.superview === controller.root.overlay && !toast.dismissing
+    }
+
+    /// The widest a toast by the Downloads button gets.
+    static let spotWidth: CGFloat = 440
+
     /// Over the page, or with the desk open, over the desk, clear of its search field.
     static func area(in controller: BrowserWindowController) -> NSRect {
         if let desk = controller.desk.toastArea { return desk }
@@ -1487,8 +1510,13 @@ enum Toast {
         show(text, duration: .greatestFiniteMagnitude, over: controller.root.overlay, area: area(in: controller), busy: true)
     }
 
-    /// Top center of the page: where your eyes already are, clear of the content you're reading.
-    private static func place(_ toast: ToastView, in area: NSRect) {
+    /// Top center of the page: where your eyes already are, clear of the content you're reading. Or its own `spot`.
+    private static func place(_ toast: ToastView, in area: NSRect, spot: Spot? = nil) {
+        if let spot, let frame = spot(toast.size(maxWidth: min(spotWidth, max(160, area.width - Tokens.Space.x12)))) {
+            toast.frame = frame
+            toast.needsLayout = true
+            return
+        }
         let size = toast.size(maxWidth: max(160, area.width - Tokens.Space.x12))
         toast.frame = NSRect(x: round(area.midX - size.width / 2), y: area.minY + Tokens.Space.x3, width: size.width, height: size.height)
         toast.needsLayout = true
@@ -1501,7 +1529,7 @@ enum Toast {
         let host = controller.root.overlay
         guard let toast = showing[ObjectIdentifier(host)]?.toast, toast.superview === host, !toast.dismissing else { return }
         let old = toast.frame
-        place(toast, in: area(in: controller))
+        place(toast, in: area(in: controller), spot: showing[ObjectIdentifier(host)]?.spot)
         let dx = old.minX - toast.frame.minX, dy = old.minY - toast.frame.minY
         // Dragging the window's edge, it simply stays with the page; gliding there would trail behind.
         guard abs(dx) > 0.5 || abs(dy) > 0.5, !Tokens.Motion.reduceMotion, controller.window?.inLiveResize != true,
@@ -1527,7 +1555,7 @@ enum Toast {
     /// Shows a toast at the top center of `area` in any flipped view (also used by Passwords).
     static func show(_ text: String, symbol: String? = nil, action: (title: String, run: () -> Void)? = nil,
                      duration: TimeInterval = 1.3, closes: Bool = false, over host: NSView, area: NSRect, busy: Bool = false,
-                     onClose: (() -> Void)? = nil) {
+                     onClose: (() -> Void)? = nil, spot: Spot? = nil) {
         let state = state(for: host)
         let toast: ToastView
         let isNew: Bool
@@ -1565,12 +1593,14 @@ enum Toast {
             state.toast = nil
             onClose?()
         }
-        place(toast, in: area)
+        place(toast, in: area, spot: spot)
+        state.spot = spot
         if isNew {
             host.addSubview(toast)
             // A confirmation of something you just did, often from a key: it drops the few points from the top of the
             // page it sits under, and lifts back as it goes. Quieter than a notice coming in from outside the window.
-            toast.attachedEdge = .minY
+            // By the Downloads button at the foot, it rises the few points instead.
+            toast.attachedEdge = spot == nil ? .minY : .maxY
             toast.present()
         } else if toast.dismissing {
             // Caught on its way out: it turns around from where it is rather than finishing the exit and vanishing.

@@ -20,6 +20,16 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
   own field. It comes in and fades out slowly. YouTube's searches and videos, which change page without loading one,
   show it too, in place of YouTube's own red line. With the sidebar put away, or in a window without an address field,
   the line is still there; with Reduce Motion the light stays still.
+- A page's video or sound can be downloaded with yt-dlp. On a page yt-dlp knows (YouTube, Vimeo, X, Instagram, TikTok,
+  SoundCloud and some 1,600 more sites), or one with a video of ten seconds or more, a download button shows in the
+  address bar beside Translate and Reader. It offers the best quality, a couple of smaller sizes, the sound alone, the
+  sound as MP3 and the whole playlist. The download goes into the Downloads list with its progress, speed and time
+  left, Cancel and Show in Finder. Only the page's own site's cookies go along, so videos you can watch signed in
+  download too. Higher quality and MP3 need ffmpeg. With no yt-dlp on the Mac, the button offers to install it from
+  yt-dlp's GitHub releases, checked against its checksums, and keeps that copy up to date. Live streams can be
+  recorded too: from now, from their start when they began in the last few hours (YouTube, Twitch), or as sound only,
+  until you stop the recording, which keeps what was recorded. A stream or premiere still to come is downloaded once
+  it starts, and its row in Downloads says when.
 
 ### Fixed
 
@@ -41,6 +51,8 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
   the Mac running hot, only a press on the link does.
 - Find on page, a toast such as the offer to translate, and a site's questions move along with the page as the AI
   chat opens or closes beside it, rather than waiting where they were and jumping when it's done.
+- A finished or failed download says so by the Downloads button, where its panel opens, rather than at the top of the
+  page: put the panel away mid-download, and the word comes from where it was.
 
 ## [0.9.7] - 2026-12-05
 
