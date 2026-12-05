@@ -78,9 +78,9 @@ extension NSView {
 
 extension NSView {
     /// Whether something lying over this view is what's under the pointer at `windowPoint` (in the window's terms): a
-    /// floating panel it isn't part of, or the sidebar slid out over the page. Tracking areas fire by where a view is,
-    /// whatever lies over it, so a tab row under Site Controls lit up as if the pointer were on it (#216), and the
-    /// address above the page lit up through the slid-out sidebar.
+    /// floating panel it isn't part of, the sidebar slid out over the page, or a resize handle's strip. Tracking areas
+    /// fire by where a view is, whatever lies over it, so a tab row under Site Controls lit up as if the pointer were on
+    /// it (#216), and the address above the page lit up through the slid-out sidebar.
     func isCovered(at windowPoint: NSPoint) -> Bool {
         guard let window, let frame = window.contentView?.superview else { return false }
         let point = frame.convert(windowPoint, from: nil)
@@ -92,13 +92,16 @@ extension NSView {
         return isCovered(byWhatHolds: content.hitTest(point)) ?? false
     }
 
-    /// Up from what the pointer is on: not covered once that reaches this view, covered at a floating panel or the
-    /// slid-out sidebar this view isn't part of, and nil when it meets none of them.
+    /// Up from what the pointer is on: not covered once that reaches this view, covered at a floating panel, the
+    /// slid-out sidebar or a resize handle's strip this view isn't part of (a press there takes the edge, and the
+    /// sidebar's lies over the sidebar's edge as well as the page's), and nil when it meets none of them.
     private func isCovered(byWhatHolds hit: NSView?) -> Bool? {
         var view = hit
         while let current = view {
             if current === self { return false }
-            if current is FloatingPanelView || (current as? SidebarContainer)?.isFloating == true { return !isDescendant(of: current) }
+            if current is FloatingPanelView || current is ResizeHandle || (current as? SidebarContainer)?.isFloating == true {
+                return !isDescendant(of: current)
+            }
             view = current.superview
         }
         return nil

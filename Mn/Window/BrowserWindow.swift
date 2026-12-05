@@ -394,8 +394,10 @@ final class BrowserWindow: NSWindow {
         }
     }
 
-    /// The control under a point in the title bar strip, if it's one of ours.
-    private func control(at point: NSPoint) -> NSView? {
+    /// The control under a point in the title bar strip, if it's one of ours. A resize handle's strip too, the
+    /// sidebar's edge running up through the title bar's height: its cursor says a drag there resizes, so the press
+    /// and the drag are the strip's, the window kept still under it (`ResizeHandle.windowGuard`).
+    func control(at point: NSPoint) -> NSView? {
         guard let container = standardWindowButton(.closeButton)?.superview?.superview,
               container.frame.contains(point),
               let content = contentView else { return nil }
@@ -406,7 +408,7 @@ final class BrowserWindow: NSWindow {
         let hit = content.hitTest(content.superview?.convert(point, from: nil) ?? point)
         var view = hit
         while let current = view, current !== content {
-            if current is InteractiveView { return current }
+            if current is InteractiveView || current is ResizeHandle { return current }
             view = current.superview
         }
         return nil

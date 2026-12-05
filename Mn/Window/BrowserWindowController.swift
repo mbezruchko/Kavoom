@@ -3235,9 +3235,11 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
               let point = Self.sidebarScrollPoint(root.convert(windowPoint, from: nil), sidebar: container.frame, bounds: root.bounds,
                                                   onRight: root.sidebarOnRight) else { return false }
         // Only where the sidebar is what's under the pointer: a panel over it (Site Controls, a menu) keeps its own
-        // scrolls, which would otherwise switch spaces behind it (#216).
+        // scrolls, which would otherwise switch spaces behind it (#216). The handle on its edge by the page lies over
+        // the sidebar's own edge too: there, inside the sidebar, the scroll is the sidebar's.
         let inWindow = root.convert(point, to: nil)
-        return Self.isInSidebar(root.hitTest(root.superview.map { $0.convert(inWindow, from: nil) } ?? inWindow), container)
+        let hit = root.hitTest(root.superview.map { $0.convert(inWindow, from: nil) } ?? inWindow)
+        return Self.isInSidebar(hit, container) || hit is ResizeHandle
     }
 
     /// Where a scroll at `point` is over the sidebar, all in the window's terms: the point itself, or, from the strip

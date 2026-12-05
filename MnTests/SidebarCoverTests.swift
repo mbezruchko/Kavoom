@@ -181,4 +181,151 @@ struct SidebarCoverTests {
         #expect(pill.isHovered)
     }
     #endif
+
+    // MARK: The edge that resizes it
+
+    /// The sidebar's edge by the page, `inset` into it (negative: out over the page), at `y` in the root's terms, in the
+    /// window's.
+    private func edge(_ inset: CGFloat, y: CGFloat, of sidebar: NSRect, in root: BrowserRootView) -> NSPoint {
+        let x = root.sidebarOnRight ? sidebar.minX + inset : sidebar.maxX - inset
+        return root.convert(NSPoint(x: x, y: y), to: nil)
+    }
+
+    /// What a click at `point` (in the window's terms) reaches, as AppKit finds it, and where it sends a cursor update.
+    private func hit(at point: NSPoint, in window: NSWindow) -> NSView? {
+        let frame = window.contentView!.superview!
+        return frame.hitTest(frame.convert(point, from: nil))
+    }
+
+    private func cursorUpdate(at point: NSPoint, in window: NSWindow) -> NSEvent {
+        NSEvent.enterExitEvent(with: .cursorUpdate, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                               context: nil, eventNumber: 0, trackingNumber: 0, userData: nil)!
+    }
+
+    /// Slid out or docked, the strip along the sidebar's edge is the handle's on both sides of the line: inside the
+    /// sidebar too, where a press used to move the window and a cursor update went from the sidebar up to the
+    /// window's arrow. A little further in, the sidebar is the sidebar's.
+    @Test func theSidebarsEdgeIsTheHandlesOnBothSidesOfTheLine() throws {
+        let (window, root) = barScene()
+        defer { window.close() }
+        root.reveal(true)
+        root.layoutSubtreeIfNeeded()
+        let half = Tokens.Metric.resizeHandleWidth / 2
+        let out = root.sidebarContainer.frame
+        for inset in [half - 1, 0.5, -half + 1] {
+            #expect(hit(at: edge(inset, y: out.midY, of: out, in: root), in: window) is ResizeHandle, "slid out, \(inset) in")
+        }
+        let inside = try #require(hit(at: edge(half + 6, y: out.midY, of: out, in: root), in: window))
+        #expect(inside.isDescendant(of: root.sidebarContainer))
+        root.reveal(false)
+        root.setSidebarVisible(true, animated: false)
+        root.layoutSubtreeIfNeeded()
+        let docked = root.sidebarContainer.frame
+        for inset in [half - 1, 0.5, -half + 1] {
+            #expect(hit(at: edge(inset, y: docked.midY, of: docked, in: root), in: window) is ResizeHandle, "docked, \(inset) in")
+        }
+    }
+
+    /// A cursor update AppKit sends to what's under a still pointer on the slid-out sidebar's edge (as the page under
+    /// it loads, or its tracking is put aside and back) shows the resize cursor, on either side of the line, rather
+    /// than the window's arrow.
+    @Test func aCursorUpdateOnTheSlidOutEdgeShowsTheResizeCursor() throws {
+        let (window, root) = barScene()
+        defer { window.close(); NSCursor.arrow.set() }
+        root.reveal(true)
+        root.layoutSubtreeIfNeeded()
+        let half = Tokens.Metric.resizeHandleWidth / 2
+        let out = root.sidebarContainer.frame
+        for inset in [half - 1, -half + 1] {
+            let point = edge(inset, y: out.midY, of: out, in: root)
+            let target = try #require(hit(at: point, in: window))
+            NSCursor.arrow.set()
+            target.cursorUpdate(with: cursorUpdate(at: point, in: window))
+            #expect(NSCursor.current == NSCursor.columnResize, "\(inset) in")
+        }
+    }
+
+    /// The handle between stacked panes says so with its own cursor.
+    @Test func aStackedSplitsHandleShowsTheRowCursor() {
+        let window = BrowserWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300))
+        defer { window.close(); NSCursor.arrow.set() }
+        let content = FlippedView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        window.contentView = content
+        let handle = ResizeHandle(frame: NSRect(x: 0, y: 146, width: 400, height: 8))
+        handle.isVertical = true
+        content.addSubview(handle)
+        #expect(handle.resizeCursor == NSCursor.rowResize)
+        NSCursor.arrow.set()
+        let point = content.convert(NSPoint(x: 200, y: 150), to: nil)
+        handle.cursorUpdate(with: cursorUpdate(at: point, in: window))
+        #expect(NSCursor.current == NSCursor.rowResize)
+    }
+
+    /// The address lying under the slid-out sidebar's edge goes dark as the pointer comes onto the handle there (a press
+    /// takes the edge) and lights up again as it leaves it out over the page, the pointer never leaving the address.
+    @Test func theAddressUnderTheEdgesHandleGoesDarkAndLightsUpPastIt() throws {
+        let (window, root) = barScene()
+        defer { window.close(); NSCursor.arrow.set() }
+        let points = try addressPoints(in: root)
+        root.reveal(true)
+        root.layoutSubtreeIfNeeded()
+        let pill = root.topBar.pill
+        let onPill = root.convert(points.clear, from: nil).y
+        let out = root.sidebarContainer.frame
+        let onHandle = edge(-Tokens.Metric.resizeHandleWidth / 2 + 1, y: onPill, of: out, in: root)
+        let handle = try #require(hit(at: onHandle, in: window) as? ResizeHandle)
+        pill.mouseEntered(with: entered(at: points.clear, in: window))
+        #expect(pill.isHovered)
+        handle.mouseEntered(with: entered(at: onHandle, in: window))
+        #expect(!pill.isHovered)
+        #expect(pill.isCovered(at: onHandle))
+        let left = NSEvent.enterExitEvent(with: .mouseExited, location: points.clear, modifierFlags: [], timestamp: 0,
+                                          windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil)!
+        handle.mouseExited(with: left)
+        #expect(pill.isHovered)
+    }
+
+    /// Up through the title bar's band, docked or slid out, a press on the sidebar's edge is the handle's (the window
+    /// sends it there itself), as its cursor says, and the strip keeps the window server from moving the window under
+    /// it. Below the band the press takes AppKit's own way.
+    @Test func inTheTitleBarsBandAPressOnTheEdgeIsTheHandles() throws {
+        let (window, root) = barScene()
+        defer { window.close() }
+        let band = try #require(window.standardWindowButton(.closeButton)?.superview?.superview).frame
+        func top(of sidebar: NSRect) -> CGFloat { root.isFlipped ? sidebar.minY + 4 : sidebar.maxY - 4 }
+        root.setSidebarVisible(true, animated: false)
+        root.layoutSubtreeIfNeeded()
+        let docked = root.sidebarContainer.frame
+        for inset in [Tokens.Metric.resizeHandleWidth / 2 - 1, -Tokens.Metric.resizeHandleWidth / 2 + 1] {
+            let point = edge(inset, y: top(of: docked), of: docked, in: root)
+            try #require(band.contains(point))
+            #expect(window.control(at: point) is ResizeHandle, "docked, \(inset) in")
+        }
+        #expect(window.control(at: edge(0.5, y: docked.midY, of: docked, in: root)) == nil)
+        root.setSidebarVisible(false, animated: false)
+        root.reveal(true)
+        root.layoutSubtreeIfNeeded()
+        let out = root.sidebarContainer.frame
+        let point = edge(0.5, y: top(of: out), of: out, in: root)
+        try #require(band.contains(point))
+        let handle = try #require(window.control(at: point) as? ResizeHandle)
+        #expect(handle.windowGuard.frame == handle.bounds && !handle.windowGuard.isHiddenOrHasHiddenAncestor)
+        #expect(!handle.windowGuard.mouseDownCanMoveWindow)
+    }
+
+    /// AppKit's way first, then the strip's own: a cursor update leaves the strip showing its cursor whichever set it.
+    @Test func aCursorUpdateOnTheEdgeEndsOnTheResizeCursorWhicheverSetIt() throws {
+        let (window, root) = barScene()
+        defer { window.close(); NSCursor.arrow.set() }
+        root.setSidebarVisible(true, animated: false)
+        root.layoutSubtreeIfNeeded()
+        let docked = root.sidebarContainer.frame
+        let point = edge(0.5, y: docked.midY, of: docked, in: root)
+        let handle = try #require(hit(at: point, in: window) as? ResizeHandle)
+        for start in [NSCursor.arrow, NSCursor.columnResize] {
+            start.set()
+            handle.cursorUpdate(with: cursorUpdate(at: point, in: window))
+            #expect(NSCursor.current == NSCursor.columnResize)
+        }
+    }
 }

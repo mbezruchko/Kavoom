@@ -273,13 +273,106 @@ final class ResizeHandle: NSView {
     var onDrag: ((CGFloat) -> Void)?
     var onEnd: (() -> Void)?
     var onDoubleClick: (() -> Void)?
+    /// The pointer came onto the strip or left it, here in the window's terms: what lies under it goes dark or lights
+    /// up again (`BrowserRootView.refreshHoverUnderSidebar`), as across the slid-out sidebar's edge. Under the strip
+    /// it's covered (`isCovered(at:)`): a press there takes the edge.
+    var onPointerCrossed: ((NSPoint) -> Void)?
     /// Drags up and down (reporting y in window coordinates) instead of sideways. Sideways it reports x in window
     /// coordinates too.
     var isVertical = false { didSet { window?.invalidateCursorRects(for: self) } }
     private var startX: CGFloat = 0
+    private var pointerArea: NSTrackingArea?
+    /// Keeps the window still under the strip where it runs up through the title bar's band, as a split pane's strip
+    /// does (`TitleBandGuard`): the window server would take a press there and move the window, under a cursor that
+    /// says a drag resizes. The press comes to the strip (`BrowserWindow.control(at:)`).
+    let windowGuard = TitleBandGuard()
 
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        windowGuard.frame = bounds
+        windowGuard.autoresizingMask = [.width, .height]
+        addSubview(windowGuard)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// The cursor that says the edge can be dragged.
+    var resizeCursor: NSCursor { isVertical ? .rowResize : .columnResize }
+
+    /// The cursor rect alone didn't always show it, on the slid-out sidebar least of all. Whenever the window's views or
+    /// tracking areas change under a still pointer (the page under the slid-out sidebar loading or playing, its tracking
+    /// put aside and back as the pointer goes over what covers it, `BrowserWebView.followCover`), AppKit sends a cursor
+    /// update to the view a hit test finds there. A view that doesn't take it sets the cursor of the window's cursor
+    /// rects only while they're valid, and such a change has just left them to be rebuilt: it passes the update on, the
+    /// window sets the arrow, and the rect sets nothing again until the pointer leaves the strip and comes back. So the
+    /// strip sets its cursor itself after AppKit's way has had its go, and its own area sends it an update as the
+    /// pointer comes onto it. The cursor rect stays, and goes first: while the cursor is one a rect set, a page under
+    /// the strip leaves it alone (WebKit asks for that cursor before it sets the page's own).
     override func resetCursorRects() {
-        addCursorRect(bounds, cursor: isVertical ? .rowResize : .columnResize)
+        addCursorRect(bounds, cursor: resizeCursor)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let pointerArea { removeTrackingArea(pointerArea) }
+        let area = NSTrackingArea(rect: .zero, options: [.cursorUpdate, .mouseEnteredAndExited, .mouseMoved, .activeInActiveApp, .inVisibleRect],
+                                  owner: self)
+        addTrackingArea(area)
+        pointerArea = area
+    }
+
+    /// AppKit's way first, so the strip's cursor rect sets the cursor whenever the window's rects are valid; then the
+    /// strip's own, for when they're still to be rebuilt and that reached the window's arrow.
+    override func cursorUpdate(with event: NSEvent) {
+        guard holdsPointer(event) else { super.cursorUpdate(with: event); return }
+        guard !BrowserWindow.isMoveChord(NSEvent.modifierFlags) else { return }
+        super.cursorUpdate(with: event)
+        showCursor()
+    }
+
+    /// Moves along it set the cursor again: a page under the strip may have asked for its own a moment after the
+    /// pointer came off it (outside the key window, where no cursor rect holds it back).
+    override func mouseMoved(with event: NSEvent) {
+        if holdsPointer(event) { showCursor() }
+    }
+
+    /// Once more a moment after the pointer comes on: the page it came off answers its last move with a cursor of its
+    /// own a little later, and a WebKit that doesn't look at what's under the pointer by then sets it over the strip's,
+    /// where the pointer, held still, sends no move to set it back.
+    override func mouseEntered(with event: NSEvent) {
+        if holdsPointer(event) {
+            showCursor()
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.pageCursorDelay) { [weak self] in
+                guard let self, let window, holdsPointer(at: [window.mouseLocationOutsideOfEventStream]) else { return }
+                showCursor()
+            }
+        }
+        onPointerCrossed?(event.locationInWindow)
+    }
+
+    override func mouseExited(with event: NSEvent) { onPointerCrossed?(event.locationInWindow) }
+
+    /// How long after the pointer comes onto the strip its cursor is set once more, past a page's late answer.
+    static let pageCursorDelay: TimeInterval = 0.12
+
+    /// Whether the strip is what the pointer is on, where the event has it or where it is now: not something lying over
+    /// it there (a menu, a preview, the floating chat), which keeps its own cursor.
+    private func holdsPointer(_ event: NSEvent) -> Bool {
+        holdsPointer(at: [event.locationInWindow, window?.mouseLocationOutsideOfEventStream].compactMap { $0 })
+    }
+
+    /// Whether the strip is what a hit test finds at any of `points`, in the window's terms.
+    private func holdsPointer(at points: [NSPoint]) -> Bool {
+        guard let window, let content = window.contentView, let frame = content.superview, !isHiddenOrHasHiddenAncestor else { return false }
+        return points.contains { content.hitTest(frame.convert($0, from: nil)) === self }
+    }
+
+    /// Not while ⌥⌘ is held: the window's open hand says a press there moves the window (`BrowserWindow.isMoveChord`).
+    /// Nor once it's already showing, which may be the cursor rect's: set again by hand, it would no longer be the one
+    /// a page under the strip leaves alone.
+    private func showCursor() {
+        guard !BrowserWindow.isMoveChord(NSEvent.modifierFlags), NSCursor.current != resizeCursor else { return }
+        resizeCursor.set()
     }
 
     override var mouseDownCanMoveWindow: Bool { false }
@@ -1107,7 +1200,6 @@ final class BrowserRootView: SpaceFrameView {
             self.setTiles(shape, animated: true)
             self.onTilesChange?(shape, true)
         }
-        addSubview(resizeHandle)
         chatResizeHandle.isHidden = true
         addSubview(chatResizeHandle)
         chatResizeHandle.onBegin = { [weak self] in self?.isDraggingChatEdge = true }
@@ -1142,6 +1234,13 @@ final class BrowserRootView: SpaceFrameView {
         addSubview(attentionEdge)
         addSubview(sidebarContainer)
         sidebarContainer.onPointerCrossed = { [weak self] point in self?.refreshHoverUnderSidebar(at: point) }
+        // Over the sidebar, not under it: its edge is the handle's on both sides of the line, inside the sidebar too, so
+        // a press there takes the edge rather than moving the window, and a cursor update there comes to the handle
+        // rather than going from the sidebar on up to the window's arrow (`ResizeHandle.cursorUpdate`).
+        addSubview(resizeHandle)
+        for handle in [resizeHandle, chatResizeHandle, columnHandle, rowHandle] {
+            handle.onPointerCrossed = { [weak self] point in self?.refreshHoverUnderSidebar(at: point) }
+        }
         addSubview(splitDropHint)
         addSubview(overlay)
         // Floating from the start, the chat lies over the bar and the pages.
@@ -2004,8 +2103,14 @@ final class BrowserRootView: SpaceFrameView {
     /// through a drag that closed it, so it can be dragged back out.
     private func placeResizeHandle() {
         let floats = isSidebarFloatingVisible
-        resizeHandle.frame = Self.resizeHandleFrame(in: bounds, sidebarWidth: sidebarWidth, onRight: sidebarOnRight, floating: floats)
-        resizeHandle.isHidden = !sidebarVisible && !floats && !isDraggingSidebarEdge
+        let frame = Self.resizeHandleFrame(in: bounds, sidebarWidth: sidebarWidth, onRight: sidebarOnRight, floating: floats)
+        let hidden = !sidebarVisible && !floats && !isDraggingSidebarEdge
+        guard frame != resizeHandle.frame || hidden != resizeHandle.isHidden else { return }
+        resizeHandle.frame = frame
+        resizeHandle.isHidden = hidden
+        // Its cursor rect where it is now: it moves while hidden (from the docked place to the slid-out sidebar's edge as
+        // that comes out) and then shows, and the rect is asked for again here rather than left to AppKit to notice.
+        window?.invalidateCursorRects(for: resizeHandle)
     }
 
     /// Where the glass needs to be: only what you can see through. With the page meeting the sidebar, that's the
@@ -2680,7 +2785,8 @@ final class BrowserRootView: SpaceFrameView {
     /// The controls at `windowPoint` (in the window's terms) take their hover again, the bar's glass with them, as the
     /// slid-out sidebar comes or goes over them or the pointer crosses its edge: under it they're dark, out from under
     /// it they light up (`isCovered`). Their tracking areas fire through the sidebar, by where they are, so none of that
-    /// reaches them. Only views that hold the point are looked at, as only they can be hovered; the sidebar's own
+    /// reaches them. The same as the pointer comes onto a resize handle's strip or leaves it (`ResizeHandle`), which
+    /// covers them too. Only views that hold the point are looked at, as only they can be hovered; the sidebar's own
     /// controls keep their own hover.
     private func refreshHoverUnderSidebar(at windowPoint: NSPoint) {
         func refresh(_ view: NSView) {
