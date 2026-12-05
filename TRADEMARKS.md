@@ -6,7 +6,8 @@ The name "Kavoom", its app icon and its mark (the icon's watermelon dome, as `Wo
 of Michael Bezruchko. They aren't covered by the Apache License: the code is yours to use under it, the name and the
 icon aren't. If you share a build you changed, give it a name and an icon of its own. They include:
 
-- `Kavoom/Resources/AppIcon.icon` and `Kavoom/Resources/AppIcon.icns`: the app icon
+- `Kavoom/Resources/AppIcon.icon` and `Kavoom/Resources/AppIcon.icns`: the app icon, and `.github/readme/icon-512.png`,
+  its picture in this README
 - `Kavoom/Design/Brand.swift`, `WordmarkView`: the mark, as drawn in the app and on its own pages
 
 ## Zigzag's

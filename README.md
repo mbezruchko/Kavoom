@@ -1,13 +1,22 @@
-# Kavoom
+<p align="center">
+  <img src=".github/readme/icon-512.png" width="128" height="128" alt="Kavoom icon">
+</p>
 
-**Kavoom. Web goes boom.**
+<h1 align="center">Kavoom</h1>
+
+<p align="center">Web goes boom.</p>
+
+<p align="center">
+  <a href="https://github.com/mbezruchko/kavoom/releases/latest/download/Kavoom.dmg"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/macos-dark.svg"><img src=".github/readme/macos-light.svg" width="20" height="16" align="absmiddle" alt=""></picture><b>Download for macOS</b></a>
+  <br>
+  <sub>macOS 15.4 or later · Apple silicon and Intel · free and open source</sub>
+</p>
 
 A lightweight, open-source browser for macOS, built on the WebKit that ships with the system. It used to be called
 Mn: its bundle identifiers (`com.mbezruchko.mn…`) and the label its saved passwords carry keep that name.
 
 Kavoom is a fork of [Zigzag](https://github.com/ZigaoWang/zigzag) by Zigao Wang, forked at `8fe5839`. It's early:
-expect rough edges. Download it from [Releases](https://github.com/mbezruchko/kavoom/releases/latest); from then on it
-updates itself.
+expect rough edges. Once installed, it updates itself.
 
 ## How it's built
 

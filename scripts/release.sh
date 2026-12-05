@@ -110,11 +110,13 @@ $sparkle_bin/generate_appcast --account $sparkle_account --maximum-versions 1 \
     --download-url-prefix "https://github.com/$github/releases/download/v$version/" \
     --link "https://github.com/$github" -o $releases/appcast.xml $releases
 deltas=($releases/Kavoom${build}-*.delta(N))
+# The same DMG under a name without the version, for the README's download link (releases/latest/download/Kavoom.dmg).
+ditto $dmg $work/Kavoom.dmg
 
 step "GitHub release v$version"
 awk -v v="## [$version]" 'index($0, v) == 1 { on = 1; next } on && /^## / { exit } on' $repo/CHANGELOG.md > $work/notes.md
 draft=(--draft)
 $live && draft=()
 gh release create "v$version" -R $github --target $(git -C $repo rev-parse HEAD) --title "Kavoom $version" \
-    --notes-file $work/notes.md $draft $dmg $deltas $releases/appcast.xml
+    --notes-file $work/notes.md $draft $dmg $work/Kavoom.dmg $deltas $releases/appcast.xml
 $live || print "A draft: publish it on GitHub (or gh release edit v$version -R $github --draft=false) to reach the feed."
