@@ -14,7 +14,9 @@
 #   privacy  EasyPrivacy and RU AdList: Counters, the trackers.
 # Each comes with a -frames list: what its filters that name no site stop of the documents in frames, kept apart so
 # that those filters never stop a page itself, as they don't in the blockers the lists are written for
-# (scripts/split_page_rules.py).
+# (scripts/split_page_rules.py). Their hiding for named sites (`example.com##.ad`) leaves them for site-hiding.json,
+# which Kavoom puts on each site's pages itself: WebKit went through all of it on every page
+# (scripts/split_site_hiding.py).
 # Run it before a release, and before installing a build; commit what it writes.
 #
 #   scripts/update_blocklists.sh
@@ -94,23 +96,25 @@ convert() {
   $converter convert -s $safari_version --input-path $work/$name.txt \
     --safari-rules-json-path $work/$name-converted.json --advanced-blocking-rules-path $work/$name-advanced.txt >/dev/null
   python3 -I $repo/scripts/split_page_rules.py $work/$name-converted.json $work/$name.json $work/$name-frames.json
-  local list count
-  for list in $name $name-frames; do
-    count=$(python3 -I -c "import json,sys; print(len(json.load(open(sys.argv[1]))))" $work/$list.json)
-    if (( count > max_rules )); then
-      echo "The $list list has $count rules, more than WebKit's $max_rules. Split it before shipping." >&2
-      exit 1
-    fi
-    counts[$list]=$count
-  done
 }
 
 echo "Downloading and converting the ad lists…"
 convert ads $ads
 echo "Downloading and converting the privacy lists…"
 convert privacy $privacy
+echo "Taking the hiding for named sites out of the lists…"
+python3 -I $repo/scripts/split_site_hiding.py $work/site-hiding.json $work/ads.json $work/ads.json $work/privacy.json $work/privacy.json
 
 lists=(ads ads-frames privacy privacy-frames)
+for list in $lists; do
+  count=$(python3 -I -c "import json,sys; print(len(json.load(open(sys.argv[1]))))" $work/$list.json)
+  if (( count > max_rules )); then
+    echo "The $list list has $count rules, more than WebKit's $max_rules. Split it before shipping." >&2
+    exit 1
+  fi
+  counts[$list]=$count
+done
+sites=$(python3 -I -c "import json,sys; print(len(json.load(open(sys.argv[1]))['sites']))" $work/site-hiding.json)
 rules=()
 for name in $lists; do rules+=("\"$name\": ${counts[$name]}"); done
 mkdir -p $out
@@ -118,18 +122,21 @@ rm -f $out/blocklist.json.lzfse
 for name in $lists; do
   compression_tool -encode -a lzfse -i $work/$name.json -o $out/blocklist-$name.json.lzfse
 done
+compression_tool -encode -a lzfse -i $work/site-hiding.json -o $out/site-hiding.json.lzfse
 {
   print "{"
   print "  \"lists\": {"
   print -r -- ${(pj:,\n:)versions}
   print "  },"
   print -r -- "  \"rules\": { ${(j:, :)rules} },"
+  print -r -- "  \"sites\": $sites,"
   print "  \"safari\": \"$safari_version\","
   print "  \"converter\": \"SafariConverterLib $converter_version\","
   # The app compiles the lists again when this file changes, so a change to how they're split changes it too.
-  print "  \"split\": \"$(shasum -a 256 $repo/scripts/split_page_rules.py | cut -c1-16)\""
+  print "  \"split\": \"$(cat $repo/scripts/split_page_rules.py $repo/scripts/split_site_hiding.py | shasum -a 256 | cut -c1-16)\""
   print "}"
 } > $out/blocklist.info.json
 for name in $lists; do
   echo "Wrote ${counts[$name]} $name rules ($(du -h $out/blocklist-$name.json.lzfse | cut -f1) compressed) to ${out#$repo/}"
 done
+echo "Wrote the hiding for $sites sites ($(du -h $out/site-hiding.json.lzfse | cut -f1) compressed) to ${out#$repo/}"

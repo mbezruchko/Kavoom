@@ -547,6 +547,28 @@ struct AdFiltersTests {
         #expect(PageFilters.hosts(in: controller).isEmpty)
     }
 
+    /// The bundled lists' hiding for a site (`SiteHiding`) is on its pages from the start, before the engine has any
+    /// lists, and on no other site's.
+    @Test func aSitesBundledHidingIsOnItsPagesOnly() async throws {
+        let (engine, directory) = makeEngine()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let hiding = Task<SiteHiding?, Never> { SiteHiding(selectors: [".ad-box"], sites: ["*hidden.test": [0]]) }
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        let controller = configuration.userContentController
+        let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 400, height: 300), configuration: configuration)
+
+        await PageFilters.prepare(controller, for: URL(string: "https://www.hidden.test/")!, mainFrame: true, wanted: true, engine: engine, hiding: hiding)
+        #expect(controller.userScripts.filter(PageFilters.isOurs).count == 1)
+        await load(webView, at: "https://www.hidden.test/")
+        #expect(try await webView.callAsyncJavaScript("return getComputedStyle(document.querySelector('.ad-box')).display", contentWorld: .page) as? String == "none")
+
+        await PageFilters.prepare(controller, for: URL(string: "https://shown.test/")!, mainFrame: true, wanted: true, engine: engine, hiding: hiding)
+        #expect(controller.userScripts.filter(PageFilters.isOurs).isEmpty)
+        await load(webView, at: "https://shown.test/")
+        #expect(try await webView.callAsyncJavaScript("return getComputedStyle(document.querySelector('.ad-box')).display", contentWorld: .page) as? String == "block")
+    }
+
     /// A private window's web view, which no profile's store matches, keeps Kavoom's filters: it runs no extensions.
     @Test func aPrivatePageKeepsKavoomsFilters() {
         let configuration = WKWebViewConfiguration()

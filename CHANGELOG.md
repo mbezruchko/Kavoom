@@ -10,6 +10,11 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
   after they load. Kavoom looked again whether such a page had gone dark on its own each time, turning Dark Reader's
   style off and on, a fifth of a second or more on a big page; it now looks only when the page's own style says its
   look may have changed. Pages also take about a third less work to darken as they load.
+- With ad blocking on, pages show up to half a second sooner (The Guardian's front page: 0.4 s → 0.24 s). WebKit went
+  through all 24,000 of the lists' rules for hiding things on named sites on every page, though only a handful ever
+  name its site; Kavoom now puts on each site's pages only the hiding for that site. Links are no longer hidden
+  everywhere by their address alone, which kept a page with as many links as a long Wikipedia article busy for three
+  quarters of a second.
 
 ## [0.9.7] - 2026-12-05
 

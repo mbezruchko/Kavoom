@@ -682,7 +682,8 @@ nonisolated final class ScriptletNetworkWatch: @unchecked Sendable {
 /// scriptlet on its own, so one that fails leaves the others running, and each only where the document's host is the
 /// one it was made for. A web view keeps the scripts of the page it shows and of that page's frames only, so a site's
 /// scriptlets aren't read by every page after it; a new set of lists, a site you allow ads on, or blocking turned off
-/// clears them too.
+/// clears them too. The bundled lists' hiding for the site (`SiteHiding`) goes into the same style sheet as the
+/// engine's.
 enum PageFilters {
     /// Where the scriptlets that keep apart from a page's own scripts run, and the hiding.
     static let world = WKContentWorld.world(name: "KavoomAdFilters")
@@ -703,7 +704,8 @@ enum PageFilters {
     static func hosts(in controller: WKUserContentController) -> Set<String> { installed.object(forKey: controller)?.hosts ?? [] }
 
     /// Readies the filters for a document at `url`: the page itself (`mainFrame`) or one of its frames.
-    static func prepare(_ controller: WKUserContentController, for url: URL, mainFrame: Bool, wanted: Bool, engine: AdEngine = .shared) async {
+    static func prepare(_ controller: WKUserContentController, for url: URL, mainFrame: Bool, wanted: Bool, engine: AdEngine = .shared,
+                        hiding: Task<SiteHiding?, Never> = SiteHiding.bundled) async {
         guard ["http", "https"].contains(url.scheme?.lowercased() ?? ""), let host = url.host()?.lowercased(), !host.isEmpty else { return }
         guard wanted else { clear(controller); return }
         let record = installed.object(forKey: controller) ?? {
@@ -719,7 +721,10 @@ enum PageFilters {
         }
         if mainFrame { record.page = host }
         guard !record.hosts.contains(host) else { return }
-        let injection = await engine.injection(for: url)
+        var injection = await engine.injection(for: url)
+        if let css = await hiding.value?.css(for: host), !css.isEmpty {
+            injection.styles += (injection.styles.isEmpty ? "" : "\n") + css
+        }
         // Something changed while the engine was asked (a clear, the same host from a frame): the newest answer stands.
         guard record.generation == generation, !record.hosts.contains(host) else { return }
         if record.hosts.count >= maxHosts { clear(controller) }

@@ -305,8 +305,9 @@ SOFTWARE.
 ### EasyList, EasyPrivacy and the regional lists
 
 Built-in ad and tracker blocking. `Kavoom/Resources/Blocklists/blocklist-ads.json.lzfse`,
-`blocklist-ads-frames.json.lzfse`, `blocklist-privacy.json.lzfse` and `blocklist-privacy-frames.json.lzfse` are made
-from these lists; `blocklist.info.json` records the versions they were made from.
+`blocklist-ads-frames.json.lzfse`, `blocklist-privacy.json.lzfse`, `blocklist-privacy-frames.json.lzfse` and
+`site-hiding.json.lzfse` (the lists' hiding for named sites) are made from these lists; `blocklist.info.json` records
+the versions they were made from.
 
 - [EasyList](https://easylist.to/easylist/easylist.txt) and [EasyPrivacy](https://easylist.to/easylist/easyprivacy.txt)
   by The EasyList authors ([easylist.to](https://easylist.to)), and the regional lists published with them:

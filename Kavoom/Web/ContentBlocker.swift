@@ -5,7 +5,8 @@ import WebKit
 /// (scripts/update_blocklists.sh) and matched natively as pages load, with no extension and no JavaScript per request.
 /// They're two rule lists, ads and privacy, each under WebKit's limit on one, and each with a -frames list beside it:
 /// what its filters that name no site stop of the documents in frames, kept apart so those filters never stop a page
-/// itself (scripts/split_page_rules.py). What those rules can't reach (YouTube's ads, mostly) the community lists' site
+/// itself (scripts/split_page_rules.py). Their hiding for named sites isn't among the rules: Kavoom puts it on each
+/// site's pages itself (SiteHiding.swift). What those rules can't reach (YouTube's ads, mostly) the community lists' site
 /// filters do (AdFilters.swift), which update on their own. On by default; can be turned off for everything, or allowed
 /// on a site.
 enum ContentBlocker {
