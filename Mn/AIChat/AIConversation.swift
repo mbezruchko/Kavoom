@@ -16,7 +16,9 @@ final class AIConversation {
         var page: AIPageContext.Page?
         /// What was selected on the page when it was asked.
         var quote: String?
-        /// The pictures a question carried, as sent (the page's, for the model to look at).
+        /// The pictures you gave with a question (dropped or pasted), shown with it and sent before the page's.
+        var pictures: [AIAttachedPicture] = []
+        /// The pictures a question carried, as sent: yours, then the page's, for the model to look at.
         var sentImages: [Data] = []
         /// A reply's own turns as they go back with the history: each step of it as it came (its words, the tools
         /// it asked for) and the tools' answers.
@@ -45,6 +47,10 @@ final class AIConversation {
     private(set) var state = State.idle
     /// The page goes with the next question (unless it already went and hasn't changed since).
     var attachesPage = true { didSet { if attachesPage != oldValue { changed.send() } } }
+    /// Pictures waiting to go with the next question, as you dropped or pasted them.
+    private(set) var attached: [AIAttachedPicture] = []
+    /// How many more pictures the next question takes.
+    var roomForPictures: Int { max(0, AIPictureInput.maxPerQuestion - attached.count) }
     /// Entries were added, removed or finished, or the state changed.
     let changed = Signal<Void>()
     /// The reply on its way got more words.
@@ -80,11 +86,28 @@ final class AIConversation {
 
     var isBusy: Bool { state != .idle }
 
-    /// Asks `question` about the tab's page.
+    /// Pictures go with the next question, as many as it has room for.
+    func attach(_ pictures: [AIAttachedPicture]) {
+        let added = pictures.prefix(roomForPictures)
+        guard !added.isEmpty else { return }
+        attached += added
+        changed.send()
+    }
+
+    /// The picture stays out of the next question.
+    func detach(_ id: UUID) {
+        guard attached.contains(where: { $0.id == id }) else { return }
+        attached.removeAll { $0.id == id }
+        changed.send()
+    }
+
+    /// Asks `question` about the tab's page, with the pictures waiting: either may be all there is.
     func send(_ question: String, tab: Tab?, quote: String? = nil) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !question.isEmpty, !isBusy else { return }
-        entries.append(Entry(role: .user, text: question, quote: quote))
+        let pictures = attached
+        guard !question.isEmpty || !pictures.isEmpty, !isBusy else { return }
+        attached = []
+        entries.append(Entry(role: .user, text: question, quote: quote, pictures: pictures))
         let index = entries.count - 1
         state = .waiting
         changed.send()
@@ -98,13 +121,15 @@ final class AIConversation {
             if let page { self.sentPage = page.url }
             self.entries[index].page = page
             self.entries[index].sent = AIPageContext.message(question: question, page: page, quote: quote)
+            // Yours first, whatever the setting for the page's: you gave them to be looked at.
+            self.entries[index].sentImages = pictures.map(\.jpeg)
             // The page's first pictures, for the model to look at, read here first and sent as plain JPEG.
             if let page, !page.images.isEmpty, AIChat.seesPictures, !self.plain, !AIChat.isPlain(self.model) {
                 let urls = page.images.prefix(Self.picturesToSee).map(\.url)
-                var pictures: [Data] = []
-                for url in urls { if let jpeg = await AIImages.jpeg(for: url) { pictures.append(jpeg) } }
+                var pagePictures: [Data] = []
+                for url in urls { if let jpeg = await AIImages.jpeg(for: url) { pagePictures.append(jpeg) } }
                 guard !Task.isCancelled, index < self.entries.count else { return }
-                self.entries[index].sentImages = pictures
+                self.entries[index].sentImages += pagePictures
             }
             await self.reply()
         }
@@ -136,6 +161,7 @@ final class AIConversation {
         task?.cancel()
         task = nil
         entries = []
+        attached = []
         sentPage = nil
         tools = nil
         plain = false
@@ -199,8 +225,7 @@ final class AIConversation {
                     // Turned down, most likely for the pictures or the tools: once more without them, and said so.
                     plain = true
                     AIChat.markPlain(model)
-                    entries[index].note = String(localized: "This model doesn’t take pictures or tools, so they were left out.",
-                                                 comment: "Quietly under a reply in the chat beside the page, when the AI service turned down the page's pictures or the tools and the question was asked again without them.")
+                    entries[index].note = Self.leftOut
                     continue
                 }
                 guard !Task.isCancelled, index < entries.count else { return }
@@ -213,6 +238,8 @@ final class AIConversation {
                 }
                 if stop == .pauseTurn, rounds < Self.maxRounds { continue }
                 entries[index].stop = stop == .toolUse || stop == .pauseTurn ? .done : stop
+                // Your pictures didn't go to a model known not to take them: said so.
+                if plainNow, entries[index].note == nil, index > 0, !entries[index - 1].pictures.isEmpty { entries[index].note = Self.leftOut }
                 break
             }
             entries[index].turns = turns
@@ -258,6 +285,11 @@ final class AIConversation {
         return results
     }
 
+    private static var leftOut: String {
+        String(localized: "This model doesn’t take pictures or tools, so they were left out.",
+               comment: "Quietly under a reply in the chat beside the page, when the AI service turned down the page's pictures or the tools and the question was asked again without them.")
+    }
+
     /// The turns to send: each question as it was sent, each reply that came back (whole, or as far as it got before
     /// you stopped it). Failed and declined replies stay out.
     var history: [AIMessage] { history(before: entries.count, plain: false) }
@@ -267,7 +299,10 @@ final class AIConversation {
         entries.prefix(end).flatMap { entry -> [AIMessage] in
             switch entry.role {
             case .user:
-                return [AIMessage(role: .user, text: entry.sent ?? entry.text, images: plain ? [] : entry.sentImages)]
+                var text = entry.sent ?? entry.text
+                // Only pictures, to a model that doesn't take them: it hears that there were some.
+                if plain, text.isEmpty, !entry.sentImages.isEmpty { text = "[picture]" }
+                return [AIMessage(role: .user, text: text, images: plain ? [] : entry.sentImages)]
             case .assistant, .tool:
                 guard entry.error == nil, entry.stop != .refusal, !entry.text.isEmpty || !entry.turns.isEmpty,
                       entry.stop != nil || entry.stopped else { return [] }

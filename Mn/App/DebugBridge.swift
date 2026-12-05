@@ -892,6 +892,21 @@ enum DebugBridge {
             case "provider": AIChat.provider = rest == "openai" ? .openAICompatible : .anthropic
             case "send":
                 if let tab = controller.tabManager.selectedTab { AIChatStore.conversation(for: tab.id).send(rest, tab: tab) }
+            case "picture", "pixels":
+                // picture <path>: the file dropped on the chat, as from Finder; pixels <path>: its pixels with a link
+                // beside them, as a picture dragged off a page comes. Both through the drop's own reading.
+                let board = NSPasteboard(name: NSPasteboard.Name("mn.debug.chat-picture"))
+                board.clearContents()
+                let url = URL(fileURLWithPath: rest)
+                if words.first == "picture" {
+                    board.writeObjects([url as NSURL])
+                } else if let image = NSImage(contentsOf: url), let tiff = image.tiffRepresentation {
+                    board.setData(tiff, forType: .tiff)
+                    board.setString("https://example.com/wiki/File:picture.jpg", forType: .string)
+                }
+                let panel = controller.root.chatPanel
+                debugLog("aichat picture takes=\(panel.takes(board))")
+                if panel.takes(board) { panel.take(board) }
             case "unfocus":
                 // unfocus: typing goes back to the page, as Esc in the chat's field does.
                 if let webView = controller.selectedWebView { controller.window?.makeFirstResponder(webView) }

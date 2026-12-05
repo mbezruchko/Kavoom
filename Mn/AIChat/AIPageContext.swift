@@ -111,7 +111,8 @@ enum AIPageContext {
         if let quote, !quote.isEmpty {
             parts.append("What I selected on the page:\n<page-content-\(tag)>\n\(quote)\n</page-content-\(tag)>")
         }
-        parts.append(question)
+        // Only pictures asked about: no words of yours.
+        if !question.isEmpty { parts.append(question) }
         return parts.joined(separator: "\n\n")
     }
 

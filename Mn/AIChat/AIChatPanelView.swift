@@ -3,7 +3,7 @@ import AppKit
 /// The chat beside the page (⌘E): docked on the side away from the sidebar, a second pane like an extension's side
 /// panel. It shows the chat of the tab you're on (`AIChatStore`), and goes with you from tab to tab. Its header names
 /// it and the model; then the conversation; then the field, with the page that goes with the next question.
-final class AIChatPanelView: NSView, NSTextViewDelegate {
+final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
     var onClose: (() -> Void)?
     var onOpenSettings: (() -> Void)?
     /// A link in a reply: opened in a tab beside this one.
@@ -82,6 +82,12 @@ final class AIChatPanelView: NSView, NSTextViewDelegate {
     private let attachPageButton = PillButton(title: String(localized: "Add Page", comment: "Button in the chat beside the page that sends the page's text with the next question again."),
                                               symbol: "doc.text", style: .quiet)
     private let field = MultilineField(text: "")
+    /// Pictures dropped or pasted, waiting above the field to go with the next question.
+    private let pendingPictures = PendingPicturesView()
+    /// "Let go here", around the chat while pictures are dragged over it.
+    private let dropRing = CALayer()
+    /// The drag over the chat now is pictures it takes; other drags (a link, a file) go on to what's under it.
+    private var takingDrop = false
     private let sendButton = PillButton(symbol: "arrow.up", style: .prominent)
     /// Speaking the message instead of typing it, as on the iPhone's keyboard: the Mac's own dictation, typing into
     /// the field as you speak. Again, it stops.
@@ -146,7 +152,16 @@ final class AIChatPanelView: NSView, NSTextViewDelegate {
         [setupLine, setupButton].forEach { transcript.addSubview($0) }
         setupButton.onClick = { [weak self] _ in self?.onOpenSettings?() }
 
-        [quoteLabel, dropQuoteButton, pageIcon, pageLabel, detachPageButton, attachPageButton, field, micButton, sendButton, stopButton].forEach { addSubview($0) }
+        [quoteLabel, dropQuoteButton, pageIcon, pageLabel, detachPageButton, attachPageButton, pendingPictures, field, micButton, sendButton, stopButton].forEach { addSubview($0) }
+        pendingPictures.onRemove = { [weak self] id in self?.conversation?.detach(id) }
+        // Pictures dropped anywhere on the chat, or dropped or pasted into its field, go with the next question.
+        field.takesPasteboard = self
+        registerForDraggedTypes(AIPictureInput.draggedTypes)
+        dropRing.isHidden = true
+        dropRing.borderWidth = 2
+        dropRing.cornerCurve = .continuous
+        dropRing.zPosition = 50
+        layer?.addSublayer(dropRing)
         micButton.onClick = { [weak self] _ in self?.toggleDictation() }
         refreshMic()
         pageIcon.image = Tokens.Symbol.image("doc.text", size: Tokens.Symbol.inline)
@@ -228,7 +243,7 @@ final class AIChatPanelView: NSView, NSTextViewDelegate {
 
     private func sendTyped() {
         let text = field.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, conversation?.isBusy == false else { return }
+        guard !text.isEmpty || conversation?.attached.isEmpty == false, conversation?.isBusy == false else { return }
         if isDictating { toggleDictation() }
         field.text = ""
         send(text)
@@ -288,8 +303,63 @@ final class AIChatPanelView: NSView, NSTextViewDelegate {
     }
 
     private func fieldChanged() {
-        sendButton.isEnabled = !field.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        sendButton.isEnabled = !field.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || conversation?.attached.isEmpty == false
         needsLayout = true
+    }
+
+    // MARK: Pictures
+
+    /// Pictures are taken while the chat can ask, and while the next question has room for more.
+    private var takesPictures: Bool { AIChat.isReady && (conversation?.roomForPictures ?? 0) > 0 }
+
+    func takes(_ pasteboard: NSPasteboard) -> Bool { takesPictures && AIPictureInput.holdsPictures(pasteboard) }
+
+    func take(_ pasteboard: NSPasteboard) {
+        guard let conversation, let reading = AIPictureInput.take(pasteboard, limit: conversation.roomForPictures) else { return }
+        // To the chat they were dropped on, even if another tab's shows by the time they're read.
+        Task { [weak conversation] in conversation?.attach(await reading.value) }
+    }
+
+    func dragHovers(_ hovers: Bool) {
+        SidebarContainer.showDropRing(dropRing, hovers, around: bounds.insetBy(dx: 4, dy: 4), in: self)
+    }
+
+    /// What takes the drops under the chat (links and files open as tabs there), for a drag that isn't pictures.
+    private var dropsBelow: NSDraggingDestination? {
+        sequence(first: superview, next: { $0?.superview }).first { !($0?.registeredDraggedTypes.isEmpty ?? true) } ?? nil
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        takingDrop = takes(sender.draggingPasteboard)
+        guard takingDrop else { return dropsBelow?.draggingEntered?(sender) ?? [] }
+        dragHovers(true)
+        return .copy
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        takingDrop ? .copy : dropsBelow?.draggingUpdated?(sender) ?? []
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        guard takingDrop else { dropsBelow?.draggingExited?(sender); return }
+        takingDrop = false
+        dragHovers(false)
+    }
+
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        takingDrop || dropsBelow?.prepareForDragOperation?(sender) ?? true
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard takingDrop else { return dropsBelow?.performDragOperation?(sender) ?? false }
+        takingDrop = false
+        dragHovers(false)
+        take(sender.draggingPasteboard)
+        return true
+    }
+
+    override func concludeDragOperation(_ sender: NSDraggingInfo?) {
+        if !takingDrop { dropsBelow?.concludeDragOperation?(sender) }
     }
 
     // MARK: State
@@ -377,6 +447,9 @@ final class AIChatPanelView: NSView, NSTextViewDelegate {
         let showsQuote = ready && quote != nil
         quoteLabel.isHidden = !showsQuote
         dropQuoteButton.isHidden = !showsQuote
+        let pictures = ready ? conversation?.attached ?? [] : []
+        pendingPictures.show(pictures)
+        pendingPictures.isHidden = pictures.isEmpty
         needsLayout = true
     }
 
@@ -500,6 +573,11 @@ final class AIChatPanelView: NSView, NSTextViewDelegate {
             sendButton.frame = NSRect(x: micButton.frame.maxX + Space.x2, y: buttonY, width: buttonSide, height: buttonSide)
             stopButton.frame = sendButton.frame
             y = field.frame.minY - Space.x2
+            if !pendingPictures.isHidden {
+                let side = PendingPicturesView.height
+                pendingPictures.frame = NSRect(x: pad, y: y - side, width: max(0, bounds.width - pad * 2), height: side)
+                y = pendingPictures.frame.minY - Space.x2
+            }
             let rowHeight = IconButton.Size.compact.side
             if !pageLabel.isHidden || !attachPageButton.isHidden {
                 if !attachPageButton.isHidden {
@@ -655,6 +733,9 @@ private final class ChatRow: NSView {
     var onRetry: (() -> Void)?
 
     private let text = ChatTextView()
+    /// A question's pictures, yours, over its words at the trailing side.
+    private var pictureTiles: [PictureTile] = []
+    private var shownPictures: [AIAttachedPicture] = []
     /// The pictures a tool found, above the reply's words.
     private let gallery = ChatTextView()
     private var shownImages: [AIImageRef] = []
@@ -715,6 +796,15 @@ private final class ChatRow: NSView {
             pageLine.isHidden = entry.page == nil
             quoteLine.stringValue = entry.quote.map { "“" + $0.replacingOccurrences(of: "\n", with: " ") + "”" } ?? ""
             quoteLine.isHidden = entry.quote == nil
+            if entry.pictures != shownPictures {
+                shownPictures = entry.pictures
+                pictureTiles.forEach { $0.removeFromSuperview() }
+                pictureTiles = entry.pictures.map { PictureTile($0.image) }
+                pictureTiles.forEach { addSubview($0) }
+            }
+            // Only pictures asked about: no bubble of words under them.
+            bubble.isHidden = entry.text.isEmpty
+            text.isHidden = entry.text.isEmpty
             bubble.layer?.backgroundColor = cgColor(Tokens.Color.fieldFill)
             status.isHidden = true
             retryButton.isHidden = true
@@ -808,6 +898,11 @@ private final class ChatRow: NSView {
                 line.frame = NSRect(x: 0, y: y, width: width, height: lineHeight)
                 y += lineHeight + Tokens.Space.x1
             }
+            if !pictureTiles.isEmpty {
+                y = layoutPictures(at: y, width: width)
+                if text.isHidden { return y }
+                y += Tokens.Space.x2
+            }
             // The question sits at the trailing side, as wide as its words need.
             let pad = Tokens.Space.x3, padY = Tokens.Space.x2
             let most = width * 0.85 - pad * 2
@@ -843,9 +938,182 @@ private final class ChatRow: NSView {
         return y
     }
 
+    /// A question's pictures at the trailing side from `top`: one as it's shaped, up to `PictureTile.single` across;
+    /// more as square tiles, in rows. Where they end.
+    private func layoutPictures(at top: CGFloat, width: CGFloat) -> CGFloat {
+        let trailing = userInterfaceLayoutDirection != .rightToLeft
+        if pictureTiles.count == 1, let tile = pictureTiles.first {
+            let size = tile.fittedSize(in: NSSize(width: min(width * 0.85, PictureTile.single), height: PictureTile.single))
+            tile.frame = NSRect(x: trailing ? width - size.width : 0, y: top, width: size.width, height: size.height)
+            return tile.frame.maxY
+        }
+        let side = PictureTile.square, gap = Tokens.Space.x1
+        let perRow = max(1, Int((width * 0.85 + gap) / (side + gap)))
+        var y = top
+        for start in stride(from: 0, to: pictureTiles.count, by: perRow) {
+            let row = pictureTiles[start..<min(start + perRow, pictureTiles.count)]
+            let rowWidth = CGFloat(row.count) * side + CGFloat(row.count - 1) * gap
+            var x = trailing ? width - rowWidth : 0
+            for tile in row {
+                tile.frame = NSRect(x: x, y: y, width: side, height: side)
+                x += side + gap
+            }
+            y += side + gap
+        }
+        return y - gap
+    }
+
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         bubble.layer?.backgroundColor = cgColor(Tokens.Color.fieldFill)
+    }
+}
+
+// MARK: - Pictures
+
+/// A picture of yours in the chat: rounded, filling its place, cut to it from the middle.
+private final class PictureTile: NSView {
+    /// The most a question's one picture takes either way, and a tile's side when it has more.
+    static let single: CGFloat = 220
+    static let square: CGFloat = 96
+    private let image: CGImage
+
+    init(_ image: CGImage, radius: CGFloat = Tokens.Radius.tile) {
+        self.image = image
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.contents = image
+        layer?.contentsGravity = .resizeAspectFill
+        layer?.cornerRadius = radius
+        layer?.cornerCurve = .continuous
+        layer?.masksToBounds = true
+        layer?.borderWidth = 1
+        refreshBorder()
+        setAccessibilityElement(true)
+        setAccessibilityRole(.image)
+        setAccessibilityLabel(String(localized: "Picture", comment: "What VoiceOver calls a picture you gave the chat beside the page, shown with your question."))
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// Its shape at the screen's size (pixels to points, as a screenshot of a Retina screen), smaller to fit `box`,
+    /// never under a fingertip's size.
+    func fittedSize(in box: NSSize) -> NSSize {
+        let scale = window?.backingScaleFactor ?? 2
+        let natural = NSSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
+        let fit = min(1, box.width / max(natural.width, 1), box.height / max(natural.height, 1))
+        return NSSize(width: max(40, (natural.width * fit).rounded()), height: max(40, (natural.height * fit).rounded()))
+    }
+
+    /// A hairline round it, so a white picture keeps its edge on a light chat.
+    private func refreshBorder() { layer?.borderColor = cgColor(Tokens.Color.separator) }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refreshBorder()
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+/// The pictures waiting to go with the next question, in a row above the field.
+private final class PendingPicturesView: NSView {
+    static let height: CGFloat = 52
+    var onRemove: ((UUID) -> Void)?
+    private var tiles: [PendingPictureTile] = []
+
+    override var isFlipped: Bool { true }
+
+    func show(_ pictures: [AIAttachedPicture]) {
+        guard pictures.map(\.id) != tiles.map(\.id) else { return }
+        let kept = Dictionary(uniqueKeysWithValues: tiles.map { ($0.id, $0) })
+        let wanted = Set(pictures.map(\.id))
+        for tile in tiles where !wanted.contains(tile.id) { tile.removeFromSuperview() }
+        tiles = pictures.map { picture in
+            kept[picture.id] ?? {
+                let tile = PendingPictureTile(picture)
+                tile.onRemove = { [weak self] id in self?.onRemove?(id) }
+                addSubview(tile)
+                return tile
+            }()
+        }
+        needsLayout = true
+    }
+
+    override func layout() {
+        super.layout()
+        let side = Self.height, gap = Tokens.Space.x2
+        let rtl = userInterfaceLayoutDirection == .rightToLeft
+        for (i, tile) in tiles.enumerated() {
+            let offset = CGFloat(i) * (side + gap)
+            tile.frame = NSRect(x: rtl ? bounds.width - offset - side : offset, y: 0, width: side, height: side)
+        }
+    }
+}
+
+/// One picture waiting: the pointer on it shows, over its corner, the way to leave it out.
+private final class PendingPictureTile: InteractiveView {
+    let id: UUID
+    var onRemove: ((UUID) -> Void)?
+    private let picture: PictureTile
+    private let remove = PictureRemoveBadge()
+
+    init(_ attached: AIAttachedPicture) {
+        id = attached.id
+        picture = PictureTile(attached.image, radius: Tokens.Radius.field)
+        super.init(frame: .zero)
+        addSubview(picture)
+        addSubview(remove)
+        remove.alphaValue = 0
+        remove.onClick = { [weak self] _ in
+            guard let self else { return }
+            self.onRemove?(self.id)
+        }
+        setAccessibilityElement(false)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        picture.frame = bounds
+        let side = PictureRemoveBadge.side
+        remove.frame = NSRect(x: bounds.width - side - 3, y: 3, width: side, height: side)
+    }
+
+    // Shows at once and goes at once, as every hover does.
+    override func stateDidChange(animated: Bool) { remove.alphaValue = isHovered ? 1 : 0 }
+}
+
+/// A small round × over a picture's corner, dark under a white mark so it reads on any picture.
+private final class PictureRemoveBadge: InteractiveView {
+    static let side: CGFloat = 18
+    private let mark = NSImageView()
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        layer?.cornerRadius = Self.side / 2
+        mark.image = Tokens.Symbol.image("xmark", size: 8)
+        mark.imageScaling = .scaleNone
+        mark.contentTintColor = .white
+        addSubview(mark)
+        let words = String(localized: "Don’t Send Picture", comment: "Tooltip of the × on a picture waiting to go with the next question in the chat beside the page: leaves it out.")
+        toolTip = words
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(words)
+        stateDidChange(animated: false)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        mark.frame = bounds
+    }
+
+    override func stateDidChange(animated: Bool) {
+        layer?.backgroundColor = NSColor.black.withAlphaComponent(isPressed ? 0.85 : isHovered ? 0.72 : 0.55).cgColor
     }
 }
 

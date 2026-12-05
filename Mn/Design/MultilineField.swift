@@ -4,8 +4,15 @@ import AppKit
 /// off.
 final class MultilineField: NSView, NSTextViewDelegate {
     private let scroll = NSScrollView()
-    private let textView: NSTextView
+    private let textView: FieldTextView
     private var responderWatch: NSKeyValueObservation?
+
+    /// What the field takes from a drop or a paste before its text does: the pasteboard's contents as something else
+    /// (pictures into the chat), true when taken; otherwise they go in as text.
+    var takesPasteboard: TakesPasteboard? {
+        get { textView.taker }
+        set { textView.taker = newValue }
+    }
 
     var text: String {
         get { textView.string }
@@ -54,7 +61,7 @@ final class MultilineField: NSView, NSTextViewDelegate {
         let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
         container.widthTracksTextView = true
         layout.addTextContainer(container)
-        textView = NSTextView(frame: .zero, textContainer: container)
+        textView = FieldTextView(frame: .zero, textContainer: container)
         super.init(frame: .zero)
         textView.string = text
         textView.font = font
@@ -156,5 +163,70 @@ final class MultilineField: NSView, NSTextViewDelegate {
                                             y: isFlipped ? scroll.frame.minY + inset.height : scroll.frame.maxY - inset.height - height,
                                             width: max(0, scroll.frame.width - inset.width * 2 - padding), height: height)
         }
+    }
+}
+
+/// Something that takes what's dropped on or pasted into a field before its text does.
+@MainActor
+protocol TakesPasteboard: AnyObject {
+    /// Whether it takes `pasteboard`'s contents: asked as a drag comes over and before a paste.
+    func takes(_ pasteboard: NSPasteboard) -> Bool
+    /// They're its: dropped, or pasted.
+    func take(_ pasteboard: NSPasteboard)
+    /// A drag it takes is over the field, or left it.
+    func dragHovers(_ hovers: Bool)
+}
+
+/// The field's text, letting `taker` have drops and pastes it takes.
+private final class FieldTextView: NSTextView {
+    weak var taker: TakesPasteboard?
+    /// The drag over it now is the taker's.
+    private var taking = false
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        taking = taker?.takes(sender.draggingPasteboard) == true
+        guard taking else { return super.draggingEntered(sender) }
+        taker?.dragHovers(true)
+        return .copy
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        taking ? .copy : super.draggingUpdated(sender)
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        guard taking else { return super.draggingExited(sender) }
+        taking = false
+        taker?.dragHovers(false)
+    }
+
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        taking || super.prepareForDragOperation(sender)
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard taking else { return super.performDragOperation(sender) }
+        taking = false
+        taker?.dragHovers(false)
+        taker?.take(sender.draggingPasteboard)
+        return true
+    }
+
+    override func concludeDragOperation(_ sender: NSDraggingInfo?) {
+        if !taking { super.concludeDragOperation(sender) }
+    }
+
+    override func draggingEnded(_ sender: NSDraggingInfo) {
+        if taking {
+            taking = false
+            taker?.dragHovers(false)
+        }
+        super.draggingEnded(sender)
+    }
+
+    override func paste(_ sender: Any?) {
+        let pasteboard = NSPasteboard.general
+        if let taker, taker.takes(pasteboard) { taker.take(pasteboard); return }
+        super.paste(sender)
     }
 }

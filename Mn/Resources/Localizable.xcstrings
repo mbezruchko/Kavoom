@@ -19850,6 +19850,53 @@
         }
       }
     },
+    "Don’t Send Picture" : {
+      "comment" : "Tooltip of the × on a picture waiting to go with the next question in the chat beside the page: leaves it out.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bild nicht senden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No enviar la imagen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne pas envoyer l’image"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não Enviar Imagem"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не отправлять изображение"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не надсилати зображення"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不发送图像"
+          }
+        }
+      }
+    },
     "Downloading the model (250 MB): %@" : {
       "comment" : "Under “Search history by meaning” in Settings › AI Features, while its model downloads. The value is how much is done, like 42%.",
       "localizations" : {
@@ -20415,7 +20462,7 @@
       }
     },
     "Picture" : {
-      "comment" : "Tooltip and accessibility label of the last swatch in a profile's editor: chooses a picture its tile shows in place of its color.",
+      "comment" : "Tooltip and accessibility label of the last swatch in a profile's editor: chooses a picture its tile shows in place of its color.\nWhat VoiceOver calls a picture you gave the chat beside the page, shown with your question.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
