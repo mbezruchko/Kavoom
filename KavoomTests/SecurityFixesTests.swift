@@ -590,6 +590,31 @@ struct PasswordSafetyTests {
                                                   in: nil, contentWorld: .defaultClient)
     }
 
+    /// Before the menu shows, the filler only says which kinds of fields it would fill, and the row names them; picking
+    /// fills only those, so a page can't take more than the row said (fields added later, or kinds it didn't name).
+    @Test func myCardFillsOnlyTheKindsTheMenuNamed() async throws {
+        let (webView, _, _) = await page("""
+        <form><input id="name" name="first_name"><input id="email" name="email"><input id="tel" name="phone">
+        <div style="position:relative"><input id="street" name="address"><div style="position:absolute;inset:0;background:#fff;pointer-events:none"></div></div></form>
+        """)
+        _ = try await webView.evaluateJavaScript("document.getElementById('name').focus()")
+        let blanks = Dictionary(uniqueKeysWithValues: ContactCard.keys.map { ($0, "") })
+        let found = try await webView.callAsyncJavaScript(Autofill.formFiller, arguments: ["values": blanks, "expectedOrigin": "https://example.com", "dryRun": true],
+                                                          in: nil, contentWorld: .defaultClient) as? [String]
+        // A field under a cover the page put over it is still named: you see "address" in the row before you pick.
+        #expect(Set(found ?? []) == ["name", "email", "phone", "address"])
+        #expect(await value("name", in: webView) == "")
+        let values = ["given-name": "Ada", "email": "ada@example.com", "tel": "555 0100", "address-line1": "1 Main St"]
+        _ = try await webView.callAsyncJavaScript(Autofill.formFiller, arguments: ["values": values, "expectedOrigin": "https://example.com", "kinds": ["name", "email"]],
+                                                  in: nil, contentWorld: .defaultClient)
+        #expect(await value("name", in: webView) == "Ada")
+        #expect(await value("email", in: webView) == "ada@example.com")
+        #expect(await value("tel", in: webView) == "")
+        #expect(await value("street", in: webView) == "")
+        let row = ContactCard.fills([.name, .email, .phone])
+        #expect([ContactKind.name, .email, .phone].allSatisfy { row.contains($0.word) } && !row.contains(ContactKind.address.word))
+    }
+
     @Test func myCardFillsOnlyWhatsOnScreen() async throws {
         let (webView, _, _) = await page("""
         <form><input id="name" name="first_name"><input id="email" name="email"><div style="height: 1000px"></div><input id="far" name="phone"></form>

@@ -44196,7 +44196,7 @@
       }
     },
     "Fills %@ from Contacts" : {
-      "comment" : "Under the person's name in the menu that fills a form. The placeholder lists what the card holds, like “email, phone and address”.",
+      "comment" : "Under Fill from My Card in the menu that fills a form. The placeholder lists the fields this form takes from the person's card in Contacts, like “name, email and phone”.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -46007,53 +46007,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "来自 %@ 的其他网址"
-          }
-        }
-      }
-    },
-    "From your card in Contacts" : {
-      "comment" : "Under the person's name in the menu that fills a form from Contacts.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aus deiner Karte in der App „Kontakte“"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "De tu tarjeta en Contactos"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Depuis votre fiche dans Contacts"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Do seu cartão em Contatos"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Из «Моей карточки» в «Контактах»"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "З вашої картки в програмі «Контакти»"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "来自你在“通讯录”中的名片"
           }
         }
       }
@@ -57084,53 +57037,6 @@
         }
       }
     },
-    "My Card" : {
-      "comment" : "The person's own card in Contacts, as macOS calls it, in the menu that fills a form.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Meine Karte"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mi tarjeta"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ma fiche"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Meu Cartão"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Моя карточка"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Моя картка"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "我的名片"
-          }
-        }
-      }
-    },
     "Name" : {
       "comment" : "Placeholder of the field that renames a favorite.\nPlaceholder of the field that renames a tab, in its sidebar row.",
       "localizations" : {
@@ -57409,53 +57315,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "为此空间命名"
-          }
-        }
-      }
-    },
-    "Name, email, phone and address, from Contacts" : {
-      "comment" : "Under Fill from My Card in the menu that fills a form.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Name, E-Mail, Telefon und Adresse aus der App „Kontakte“"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nombre, correo electrónico, teléfono y dirección, de Contactos"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nom, e-mail, téléphone et adresse, depuis Contacts"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nome, e-mail, telefone e endereço, de Contatos"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Имя, e-mail, телефон и адрес из «Контактов»"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Імʼя, е‑адреса, телефон і адреса з програми «Контакти»"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "姓名、电子邮件、电话和地址，来自“通讯录”"
           }
         }
       }
@@ -106187,6 +106046,53 @@
         }
       }
     },
+    "company" : {
+      "comment" : "What a card in Contacts can fill, in “Fills name, email and company from Contacts”: the company or organization the person works for.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Firma"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "empresa"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "entreprise"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "empresa"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "компания"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "компанія"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "公司"
+          }
+        }
+      }
+    },
     "cookies consent gdpr pop-up popup notice reject accept privacy banner" : {
       "comment" : "Words that find the Cookie banners setting with Find a setting in Settings. Not shown.",
       "localizations" : {
@@ -109022,6 +108928,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已静音"
+          }
+        }
+      }
+    },
+    "name" : {
+      "comment" : "What a card in Contacts can fill, in “Fills name, email, phone and address from Contacts”.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nombre"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nom"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nome"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "имя"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "імʼя"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "姓名"
           }
         }
       }

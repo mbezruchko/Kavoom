@@ -51,15 +51,30 @@ enum ContactCard {
         return v.isEmpty ? nil : v
     }
 
-    /// What the menu says about the card: the name, and what else it holds.
-    static func summary(_ values: [String: String]) -> (title: String, detail: String) {
-        let title = values["name"] ?? values["email"] ?? String(localized: "My Card", comment: "The person's own card in Contacts, as macOS calls it, in the menu that fills a form.")
-        let extra = [values["email"].map { _ in String(localized: "email", comment: "What a card in Contacts can fill, in “Fills email, phone and address from Contacts”.") },
-                     values["tel"].map { _ in String(localized: "phone", comment: "What a card in Contacts can fill, in “Fills email, phone and address from Contacts”.") },
-                     values["street-address"].map { _ in String(localized: "address", comment: "What a card in Contacts can fill, in “Fills email, phone and address from Contacts”.") }]
-            .compactMap { $0 }
-        let list = Words.list(extra)
-        return (title, extra.isEmpty ? String(localized: "From your card in Contacts", comment: "Under the person's name in the menu that fills a form from Contacts.")
-                                     : String(localized: "Fills \(list) from Contacts", comment: "Under the person's name in the menu that fills a form. The placeholder lists what the card holds, like “email, phone and address”."))
+    /// Every value the card can give, by the form's names for them (`autocomplete`): what the form filler looks for.
+    static let keys = ["name", "given-name", "family-name", "email", "tel", "organization", "street-address", "address-line1",
+                       "address-line2", "address-level2", "address-level1", "postal-code", "country-name", "country"]
+
+    /// What the menu says Fill from My Card fills in this form, like "Fills name, email and phone from Contacts".
+    static func fills(_ kinds: [ContactKind]) -> String {
+        let list = Words.list(kinds.map(\.word))
+        return String(localized: "Fills \(list) from Contacts", comment: "Under Fill from My Card in the menu that fills a form. The placeholder lists the fields this form takes from the person's card in Contacts, like “name, email and phone”.")
+    }
+}
+
+/// The kinds of fields a form takes from your card. The menu names those it would fill before you pick it, and only
+/// those are filled: a page can't take your phone or address in fields you never saw it ask for.
+nonisolated enum ContactKind: String, CaseIterable, Sendable {
+    case name, email, phone, company, address
+
+    /// As the menu lists it: "Fills name, email and phone from Contacts".
+    var word: String {
+        switch self {
+        case .name: String(localized: "name", comment: "What a card in Contacts can fill, in “Fills name, email, phone and address from Contacts”.")
+        case .email: String(localized: "email", comment: "What a card in Contacts can fill, in “Fills email, phone and address from Contacts”.")
+        case .phone: String(localized: "phone", comment: "What a card in Contacts can fill, in “Fills email, phone and address from Contacts”.")
+        case .company: String(localized: "company", comment: "What a card in Contacts can fill, in “Fills name, email and company from Contacts”: the company or organization the person works for.")
+        case .address: String(localized: "address", comment: "What a card in Contacts can fill, in “Fills email, phone and address from Contacts”.")
+        }
     }
 }

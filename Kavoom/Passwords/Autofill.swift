@@ -94,9 +94,16 @@ final class Autofill: NSObject, WKScriptMessageHandler {
             #endif
             let current = generation
             // A name, email, phone or address field: offer your card from Contacts. Read only once you pick it.
+            // The row says which of its fields the form takes (name, email, phone…), worked out as the fill would do
+            // it, and only those are filled: no phone or address in fields you never saw the page ask for.
             if body["isForm"] as? Bool == true {
                 guard ContactCard.isOn, !(webView.owner?.isPrivate ?? false) else { hide(); return }
-                show([.contact], under: field, in: webView, frame: frame, origin: origin)
+                Task {
+                    let kinds = await Self.contactKinds(in: webView, frame: frame, origin: origin)
+                    guard current == self.generation else { return }
+                    guard !kinds.isEmpty else { self.hide(); return }
+                    self.show([.contact(kinds)], under: field, in: webView, frame: frame, origin: origin)
+                }
                 return
             }
             let isNew = body["isNew"] as? Bool == true
@@ -351,7 +358,7 @@ final class Autofill: NSObject, WKScriptMessageHandler {
             guard let target, Self.isInFront(target.webView) else { hide(); return }
             show(logins.map { .login($0) }, under: field, in: target.webView, frame: target.frame, origin: target.origin)
         case .generate: fillGenerated()
-        case .contact: fillContact()
+        case .contact(let kinds): fillContact(kinds)
         case .systemPasswords: openSystemPasswords()
         // Says why something isn't offered; nothing to do.
         case .note: break
@@ -431,8 +438,19 @@ final class Autofill: NSObject, WKScriptMessageHandler {
         }
     }
 
-    /// Fills the form's name, email, phone, company and address fields from your card, leaving anything typed alone.
-    private func fillContact() {
+    /// The kinds of fields Fill from My Card would fill in the focused form, found the way it fills them (the form
+    /// filler, told to look only), before the menu shows.
+    private static func contactKinds(in webView: WKWebView, frame: WKFrameInfo, origin: Origin) async -> [ContactKind] {
+        let blanks = Dictionary(uniqueKeysWithValues: ContactCard.keys.map { ($0, "") })
+        let answer = try? await webView.runOwnScript(formFiller, asFunction: true, arguments: [
+            "values": blanks, "expectedOrigin": origin.description, "dryRun": true,
+        ], in: frame)
+        let found = Set(answer as? [String] ?? [])
+        return ContactKind.allCases.filter { found.contains($0.rawValue) }
+    }
+
+    /// Fills the form's fields of the kinds the menu named from your card, leaving anything typed alone.
+    private func fillContact(_ kinds: [ContactKind]) {
         guard let target else { return }
         hide()
         // As with a login: still the site the menu was offered on, in the tab you're looking at. Checked again once
@@ -451,7 +469,7 @@ final class Autofill: NSObject, WKScriptMessageHandler {
                 return
             }
             guard stillThere() else { return }
-            let arguments: [String: Any] = ["values": values, "expectedOrigin": target.origin.description]
+            let arguments: [String: Any] = ["values": values, "expectedOrigin": target.origin.description, "kinds": kinds.map(\.rawValue)]
             let filled = try? await target.webView.callAsyncJavaScript(Self.formFiller, arguments: arguments, in: target.frame, contentWorld: .defaultClient)
             // Nothing visible filled (or the page navigated): say so instead of failing silently.
             if (filled as? NSNumber)?.intValue ?? 0 == 0, stillThere() {
@@ -779,8 +797,15 @@ final class Autofill: NSObject, WKScriptMessageHandler {
     /// by its autocomplete attribute or else its name; selects (country, state) pick the matching option. Fields
     /// already filled in are left as they are.
     static let formFiller = """
+    // `dryRun`: only say which kinds of fields it would fill (name, email, phone, company, address), for the menu.
+    // `kinds`: fill only those, the ones the menu named.
+    const dry = typeof dryRun !== 'undefined' && dryRun === true;
+    const allowed = typeof kinds !== 'undefined' && Array.isArray(kinds) ? kinds : null;
+    const none = dry ? [] : 0;
+    const kindOf = (key) => ({ 'name': 'name', 'given-name': 'name', 'family-name': 'name', 'email': 'email', 'tel': 'phone',
+                               'organization': 'company' })[key] || (/^(street-address|address-|postal-code|country)/.test(key) ? 'address' : null);
     // Checked here, at the moment of filling: only the site the card was offered on gets it.
-    if (location.origin !== expectedOrigin) return 0;
+    if (location.origin !== expectedOrigin) return none;
     // The focused element, through open shadow roots (activeElement is only their host).
     let active = document.activeElement;
     while (active && active.shadowRoot && active.shadowRoot.activeElement) active = active.shadowRoot.activeElement;
@@ -853,7 +878,7 @@ final class Autofill: NSObject, WKScriptMessageHandler {
       el.value = option.value;
       el.dispatchEvent(new Event('change', { bubbles: true }));
     };
-    if (!active || !['INPUT', 'SELECT'].includes(active.tagName) || !visible(active)) return 0;
+    if (!active || !['INPUT', 'SELECT'].includes(active.tagName) || !visible(active)) return none;
     // Without a form, the nearest ancestor (a few levels up, never the whole page) holding other detail fields, widened
     // to its section when close. Fields belonging to another form inside are excluded.
     const around = () => {
@@ -889,18 +914,28 @@ final class Autofill: NSObject, WKScriptMessageHandler {
       return [active];
     };
     const fields = active.form ? [...active.form.elements].filter((el) => ['INPUT', 'SELECT'].includes(el.tagName)) : around();
+    // What it fills: each field it can see, of a kind the card has, empty, and of a kind the menu named.
+    const plan = [];
+    for (const el of fields.filter((el) => visible(el) && section(el) === here)) {
+      const key = guess(el);
+      if (!key || (allowed && !allowed.includes(kindOf(key)))) continue;
+      if (el.tagName === 'SELECT') {
+        if (key === 'country' || key === 'address-level1') plan.push([el, key]);
+        continue;
+      }
+      if (el.value || !['text', 'email', 'tel', ''].includes(el.type)) continue;
+      plan.push([el, key]);
+    }
+    if (dry) return [...new Set(plan.map(([, key]) => kindOf(key)).filter(Boolean))];
     window.__mnFilling = true;
     let filled = 0;
     try {
-      for (const el of fields.filter((el) => visible(el) && section(el) === here)) {
-        const key = guess(el);
-        if (!key) continue;
+      for (const [el, key] of plan) {
         if (el.tagName === 'SELECT') {
           if (key === 'country') setSelect(el, values['country'], values['country-name']);
-          else if (key === 'address-level1') setSelect(el, values['address-level1']);
+          else setSelect(el, values['address-level1']);
           continue;
         }
-        if (el.value || !['text', 'email', 'tel', ''].includes(el.type)) continue;
         const value = key === 'address-line1' && !values['address-line1'] ? values['street-address'] : values[key];
         if (value) { setInput(el, value); filled++; }
       }
@@ -955,7 +990,8 @@ final class AutofillMenu: FloatingPanelView {
     enum Item {
         case login(Credential)
         case generate
-        case contact
+        /// Fill from My Card, with the kinds of fields this form takes from it.
+        case contact([ContactKind])
         /// Nothing saved for this site: a way to look.
         case missing
         /// Nothing saved at all: bring passwords over from this browser.
@@ -1102,9 +1138,9 @@ private final class AutofillRow: InteractiveView {
             detail = Label(String(localized: "Search your passwords", comment: "Under the row saying nothing is saved for a site, in the fill-password menu."), font: Tokens.Font.small(), color: Tokens.Color.textSecondary)
             icon.image = Tokens.Symbol.image("key")
             icon.contentTintColor = Tokens.Color.textSecondary
-        case .contact:
+        case .contact(let kinds):
             name = Label(String(localized: "Fill from My Card", comment: "A row in the menu that fills a form. My Card is the person's own card in Contacts, as macOS calls it."), font: Tokens.Font.body(.medium), color: Tokens.Color.textPrimary)
-            detail = Label(String(localized: "Name, email, phone and address, from Contacts", comment: "Under Fill from My Card in the menu that fills a form."), font: Tokens.Font.small(), color: Tokens.Color.textSecondary)
+            detail = Label(ContactCard.fills(kinds), font: Tokens.Font.small(), color: Tokens.Color.textSecondary)
             icon.image = Tokens.Symbol.image("person.crop.circle")
             icon.contentTintColor = Tokens.Color.accent
         case .generate:
