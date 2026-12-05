@@ -666,16 +666,19 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
     /// The title labels of the row's parts, in `half(at:)`'s order: its own, the partner's, a group's others.
     private var partTitles: [Label] { [title, partnerTitle] + (extraViews ?? []).map(\.title) }
 
-    /// Pointing at a part of a row of several pages names that page, as its title may be cut short or not shown.
-    private var showsPartTips = false
+    /// Pointing at a part of a row of several pages names that page, as its title may be cut short or not shown: one
+    /// tooltip rect over each part. `partTipRects` is where they should be, `partTipTags` the ones standing now.
+    private var partTipRects: [NSRect] = []
+    private var partTipTags: [NSView.ToolTipTag] = []
 
     private func refreshPartTips() {
-        guard isSplit || showsPartTips else { return }
-        removeAllToolTips()
-        showsPartTips = isSplit
-        guard isSplit else { return }
-        for (start, end) in partSpans where end > start {
-            addToolTip(NSRect(x: start, y: 0, width: end - start, height: bounds.height), owner: self, userData: nil)
+        let rects = isSplit ? partSpans.filter { $0.end > $0.start }.map { NSRect(x: $0.start, y: 0, width: $0.end - $0.start, height: bounds.height) } : []
+        guard rects != partTipRects else { return }
+        partTipRects = rects
+        TooltipRects.change(self) { [weak self] in
+            guard let self else { return }
+            partTipTags.forEach(removeToolTip)
+            partTipTags = partTipRects.map { addToolTip($0, owner: self, userData: nil) }
         }
     }
 
@@ -1413,15 +1416,23 @@ final class SpaceHeaderView: InteractiveView {
         let labelY = isFlipped ? baseline - (lh + small.ascender + small.descender) / 2 : baseline - (lh - small.ascender - small.descender) / 2
         profileLabel.frame = NSRect(x: end - SidebarRowView.inset + Label.inset - width, y: round(labelY), width: width, height: lh)
         // Cut short, the whole name is under the pointer (#189).
-        removeAllToolTips()
-        profileTip = nil
-        if let profileName, !profileLabel.isHidden, width < ceil(profileLabel.textWidth) {
-            profileTip = profileName as NSString
-            addToolTip(profileLabel.frame, owner: profileTip!, userData: nil)
+        let cut = profileName != nil && !profileLabel.isHidden && width < ceil(profileLabel.textWidth)
+        let rect = cut ? profileLabel.frame : nil
+        guard rect != profileTipRect else { return }
+        profileTipRect = rect
+        TooltipRects.change(self) { [weak self] in
+            guard let self else { return }
+            if let profileTipTag { removeToolTip(profileTipTag) }
+            profileTipTag = profileTipRect.map { addToolTip($0, owner: self, userData: nil) }
         }
     }
-    /// What the cut profile name's tooltip says; a tooltip doesn't keep its owner.
-    private var profileTip: NSString?
+    /// Where the cut profile name's tooltip should be, and the one standing now. It asks this view what it says.
+    private var profileTipRect: NSRect?
+    private var profileTipTag: NSView.ToolTipTag?
+
+    @objc func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData data: UnsafeMutableRawPointer?) -> String {
+        profileName ?? ""
+    }
 
     /// The least room worth showing a profile's name in: a few letters before it's cut short.
     static let profileRoom: CGFloat = 28
@@ -1709,5 +1720,26 @@ final class ClearTabsButton: InteractiveView {
         arrow.contentTintColor = label.textColor
         let fill: NSColor? = isPressed ? Tokens.Chrome.pressed : isHovered ? Tokens.Chrome.hover : nil
         layer?.set(backgroundColor: fill.map { cgColor($0) }, animated: false)
+    }
+}
+
+/// Tooltip rects a view adds and takes away itself (`addToolTip`), changed only when they move, and never during
+/// layout. A view is laid out while AppKit goes through the tooltips of the views in a window (updating their tracking
+/// areas as the pointer moves), and a tooltip taken away under it is freed while AppKit still holds it: Kavoom crashed
+/// so, in `trackingRectOfToolTip`, when rows took all their tooltips away and put them back on every layout. The change
+/// waits for the next turn of the main loop, one per view however many layouts ask for it, and does what's wanted then.
+@MainActor
+enum TooltipRects {
+    /// The latest change asked for each view, run on the next turn.
+    private static var pending: [ObjectIdentifier: @MainActor () -> Void] = [:]
+
+    static func change(_ view: NSView, _ apply: @escaping @MainActor () -> Void) {
+        let id = ObjectIdentifier(view)
+        let waiting = pending[id] != nil
+        pending[id] = apply
+        guard !waiting else { return }
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { pending.removeValue(forKey: id)?() }
+        }
     }
 }

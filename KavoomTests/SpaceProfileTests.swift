@@ -113,4 +113,22 @@ struct SpaceProfileTests {
         header.layoutSubtreeIfNeeded()
         #expect(!profile.isHidden)
     }
+
+    /// Tooltip rects a row puts up itself change on the next turn, once, as last asked, never in the layout that asked:
+    /// AppKit lays views out while it goes through their tooltips, and one taken away under it crashed Kavoom.
+    @Test func tooltipRectsChangeOutsideLayoutOnce() async throws {
+        final class Ran { var steps: [Int] = [] }
+        let ran = Ran(), view = NSView()
+        TooltipRects.change(view) { ran.steps.append(1) }
+        TooltipRects.change(view) { ran.steps.append(2) }
+        #expect(ran.steps.isEmpty)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(ran.steps == [2])
+        // A profile name cut short says the whole of it.
+        let header = SpaceHeaderView(frame: NSRect(x: 0, y: 0, width: 170, height: SpaceHeaderView.rowHeight))
+        header.name = "Swift"
+        header.profileName = "A very long profile name indeed"
+        header.layoutSubtreeIfNeeded()
+        #expect(header.view(header, stringForToolTip: 0, point: .zero, userData: nil) == "A very long profile name indeed")
+    }
 }
