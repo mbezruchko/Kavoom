@@ -6,6 +6,9 @@ struct Bookmark: Codable, Identifiable, Equatable {
     var title: String
     /// Drawn instead of its site's icon: an SF Symbol's name, or an emoji. Nil: its site's (and older libraries).
     var icon: String? = nil
+    /// You named it (renamed it, or pinned a tab you'd renamed): its name is yours and nothing puts a page's in its
+    /// place. Nil: named after its page (and older libraries).
+    var named: Bool? = nil
 
     /// Chosen icon, else the site's set icon (`SiteIcons`), else its favicon.
     var displayIcon: NSImage? { (icon ?? SiteIcons.icon(for: url)).map(IconChoice.pageIcon) ?? FaviconStore.shared.cachedIcon(for: url) }
@@ -973,8 +976,8 @@ final class Library {
 
     /// `slot` counts the profile's tiles, as the grid shows them; nil: at the end.
     @discardableResult
-    func addFavorite(url: URL, title: String, icon: String? = nil, at slot: Int? = nil, id: UUID = UUID(), in profile: UUID) -> Bookmark {
-        let favorite = Bookmark(id: id, url: url, title: title, icon: icon)
+    func addFavorite(url: URL, title: String, icon: String? = nil, named: Bool? = nil, at slot: Int? = nil, id: UUID = UUID(), in profile: UUID) -> Bookmark {
+        let favorite = Bookmark(id: id, url: url, title: title, icon: icon, named: named)
         arrangeFavorites(Self.placing([id], atSlot: slot, in: favorites(in: profile).map(\.id), splits: favoriteSplits), adding: [favorite], in: profile)
         commit()
         return favorite
@@ -1147,15 +1150,15 @@ final class Library {
     /// `layout`), laid out the same: a pinned page or favorite copied with ⌥. A layout that isn't these pages' is
     /// left off, the copies on their own.
     static func copies(of pages: [Bookmark], laidOutAs layout: PinnedSplit?) -> (pages: [Bookmark], layout: PinnedSplit?) {
-        let copies = pages.map { Bookmark(url: $0.url, title: $0.title, icon: $0.icon) }
+        let copies = pages.map { Bookmark(url: $0.url, title: $0.title, icon: $0.icon, named: $0.named) }
         guard let layout, layout.ids == pages.map(\.id), let pair = layout.pair(of: copies.map(\.id)) else { return (copies, nil) }
         return (copies, PinnedSplit(copies.map(\.id), as: pair))
     }
 
     @discardableResult
-    func addBookmark(url: URL, title: String, icon: String? = nil, to spaceID: UUID, at index: Int? = nil, id: UUID = UUID()) -> Bookmark? {
+    func addBookmark(url: URL, title: String, icon: String? = nil, named: Bool? = nil, to spaceID: UUID, at index: Int? = nil, id: UUID = UUID()) -> Bookmark? {
         guard let s = self.index(of: spaceID) else { return nil }
-        let bookmark = Bookmark(id: id, url: url, title: title, icon: icon)
+        let bookmark = Bookmark(id: id, url: url, title: title, icon: icon, named: named)
         let at = Self.place(index, among: spaces[s].bookmarks.count)
         spaces[s].bookmarks.insert(bookmark, at: at)
         // Landing between a folder's pages doesn't put it in the folder: it goes just after, where the sidebar shows it.
@@ -1229,18 +1232,27 @@ final class Library {
         commit()
     }
 
-    func updateBookmark(_ id: UUID, title: String? = nil, url: URL? = nil) {
+    /// `named`: the new name is one you gave it (`Bookmark.named`).
+    func updateBookmark(_ id: UUID, title: String? = nil, url: URL? = nil, named: Bool? = nil) {
         if let f = favorites.firstIndex(where: { $0.id == id }) {
             if let title { favorites[f].title = title }
             if let url { favorites[f].url = url }
+            if let named { favorites[f].named = named ? true : nil }
         }
         for s in spaces.indices {
             if let b = spaces[s].bookmarks.firstIndex(where: { $0.id == id }) {
                 if let title { spaces[s].bookmarks[b].title = title }
                 if let url { spaces[s].bookmarks[b].url = url }
+                if let named { spaces[s].bookmarks[b].named = named ? true : nil }
             }
         }
         commit()
+    }
+
+    /// A pinned page or favorite moved to the page it's on now (Pin This Page): named after that page, unless you
+    /// named it yourself, whose name it keeps.
+    func movePin(_ id: UUID, to url: URL, pageTitle: String?) {
+        updateBookmark(id, title: bookmark(id)?.named == true ? nil : pageTitle, url: url)
     }
 
     /// A pinned page's or favorite's own icon (an SF Symbol's name, or an emoji); nil: its site's again.

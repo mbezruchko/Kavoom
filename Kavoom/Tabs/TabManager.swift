@@ -878,7 +878,8 @@ final class TabManager {
         tab.isFavorite = true
         tab.settleLandingIfLoading()
         bookmarkTabs[id] = tab
-        Library.shared.addFavorite(url: url, title: Self.bookmarkTitle(tab.displayTitle, url: url), icon: tab.customIcon, at: index, id: id, in: profile.id)
+        Library.shared.addFavorite(url: url, title: Self.bookmarkTitle(tab.displayTitle, url: url), icon: tab.customIcon,
+                                   named: tab.isRenamed ? true : nil, at: index, id: id, in: profile.id)
     }
 
     /// A pinned page into the favorites at a tile's place, open or not; open, a split it's in comes along.
@@ -903,7 +904,7 @@ final class TabManager {
             mark = pinned
         } else {
             removeFromList(tab)
-            mark = Bookmark(url: url, title: Self.bookmarkTitle(tab.displayTitle, url: url), icon: tab.customIcon)
+            mark = Self.pin(of: tab, at: url)
             tab.bookmarkID = mark.id
             tab.settleLandingIfLoading()
             bookmarkTabs[mark.id] = tab
@@ -936,7 +937,7 @@ final class TabManager {
                 marks.append(mark)
             } else {
                 removeFromList(page)
-                let mark = Bookmark(url: url, title: Self.bookmarkTitle(page.displayTitle, url: url), icon: page.customIcon)
+                let mark = Self.pin(of: page, at: url)
                 page.bookmarkID = mark.id
                 page.settleLandingIfLoading()
                 bookmarkTabs[mark.id] = page
@@ -1253,7 +1254,7 @@ final class TabManager {
             var markIDs: [UUID: UUID] = [:]
             let marks = ordered.map { page in
                 let url = page.url ?? url
-                let mark = Bookmark(url: url, title: Self.bookmarkTitle(page.displayTitle, url: url), icon: page.customIcon)
+                let mark = Self.pin(of: page, at: url)
                 removeFromList(page)
                 page.bookmarkID = mark.id
                 page.settleLandingIfLoading()
@@ -1271,7 +1272,7 @@ final class TabManager {
         if let pair = split(for: tab), case let pages = pair.ids.compactMap({ self.tab(with: $0) }), pages.count == pair.count,
            pages.allSatisfy({ $0.bookmarkID == nil && $0.url != nil }) {
             let marks = pages.map { page in
-                let mark = Bookmark(url: page.url ?? url, title: Self.bookmarkTitle(page.displayTitle, url: page.url ?? url), icon: page.customIcon)
+                let mark = Self.pin(of: page, at: page.url ?? url)
                 removeFromList(page)
                 page.bookmarkID = mark.id
                 page.settleLandingIfLoading()
@@ -1282,7 +1283,7 @@ final class TabManager {
             if let layout = PinnedSplit(marks.map(\.id), as: pair) {
                 Library.shared.addPinnedSplit(marks, as: layout, to: space, at: index)
             } else {
-                marks.forEach { Library.shared.addBookmark(url: $0.url, title: $0.title, icon: $0.icon, to: space, at: index, id: $0.id) }
+                marks.forEach { Library.shared.addBookmark(url: $0.url, title: $0.title, icon: $0.icon, named: $0.named, to: space, at: index, id: $0.id) }
             }
             return
         }
@@ -1295,7 +1296,8 @@ final class TabManager {
         tab.settleLandingIfLoading()
         tab.setSpace(space)
         bookmarkTabs[bookmarkID] = tab
-        Library.shared.addBookmark(url: url, title: Self.bookmarkTitle(tab.displayTitle, url: url), icon: tab.customIcon, to: space, at: index, id: bookmarkID)
+        Library.shared.addBookmark(url: url, title: Self.bookmarkTitle(tab.displayTitle, url: url), icon: tab.customIcon,
+                                   named: tab.isRenamed ? true : nil, to: space, at: index, id: bookmarkID)
     }
 
     /// A tab dropped on a pinned page: it's pinned beside it as a pinned split, where the page is and in its folder.
@@ -1303,7 +1305,7 @@ final class TabManager {
     func pinSplit(_ tab: Tab, with bookmarkID: UUID, tabOnRight: Bool) {
         guard let url = tab.url, let space = Library.shared.spaceID(ofBookmark: bookmarkID),
               Self.canSplit(splitSide(of: tab), onto: splitSide(ofBookmark: bookmarkID)) else { return }
-        let mark = Bookmark(url: url, title: Self.bookmarkTitle(tab.displayTitle, url: url), icon: tab.customIcon)
+        let mark = Self.pin(of: tab, at: url)
         removeFromList(tab)
         tab.bookmarkID = mark.id
         tab.settleLandingIfLoading()
@@ -1342,6 +1344,7 @@ final class TabManager {
         if let tab = bookmarkTabs[bookmarkID] {
             bookmarkTabs[bookmarkID] = nil
             tab.customIcon = icon
+            Self.carryName(of: Library.shared.bookmark(bookmarkID), to: tab)
             tab.bookmarkID = nil
             let at = min(index ?? 0, tabsBySpace[tab.spaceID]?.count ?? 0)
             tab.parentID = TabTree.parent(at: at, preferring: parent, in: treeNodes(in: tab.spaceID))
@@ -1351,6 +1354,7 @@ final class TabManager {
         } else if let bookmark = Library.shared.bookmark(bookmarkID), let index {
             let tab = Tab(url: bookmark.url, title: bookmark.title, spaceID: space)
             tab.customIcon = icon
+            Self.carryName(of: bookmark, to: tab)
             tab.host = host
             watch(tab)
             if #available(macOS 15.4, *) { ExtensionCenter.tabOpened(tab) }
@@ -1374,6 +1378,7 @@ final class TabManager {
             if let tab = bookmarkTabs[id] {
                 bookmarkTabs[id] = nil
                 tab.customIcon = icon
+                Self.carryName(of: Library.shared.bookmark(id), to: tab)
                 tab.bookmarkID = nil
                 // A split favorite comes back as tabs in the space you're in.
                 tab.isFavorite = false
@@ -1382,6 +1387,7 @@ final class TabManager {
             } else if anyOpen || index != nil, let bookmark = Library.shared.bookmark(id) {
                 let tab = Tab(url: bookmark.url, title: bookmark.title, spaceID: space)
                 tab.customIcon = icon
+                Self.carryName(of: bookmark, to: tab)
                 tab.host = host
                 watch(tab)
                 halves.append((id, tab))
@@ -1410,6 +1416,7 @@ final class TabManager {
             if let tab = bookmarkTabs[id] {
                 bookmarkTabs[id] = nil
                 tab.customIcon = icon
+                Self.carryName(of: Library.shared.bookmark(id), to: tab)
                 tab.bookmarkID = nil
                 tab.isFavorite = false
                 tab.setSpace(space)
@@ -1417,6 +1424,7 @@ final class TabManager {
             } else if let bookmark = Library.shared.bookmark(id) {
                 let tab = Tab(url: bookmark.url, title: bookmark.title, spaceID: space)
                 tab.customIcon = icon
+                Self.carryName(of: bookmark, to: tab)
                 tab.host = host
                 watch(tab)
                 pages.append((id, tab))
@@ -1497,6 +1505,18 @@ final class TabManager {
             if let last = parts.last, last.lowercased().replacingOccurrences(of: " ", with: "").contains(host), !host.isEmpty { return last }
         }
         return title
+    }
+
+    /// A new pinned page or favorite for the page `tab` shows at `url`: named as pinning names it, and named by you
+    /// if you'd renamed the tab.
+    static func pin(of tab: Tab, at url: URL) -> Bookmark {
+        Bookmark(url: url, title: bookmarkTitle(tab.displayTitle, url: url), icon: tab.customIcon, named: tab.isRenamed ? true : nil)
+    }
+
+    /// A pinned page you named, back among the tabs (or opened as a tab from it): the tab keeps your name.
+    static func carryName(of bookmark: Bookmark?, to tab: Tab) {
+        guard let bookmark, bookmark.named == true, !bookmark.title.isEmpty else { return }
+        tab.customTitle = bookmark.title
     }
 
     /// The title without a count in brackets before it: "(2) Video" is "Video", "(99+) Inbox" is "Inbox".

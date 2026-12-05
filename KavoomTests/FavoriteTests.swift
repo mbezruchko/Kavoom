@@ -283,3 +283,58 @@ struct BookmarkTitleTests {
         plain.close()
     }
 }
+
+/// A name you gave a tab or a pinned page is yours: it comes along when the tab is pinned and unpinned, and Pin This
+/// Page keeps it. A pin named after its page takes the new page's name instead. Checked away from the saved library.
+@MainActor struct ManualNameTests {
+    private func withTab(_ title: String, _ body: (TabManager, Tab, UUID) throws -> Void) rethrows {
+        let space = Library.shared.spaces[0].id
+        let before = Library.shared.snapshot
+        let manager = TabManager(spaceID: space)
+        defer { manager.invalidate(); Library.shared.restore(before) }
+        let tab = Tab(url: URL(string: "https://example.com/named")!, title: title, spaceID: space)
+        manager.adopt([tab], in: space)
+        try body(manager, tab, space)
+    }
+
+    @Test func aNameYouGaveStaysThroughPinningAndPinThisPage() throws {
+        try withTab("Page title") { manager, tab, space in
+            tab.customTitle = "My name"
+            manager.bookmarkTab(tab, in: space)
+            let id = try #require(tab.bookmarkID)
+            #expect(Library.shared.bookmark(id)?.title == "My name")
+            #expect(Library.shared.bookmark(id)?.named == true)
+            // Moved to another page: the name stays yours.
+            Library.shared.movePin(id, to: URL(string: "https://example.com/other")!, pageTitle: "Other page")
+            #expect(Library.shared.bookmark(id)?.title == "My name")
+            #expect(Library.shared.bookmark(id)?.url.absoluteString == "https://example.com/other")
+            // Renamed as a pin, then unpinned: the tab keeps the pin's name.
+            Library.shared.updateBookmark(id, title: "Renamed pin", named: true)
+            manager.unbookmark(id, toIndex: 0)
+            #expect(tab.customTitle == "Renamed pin")
+        }
+    }
+
+    @Test func aPinNamedAfterItsPageTakesTheNewPagesName() throws {
+        try withTab("(2) Page title") { manager, tab, space in
+            manager.bookmarkTab(tab, in: space)
+            let id = try #require(tab.bookmarkID)
+            #expect(Library.shared.bookmark(id)?.named == nil)
+            #expect(Library.shared.bookmark(id)?.title == "Page title")
+            Library.shared.movePin(id, to: URL(string: "https://example.com/other")!, pageTitle: "Other page")
+            #expect(Library.shared.bookmark(id)?.title == "Other page")
+            manager.unbookmark(id, toIndex: 0)
+            #expect(tab.customTitle == nil)
+        }
+    }
+
+    /// Not named, a pin is saved as it always was, so an older Kavoom reads it; named, it says so and reads back so.
+    @Test func whetherYouNamedItIsSaved() throws {
+        let plain = Bookmark(url: URL(string: "https://example.com")!, title: "Example")
+        #expect(!(String(data: try JSONEncoder().encode(plain), encoding: .utf8) ?? "").contains("named"))
+        var named = plain
+        named.named = true
+        #expect(try JSONDecoder().decode(Bookmark.self, from: JSONEncoder().encode(named)).named == true)
+        #expect(try JSONDecoder().decode(Bookmark.self, from: JSONEncoder().encode(plain)).named == nil)
+    }
+}

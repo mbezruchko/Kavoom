@@ -3474,7 +3474,7 @@ extension BrowserWindowController: SidebarDelegate {
     func listClose(_ tabs: [Tab]) { closeManyWithUndo(tabs) }
 
     func listRenameBookmark(_ id: UUID, to name: String) {
-        libraryChange(String(localized: "Rename Pinned Tab", comment: "Undo action name, shown in the Edit menu as Undo Rename Pinned Tab.")) { Library.shared.updateBookmark(id, title: name) }
+        libraryChange(String(localized: "Rename Pinned Tab", comment: "Undo action name, shown in the Edit menu as Undo Rename Pinned Tab.")) { Library.shared.updateBookmark(id, title: name, named: true) }
     }
 
     // MARK: Undo (⌘Z) for sidebar actions
@@ -3512,9 +3512,9 @@ extension BrowserWindowController: SidebarDelegate {
             let name = page.count > 32 ? String(page.prefix(31)).trimmingCharacters(in: .whitespaces) + "…" : page
             Toast.show(String(localized: "\(name) isn’t pinned", comment: "Toast after closing a pinned tab that had wandered to another page: that page isn't the pinned one, which the pin keeps. The placeholder is the title of the page the tab was on."), symbol: "pin",
                        action: (String(localized: "Pin This Page", comment: "Button in the toast after closing a pinned tab that had wandered: pins the page it was on instead."), { [weak self] in
-                // The pin takes the page's name too: the one it had was the old page's.
+                // The pin takes the page's name too (the one it had was the old page's), unless you named it.
                 self?.libraryChange(String(localized: "Update Pinned Page", comment: "Undo action name, shown in the Edit menu as Undo Update Pinned Page.")) {
-                    Library.shared.updateBookmark(bookmarkID, title: title, url: here)
+                    Library.shared.movePin(bookmarkID, to: here, pageTitle: title)
                 }
             }), duration: 5, in: self)
             return

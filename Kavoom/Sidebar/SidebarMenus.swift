@@ -225,8 +225,8 @@ enum SidebarMenus {
             if !manager.isPrivate {
                 menu.addItem(Item(String(localized: "Pin This Page Instead", comment: "Item in a pinned tab's context menu in the sidebar. Makes the page it shows now the pinned one.")) {
                     controller.libraryChange(String(localized: "Update Pinned Page", comment: "Undo action name, shown in Edit › Undo.")) {
-                        // The pin takes the page's name too: the one it had was the old page's.
-                        Library.shared.updateBookmark(bookmark.id, title: TabManager.pinTitle(for: live, at: url), url: url)
+                        // The pin takes the page's name too (the one it had was the old page's), unless you named it.
+                        Library.shared.movePin(bookmark.id, to: url, pageTitle: TabManager.pinTitle(for: live, at: url))
                     }
                 })
             }
@@ -416,7 +416,7 @@ enum SidebarMenus {
             if !manager.isPrivate {
                 menu.addItem(Item(String(localized: "Make This Page the Favorite", comment: "Item in a favorite's context menu.")) {
                     controller.libraryChange(String(localized: "Update Favorite", comment: "Undo action name, shown in Edit › Undo.")) {
-                        Library.shared.updateBookmark(favorite.id, title: TabManager.pinTitle(for: live, at: url), url: url)
+                        Library.shared.movePin(favorite.id, to: url, pageTitle: TabManager.pinTitle(for: live, at: url))
                     }
                 })
             }
@@ -598,7 +598,7 @@ enum BookmarkEditor {
         guard let bookmark = Library.shared.bookmark(id) else { return }
         RenamePanel.show(title: bookmark.title, in: controller) { title in
             controller.libraryChange(Library.shared.isFavorite(id) ? String(localized: "Rename Favorite", comment: "Undo action name, shown in Edit › Undo.")
-                                                                 : String(localized: "Rename Pinned Tab", comment: "Undo action name, shown in Edit › Undo.")) { Library.shared.updateBookmark(id, title: title) }
+                                                                 : String(localized: "Rename Pinned Tab", comment: "Undo action name, shown in Edit › Undo.")) { Library.shared.updateBookmark(id, title: title, named: true) }
         }
     }
 }

@@ -336,7 +336,7 @@ extension BrowserWindowController {
         switch item {
         case .tab(let id):
             guard let tab = tabManager.tab(with: id) else { return nil }
-            source = CopySource(open: tab, page: tab.url.map { Bookmark(url: $0, title: TabManager.bookmarkTitle(tab.displayTitle, url: $0), icon: tab.customIcon) })
+            source = CopySource(open: tab, page: tab.url.map { TabManager.pin(of: tab, at: $0) })
         case .bookmark(let id):
             guard let pinned = copySource(ofPinned: id) else { return nil }
             source = pinned
@@ -396,7 +396,7 @@ extension BrowserWindowController {
                 if let layout = copies.layout {
                     Library.shared.addPinnedSplit(copies.pages, as: layout, to: space, at: index)
                 } else {
-                    Library.shared.addBookmark(url: first.url, title: first.title, icon: first.icon, to: space, at: index, id: first.id)
+                    Library.shared.addBookmark(url: first.url, title: first.title, icon: first.icon, named: first.named, to: space, at: index, id: first.id)
                 }
                 if let folder {
                     if let index { Library.shared.moveBookmark(first.id, to: index, in: space, folder: .some(folder)) } else { Library.shared.setFolder(of: first.id, to: folder) }
@@ -413,7 +413,7 @@ extension BrowserWindowController {
                 if let layout = copies.layout {
                     Library.shared.addFavoriteSplit(copies.pages, as: layout, at: slot, in: profile)
                 } else {
-                    Library.shared.addFavorite(url: first.url, title: first.title, icon: first.icon, at: slot, id: first.id, in: profile)
+                    Library.shared.addFavorite(url: first.url, title: first.title, icon: first.icon, named: first.named, at: slot, id: first.id, in: profile)
                 }
                 made = .bookmark(first.id)
             }

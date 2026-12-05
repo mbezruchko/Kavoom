@@ -11,8 +11,10 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ### Fixed
 
-- Pin This Page names the pin after the page it now keeps, without a count like YouTube's "(2)". The note after
-  closing a pinned tab names the page you were on.
+- Pin This Page names the pin after the page it now keeps, without a count like YouTube's "(2)", unless you named
+  the pin yourself. The note after closing a pinned tab names the page you were on.
+- A name you give a tab or a pinned tab stays: it comes along when you pin the tab or unpin it, and nothing puts a
+  page's name in its place.
 - A crash that could come as the pointer moved over the sidebar, where a row put its tooltips back on every
   layout.
 

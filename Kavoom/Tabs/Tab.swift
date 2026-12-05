@@ -838,6 +838,8 @@ final class Tab: NSObject {
         if let until = landingUntil, Date() < until, let url { pinnedLanding = url }
     }
     var customTitle: String? { didSet { if oldValue != customTitle { changed.send(.title); changed.send(.renamed) } } }
+    /// You named it: its name stays whatever page it's on, and comes along when it's pinned.
+    var isRenamed: Bool { customTitle?.isEmpty == false }
     /// An icon you gave the tab (an SF Symbol's name, or an emoji), drawn instead of its site's. The page of a pinned
     /// tab or a favorite shows that one's icon instead (`chosenIcon`).
     var customIcon: String? { didSet { if oldValue != customIcon { refreshChosenIcon() } } }
