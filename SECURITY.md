@@ -9,7 +9,7 @@ time to report one responsibly.
 privately instead:
 
 - **GitHub's private vulnerability reporting**: the repository's Security tab › Report a
-  vulnerability, or [github.com/mbezruchko/mn-browser/security/advisories/new](https://github.com/mbezruchko/mn-browser/security/advisories/new).
+  vulnerability, or [github.com/mbezruchko/kavoom/security/advisories/new](https://github.com/mbezruchko/kavoom/security/advisories/new).
   Only you and the maintainers can see it, and we can talk it through and work on the fix there.
 
 Please include:

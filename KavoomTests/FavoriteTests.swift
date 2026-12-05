@@ -131,8 +131,8 @@ struct BookmarkTitleTests {
     }
 
     @Test func otherPagesKeepTheirTitle() {
-        let title = "mbezruchko/mn-browser: A browser - GitHub"
-        #expect(TabManager.bookmarkTitle(title, url: URL(string: "https://github.com/mbezruchko/mn-browser")!) == title)
+        let title = "mbezruchko/kavoom: A browser - GitHub"
+        #expect(TabManager.bookmarkTitle(title, url: URL(string: "https://github.com/mbezruchko/kavoom")!) == title)
         #expect(TabManager.bookmarkTitle("Results - Google Search", url: URL(string: "https://google.com/?q=x")!) == "Results - Google Search")
     }
 }

@@ -19,7 +19,7 @@ struct AddressTests {
     /// Selected text that's an address gets Open in the context menu (#234); surrounding punctuation is trimmed.
     @Test func selectedTextThatIsAnAddress() {
         #expect(CommandRanker.destination(fromSelection: " example.com ")?.url.absoluteString == "https://example.com")
-        #expect(CommandRanker.destination(fromSelection: "(github.com/mbezruchko/mn-browser).")?.url.absoluteString == "https://github.com/mbezruchko/mn-browser")
+        #expect(CommandRanker.destination(fromSelection: "(github.com/mbezruchko/kavoom).")?.url.absoluteString == "https://github.com/mbezruchko/kavoom")
         #expect(CommandRanker.destination(fromSelection: "“https://example.com/a?b=1”")?.url.absoluteString == "https://example.com/a?b=1")
         // Balanced parentheses stay in the address.
         let planet = "https://en.wikipedia.org/wiki/Mercury_(planet)"

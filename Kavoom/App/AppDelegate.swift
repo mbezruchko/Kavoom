@@ -460,7 +460,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func reportProblem(_ sender: Any?) { frontBrowserWindow().map(ProblemReport.show) }
     /// Help › Kavoom on GitHub: the source, issues and releases, opened in a tab here.
     @objc func showSourceCode(_ sender: Any?) {
-        if let url = URL(string: "https://github.com/mbezruchko/mn-browser") { WindowManager.shared.openExternal(url) }
+        if let url = URL(string: "https://github.com/mbezruchko/kavoom") { WindowManager.shared.openExternal(url) }
     }
 
     /// ⌘W in a window without tabs (Passwords, Import) closes that window, as on any Mac.

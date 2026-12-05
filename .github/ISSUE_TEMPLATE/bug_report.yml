@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Thanks for reporting. Issues are public: please leave out passwords, private URLs and anything personal.
-        For a security vulnerability, don't open an issue: see [SECURITY.md](https://github.com/mbezruchko/mn-browser/blob/main/SECURITY.md).
+        For a security vulnerability, don't open an issue: see [SECURITY.md](https://github.com/mbezruchko/kavoom/blob/main/SECURITY.md).
   - type: textarea
     id: what-happened
     attributes:

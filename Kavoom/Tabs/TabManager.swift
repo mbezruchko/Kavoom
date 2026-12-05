@@ -1480,7 +1480,7 @@ final class TabManager {
     }
 
     /// A site's home page is named for the site ("Inbox (3) - Gmail" is kept as "Gmail"): the page title there says
-    /// little. Any other page keeps the title its tab showed, which says which page it is ("mbezruchko/mn-browser: A browser
+    /// little. Any other page keeps the title its tab showed, which says which page it is ("mbezruchko/kavoom: A browser
     /// - GitHub" stays, never just "GitHub").
     static func bookmarkTitle(_ title: String, url: URL) -> String {
         let path = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))

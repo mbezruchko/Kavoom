@@ -159,8 +159,8 @@ struct FullAddressTests {
 
     @Test func splitsTheHostFromTheRest() {
         #expect(parts("https://linux.do/t/topic/482293") == .init(host: "linux.do", rest: "/t/topic/482293"))
-        #expect(parts("https://github.com/mbezruchko/mn-browser/issues?q=is%3Aopen#top")
-                == .init(host: "github.com", rest: "/mbezruchko/mn-browser/issues?q=is%3Aopen#top"))
+        #expect(parts("https://github.com/mbezruchko/kavoom/issues?q=is%3Aopen#top")
+                == .init(host: "github.com", rest: "/mbezruchko/kavoom/issues?q=is%3Aopen#top"))
         #expect(parts("https://example.com/a/b/") == .init(host: "example.com", rest: "/a/b/"))
         #expect(parts("https://example.com?q=1") == .init(host: "example.com", rest: "/?q=1"))
         #expect(parts("https://example.com/#f") == .init(host: "example.com", rest: "/#f"))

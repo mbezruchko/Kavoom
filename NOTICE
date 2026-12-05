@@ -16,4 +16,11 @@ Zigao Wang, all rights reserved. See TRADEMARKS.md. They include, among others:
 Third-party works that Zigzag bundles or builds on are listed, with their own licenses, in
 THIRD_PARTY_NOTICES.md.
 
-Kavoom — Copyright 2026 Michael Bezruchko. Based on Zigzag by Zigao Wang.
+Kavoom
+Copyright 2026 Michael Bezruchko
+
+Kavoom is based on Zigzag by Zigao Wang; Zigzag's notice above is kept as Zigzag gives it. Kavoom changes Zigzag's
+files throughout: the repository's first commit imports Zigzag as it was, and every change since is in its history.
+
+The Kavoom name, app icon and mark are not licensed under the Apache License. They are trademarks of Michael
+Bezruchko. See TRADEMARKS.md.

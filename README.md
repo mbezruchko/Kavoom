@@ -74,8 +74,8 @@ Requirements: macOS 15.4 or later, Xcode 26 or later, and [XcodeGen](https://git
 
 ```sh
 brew install xcodegen
-git clone https://github.com/mbezruchko/mn-browser.git
-cd mn-browser
+git clone https://github.com/mbezruchko/kavoom.git
+cd kavoom
 xcodegen generate
 open Kavoom.xcodeproj
 ```
@@ -94,7 +94,7 @@ TEST_RUNNER_KAVOOM_TEST_VAULT=memory xcodebuild test -project Kavoom.xcodeproj -
 
 ## Feedback
 
-- **Bugs and ideas:** [open an issue](https://github.com/mbezruchko/mn-browser/issues/new/choose), or Help › Send
+- **Bugs and ideas:** [open an issue](https://github.com/mbezruchko/kavoom/issues/new/choose), or Help › Send
   Feedback… in the app.
 - **Security problems:** see [SECURITY.md](SECURITY.md). Please don't post them in public issues.
 

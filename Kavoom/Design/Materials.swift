@@ -574,7 +574,7 @@ final class PassThroughView: NSView {
 
 // MARK: - Wordmark as a material
 
-/// The "25 / Mn" cell as an object: solid navy with only a fine light along the top edges of its strokes by day; the
+/// Kavoom's mark (`WordmarkView`'s dome) as an object: solid navy with only a fine light along the top edges of its strokes by day; the
 /// ribbon's pale blue, beveled, by night. A glint slides toward `light` while `glints` (the pointer is over it).
 final class EmbossedWordmark: NSView {
     var light = CGPoint.zero { didSet { applyLight(animated: true) } }

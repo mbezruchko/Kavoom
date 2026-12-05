@@ -292,7 +292,7 @@ enum WhatsNew {
         WhatsNewSheet.present(in: controller)
     }
 
-    static let allNotes = URL(string: "https://github.com/mbezruchko/mn-browser/blob/main/CHANGELOG.md")!
+    static let allNotes = URL(string: "https://github.com/mbezruchko/kavoom/blob/main/CHANGELOG.md")!
 }
 
 /// The notes for this version: the app icon, the version and its day on top, each section's points below with their

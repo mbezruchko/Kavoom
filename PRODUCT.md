@@ -251,8 +251,6 @@ settings between Macs; other platforms; languages beyond English and Simplified 
 ## Open questions for the owner
 
 - **The shade on a space switch.** Commit 417c413 took the page's shade away as "an experiment". Keep it off?
-- **The "25 / Mn" cell.** DESIGN.md still calls it the mark, while the icon is the watermelon. Is the cell still
-  the mark anywhere?
 - **The brand's color.** DESIGN.md › Materials puts brand moments (onboarding, Import, About) on `SkyBackdrop`'s
   blue and navy; the welcome is now the icon's green. Green for every brand moment, or the welcome alone?
 - **DESIGN.md behind the space look.** Surfaces › Space editor names See-through and Grain but not Tint.

@@ -29,7 +29,7 @@ struct AddressDropTests {
         #expect(go("wikipedia.org") == "https://wikipedia.org")
         #expect(go("  https://example.com/path \n") == "https://example.com/path")
         #expect(go("localhost:8080") == "http://localhost:8080")
-        #expect(go("github.com/mbezruchko/mn-browser") == "https://github.com/mbezruchko/mn-browser")
+        #expect(go("github.com/mbezruchko/kavoom") == "https://github.com/mbezruchko/kavoom")
     }
 
     @Test func otherTextIsSearchedFor() {

@@ -427,6 +427,14 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+### Chrome DevTools colors
+
+The Web Inspector's look (`Kavoom/Resources/inspector-theme.css`; Settings › Developer › Custom DevTools theme turns
+it off) uses the color values of Chrome DevTools' design tokens (`design_system_tokens.css` in Chromium), resolved
+for its light and dark themes. Only the values are taken; none of Chromium's code is.
+
+License: BSD-style, Chromium's, in full under the HSTS preload list above.
+
 ### Top-level domains
 
 Telling an address from a search in the address bar. `Kavoom/Resources/tlds.txt` is the list of top-level domains

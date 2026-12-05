@@ -6,8 +6,9 @@ import AppKit
     var tintSpace: SpaceInfo? { get }
 }
 
-/// Kavoom's brand: navy and a pale tint, each space's own accent, and the "25 / Mn" cell. It appears in key moments
-/// (banners, first launch, import finished, the active tab, loading); controls stay native.
+/// Kavoom's brand: navy and a pale tint, each space's own accent, the mark (`WordmarkView`, the icon's dome) and the
+/// rounded frame that writes itself while something loads (`RibbonView`). It appears in key moments (banners, first
+/// launch, import finished, the active tab, loading); controls stay native.
 enum Brand {
     // MARK: Color
 
@@ -331,6 +332,9 @@ enum Brand {
     nonisolated static let slogan = "Web goes boom"
     /// Both together, as a sentence: "Kavoom. Web goes boom".
     nonisolated static var tagline: String { "\(name). \(slogan)" }
+    /// The years in the copyright line (About, Acknowledgments): the year the code was written, and a release in a
+    /// later year adds its own ("2026–2027"). Never the clock's year, which would date every copy to when it runs.
+    nonisolated static let copyrightYears = "2026"
 
     // MARK: Type
 
@@ -348,11 +352,11 @@ enum Brand {
         return Tokens.Font.voiceText(text, size: size, color: color, paragraph: paragraph)
     }
 
-    // MARK: The cell
+    // MARK: The frame
 
-    /// The mark: a periodic-table cell, manganese's. A rounded square on a 100 × 100 grid (y up), the atomic number
-    /// at its top left and the symbol in the middle. `points` is the square's centerline as one closed run, starting
-    /// at the middle of the top edge, so a stroke can draw it in or travel around it.
+    /// A rounded square on a 100 × 100 grid (y up), left from the old mark (a periodic-table cell): what `RibbonView`
+    /// draws. `points` is the square's centerline as one closed run, starting at the middle of the top edge, so a
+    /// stroke can draw it in or travel around it.
     static let points: [CGPoint] = {
         let r: CGFloat = 0.2, steps = 8
         // Corner centers in y-down unit space, walked clockwise from the top right.
@@ -397,30 +401,6 @@ enum Brand {
         return CGRect(x: bounds.midX - width / 2, y: bounds.midY - height / 2, width: width, height: height)
     }
 
-    /// The cell's lettering on the 100 grid (y up): "25" and "Mn", as filled outlines.
-    static let number = lettering("25", size: 19, weight: .medium) { b in CGPoint(x: 15 - b.minX, y: 85 - b.maxY) }
-    static let symbol = lettering("Mn", size: 46, weight: .semibold) { b in CGPoint(x: 50 - b.midX, y: 40 - b.midY) }
-
-    private static func lettering(_ text: String, size: CGFloat, weight: NSFont.Weight, place: (CGRect) -> CGPoint) -> CGPath {
-        let font = NSFont.systemFont(ofSize: size, weight: weight)
-        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
-        let glyphs = CGMutablePath()
-        for run in CTLineGetGlyphRuns(line) as! [CTRun] {
-            let count = CTRunGetGlyphCount(run)
-            var ids = [CGGlyph](repeating: 0, count: count), origins = [CGPoint](repeating: .zero, count: count)
-            CTRunGetGlyphs(run, CFRange(location: 0, length: count), &ids)
-            CTRunGetPositions(run, CFRange(location: 0, length: count), &origins)
-            let runFont = (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName] as! CTFont
-            for (glyph, origin) in zip(ids, origins) {
-                guard let outline = CTFontCreatePathForGlyph(runFont, glyph, nil) else { continue }
-                glyphs.addPath(outline, transform: CGAffineTransform(translationX: origin.x, y: origin.y))
-            }
-        }
-        let offset = place(glyphs.boundingBoxOfPath)
-        var move = CGAffineTransform(translationX: offset.x, y: offset.y)
-        return glyphs.copy(using: &move) ?? glyphs
-    }
-
     // MARK: Motion
 
     static let drawDuration: CFTimeInterval = Tokens.Motion.Ambient.draw
@@ -455,7 +435,7 @@ enum Brand {
     static func ease(_ t: CGFloat) -> CGFloat { t < 0.5 ? 4 * t * t * t : 1 - pow(-2 * t + 2, 3) / 2 }
 }
 
-/// The cell's frame, alone. At rest it's one stroke with round joins. Its motion is writing: it draws itself in
+/// The rounded frame (`Brand.points`). At rest it's one stroke with round joins. Its motion is writing: it draws itself in
 /// along its path when it appears, and while something loads a stretch of it travels around, like a pen that
 /// never stops.
 class RibbonView: NSView {

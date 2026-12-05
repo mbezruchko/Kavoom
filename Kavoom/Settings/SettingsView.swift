@@ -3928,7 +3928,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     }
 
     /// The guide to AI apps and MCP, docs/automation.md, in a new tab of the window Settings is in.
-    static let automationGuide = URL(string: "https://github.com/mbezruchko/mn-browser/blob/main/docs/automation.md")!
+    static let automationGuide = URL(string: "https://github.com/mbezruchko/kavoom/blob/main/docs/automation.md")!
 
     private func openAutomationGuide() {
         guard let controller = browser else { return }

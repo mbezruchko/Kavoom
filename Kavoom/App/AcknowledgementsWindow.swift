@@ -72,7 +72,7 @@ enum Acknowledgements {
 
         // What NOTICE and TRADEMARKS.md say, in a sentence each.
         out.append(style.heading(Brand.name, level: 2))
-        let year = String(Calendar.current.component(.year, from: Date()))
+        let year = Brand.copyrightYears
         out.append(style.paragraph(String(localized: "Copyright \(year) Michael Bezruchko. Based on Zigzag, copyright 2026 Zigao Wang. The code is licensed under the Apache License, Version 2.0, in full at the end.",
                                           comment: "In the Acknowledgments window, under Kavoom. “Apache License, Version 2.0” is the license's name.")))
         out.append(style.paragraph(String(localized: "Kavoom is based on Zigzag by Zigao Wang. The Zigzag name, app icon and logo are Zigao Wang’s trademarks and aren’t used in Kavoom: see [TRADEMARKS.md](TRADEMARKS.md).",
@@ -166,7 +166,7 @@ private struct NoticeStyle {
                 var link = plain
                 // A link to a file in the repository goes to it on GitHub.
                 let href = String(text[target])
-                link[.link] = URL(string: href.contains("://") ? href : "https://github.com/mbezruchko/mn-browser/blob/main/" + href)
+                link[.link] = URL(string: href.contains("://") ? href : "https://github.com/mbezruchko/kavoom/blob/main/" + href)
                 out.append(NSAttributedString(string: String(text[label]), attributes: link))
             } else if let code = Range(match.range(at: 3), in: text) {
                 out.append(NSAttributedString(string: String(text[code]), attributes: [.font: mono, .foregroundColor: Tokens.Color.textSecondary]))

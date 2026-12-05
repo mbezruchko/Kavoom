@@ -47,7 +47,7 @@ private final class AboutView: NSView {
         AboutRow(String(localized: "Acknowledgments", comment: "Row in the About window: the licenses of the works Kavoom uses."),
                  run: { AcknowledgementsWindowController.show() }),
         AboutRow(String(localized: "Source Code", comment: "Row in the About window; GitHub is beside it."), detail: "GitHub",
-                 open: URL(string: "https://github.com/mbezruchko/mn-browser")!),
+                 open: URL(string: "https://github.com/mbezruchko/kavoom")!),
     ]
     /// Hairlines between the rows, inset from the card's edges as a grouped list has them.
     private let lines: [ColorView] = (0..<2).map { _ in ColorView(color: Tokens.Color.separator) }
@@ -93,12 +93,12 @@ private final class AboutView: NSView {
         let quiet: [NSAttributedString.Key: Any] = [.font: Tokens.Font.small(), .foregroundColor: Tokens.Color.textTertiary, .paragraphStyle: center]
         // The license's name is the link, wherever the sentence puts it.
         let license = "Apache License 2.0"
-        let year = String(Calendar.current.component(.year, from: Date()))
+        let year = Brand.copyrightYears
         let line = String(localized: "© \(year) Michael Bezruchko. \(license).",
                           comment: "Small print in the About window: the year, the developer's name, then the license's name, which is a link.")
         let text = NSMutableAttributedString(string: line, attributes: quiet)
         if let range = line.range(of: license, options: .backwards) {
-            text.addAttribute(.link, value: URL(string: "https://github.com/mbezruchko/mn-browser/blob/main/LICENSE")!, range: NSRange(range, in: line))
+            text.addAttribute(.link, value: URL(string: "https://github.com/mbezruchko/kavoom/blob/main/LICENSE")!, range: NSRange(range, in: line))
         }
         return text
     }

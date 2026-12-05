@@ -5,7 +5,7 @@ import AppKit
 enum Feedback {
     /// Where feedback email goes; nil until Kavoom has an address, and then feedback goes to GitHub Issues alone.
     static let address: String? = nil
-    static let issuesURL = URL(string: "https://github.com/mbezruchko/mn-browser/issues/new?template=bug_report.yml")!
+    static let issuesURL = URL(string: "https://github.com/mbezruchko/kavoom/issues/new?template=bug_report.yml")!
 
     static func show(in controller: BrowserWindowController) {
         guard address != nil else { WindowManager.shared.openFromKavoom(issuesURL); return }

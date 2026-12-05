@@ -4,8 +4,8 @@ Thin, calm and warm: each space is a soft color of its own, and the whole window
 light: thin icons, light type with a clear hierarchy, no boxes, lines only where they structure something, and every
 fill a wash of the space's own color, so a space feels like yours rather than a gray template. Motion is short,
 eased out, never bouncy, and gets out of the way. The references are Arc's color per space without its complexity,
-Aside's polish, and the interaction craft of animations.dev. Still unmistakably Kavoom: the "25 / Mn" cell
-exactly as it is, the see-through frame, the sidebar that carries back, forward, reload and the
+Aside's polish, and the interaction craft of animations.dev. Still unmistakably Kavoom: the mark, the icon's
+watermelon dome, exactly as it is, the see-through frame, the sidebar that carries back, forward, reload and the
 address.
 
 ## Character
@@ -740,7 +740,7 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   The install sheet is a `FormSheet`: the icon at 72pt over the name field, Install as its one prominent button. The
   icon is the site's own picture filling the Mac's rounded square (824 of 1024, with the system's soft shadow), a
   shape of its own on white with room around it, or the name's first letter on the site's color.
-- **Empty states** (`Tokens.EmptyState`, the same in HTML through `PageStyle`): the cell 64pt wide at 8%, 16pt
+- **Empty states** (`Tokens.EmptyState`, the same in HTML through `PageStyle`): the mark 64pt wide at 8%, 16pt
   to a quiet line no wider than 360, 24pt to an optional action. History, Passwords and the error page share it.
 - **A space with no page open** (`EmptyPage`): the page card stays, in the space's wash (`Theme.wash`, the sidebar's
   color a few steps lighter by day, deep and calm at night), with the wordmark engraved in its middle. White, grays,
@@ -872,7 +872,7 @@ calm: things drawn as objects under one light straight above. `Materials.swift` 
   With a title, the whole row is the control. Pressed, the knob stretches toward where it's going.
 - **`RecessedField`**: set into the surface: darker under the top lip, an inner shadow, the lower lip catching
   light. Typing, the accent rings it with a soft glow.
-- **`EmbossedWordmark`**: the "25 / Mn" cell as an object: solid navy with a fine top light by day, the ribbon's
+- **`EmbossedWordmark`**: the mark as an object: solid navy with a fine top light by day, the ribbon's
   pale blue, beveled, by night; a glint follows the pointer only while it's over the mark.
 - **A brand moment's words**: the wordmark, one headline (`Material.headline`, semibold) saying plainly what Kavoom
   is, one quiet line (`largeText`, `textSecondary`), then the one big action.
