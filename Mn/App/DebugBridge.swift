@@ -470,6 +470,11 @@ enum DebugBridge {
                 cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
                 cg.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: dx)
                 cg.timestamp = CGEventTimestamp(DispatchTime.now().uptimeNanoseconds)
+                // An NSEvent made from a CGEvent has no window, so its place in the window is its place on screen: put
+                // it on screen where `point` is in the window, so it lands there.
+                if inWindow, NSEvent(cgEvent: cg)?.window == nil {
+                    cg.location = CGPoint(x: point.x, y: (NSScreen.screens.first?.frame.height ?? 0) - point.y)
+                }
                 if let event = NSEvent(cgEvent: cg) { if let deliver { deliver(event) } else { window.sendEvent(event) } }
             }
         }
@@ -2943,15 +2948,16 @@ enum DebugBridge {
             // "page": over the middle of the page instead.
             sendSwipe(arg, to: window, at: arg.split(separator: " ").contains("page") ? NSPoint(x: window.frame.width * 0.6, y: window.frame.height / 2) : NSPoint(x: 100, y: window.frame.height - 300))
         case "swipespace":
-            // swipespace next|prev [seconds] [direct] [short]: a trackpad flick between spaces over the sidebar, 0.4 s
-            // by default. direct: handed to the sidebar itself, for a window behind others the window server won't route
-            // to. short: a quarter of the way, to be called off.
+            // swipespace next|prev [seconds] [direct] [short] [window]: a trackpad flick between spaces over the sidebar,
+            // 0.4 s by default. direct: handed to the sidebar itself, for a window behind others the window server won't
+            // route to. short: a quarter of the way, to be called off. window: the events name the window, so they land
+            // over the sidebar wherever the window is on screen.
             guard let window = controller.window else { break }
             let f = arg.split(separator: " ")
             let seconds = f.dropFirst().first.flatMap { Double($0) } ?? 0.4
             let sidebar = controller.sidebar
             sendFlick(toNext: f.first != "prev", seconds: seconds, width: sidebar.bounds.width * (f.contains("short") ? 0.25 : 1), to: window,
-                      at: sidebar.convert(NSPoint(x: sidebar.bounds.midX, y: sidebar.bounds.midY), to: nil),
+                      at: sidebar.convert(NSPoint(x: sidebar.bounds.midX, y: sidebar.bounds.midY), to: nil), inWindow: f.contains("window"),
                       deliver: f.contains("direct") ? { [weak sidebar] in _ = sidebar?.handleSwipe($0) } : nil)
         case "gonedownload":
             // gonedownload <name>: a finished download whose file is gone, at the top of the list.
@@ -3534,7 +3540,7 @@ enum DebugBridge {
                 let hit = frameView.hitTest(frameView.convert(p, from: nil))
                 // The view and the ones holding it, up to the window's root.
                 let chain = sequence(first: hit, next: { $0?.superview }).prefix(8).compactMap { $0.map { String(describing: type(of: $0)) } }
-                debugLog("hit at \(n): \(chain.isEmpty ? "nil" : chain.joined(separator: " < "))")
+                debugLog("hit at \(n): \(chain.isEmpty ? "nil" : chain.joined(separator: " < ")) sidebar=\(controller.sidebar.debugListRole(of: hit))")
                 // Who hears the page's pointer moves: its tracking areas' owners and options.
                 if let webView = controller.selectedWebView {
                     let areas = webView.trackingAreas.map { "\($0.owner.map { String(describing: type(of: $0)) } ?? "nil")[\($0.options.rawValue)]" }

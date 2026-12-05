@@ -759,6 +759,11 @@ final class SidebarListView: NSView {
     }
 
     private var fillPending = false
+    #if DEBUG
+    /// Rows made as the lists scrolled, and the time `fillNear` took making and dropping them (`listscroll`).
+    static var debugRowsMade = 0
+    static var debugFillTime: CFTimeInterval = 0
+    #endif
 
     /// The rows a screenful either side get their views on the next turn, once what's on screen has shown.
     private func fillSoon() {
@@ -821,9 +826,16 @@ final class SidebarListView: NSView {
     private func fillNear() {
         guard !shownLayout.isEmpty else { return }
         let near = nearRect
+        #if DEBUG
+        let began = CACurrentMediaTime()
+        defer { Self.debugFillTime += CACurrentMediaTime() - began }
+        #endif
         for (item, frame) in shownLayout where rows[item] == nil && (Self.overlaps(frame, near) || Self.alwaysMade(item)) {
             let view = makeRow(item)
             view.frame = NSRect(x: frame.minX, y: frame.minY, width: rowWidth(frame), height: frame.height)
+            #if DEBUG
+            Self.debugRowsMade += 1
+            #endif
         }
         // A little further out before letting go, so a row near the edge doesn't come and go with each small scroll.
         let far = near.insetBy(dx: 0, dy: -near.height / 4)

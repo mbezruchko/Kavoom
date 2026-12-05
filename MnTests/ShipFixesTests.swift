@@ -545,6 +545,20 @@ struct BookmarkFolderTests {
         #expect(start.scrollingDeltaY == -7)
     }
 
+    /// A list sliding out of a switch, or a pane standing where the list is, lets a scroll pass to the list under it:
+    /// one begun on the list leaving went to it as it was put away, and AppKit kept the next gestures for it until the
+    /// pointer moved.
+    @Test func aListLeavingLetsTheScrollThrough() {
+        let host = NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 300))
+        let scroll = SidebarScrollView(frame: host.bounds)
+        scroll.documentView = NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 900))
+        host.addSubview(scroll)
+        let point = NSPoint(x: 100, y: 150)
+        #expect(scroll.hitTest(point) != nil)
+        scroll.letsHitsThrough = true
+        #expect(scroll.hitTest(point) == nil)
+    }
+
     @Test func swipeSpeedComesFromTheLastMoment() {
         let samples: [(time: TimeInterval, dx: CGFloat)] = [(0, 50), (0.95, 0), (0.96, 10), (0.97, 10), (0.98, 10)]
         #expect(abs(SpaceSwipe.velocity(samples, at: 0.98) - 1000) < 0.001)
