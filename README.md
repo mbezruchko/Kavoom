@@ -6,7 +6,8 @@ A lightweight, open-source browser for macOS, built on the WebKit that ships wit
 Mn: its bundle identifiers (`com.mbezruchko.mn…`) and the label its saved passwords carry keep that name.
 
 Kavoom is a fork of [Zigzag](https://github.com/ZigaoWang/zigzag) by Zigao Wang, forked at `8fe5839`. It's early:
-expect rough edges, and builds come from source for now.
+expect rough edges. Download it from [Releases](https://github.com/mbezruchko/kavoom/releases/latest); from then on it
+updates itself.
 
 ## How it's built
 
