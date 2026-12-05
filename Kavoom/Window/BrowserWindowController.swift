@@ -193,6 +193,11 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             return nil
         }
         sidebar.address.readerButton.onClick = { [weak self] _ in self?.toggleReader() }
+        // The pointer on Reader's button: the article is read while it's on its way to a click.
+        sidebar.address.readerButton.hoverChanged = { [weak self] over in
+            guard over, let self, self.reader == nil, let tab = self.tabManager.selectedTab, tab.isArticle, let webView = tab.webView else { return }
+            Reader.prepare(webView)
+        }
         sidebar.address.translateButton.onClick = { [weak self] _ in self?.translatePage() }
         // The site pill above the page (#275) acts as the address: click opens the command bar over it, as in split
         // panes; right-click, middle-click and drop act as on the sidebar address.
@@ -2378,6 +2383,9 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         let address = webView.url, commits = tab.pageCommits, generation = TranslationMemory.shared.generation(for: tab.id)
         Task { @MainActor [weak self] in
             defer { self?.planningTranslation.remove(key) }
+            // An article is read for Reader before its page is translated, so Reader shows it as written.
+            // Asked of the page itself: a translation can start before the tab has heard whether it's an article.
+            if webView === tab.webView, await Reader.isArticle(webView) { await Reader.keep(webView) }
             let target = PageTranslator.readerLanguage
             let text = await PageTranslator.text(in: webView)
             let before = TranslatedPage.Key(address, article: webView !== tab.webView, into: target)

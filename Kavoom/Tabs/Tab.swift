@@ -2655,9 +2655,9 @@ extension Tab: WKNavigationDelegate {
         }
         Task { [weak self] in
             let article = await Reader.isArticle(webView)
-            // Read ahead only for the page you're looking at: ten links opened in the background shouldn't each be
-            // parsed and have their pictures fetched. Reader still opens on any page; it just reads it then.
-            if article, webView.isInSight { Reader.prepare(webView); ReaderView.prewarm(for: webView.configuration.websiteDataStore) }
+            // The reading page's web process is made ready for the page you're looking at (once per profile), so
+            // Reader comes up sooner. The article itself is read only when Reader is about to open (`Reader.prepare`).
+            if article, webView.isInSight { ReaderView.prewarm(for: webView.configuration.websiteDataStore) }
             guard let self, self.webView === webView, article != self.isArticle else { return }
             self.isArticle = article
             self.changed.send(.reader)

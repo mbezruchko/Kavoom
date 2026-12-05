@@ -28,12 +28,19 @@ enum Reader {
         window.__mnReader = {
           // Readability's defaults pass over short articles (three good paragraphs); Safari offers Reader for those too.
           isArticle: () => { try { return isProbablyReaderable(document, { minScore: 10, minContentLength: 100 }); } catch (e) { return false; } },
-          // Done ahead, while the page is idle, so opening Reader is instant. Kept for this address only.
+          // Done ahead, once the page is idle, when Reader is about to open (the pointer on its button), so it opens at
+          // once. Kept for this address only.
           prepare: () => {
             const r = window.__mnReader;
             if (r.cached && r.cached.url === location.href) return;
             const run = () => { try { r.cached = { url: location.href, json: r.parse() }; } catch (e) {} };
             (window.requestIdleCallback || ((f) => setTimeout(f, 300)))(run, { timeout: 3000 });
+          },
+          // Done now: the page is about to change under Reader (a translation), and the article is the page as it was.
+          keep: () => {
+            const r = window.__mnReader;
+            if (r.cached && r.cached.url === location.href) return;
+            try { r.cached = { url: location.href, json: r.parse() }; } catch (e) {}
           },
           take: () => {
             const r = window.__mnReader;
@@ -108,9 +115,17 @@ enum Reader {
         return try? String(contentsOf: url, encoding: .utf8)
     }
 
-    /// Reads the article ahead of time, while the page is idle, so Reader opens at once.
+    /// Reads the article ahead of time, once the page is idle, so Reader opens at once. Only when Reader is about to
+    /// be asked for (the pointer on its button): reading every article as it loaded took the page's own thread for up
+    /// to 0.4 s on long ones (a clone of the whole document and a pass of Readability), mostly for nothing.
     static func prepare(_ webView: WKWebView) {
         webView.runOwnScript("window.__mnReader && window.__mnReader.prepare(); 0")
+    }
+
+    /// Reads the article now and keeps it for this address, done once it's read: for a page about to change, so
+    /// Reader still shows it as it was (a page being translated has its article read first, and translated in Reader).
+    static func keep(_ webView: WKWebView) async {
+        _ = try? await webView.runOwnScript("window.__mnReader && window.__mnReader.keep(); 0")
     }
 
     /// Whether the page in a web view looks like an article.

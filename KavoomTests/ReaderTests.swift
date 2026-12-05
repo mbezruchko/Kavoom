@@ -134,3 +134,57 @@ struct ReaderWaitTests {
         #expect(!BrowserWindowController.readerPressCancelsWait(waitingFor: nil, selected: other))
     }
 }
+
+/// When Reader reads the article from its page: not as every article loads (a clone of the whole document and a pass of
+/// Readability, up to 0.4 s of the page's own time on a long one), but when Reader is about to open; and at once
+/// before a translation changes the page, so Reader shows the article as it was written.
+@MainActor
+struct ReaderReadAheadTests {
+    private final class Loading: NSObject, WKNavigationDelegate {
+        var done: CheckedContinuation<Void, Never>?
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { done?.resume(); done = nil }
+    }
+
+    private func articlePage() async -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        Reader.scripts.forEach(configuration.userContentController.addUserScript)
+        let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 600), configuration: configuration)
+        let paragraph = "<p>Original words of a long article, written to be read from start to end, one sentence after another, with nothing in the way.</p>"
+        let loading = Loading()
+        webView.navigationDelegate = loading
+        await withCheckedContinuation { done in
+            loading.done = done
+            webView.loadHTMLString("<html><head><title>A story</title></head><body><article><h1>A story</h1>"
+                                   + String(repeating: paragraph, count: 12) + "</article></body></html>",
+                                   baseURL: URL(string: "https://reader-\(UUID().uuidString.prefix(8).lowercased()).test/story"))
+        }
+        withExtendedLifetime(loading) {}
+        return webView
+    }
+
+    private func isRead(_ webView: WKWebView) async throws -> Bool {
+        try await webView.callAsyncJavaScript("return !!window.__mnReader.cached", contentWorld: .defaultClient) as? Bool == true
+    }
+
+    @Test func anArticleIsntReadAsItLoads() async throws {
+        let webView = await articlePage()
+        #expect(await Reader.isArticle(webView))
+        try? await Task.sleep(for: .milliseconds(400))
+        #expect(try await isRead(webView) == false)
+        // Reader opening still finds it.
+        #expect(await Reader.article(in: webView)?.content.contains("Original words") == true)
+    }
+
+    @Test func anArticleKeptBeforeItsPageChangesIsReadAsItWas() async throws {
+        let webView = await articlePage()
+        await Reader.keep(webView)
+        #expect(try await isRead(webView))
+        // The page changes, as a translation changes it.
+        _ = try await webView.callAsyncJavaScript("document.querySelectorAll('article p').forEach(p => { p.textContent = 'Translated words.'; })",
+                                                  contentWorld: .page)
+        let article = await Reader.article(in: webView)
+        #expect(article?.content.contains("Original words") == true)
+        #expect(article?.content.contains("Translated words") == false)
+    }
+}
