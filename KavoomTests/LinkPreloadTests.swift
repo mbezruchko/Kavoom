@@ -31,6 +31,16 @@ struct LinkPreloadTests {
         #expect(!LinkPreload.loadsAhead(try #require(URL(string: "https://news.google.com/a")), from: nil))
     }
 
+    /// In Low Power Mode or with the Mac running hot, a page is loaded ahead only once its link is pressed, not as the
+    /// pointer rests on it.
+    @Test func savingPowerWaitsForAPress() {
+        #expect(!LinkPreload.waitsForAPress(lowPower: false, thermal: .nominal))
+        #expect(!LinkPreload.waitsForAPress(lowPower: false, thermal: .fair))
+        #expect(LinkPreload.waitsForAPress(lowPower: true, thermal: .nominal))
+        #expect(LinkPreload.waitsForAPress(lowPower: false, thermal: .serious))
+        #expect(LinkPreload.waitsForAPress(lowPower: false, thermal: .critical))
+    }
+
     @Test func aLinksTargetSaysWhereItOpens() {
         #expect(LinkPreload.opensNewTab("") == false)
         #expect(LinkPreload.opensNewTab("_self") == false)

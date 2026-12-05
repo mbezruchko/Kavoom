@@ -286,7 +286,9 @@ enum PageScripts {
     })();
     """
     /// Coming to rest: on the link this long (ms), nearly still (px/ms), and this long after the page last scrolled.
-    private static let restAfter = 60
+    /// A fifth of a second, as Chrome waits before drawing a hovered link's page ahead: the pointer slowing over links
+    /// as you read had their whole pages loaded and drawn out of sight, one after another.
+    private static let restAfter = 200
     private static let restSpeed = 0.12
     private static let scrollQuiet = 200
 
@@ -315,7 +317,7 @@ final class PageMessages: NSObject, WKScriptMessageHandler {
         let ownLink = message.frameInfo.isMainFrame
         // Come to rest on it, or pressed: you mean to open it.
         if link?["intent"] is String, let url = URL(string: text) {
-            if ownLink { tab.linkIntended(url, target: target, rel: rel) }
+            if ownLink { tab.linkIntended(url, target: target, rel: rel, pressed: link?["intent"] as? String == "press") }
             return
         }
         tab.hoveredLinkChanged(text.isEmpty ? nil : URL(string: text), target: target, rel: rel, loadsAhead: ownLink)

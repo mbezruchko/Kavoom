@@ -47,9 +47,12 @@ enum LinkPreload {
         }
     }
 
-    /// You mean to open the link to `url` in `source`'s page (the pointer came to rest on it, or pressed it): its page
-    /// loads ahead, in place of any other. The link's `target` says where it opens, its `rel` what the page says of it.
-    static func intended(_ url: URL, target: String, rel: String = "", from source: Tab) {
+    /// You mean to open the link to `url` in `source`'s page (the pointer came to rest on it, or `pressed` it): its
+    /// page loads ahead, in place of any other. The link's `target` says where it opens, its `rel` what the page says
+    /// of it. In Low Power Mode, or with the Mac running hot, only a press does (`waitsForAPress`).
+    static func intended(_ url: URL, target: String, rel: String = "", pressed: Bool = false, from source: Tab) {
+        let info = ProcessInfo.processInfo
+        guard pressed || !waitsForAPress(lowPower: info.isLowPowerModeEnabled, thermal: info.thermalState) else { return }
         if let slot, slot.from === source, Tab.sameAddress(slot.requested, url) {
             slot.expiry?.cancel()
             slot.expiry = nil
@@ -111,6 +114,12 @@ enum LinkPreload {
         if let holder = tab.pageHolder { _ = controller.root.card.warm(holder) }
         debugLog("link preload start \(url.absoluteString) ignoresEvents=\((tab.webView?.value(forKey: "_ignoresAllEvents") as? Bool).map(String.init) ?? "?")")
         return tab
+    }
+
+    /// Whether only a press loads a page ahead, not the pointer resting: in Low Power Mode, or with the Mac running hot,
+    /// a page loaded and drawn on a guess costs more than the moment it saves.
+    nonisolated static func waitsForAPress(lowPower: Bool, thermal: ProcessInfo.ThermalState) -> Bool {
+        lowPower || thermal == .serious || thermal == .critical
     }
 
     /// Where a link with this `target` opens: a new tab (true), the page's own tab (false), or a named window or

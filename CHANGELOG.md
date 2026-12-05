@@ -19,6 +19,9 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
   read when the pointer comes to Reader's button, or as Reader opens, and before its page is translated, so Reader
   still shows it as written.
 - With dark pages on, frames too small to see (hidden helper pages, one-pixel trackers) no longer run Dark Reader.
+- A link's page is loaded ahead once the pointer has rested on the link for a fifth of a second, rather than 60 ms,
+  so pages aren't loaded one after another as the pointer slows over links while you read. In Low Power Mode, or with
+  the Mac running hot, only a press on the link does.
 
 ## [0.9.7] - 2026-12-05
 
