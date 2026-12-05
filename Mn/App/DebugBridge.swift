@@ -2959,6 +2959,44 @@ enum DebugBridge {
             sendFlick(toNext: f.first != "prev", seconds: seconds, width: sidebar.bounds.width * (f.contains("short") ? 0.25 : 1), to: window,
                       at: sidebar.convert(NSPoint(x: sidebar.bounds.midX, y: sidebar.bounds.midY), to: nil), inWindow: f.contains("window"),
                       deliver: f.contains("direct") ? { [weak sidebar] in _ = sidebar?.handleSwipe($0) } : nil)
+        case "swipeback":
+            // swipeback prev|next <share> [seconds]: one gesture over the sidebar that goes `share` of the way toward
+            // that neighbor and straight back a little past where it began, the fingers never lifting (0.3 s by
+            // default), then lets go with a little momentum: a look at the next space called off in the same stroke.
+            guard let window = controller.window else { break }
+            let f = arg.split(separator: " ").map(String.init)
+            let sign: Double = f.first == "prev" ? 1 : -1
+            let share = f.count > 1 ? Double(f[1]) ?? 0.8 : 0.8
+            let seconds = f.count > 2 ? Double(f[2]) ?? 0.3 : 0.3
+            let sidebar = controller.sidebar
+            let width = Double(sidebar.bounds.width)
+            let point = sidebar.convert(NSPoint(x: sidebar.bounds.midX, y: sidebar.bounds.midY), to: nil)
+            let n = max(6, Int(seconds * 120))
+            // Out and back along a sine, ending 5% past the start; each step what the fingers moved since the last.
+            let path = (0...n).map { k -> Double in
+                let t = Double(k) / Double(n)
+                return width * (share * sin(t * .pi) - 0.05 * t)
+            }
+            var steps: [(phase: Int64, momentum: Int64, dx: Double)] = [(1, 0, 0)]
+            for k in 1...n { steps.append((2, 0, (path[k] - path[k - 1]) * sign)) }
+            steps.append((4, 0, 0))
+            for k in 1...6 { steps.append((0, k == 1 ? 1 : k == 6 ? 3 : 2, k == 6 ? 0 : -4 * sign / Double(k))) }
+            let start = DispatchTime.now()
+            var carried = 0.0
+            for (index, step) in steps.enumerated() {
+                let dx = (step.dx + carried).rounded()
+                carried += step.dx - dx
+                DispatchQueue.main.asyncAfter(deadline: start + Double(index) / 120) {
+                    guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: Int32(dx), wheel3: 0) else { return }
+                    cg.location = CGPoint(x: point.x, y: (NSScreen.screens.first?.frame.height ?? 0) - point.y)
+                    cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: step.phase)
+                    cg.setIntegerValueField(.scrollWheelEventMomentumPhase, value: step.momentum)
+                    cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+                    cg.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: dx)
+                    cg.timestamp = CGEventTimestamp(DispatchTime.now().uptimeNanoseconds)
+                    if let event = NSEvent(cgEvent: cg) { window.sendEvent(event) }
+                }
+            }
         case "gonedownload":
             // gonedownload <name>: a finished download whose file is gone, at the top of the list.
             let name = arg.isEmpty ? "photo.jpg" : arg
