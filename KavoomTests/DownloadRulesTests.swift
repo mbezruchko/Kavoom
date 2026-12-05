@@ -826,7 +826,7 @@ struct DownloadRuleTests {
     // MARK: The handoff question
 
     @Test func downloadServicesTakeDownloadsOnly() {
-        for preset in [DownloadPreset.aria2, .motrix, .rTorrent, .ytdlp] {
+        for preset in [DownloadPreset.rTorrent, .ytdlp] {
             #expect(preset.rule.applies == .downloads)
         }
         // Players handle clicked links and media files.

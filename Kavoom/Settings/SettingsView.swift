@@ -3876,7 +3876,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
             : detail
     }
 
-    /// Add Rule: presets first (most want aria2 or Motrix), then Custom… for the four manual actions.
+    /// Add Rule: presets first, then Custom… for the four manual actions.
     private func showDownloadRuleMenu() {
         let entries: [MenuPanel.Entry] = DownloadPreset.allCases.map { preset in
             .item(MenuPanel.Item(title: preset.title, symbol: preset.rule.action.kind.symbol) { [weak self] in

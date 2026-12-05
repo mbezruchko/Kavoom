@@ -12,6 +12,11 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
   that says it's had enough gets fewer. A download under way when Kavoom quits unexpectedly is listed again, to go
   on from where it was. Settings › Downloads can turn it off.
 
+### Fixed
+
+- Add Rule no longer offers ready-made rules for aria2 and Motrix. aria2 has known flaws, one of them unfixed
+  (CVE-2026-8367), and these rules handed it your sign-in cookies. Rules made from them before stay as they are.
+
 ## [0.9.6] - 2026-12-05
 
 Pins keep the names you give them, a crash in the sidebar is gone, and updates show within the hour.

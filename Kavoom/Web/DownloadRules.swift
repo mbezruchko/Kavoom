@@ -486,14 +486,14 @@ nonisolated struct DownloadRuleAction: Codable, Equatable, Sendable {
 
 // MARK: - Presets
 
-/// Common setups, so an aria2 or mpv rule is a menu choice instead of hand-written JSON.
+/// Common setups, so an rTorrent or mpv rule is a menu choice instead of hand-written JSON. None for aria2 or Motrix
+/// (aria2 inside): aria2 has known flaws, one unfixed (CVE-2026-8367, server certificates not checked for their
+/// purpose), and a ready-made rule would hand it your sign-ins.
 nonisolated enum DownloadPreset: String, CaseIterable, Sendable {
-    case aria2, motrix, rTorrent, ytdlp, mpv, iina
+    case rTorrent, ytdlp, mpv, iina
 
     var title: String {
         switch self {
-        case .aria2: String(localized: "Send to aria2", comment: "A preset rule in Settings › Downloads, for the aria2 download manager.")
-        case .motrix: String(localized: "Send to Motrix", comment: "A preset rule in Settings › Downloads, for the Motrix download manager.")
         case .rTorrent: String(localized: "Send to rTorrent", comment: "A preset rule in Settings › Downloads, for rTorrent.")
         case .ytdlp: String(localized: "Send to yt-dlp", comment: "A preset rule in Settings › Downloads, for the yt-dlp downloader.")
         case .mpv: String(localized: "Play in mpv", comment: "A preset rule in Settings › Downloads, for the mpv video player.")
@@ -505,8 +505,6 @@ nonisolated enum DownloadPreset: String, CaseIterable, Sendable {
     /// to rTorrent".
     var ruleName: String {
         switch self {
-        case .aria2: "aria2"
-        case .motrix: "Motrix"
         case .rTorrent: "rTorrent"
         case .ytdlp: "yt-dlp"
         case .mpv: "mpv"
@@ -517,14 +515,6 @@ nonisolated enum DownloadPreset: String, CaseIterable, Sendable {
     /// Media sites for players, magnets or links for downloaders.
     var rule: DownloadRule {
         switch self {
-        case .aria2, .motrix:
-            var action = DownloadRuleAction(kind: .jsonRPC)
-            action.rpcEndpoint = self == .aria2 ? "http://127.0.0.1:6800/jsonrpc" : "http://127.0.0.1:16800/jsonrpc"
-            action.rpcMethod = "aria2.addUri"
-            action.rpcParameters = """
-            [["{link}"], {"header": ["Cookie: {cookie_header}", "Referer: {referrer}"], "out": "{filename}"}]
-            """
-            return DownloadRule(name: ruleName, applies: .downloads, match: .any, action: action)
         case .rTorrent:
             var action = DownloadRuleAction(kind: .jsonRPC)
             action.rpcEndpoint = "http://127.0.0.1:8080/RPC2"

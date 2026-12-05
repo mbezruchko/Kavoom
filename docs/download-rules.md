@@ -48,7 +48,7 @@ A rule applies to downloads only, or to links and downloads. It matches the addr
 
 With several rules, the first match wins. Whatever no rule matches is saved by Kavoom exactly as before.
 
-The ready-made rules for aria2, Motrix, rTorrent and yt-dlp catch **downloads only**: a file a page sends, or one you
+The ready-made rules for rTorrent and yt-dlp catch **downloads only**: a file a page sends, or one you
 download, is handed to the service. A link you merely click is not, even if it is a magnet or a video page. Make a
 rule that applies to links and downloads if you want that, and choose what it sends to. The ready-made rules for mpv
 and IINA are the exception: they catch links and downloads whose address contains `youtube.com/watch`, so a
@@ -67,8 +67,12 @@ Add Rule lists the ready-made rules first. **Custom…** holds the four actions 
   URL arrive as part of one argument, not as commands. Scripts can live in Kavoom's Scripts folder, which **Choose… ›
   Show Scripts Folder** opens: a script there is named in the rule by its file name, like `yt-dlp.sh`, and any other
   script by its full path.
-- **JSON-RPC** or **XML-RPC** sends the link to a service such as aria2, Motrix or rTorrent. The endpoint and method
-  are literal, as an app's or script's path is. An optional token is kept in the Keychain, never in the rules file.
+- **JSON-RPC** or **XML-RPC** sends the link to a service such as rTorrent. The endpoint and method are literal, as
+  an app's or script's path is. An optional token is kept in the Keychain, never in the rules file.
+
+There is no ready-made rule for aria2 or Motrix, which runs aria2 inside: aria2 has known flaws, one of them unfixed
+(CVE-2026-8367: it doesn't check that a server's certificate was issued for a server), and such a rule would hand it
+your sign-in cookies. A JSON-RPC rule of your own can still reach it.
 
 The executable path, the script path, the endpoint and the method are **literal**. A page can fill the values a rule
 passes along, but it cannot choose what runs or where the values are sent.
