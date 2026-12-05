@@ -164,4 +164,32 @@ struct SidebarMenuTests {
         #expect(items.allSatisfy { $0.accessibilityRole() == .menuItem })
         #expect(items.first?.accessibilityLabel() == "New Tab")
     }
+
+    /// The history a held swipe opens may come up under the pointer: the rest of the swipe, its end too, still goes to
+    /// the page under it, which follows it, and the pointer resting on a row doesn't take the fingers' pick away.
+    @Test func aMenuWorkedByAGestureLeavesItsScrollsToThePageUnderIt() throws {
+        let (window, anchor) = host()
+        let page = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        window.contentView?.addSubview(page, positioned: .below, relativeTo: anchor)
+        let menu = try #require(MenuPanel.show(entries { _ in }, from: anchor, placement: .over(2, textInset: 0), workedByGesture: true))
+        defer { menu.close(animated: false) }
+        #expect(menu.highlightedIndex == 2)
+        let middle = menu.convert(NSPoint(x: menu.bounds.midX, y: menu.bounds.midY), to: nil)
+        // Clicks still reach its rows; only what's under it is the page.
+        let content = try #require(window.contentView)
+        let hit = content.hitTest(content.superview?.convert(middle, from: nil) ?? middle)
+        #expect(hit?.isDescendant(of: menu) == true)
+        #expect(menu.view(under: middle) === page)
+        // The pointer at rest over a row picks nothing.
+        let rows = (menu.accessibilityChildren() ?? []).compactMap { $0 as? InteractiveView }
+        rows.first?.isHovered = true
+        #expect(menu.highlightedIndex == 2)
+
+        // A menu opened by a click follows the pointer as always.
+        let clicked = try #require(MenuPanel.show(entries { _ in }, from: anchor, placement: .over(2, textInset: 0)))
+        defer { clicked.close(animated: false) }
+        let clickedRows = (clicked.accessibilityChildren() ?? []).compactMap { $0 as? InteractiveView }
+        clickedRows.first?.isHovered = true
+        #expect(clicked.highlightedIndex == 0)
+    }
 }

@@ -375,13 +375,12 @@ final class SwipeNavigator {
             })
         }
         let inset = (SwipeArrowView.size - Tokens.Metric.favicon) / 2
-        guard let menu = MenuPanel.show(entries, from: arrow, placement: .over(nearest, textInset: inset), closed: { [weak self] in
+        guard let menu = MenuPanel.show(entries, from: arrow, placement: .over(nearest, textInset: inset), workedByGesture: true, closed: { [weak self] in
             // Closed from outside (the window went to the back): the arrow is back for the rest of the swipe.
             guard let self, self.history != nil else { return }
             self.history = nil
             self.arrow?.isHidden = false
         }) else { return }
-        menu.staysOpenWhileScrolling = true
         history = menu
         historyItems = items
         historyStart = nearest

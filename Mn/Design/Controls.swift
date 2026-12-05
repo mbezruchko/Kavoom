@@ -1716,9 +1716,15 @@ final class MenuPanel: FloatingPanelView {
 
     /// The menu that's open, if any. Panels that close on Esc or a click elsewhere leave those to it while it's open.
     static weak var current: MenuPanel?
-    /// Opened by a gesture still under way (a swipe held on the page's history): its scrolls are how it's worked, not
-    /// a reason to close.
-    var staysOpenWhileScrolling = false
+    /// Opened by a gesture still under way (a swipe held on the page's history, `show(workedByGesture:)`): its scrolls
+    /// are how it's worked, not a reason to close, and those over it go on to what's under it, which follows the
+    /// gesture: opened under the pointer, it would take the rest of the gesture, its end too, and letting go would do
+    /// nothing. Nor does the pointer at rest there pick an item; it does once it moves.
+    private(set) var isWorkedByGesture = false
+    /// Where the pointer was as it opened, on the screen.
+    private var pointerAtOpen = NSPoint.zero
+    /// Out of the way of hits for a moment, to find what's under it (`view(under:)`).
+    private var passesHits = false
     private(set) weak var anchor: NSView?
 
     private let entries: [Entry]
@@ -1788,6 +1794,8 @@ final class MenuPanel: FloatingPanelView {
                 row.onClick = { [weak self] _ in self?.choose(index) }
                 row.hoverChanged = { [weak self] hovered in
                     guard let self else { return }
+                    // Opened by a gesture under the pointer at rest: the fingers pick, not where the pointer happens to be.
+                    if hovered, self.isWorkedByGesture, NSEvent.mouseLocation == self.pointerAtOpen { return }
                     if hovered { self.highlighted = self.rows[index].item.isEnabled ? index : nil } else if self.highlighted == index { self.highlighted = nil }
                 }
                 rows.append(row)
@@ -1844,15 +1852,18 @@ final class MenuPanel: FloatingPanelView {
 
     /// Opens a menu from `anchor`. `closed` runs once it's gone, chosen or not.
     @discardableResult
-    /// `appearance`: the menu's light or dark, when it differs from the window's.
+    /// `appearance`: the menu's light or dark, when it differs from the window's. `workedByGesture`: opened by a
+    /// gesture still under way, which works it (`isWorkedByGesture`).
     static func show(_ entries: [Entry], from anchor: NSView, placement: Placement = .below, minWidth: CGFloat = 0,
-                     appearance: NSAppearance? = nil, closed: (() -> Void)? = nil) -> MenuPanel? {
+                     appearance: NSAppearance? = nil, workedByGesture: Bool = false, closed: (() -> Void)? = nil) -> MenuPanel? {
         current?.close(animated: false)
         guard let window = anchor.window, let host = window.contentView else { closed?(); return nil }
         let menu = MenuPanel(entries: entries)
         menu.appearance = appearance
         menu.anchor = anchor
         menu.onClose = closed
+        menu.isWorkedByGesture = workedByGesture
+        menu.pointerAtOpen = NSEvent.mouseLocation
 
         let width = ceil(max(menu.fittingWidth, minWidth + Self.pad * 2))
         // Placed in the window's terms (y up), in the menu's own points: the interface size (`InterfaceScale`) makes
@@ -2051,7 +2062,12 @@ final class MenuPanel: FloatingPanelView {
         case .keyDown:
             return handleKey(event) ? nil : event
         case .scrollWheel:
-            if inside || staysOpenWhileScrolling { return event }
+            if isWorkedByGesture {
+                guard inside, let under = view(under: event.locationInWindow) else { return event }
+                under.scrollWheel(with: event)
+                return nil
+            }
+            if inside { return event }
             close(animated: false)
             return event
         default:
@@ -2061,6 +2077,16 @@ final class MenuPanel: FloatingPanelView {
             return inSameWindow ? nil : event
         }
     }
+
+    /// What a click or scroll at `windowPoint` (in the window's terms) would reach if this menu weren't there.
+    func view(under windowPoint: NSPoint) -> NSView? {
+        guard let content = window?.contentView else { return nil }
+        passesHits = true
+        defer { passesHits = false }
+        return content.hitTest(content.superview?.convert(windowPoint, from: nil) ?? windowPoint)
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { passesHits ? nil : super.hitTest(point) }
 
     /// The item the pointer or the keys are on.
     var highlightedIndex: Int? { highlighted }
