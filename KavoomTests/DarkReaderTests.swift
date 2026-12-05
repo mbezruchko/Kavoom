@@ -526,6 +526,24 @@ struct DarkReaderTests {
         }
     }
 
+    /// A frame too small to see (a helper page, a one-pixel tracker) runs no Dark Reader; grown to be seen, it does.
+    @Test func aFrameTooSmallToSeeIsNotDarkenedUntilItGrows() async throws {
+        try await withDefaults { () async throws in
+            DarkPages.mode = .always
+            let html = """
+            <html><head><meta name="color-scheme" content="dark"><style>body { background: #111; color: #eee }</style></head>
+            <body><iframe id="f" style="width:1px;height:1px;border:0" srcdoc="<html><body style='background:#fff;color:#111;min-height:280px'><p>Light widget</p></body></html>"></iframe></body></html>
+            """
+            let webView = await page(html)
+            let mode = "const d = document.getElementById('f').contentDocument; return d && d.readyState === 'complete' ? (d.documentElement.getAttribute('data-darkreader-mode') || 'none') : null"
+            #expect(await until(3) { (try? await js(webView, mode)) as? String == "none" })
+            try? await Task.sleep(for: .milliseconds(800))
+            #expect(try await js(webView, mode) as? String == "none")
+            _ = try await js(webView, "const f = document.getElementById('f'); f.style.width = '600px'; f.style.height = '300px';")
+            #expect(await until(3) { (try? await js(webView, mode)) as? String == "dynamic" })
+        }
+    }
+
     /// A look turns Dark Reader's style off and on again, a fifth of a second frozen on a big page. One only in case
     /// (Kavoom asking again, a moment after loading, back in sight, the head changing as ads load) is skipped while
     /// nothing that makes the page's look has changed; once the site's own style has, it's looked at again.

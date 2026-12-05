@@ -15,6 +15,7 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
   name its site; Kavoom now puts on each site's pages only the hiding for that site. Links are no longer hidden
   everywhere by their address alone, which kept a page with as many links as a long Wikipedia article busy for three
   quarters of a second.
+- With dark pages on, frames too small to see (hidden helper pages, one-pixel trackers) no longer run Dark Reader.
 
 ## [0.9.7] - 2026-12-05
 

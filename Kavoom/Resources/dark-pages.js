@@ -39,6 +39,8 @@
       : matches(site, config.sitesOn) || matches(site, config.sitesForced || []) ? true : config.on);
   // Force dark (the site panel, #134): darkened even when it looks dark on its own.
   const forced = () => (isTop ? matches(site, config.sitesForced || []) : config.topForced === true);
+  // A frame of a size nobody sees (`look`).
+  const tooSmall = () => !isTop && (innerWidth < 40 || innerHeight < 40);
   let wanted = choice();
   // null until the page has been looked at; a site last seen dark starts as dark.
   // Not where dark pages aren't wanted: there the site's own look follows the Mac's, which may be light now.
@@ -531,6 +533,9 @@
   };
   const look = (settled) => {
     wanted = choice();
+    // A frame too small to see (a hidden helper page, a one-pixel tracker, a payment script's frame) gets no Dark
+    // Reader: there's nothing of it to darken, and each ran all of it. Looked at again if it grows (`resize`).
+    if (wanted && tooSmall()) { apply(false); return; }
     // Not wanted, it's still looked at, for the bar above it: a page dark on its own gives it its dark (#134).
     // A dark app over an unpainted root and body is dark at both the top and middle; a light page with a dark top bar
     // (star-history.com) is light.
@@ -681,6 +686,8 @@
     if ((e.target === document.documentElement || e.target === document.body) && /^(background|color|all)/.test(e.propertyName)) checkSoon(30, false, 'transition');
   }, true);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkSoon(100, false, 'visible'); });
+  // A frame that was too small to darken may have grown to be seen.
+  if (!isTop) addEventListener('resize', () => { if (!darkened && !tooSmall()) checkSoon(200, false, 'resize'); });
   // While the page comes in it's looked at just before each frame is drawn (`requestAnimationFrame` runs then), until
   // it has its style: the first look decides it in the frame its own colors would first show in.
   let decided = false;
@@ -695,7 +702,7 @@
 
   // No white page first: a page starts on a dark ground until it's looked at, its site's own dark if it was last
   // seen dark (with its own dark mark), else the dark Dark Reader draws white as. A forced one is darkened at once.
-  if (wanted && forced()) apply(true);
+  if (wanted && forced() && !tooSmall()) apply(true);
   else { if (wanted) { putPrepaint(); if (native === true) putMark(); } send(); }
   requestAnimationFrame(beforeFrame);
   if (document.documentElement) themes.observe(document.documentElement, themeOptions);
