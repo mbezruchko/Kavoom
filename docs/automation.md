@@ -171,8 +171,10 @@ field.
 
 - See or use **private windows**. They aren't listed, and nothing reaches them.
 - Read or type **passwords**. `read_page` never gives a password field's value, and `type` and `press_key` refuse
-  password fields, so the app has to ask you to type one. Hidden fields, card numbers and codes, and one-time codes
-  are left out of `read_page` too.
+  password fields, so the app has to ask you to type one. A password field the page shows as text ("show password")
+  is still one: `screenshot` is refused while it shows, and no selector may look at a field's value. Keys an app
+  presses never open, move in or pick from Kavoom's password menu, so an app can't get a saved login filled.
+  Hidden fields, card numbers and codes, and one-time codes are left out of `read_page` too.
 - Use **Kavoom's own pages** (Settings, History) or **extension pages**. They're listed, so the app knows they're
   there, but every tool on them is refused.
 - Use Kavoom's **error or certificate warning page**. Only you can choose Visit anyway; the app has to go back or

@@ -67,6 +67,12 @@ final class Autofill: NSObject, WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.name == Self.messageName, let webView = message.webView as? BrowserWebView,
               let body = message.body as? [String: Any], let kind = body["kind"] as? String else { return }
+        // Keys an AI app pressed (MCP press_key) reach the page as trusted ones: they never open the menu, move in it or
+        // pick from it, so an app can't get a saved login filled.
+        if kind == "focus" || kind == "key", MCPKeyDelivery.pressedRecently(in: webView) {
+            if kind == "focus" { generation += 1; hide() }
+            return
+        }
         switch kind {
         case "focus":
             generation += 1

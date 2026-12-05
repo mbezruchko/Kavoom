@@ -20,11 +20,16 @@ final class DownloadPolicy {
     private var mainFrameClicked = false
     /// For a response that turns out to be a file.
     var mainFrameWasClicked: Bool { mainFrameClicked }
+    /// The site that started the pending main-frame navigation (the page whose link or script it was), for a response
+    /// that turns out to be a file. While that navigation is on its way, the web view's address is already the file's,
+    /// so it can't say which page asked.
+    private(set) var mainFrameAsker: String?
 
     /// Records a navigation and decides `download`-attribute links: `.download`, or `.cancel` for an unclicked one
-    /// too soon after another. Nil for normal navigations. `clicked`: user-started, or Kavoom's own load.
-    func decide(shouldDownload: Bool, clicked: Bool, isMainFrame: Bool, now: Date = Date()) -> WKNavigationActionPolicy? {
-        if isMainFrame { mainFrameClicked = clicked } else if clicked { frameClickedAt = now }
+    /// too soon after another. Nil for normal navigations. `clicked`: user-started, or Kavoom's own load. `asker`:
+    /// the site that started it.
+    func decide(shouldDownload: Bool, clicked: Bool, isMainFrame: Bool, asker: String? = nil, now: Date = Date()) -> WKNavigationActionPolicy? {
+        if isMainFrame { mainFrameClicked = clicked; mainFrameAsker = asker } else if clicked { frameClickedAt = now }
         if clicked { actedSinceScriptDownload = true }
         guard shouldDownload else { return nil }
         return clicked || mayDownloadUnasked(now: now) ? .download : .cancel

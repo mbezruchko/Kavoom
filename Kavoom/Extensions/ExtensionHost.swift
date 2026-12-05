@@ -1343,9 +1343,19 @@ extension ExtensionHost: WKWebExtensionControllerDelegate {
 
     /// What an extension hears when it asks for a tab or window and its profile has no space to open it in.
     private static let noSpace = NSError(domain: "app.mn.extensions", code: 1, userInfo: [NSLocalizedDescriptionKey: "This profile has no space to open a page in"])
+    static let noLocalFiles = NSError(domain: "app.mn.extensions", code: 2, userInfo: [NSLocalizedDescriptionKey: "Extensions can't open local files or javascript: addresses"])
+
+    /// Whether an extension may open `url` in a tab or window. Never a local file: Chrome lets an extension at file://
+    /// only once you turn on its file access, which Kavoom has no switch for, and a file page opened this way runs the
+    /// extension's scripts that match it. Nor a javascript: address, which would run in whatever page the tab holds.
+    nonisolated static func mayOpen(_ url: URL?) -> Bool {
+        guard let scheme = url?.scheme?.lowercased() else { return true }
+        return scheme != "file" && scheme != "javascript"
+    }
 
     func webExtensionController(_ controller: WKWebExtensionController, openNewTabUsing configuration: WKWebExtension.TabConfiguration,
                                 for extensionContext: WKWebExtensionContext, completionHandler: @escaping ((any WKWebExtensionTab)?, (any Error)?) -> Void) {
+        guard Self.mayOpen(configuration.url) else { completionHandler(nil, Self.noLocalFiles); return }
         // Never into a private window: what an extension opens belongs to everyday browsing.
         let key = WindowManager.shared.keyController.flatMap { $0.tabManager.isPrivate ? nil : $0 }
         let window = (configuration.window as? BrowserWindowController) ?? key ?? openWindows.last
@@ -1359,6 +1369,7 @@ extension ExtensionHost: WKWebExtensionControllerDelegate {
 
     func webExtensionController(_ controller: WKWebExtensionController, openNewWindowUsing configuration: WKWebExtension.WindowConfiguration,
                                 for extensionContext: WKWebExtensionContext, completionHandler: @escaping ((any WKWebExtensionWindow)?, (any Error)?) -> Void) {
+        guard configuration.tabURLs.allSatisfy(Self.mayOpen) else { completionHandler(nil, Self.noLocalFiles); return }
         // A small window of the extension's own page (a volume control), as Chrome opens it, not a whole browser window.
         if configuration.windowType == .popup, configuration.tabURLs.count <= 1, !configuration.shouldBePrivate {
             let url = configuration.tabURLs.first ?? extensionContext.baseURL
@@ -1697,6 +1708,7 @@ extension Tab: WKWebExtensionTab {
     }
 
     func loadURL(_ url: URL, for context: WKWebExtensionContext, completionHandler: @escaping ((any Error)?) -> Void) {
+        guard ExtensionHost.mayOpen(url) else { completionHandler(ExtensionHost.noLocalFiles); return }
         // Answered as done, not refused: Violentmonkey opens its page in a new tab when this one won't take it.
         let tampermonkeyOn = ExtensionShims.tampermonkeyIDs.contains { profile.extensions.context(for: $0) != nil }
         if ExtensionShims.leavesInstallToTampermonkey(context.uniqueIdentifier, loading: url, tabURL: webView?.url ?? self.url,

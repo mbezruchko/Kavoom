@@ -39,10 +39,36 @@ enum MCPPageScript {
 
     /// The function's body; `op` and `args` are its arguments.
     static let body = #"""
+    // Every field that has been a password field while an app was on the page stays one: a page's "show password"
+    // makes it a text field, and nothing an app reads or sees may give away what's in it. Kept under a symbol, which
+    // nothing on the page can name.
+    const secrets = (() => {
+      const key = Symbol.for('kavoom.mcp.secrets');
+      let fields = globalThis[key];
+      if (!fields) {
+        fields = globalThis[key] = new Set();
+        new MutationObserver((records) => {
+          for (const r of records) if (r.target.tagName === 'INPUT' && (r.oldValue || '').toLowerCase() === 'password') fields.add(r.target);
+        }).observe(document, { subtree: true, attributes: true, attributeFilter: ['type'], attributeOldValue: true });
+      }
+      for (const el of document.querySelectorAll('input')) if ((el.type || '').toLowerCase() === 'password') fields.add(el);
+      return fields;
+    })();
     const isSecret = (el) => {
+      if (secrets.has(el)) return true;
       const type = (el.getAttribute && el.getAttribute('type') || '').toLowerCase();
       const ac = (el.getAttribute && el.getAttribute('autocomplete') || '').toLowerCase();
       return type === 'password' || (el.type || '').toLowerCase() === 'password' || ac.includes('password');
+    };
+    // A selector that tests a field's value attribute would tell, match by match, what's in it (many pages copy what
+    // you type there): refused however it's written, escapes and comments taken out first.
+    const checkSelector = (selector) => {
+      const plain = String(selector).replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/\\([0-9a-fA-F]{1,6})\s?/g, (_, hex) => { const n = parseInt(hex, 16); return n > 0 && n <= 0x10FFFF ? String.fromCodePoint(n) : '\uFFFD'; })
+        .replace(/\\([^0-9a-fA-F\n])/g, '$1').toLowerCase();
+      if (/\[\s*(?:[a-z0-9_*-]*\|)?\s*value(?![a-z0-9_-])/.test(plain)) {
+        throw new Error('Kavoom doesn’t take selectors that look at a field’s value. Use its name, id, label or place instead.');
+      }
     };
     const hidesValue = (el) => {
       const ac = (el.getAttribute('autocomplete') || '').toLowerCase();
@@ -107,6 +133,7 @@ enum MCPPageScript {
       return active;
     };
     const find = (selector) => {
+      checkSelector(selector);
       try { return document.querySelector(selector); } catch (e) { throw new Error('Invalid CSS selector: ' + selector); }
     };
 
@@ -186,7 +213,8 @@ enum MCPPageScript {
         const options = [...el.options];
         const option = options.find((o) => o.text.trim().toLowerCase() === want || o.value.toLowerCase() === want)
           || options.find((o) => o.text.toLowerCase().includes(want));
-        if (!option) return { error: 'The list has no option “' + args.text + '”. It has: ' + options.slice(0, 30).map((o) => o.text.trim()).join(', ') };
+        // The options' words are the page's: they come with read_page, marked as the page's, never in Kavoom's own error.
+        if (!option) return { error: 'The list has no option “' + args.text + '”. read_page lists the options it has.' };
         el.value = option.value;
         el.dispatchEvent(new Event('input', { bubbles: true }));
         el.dispatchEvent(new Event('change', { bubbles: true }));
@@ -238,6 +266,7 @@ enum MCPPageScript {
       const norm = (s) => (s || '').replace(/\s+/g, ' ').trim().toLowerCase();
       const want = norm(args.value);
       const visible = () => {
+        checkSelector(args.value);
         try { return [...document.querySelectorAll(args.value)].find(shown) || null; } catch (e) { throw new Error('Invalid CSS selector: ' + args.value); }
       };
       const pageText = () => norm((document.body || document.documentElement || {}).innerText);
@@ -330,6 +359,9 @@ enum MCPPageScript {
         timer = setTimeout(finish, 1000);
       });
     }
+    case 'secretShown':
+      // A password field shown as text with something in it: no picture of the page while it is.
+      return { shown: [...secrets].some((el) => el.isConnected && (el.type || '').toLowerCase() !== 'password' && el.value !== '' && shown(el)) };
     case 'state':
       return { title: document.title, url: location.href, readyState: document.readyState };
     default:

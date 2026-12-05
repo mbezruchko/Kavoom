@@ -396,6 +396,7 @@ final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
         let ready = AIChat.isReady
         let entries = ready ? conversation?.entries ?? [] : []
         let accent = Brand.Theme.for(self).accent
+        let given = conversation?.givenPictures ?? []
         var kept: [ChatRow] = []
         for entry in entries {
             let row = rows[entry.id] ?? {
@@ -405,7 +406,7 @@ final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
                 rows[entry.id] = row
                 return row
             }()
-            row.update(entry, accent: accent)
+            row.update(entry, accent: accent, given: given)
             kept.append(row)
         }
         let ids = Set(entries.map(\.id))
@@ -467,7 +468,7 @@ final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
     private func renderStreamTick() {
         guard let entry = conversation?.entries.last, let row = rows[entry.id] else { return }
         let following = isAtEnd
-        row.update(entry, accent: Brand.Theme.for(self).accent)
+        row.update(entry, accent: Brand.Theme.for(self).accent, given: conversation?.givenPictures ?? [])
         layoutTranscript()
         if following { scrollToEnd() }
     }
@@ -750,6 +751,8 @@ private final class ChatRow: NSView {
     /// A reply's start as drawn (`AIReplyText.split`): its Markdown, and how much of the text it takes. A reply coming
     /// has only what follows it drawn again, and only that part of the text laid out again.
     private var drawnStart: (source: String, length: Int)?
+    /// The picture addresses the model was given, the only ones a reply shows as pictures.
+    private var given: Set<String> = []
 
     static func question(delegate: NSTextViewDelegate) -> ChatRow { ChatRow(.question, delegate: delegate) }
     static func reply(delegate: NSTextViewDelegate) -> ChatRow { ChatRow(.reply, delegate: delegate) }
@@ -778,14 +781,17 @@ private final class ChatRow: NSView {
     required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }
 
-    func update(_ entry: AIConversation.Entry, accent: NSColor, force: Bool = false) {
-        guard force || entry != shown else { return }
-        let textChanged = force || entry.text != shown?.text
+    func update(_ entry: AIConversation.Entry, accent: NSColor, given: Set<String>? = nil, force: Bool = false) {
+        // A picture the model found since is drawn as one: the reply is drawn again.
+        let givenChanged = given.map { $0 != self.given } ?? false
+        if let given { self.given = given }
+        guard force || givenChanged || entry != shown else { return }
+        let textChanged = force || givenChanged || entry.text != shown?.text
         shown = entry
         measured = nil
         if textChanged, let storage = text.textStorage {
             if kind == .reply {
-                draw(entry.text, accent: accent, in: storage, again: force)
+                draw(entry.text, accent: accent, in: storage, again: force || givenChanged)
             } else {
                 storage.setAttributedString(NSAttributedString(string: entry.text, attributes: [.font: Tokens.Font.body(), .foregroundColor: Tokens.Color.textPrimary]))
             }
@@ -867,7 +873,7 @@ private final class ChatRow: NSView {
     /// A reply's Markdown into the text: what follows its settled start only, when that start is drawn already.
     private func draw(_ markdown: String, accent: NSColor, in storage: NSTextStorage, again: Bool) {
         let (start, rest) = AIReplyText.split(markdown)
-        let restDrawn = AIReplyText.attributed(rest, accent: accent)
+        let restDrawn = AIReplyText.attributed(rest, accent: accent, given: given)
         let piece = NSMutableAttributedString()
         if !start.isEmpty, restDrawn.length > 0 { piece.append(NSAttributedString(string: "\n", attributes: [.font: Tokens.Font.body()])) }
         piece.append(restDrawn)
@@ -875,7 +881,7 @@ private final class ChatRow: NSView {
             storage.replaceCharacters(in: NSRange(location: drawn.length, length: storage.length - drawn.length), with: piece)
             return
         }
-        let whole = NSMutableAttributedString(attributedString: AIReplyText.attributed(start, accent: accent))
+        let whole = NSMutableAttributedString(attributedString: AIReplyText.attributed(start, accent: accent, given: given))
         let startLength = whole.length
         whole.append(piece)
         storage.setAttributedString(whole)

@@ -4,7 +4,10 @@ import AppKit
 /// Kavoom's type, words in bold, italics, code and links inline. Only web links are links. Read again from the start as a
 /// reply grows, so a fence or a list still open mid-stream reads as it will once it's closed.
 enum AIReplyText {
-    static func attributed(_ markdown: String, accent: NSColor, font: NSFont = Tokens.Font.body()) -> NSAttributedString {
+    /// `given`: the picture addresses the model was given (the pages' pictures, what `find_pictures` found). Only those
+    /// show as pictures; any other address it writes as one reads as a link and is never fetched, since a page it read
+    /// could have it write one carrying what it read (`?q=…`), and showing it would send that off with no click.
+    static func attributed(_ markdown: String, accent: NSColor, font: NSFont = Tokens.Font.body(), given: Set<String> = []) -> NSAttributedString {
         let out = NSMutableAttributedString()
         let lines = markdown.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
         var paragraph: [String] = []
@@ -33,7 +36,7 @@ enum AIReplyText {
 
         var next = 0
         while next < lines.count {
-            let line = lines[next]
+            var line = lines[next]
             next += 1
             if let open = code {
                 if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") {
@@ -44,6 +47,7 @@ enum AIReplyText {
                 }
                 continue
             }
+            if line.contains("![") { line = Self.ungivenPicturesAsLinks(line, given: given) }
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("```") {
                 flushParagraph()
@@ -56,7 +60,7 @@ enum AIReplyText {
                 continue
             }
             // Pictures (`![what it shows](address)`): a gallery of tiles, the words beside them a paragraph of their own.
-            if trimmed.contains("!["), case let found = Self.pictures(in: trimmed), !found.refs.isEmpty {
+            if trimmed.contains("!["), case let found = Self.pictures(in: trimmed, given: given), !found.refs.isEmpty {
                 flushParagraph()
                 if !found.rest.isEmpty {
                     flushPictures()
@@ -166,19 +170,34 @@ enum AIReplyText {
 
     private static let picturePattern = try! NSRegularExpression(pattern: #"!\[([^\]]*)\]\((\S+?)(?:\s+"[^"]*")?\)"#)
 
-    /// The pictures in a line, web addresses only, and its words without them.
-    static func pictures(in line: String) -> (refs: [AIImageRef], rest: String) {
+    /// The pictures in a line, web addresses the model was given only, and its words without them.
+    static func pictures(in line: String, given: Set<String>) -> (refs: [AIImageRef], rest: String) {
         let range = NSRange(line.startIndex..., in: line)
         var refs: [AIImageRef] = []
         for match in picturePattern.matches(in: line, range: range) {
             guard let alt = Range(match.range(at: 1), in: line), let address = Range(match.range(at: 2), in: line),
-                  let url = URL(string: String(line[address])), AIImages.isWeb(url) else { continue }
+                  let url = URL(string: String(line[address])), AIImages.isWeb(url), given.contains(url.absoluteString) else { continue }
             let title = String(line[alt]).trimmingCharacters(in: .whitespaces)
             refs.append(AIImageRef(url: url, link: url, title: title.isEmpty ? nil : title))
         }
         guard !refs.isEmpty else { return ([], line) }
         let rest = picturePattern.stringByReplacingMatches(in: line, range: range, withTemplate: "").trimmingCharacters(in: .whitespaces)
         return (refs, rest)
+    }
+
+    /// The line with each picture whose address the model wasn't given written as a link to it (the words only, for
+    /// an address that isn't a web one): shown as a link, never fetched.
+    static func ungivenPicturesAsLinks(_ line: String, given: Set<String>) -> String {
+        let out = NSMutableString(string: line)
+        for match in picturePattern.matches(in: line, range: NSRange(line.startIndex..., in: line)).reversed() {
+            guard let alt = Range(match.range(at: 1), in: line), let address = Range(match.range(at: 2), in: line) else { continue }
+            let url = URL(string: String(line[address]))
+            if let url, AIImages.isWeb(url), given.contains(url.absoluteString) { continue }
+            let words = String(line[alt]).trimmingCharacters(in: .whitespaces)
+            let replacement = if let url, AIImages.isWeb(url) { "[\(words.isEmpty ? url.host() ?? url.absoluteString : words)](\(line[address]))" } else { words }
+            out.replaceCharacters(in: match.range, with: replacement)
+        }
+        return out as String
     }
 
     /// Pictures as a row of tiles, wrapping as the pane allows (`AIImageCell`).

@@ -259,11 +259,14 @@ enum PageScripts {
           intend('rest');
         }, 40);
       };
+      // Only the pointer's own events: a page can send itself mouse events, but must never have a page loaded ahead.
       document.addEventListener('mouseover', (e) => {
+        if (!e.isTrusted) return;
         const a = e.target && e.target.closest ? e.target.closest('a[href], area[href]') : null;
         send(a ? a.href : null, a ? a.target : '', a ? a.rel : '');
       }, true);
       document.addEventListener('mousemove', (e) => {
+        if (!e.isTrusted) return;
         moves.push([performance.now(), e.clientX, e.clientY]);
         if (moves.length > 40) moves.shift();
       }, { capture: true, passive: true });
@@ -271,7 +274,7 @@ enum PageScripts {
       document.addEventListener('wheel', scrolled, { capture: true, passive: true });
       document.addEventListener('scroll', scrolled, { capture: true, passive: true });
       document.addEventListener('mousedown', (e) => {
-        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        if (!e.isTrusted || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         const a = e.target && e.target.closest ? e.target.closest('a[href], area[href]') : null;
         if (!a) return;
         send(a.href, a.target, a.rel);
@@ -307,9 +310,15 @@ final class PageMessages: NSObject, WKScriptMessageHandler {
         let link = message.body as? [String: Any]
         let text = link?["url"] as? String ?? message.body as? String ?? ""
         let target = link?["target"] as? String ?? "", rel = link?["rel"] as? String ?? ""
+        // Loading a page ahead is for the page's own links. A frame in it (an ad from another site) could otherwise have
+        // Kavoom load any page of this site, signed in, behind your back; its links still show in the corner.
+        let ownLink = message.frameInfo.isMainFrame
         // Come to rest on it, or pressed: you mean to open it.
-        if link?["intent"] is String, let url = URL(string: text) { return tab.linkIntended(url, target: target, rel: rel) }
-        tab.hoveredLinkChanged(text.isEmpty ? nil : URL(string: text), target: target, rel: rel)
+        if link?["intent"] is String, let url = URL(string: text) {
+            if ownLink { tab.linkIntended(url, target: target, rel: rel) }
+            return
+        }
+        tab.hoveredLinkChanged(text.isEmpty ? nil : URL(string: text), target: target, rel: rel, loadsAhead: ownLink)
     }
 }
 

@@ -217,6 +217,40 @@ struct MCPToolsTests {
         #expect(value == "hunter2-secret")
     }
 
+    /// A password field the page shows as text ("show password") stays a password field for apps: read_page keeps its
+    /// value out, a screenshot is refused while it shows, and no selector may look at a field's value however it's
+    /// written (many pages copy what you type into the value attribute).
+    @Test func shownPasswordsStaySecret() async throws {
+        let (webView, loading) = await page(Self.form)
+        _ = loading
+        _ = try await MCPPageScript.run("read", ["maxChars": 100], in: webView).get()
+        #expect(try await MCPPageScript.run("secretShown", in: webView).get()["shown"] as? Bool == false)
+        _ = try await webView.evaluateJavaScript("document.querySelector('#pw').type = 'text'; 1")
+        let read = try await MCPPageScript.run("read", ["maxChars": 1000], in: webView).get()
+        let readText = JSON(foundation: read)?.text ?? ""
+        #expect(!readText.contains("hunter2-secret"), "\(readText)")
+        #expect(try await MCPPageScript.run("secretShown", in: webView).get()["shown"] as? Bool == true)
+        let typed = await MCPPageScript.run("type", ["selector": "#pw", "text": "x", "clear": true, "submit": false], in: webView)
+        #expect((try? typed.get()) == nil)
+        for selector in ["input[value^=h]", "[VALUE^=\"h\"]", "[v\\61lue^=h]", "[\\76 alue^=h]", "[ /**/ value]", "form:has([value*=secret])", "[*|value]"] {
+            #expect((try? await MCPPageScript.run("scroll", ["dy": 0, "selector": selector], in: webView).get()) == nil, "\(selector)")
+            #expect((try? await MCPPageScript.run("click", ["selector": selector], in: webView).get()) == nil, "\(selector)")
+        }
+        _ = try await MCPPageScript.run("scroll", ["dy": 0, "selector": "input[name=user]"], in: webView).get()
+        // Hidden again: a picture may be taken.
+        _ = try await webView.evaluateJavaScript("document.querySelector('#pw').type = 'password'; 1")
+        #expect(try await MCPPageScript.run("secretShown", in: webView).get()["shown"] as? Bool == false)
+    }
+
+    /// A list's options are the page's words: they come with read_page, marked as the page's, never in Kavoom's error.
+    @Test func aMissingOptionLeavesThePageWordsOut() async throws {
+        let (webView, loading) = await page(Self.form)
+        _ = loading
+        let typed = await MCPPageScript.run("type", ["selector": "#size", "text": "Medium", "clear": true, "submit": false], in: webView)
+        guard case .failure(let error) = typed else { Issue.record("Medium was chosen"); return }
+        #expect(error.message.contains("Medium") && !error.message.contains("Small") && !error.message.contains("Large"))
+    }
+
     @Test func typesClicksScrollsAndLists() async throws {
         let (webView, loading) = await page(Self.form + "<div style='height:3000px'></div>")
         _ = loading

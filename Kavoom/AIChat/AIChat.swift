@@ -76,11 +76,31 @@ enum AIChat {
 
     static var model: String { model(for: provider) }
 
-    /// The key for the provider chosen now, if one was given.
-    static var key: SecretString? { keys.key(for: provider) }
+    /// The key for the provider chosen now, if one was given. An OpenAI-compatible service's key goes only to the
+    /// server it was given for: pointed at another (a server on your network, or wherever a changed setting points),
+    /// Kavoom sends none until you give one there, so a key for one service never reaches another.
+    static var key: SecretString? {
+        guard let key = keys.key(for: provider) else { return nil }
+        guard provider == .openAICompatible else { return key }
+        let here = keyServer(serverAddress)
+        guard let given = keys.server(for: provider) else {
+            // A key kept from before keys knew their server: it was given for the one set now.
+            if let here { keys.setServer(here, for: provider) }
+            return key
+        }
+        return given == here ? key : nil
+    }
+
+    /// The origin of an OpenAI-compatible server's address, which its key is kept with.
+    nonisolated static func keyServer(_ address: String) -> String? {
+        OpenAICompatibleClient.base(address).flatMap { URL(string: $0) }.flatMap { SiteOrigin.of($0) }
+    }
 
     static func setKey(_ key: String, for provider: Provider) {
         keys.setKey(key, for: provider)
+        if provider == .openAICompatible {
+            keys.setServer(key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : keyServer(serverAddress), for: provider)
+        }
         // Another key may see other models.
         listed = listed.filter { !$0.key.hasPrefix(provider.rawValue + "|") }
         changed.send()
@@ -196,6 +216,9 @@ nonisolated struct AIConnection: Sendable {
 protocol AIChatKeyStore {
     func key(for provider: AIChat.Provider) -> SecretString?
     func setKey(_ key: String, for provider: AIChat.Provider)
+    /// The server (its origin) the key was given for, kept with it; nil for a key kept before keys knew theirs.
+    func server(for provider: AIChat.Provider) -> String?
+    func setServer(_ server: String?, for provider: AIChat.Provider)
 }
 
 /// The keys as generic passwords in the Keychain, by provider, never in the settings.
@@ -233,6 +256,21 @@ struct AIChatKeychain: AIChatKeyStore {
             SecItemAdd(query as CFDictionary, nil)
         }
     }
+
+    /// Kept in the item itself (its generic attribute), not in the settings another app could rewrite.
+    func server(for provider: AIChat.Provider) -> String? {
+        var query = query(for: provider)
+        query[kSecReturnAttributes] = true
+        query[kSecMatchLimit] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let data = (result as? [CFString: Any])?[kSecAttrGeneric] as? Data, !data.isEmpty else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    func setServer(_ server: String?, for provider: AIChat.Provider) {
+        SecItemUpdate(query(for: provider) as CFDictionary, [kSecAttrGeneric: Data((server ?? "").utf8)] as CFDictionary)
+    }
 }
 
 /// Keys in memory, for tests.
@@ -244,5 +282,13 @@ final class AIChatMemoryKeys: AIChatKeyStore {
     func setKey(_ key: String, for provider: AIChat.Provider) {
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
         keys[provider] = trimmed.isEmpty ? nil : trimmed
+        if trimmed.isEmpty { servers[provider] = nil }
+    }
+
+    private var servers: [AIChat.Provider: String] = [:]
+    func server(for provider: AIChat.Provider) -> String? { servers[provider] }
+    func setServer(_ server: String?, for provider: AIChat.Provider) {
+        guard keys[provider] != nil else { return }
+        servers[provider] = server.flatMap { $0.isEmpty ? nil : $0 }
     }
 }

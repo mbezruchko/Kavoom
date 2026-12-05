@@ -51,6 +51,11 @@ final class AIConversation {
     private(set) var attached: [AIAttachedPicture] = []
     /// How many more pictures the next question takes.
     var roomForPictures: Int { max(0, AIPictureInput.maxPerQuestion - attached.count) }
+    /// The picture addresses the model was given: the pages' pictures sent with questions, and what `find_pictures`
+    /// found. A reply shows only these as pictures (`AIReplyText.attributed`).
+    var givenPictures: Set<String> {
+        Set(entries.flatMap { entry in (entry.page?.images.map(\.url) ?? []) + entry.images.map(\.url) }.map(\.absoluteString))
+    }
     /// Entries were added, removed or finished, or the state changed.
     let changed = Signal<Void>()
     /// The reply on its way got more words.

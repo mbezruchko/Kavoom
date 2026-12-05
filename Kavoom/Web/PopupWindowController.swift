@@ -451,8 +451,9 @@ final class PopupWindowController: NSWindowController, NSWindowDelegate, WKUIDel
         }
         // Unclicked download streams are refused, as in a tab.
         let clicked = PopupNotice.isUserInitiated(navigationAction)
+        let asker = SiteOrigin.of(navigationAction.sourceFrame.securityOrigin) ?? SiteOrigin.of(webView.url)
         if let policy = downloads.decide(shouldDownload: navigationAction.shouldPerformDownload, clicked: clicked,
-                                         isMainFrame: navigationAction.targetFrame?.isMainFrame ?? true) {
+                                         isMainFrame: navigationAction.targetFrame?.isMainFrame ?? true, asker: asker) {
             // A download rule may take it; then WebKit makes no download.
             if policy == .download, let url = navigationAction.request.url,
                await handOffIfWanted(url, request: navigationAction.request, appliesToLinks: false,
@@ -533,7 +534,7 @@ final class PopupWindowController: NSWindowController, NSWindowDelegate, WKUIDel
             let filename = DownloadTokens.filename(for: url, suggested: Tab.filename(from: disposition) ?? "")
             let wasClicked = downloads.mainFrameWasClicked && navigationResponse.isForMainFrame
             if await handOffIfWanted(url, request: URLRequest(url: url), appliesToLinks: false, filename: filename, mime: mime,
-                                     wasClicked: wasClicked) {
+                                     wasClicked: wasClicked, pageOrigin: navigationResponse.isForMainFrame ? downloads.mainFrameAsker : nil) {
                 return .cancel
             }
             // Then the site's download permission decides. Unclicked responses never ask.
@@ -601,8 +602,9 @@ final class PopupWindowController: NSWindowController, NSWindowDelegate, WKUIDel
     }
 
     /// True when a rule took `url`, so the pop-up shouldn't load or download it.
+    /// `pageOrigin`: the site that asks, when the web view's address isn't it (a response on its way).
     private func handOffIfWanted(_ url: URL, request: URLRequest, appliesToLinks: Bool, filename: String? = nil,
-                                 mime: String = "", wasClicked: Bool = false) async -> Bool {
+                                 mime: String = "", wasClicked: Bool = false, pageOrigin: String? = nil) async -> Bool {
         // Don't re-catch a page a rule opened here.
         guard !openedByRule else { return false }
         // Kavoom's own pages and extension pages are never handed off.
@@ -612,7 +614,7 @@ final class PopupWindowController: NSWindowController, NSWindowDelegate, WKUIDel
         guard let rule = DownloadHandoff.firstMatch(url, appliesToLinks: appliesToLinks, filename: handoffName,
                                                     isPrivate: isPrivate) else { return false }
         let referrer = request.value(forHTTPHeaderField: "Referer").flatMap { URL(string: $0) } ?? webView.url
-        let handoff = DownloadHandoff.Request(url: url, referrer: referrer, pageOrigin: SiteOrigin.of(webView.url),
+        let handoff = DownloadHandoff.Request(url: url, referrer: referrer, pageOrigin: pageOrigin ?? SiteOrigin.of(webView.url),
                                               filename: filename ?? DownloadTokens.filename(for: url, suggested: ""),
                                               mime: mime, space: "",
                                               dataStore: webView.configuration.websiteDataStore, isPrivate: isPrivate,
@@ -782,6 +784,7 @@ final class PopupTab: NSObject, WKWebExtensionTab {
     func shouldGrantPermissionsOnUserGesture(for context: WKWebExtensionContext) -> Bool { true }
 
     func loadURL(_ url: URL, for context: WKWebExtensionContext, completionHandler: @escaping ((any Error)?) -> Void) {
+        guard ExtensionHost.mayOpen(url) else { completionHandler(ExtensionHost.noLocalFiles); return }
         popup?.webView.load(URLRequest(url: url))
         completionHandler(nil)
     }

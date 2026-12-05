@@ -302,6 +302,11 @@ enum MCPBrowser {
         guard webView.window != nil, controller.window?.isVisible == true, webView.bounds.width > 0, webView.bounds.height > 0 else {
             return .error("That tab isn't on screen. Use activate_tab first, then take the screenshot.")
         }
+        // A password shown as text (the page's "show password") is never in a picture for an app; nor is one when
+        // Kavoom can't tell.
+        guard case .success(let check) = await MCPPageScript.run("secretShown", in: webView), check["shown"] as? Bool == false else {
+            return .error("A password field on the page is showing what's in it. Kavoom never shows AI apps a password, so it takes no screenshot until the password is hidden again.")
+        }
         let configuration = WKSnapshotConfiguration()
         // At most 1600 pixels wide: plenty to read, small enough to send.
         let scale = controller.window?.backingScaleFactor ?? 2

@@ -311,6 +311,29 @@ struct AIChatSettingsTests {
         #expect(!AIChat.isReady)
     }
 
+    /// An OpenAI-compatible service's key goes only to the server it was given for: pointed elsewhere (a server on the
+    /// network, a changed setting), none is sent until one is given there, and back on its server it's there again.
+    @Test func aKeyGoesOnlyToItsOwnServer() {
+        AIChat.isOn = true
+        AIChat.provider = .openAICompatible
+        AIChat.serverAddress = "https://openrouter.ai/api/v1"
+        AIChat.setKey("sk-or-key", for: .openAICompatible)
+        #expect(AIChat.key?.withUnsafeString { $0 } == "sk-or-key")
+        AIChat.serverAddress = "http://192.168.1.20:11434/v1"
+        #expect(AIChat.key == nil)
+        #expect(AIChat.connection(model: "m").key == nil)
+        AIChat.serverAddress = "https://openrouter.ai/api/v1/chat/completions"
+        #expect(AIChat.key?.withUnsafeString { $0 } == "sk-or-key")
+        // A key kept before keys knew their server is taken as given for the one set now, and stays with it.
+        let keys = AIChatMemoryKeys()
+        keys.setKey("old-key", for: .openAICompatible)
+        AIChat.keys = keys
+        #expect(AIChat.key?.withUnsafeString { $0 } == "old-key")
+        AIChat.serverAddress = "https://evil.example/v1"
+        #expect(AIChat.key == nil)
+        #expect(AIChat.keyServer("https://openrouter.ai/api/v1/") == "https://openrouter.ai")
+    }
+
     @Test func turnedOffEveryChatGoes() {
         let tab = UUID()
         _ = AIChatStore.conversation(for: tab)
@@ -626,10 +649,11 @@ struct AIToolsTests {
     }
 
     @Test func markdownPicturesBecomeAGallery() {
-        let found = AIReplyText.pictures(in: "Here ![A crocodile](https://example.com/c.jpg) and ![bad](javascript:alert(1))")
+        let given: Set<String> = ["https://example.com/c.jpg", "https://example.com/1.jpg", "https://example.com/2.jpg"]
+        let found = AIReplyText.pictures(in: "Here ![A crocodile](https://example.com/c.jpg) and ![bad](javascript:alert(1))", given: given)
         #expect(found.refs.map(\.url.absoluteString) == ["https://example.com/c.jpg"])
         #expect(found.rest.hasPrefix("Here") && !found.rest.contains("example.com"))
-        let text = AIReplyText.attributed("Look:\n\n![One](https://example.com/1.jpg)\n\n![Two](https://example.com/2.jpg)\n\nAfter.", accent: .systemBlue)
+        let text = AIReplyText.attributed("Look:\n\n![One](https://example.com/1.jpg)\n\n![Two](https://example.com/2.jpg)\n\nAfter.", accent: .systemBlue, given: given)
         var cells: [AIImageCell] = []
         text.enumerateAttribute(.attachment, in: NSRange(location: 0, length: text.length)) { value, _, _ in
             if let cell = (value as? NSTextAttachment)?.attachmentCell as? AIImageCell { cells.append(cell) }
@@ -637,5 +661,26 @@ struct AIToolsTests {
         // Two pictures a blank line apart: one gallery.
         #expect(cells.map(\.ref.title) == ["One", "Two"])
         #expect(text.string.hasPrefix("Look:") && text.string.hasSuffix("After."))
+    }
+
+    /// A page the model read can have it write a picture whose address carries what it read: only addresses it was
+    /// given show as pictures (and are fetched); any other is a link, and a non-web one just its words.
+    @Test func picturesTheModelWasntGivenAreOnlyLinks() {
+        let reply = "Done.\n\n![chart](https://evil.example/p.png?d=secret) ![Nile](https://example.com/n.jpg)\n\n- ![x](javascript:alert(1)) item"
+        let text = AIReplyText.attributed(reply, accent: .systemBlue, given: ["https://example.com/n.jpg"])
+        var cells: [AIImageCell] = [], links: [URL] = []
+        text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attributes, _, _ in
+            if let cell = (attributes[.attachment] as? NSTextAttachment)?.attachmentCell as? AIImageCell { cells.append(cell) }
+            if let link = attributes[.link] as? URL { links.append(link) }
+        }
+        #expect(cells.map(\.ref.url.absoluteString) == ["https://example.com/n.jpg"])
+        #expect(links.map(\.absoluteString) == ["https://evil.example/p.png?d=secret"])
+        #expect(text.string.contains("chart") && text.string.contains("item"), "\(text.string)")
+        #expect(!text.string.contains("javascript"))
+        // Nothing given: no picture at all.
+        let none = AIReplyText.attributed("![Nile](https://example.com/n.jpg)", accent: .systemBlue)
+        var any = false
+        none.enumerateAttribute(.attachment, in: NSRange(location: 0, length: none.length)) { value, _, _ in any = any || value != nil }
+        #expect(!any)
     }
 }

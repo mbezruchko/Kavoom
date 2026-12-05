@@ -46,8 +46,8 @@ enum LinkPrefetch {
         guard isOn, let url, let webView, fetches(url, from: page) else { return }
         let work = DispatchWorkItem { [weak webView] in
             guard let webView, webView.url == page else { return }
-            webView.callAsyncJavaScript(addRule, arguments: ["url": url.absoluteString, "limit": perPage], in: nil, in: .defaultClient,
-                                        completionHandler: nil)
+            // Without a user gesture: the rule lands in the page's own document, where its code sees it come.
+            webView.runOwnScript(addRule, asFunction: true, arguments: ["url": url.absoluteString, "limit": perPage])
         }
         pending = work
         DispatchQueue.main.asyncAfter(deadline: .now() + rest, execute: work)

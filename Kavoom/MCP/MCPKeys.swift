@@ -162,6 +162,17 @@ enum MCPKeyDelivery {
     private static var sent: [Sent] = []
     /// Keys stopped on their way back to the app, for tests.
     private(set) static var stopped = 0
+    /// The web view press_key last pressed a key in, and when (system uptime), set as the key goes and again once
+    /// the page has had it.
+    private static var lastPressed: (webView: ObjectIdentifier, at: TimeInterval)?
+
+    /// Whether press_key pressed a key in this web view in the last two seconds. Kavoom's password menu takes no part
+    /// of an AI app's keys (`Autofill`): the page gets them as trusted keys, so Tab, ↓ and Return would otherwise open
+    /// the menu as if you had, and fill a saved login for an app that may never type or read a password.
+    static func pressedRecently(in webView: WKWebView, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
+        guard let lastPressed, lastPressed.webView == ObjectIdentifier(webView) else { return false }
+        return now - lastPressed.at < 2
+    }
 
     /// One of the events press_key made: never to be handled outside the page.
     static func isAgentEvent(_ event: NSEvent) -> Bool {
@@ -193,6 +204,10 @@ enum MCPKeyDelivery {
         sent.removeAll { now.timeIntervalSince($0.at) > 30 }
         let events = events(for: press, window: webView.window)
         sent += events.map { Sent(event: $0, at: now) }
+        // A password menu you opened closes: the app's keys never move in it or pick from it.
+        lastPressed = (ObjectIdentifier(webView), ProcessInfo.processInfo.systemUptime)
+        Autofill.shared.hide()
+        defer { lastPressed = (ObjectIdentifier(webView), ProcessInfo.processInfo.systemUptime) }
         return await withCheckedContinuation { continuation in
             var answered = false
             func answer(_ value: JSON) {

@@ -145,6 +145,21 @@ import WebKit
         }
     }
 
+    /// A download the page starts without a click never gets a question; with asking on it's refused until the site has
+    /// an answer, instead of slipping past the question the setting promises.
+    @Test func aDownloadWithoutAClickIsRefusedWhileAskingIsOn() async throws {
+        try await withDefaultsAsync {
+            let origin = "https://drive-by.example"
+            SitePermissions.asksBeforeDownloads = false
+            #expect(await SitePermissions.downloadsAllowed(origin: origin, window: nil, isPrivate: false, tab: nil, asking: false))
+            SitePermissions.asksBeforeDownloads = true
+            #expect(await !SitePermissions.downloadsAllowed(origin: origin, window: nil, isPrivate: false, tab: nil, asking: false))
+            _ = SitePermissions.rememberAnswer(PermissionAnswer(action: "allow", remember: true), subject: PermissionSubject.downloads,
+                                               origin: origin, tab: nil, isPrivate: false)
+            #expect(await SitePermissions.downloadsAllowed(origin: origin, window: nil, isPrivate: false, tab: nil, asking: false))
+        }
+    }
+
     /// A page without a site (about:blank popup) downloads as before with asking off; with it on it's refused. Local files always save.
     @Test func aPageWithoutASiteSavesAsBeforeWithAskingOff() throws {
         try withDefaults { _ in

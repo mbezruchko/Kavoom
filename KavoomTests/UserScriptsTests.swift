@@ -34,6 +34,19 @@ struct UserScriptsTests {
         #expect(gated.contains(#""let a = 1;""#) && !gated.contains("\nlet a = 1;"))
     }
 
+    /// Access to every site doesn't reach local files: user scripts never match file://, and an extension can't open a
+    /// local file in a tab (Chrome lets it only once you turn on its file access, which Kavoom has no switch for).
+    @Test func userScriptsAndExtensionTabsNeverReachLocalFiles() {
+        #expect(BridgeUserScripts.webKitPatterns(["<all_urls>"]) == ["*://*/*"])
+        #expect(BridgeUserScripts.webKitPatterns(["file:///*", "https://a.test/*"]) == ["https://a.test/*"])
+        #expect(BridgeUserScripts.userScript(code: "1", matches: ["file:///*"], excludeMatches: [], includeGlobs: [], excludeGlobs: [],
+                                             access: nil, injectionTime: .atDocumentEnd, mainFrameOnly: true, world: .page) == nil)
+        #expect(!ExtensionHost.mayOpen(URL(string: "file:///Users/me/.ssh/id_ed25519")))
+        #expect(!ExtensionHost.mayOpen(URL(string: "FILE:///etc/hosts")))
+        #expect(!ExtensionHost.mayOpen(URL(string: "javascript:alert(1)")))
+        #expect(ExtensionHost.mayOpen(URL(string: "https://example.com/")) && ExtensionHost.mayOpen(nil))
+    }
+
     @Test func siteAccessFoldsIntoThePatterns() {
         #expect(BridgeUserScripts.intersection(["*://*/*", "file:///*"], ["https://example.com/*"]) == ["https://example.com/*"])
         #expect(BridgeUserScripts.intersection(["https://*.example.com/a*"], ["*://*.example.com/*"]) == ["https://*.example.com/a*"])
@@ -112,7 +125,7 @@ struct UserScriptsTests {
     }
 
     @Test func chromesPatternsAsWebKitAndAsRegularExpressions() {
-        #expect(BridgeUserScripts.webKitPatterns(["<all_urls>"]) == ["*://*/*", "file:///*"])
+        #expect(BridgeUserScripts.webKitPatterns(["<all_urls>"]) == ["*://*/*"])
         #expect(BridgeUserScripts.webKitPatterns(["https://*.example.com/*", "*://a.test/x*"]) == ["https://*.example.com/*", "*://a.test/x*"])
         // A port or a query, which WebKit reads differently: the code checks those itself.
         #expect(BridgeUserScripts.webKitPatterns(["https://a.test:8080/*"]) == nil)

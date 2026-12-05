@@ -360,11 +360,10 @@ final class BridgeUserScripts: BridgeNamespace {
         return matchingScript(source: mark + "\n" + body, injectionTime: injectionTime, mainFrameOnly: mainFrameOnly, include: include, exclude: exclude, world: world)
     }
 
-    /// Every web address and, if one of the patterns is for files, every file: where a script whose patterns WebKit
-    /// can't read may run, its code checking them first.
+    /// Every web address: where a script whose patterns WebKit can't read may run, its code checking them first.
+    /// Never a local file (`webKitPatterns`).
     private static func webAddresses(including patterns: [String]) -> [String] {
-        let files = patterns.contains { $0 == "<all_urls>" || $0.lowercased().hasPrefix("file:") }
-        return ["*://*/*"] + (files ? ["file:///*"] : [])
+        ["*://*/*"]
     }
 
     /// The same patterns, each host also with a trailing dot (bank.com. is bank.com).
@@ -427,14 +426,16 @@ final class BridgeUserScripts: BridgeNamespace {
     }
 
     /// Chrome's patterns as WebKit reads them, or nil if one isn't something it reads the same way: a port, a query, a
-    /// scheme it doesn't take. `<all_urls>` is every web address and file.
+    /// scheme it doesn't take. `<all_urls>` is every web address. A pattern for local files is left out: Chrome runs
+    /// user scripts on file:// only once you turn on the extension's file access, which Kavoom has no switch for, and
+    /// access to every site doesn't reach your files.
     static func webKitPatterns(_ patterns: [String]) -> [String]? {
         var out: [String] = []
         for pattern in patterns {
-            if pattern == "<all_urls>" { out += ["*://*/*", "file:///*"]; continue }
+            if pattern == "<all_urls>" { out.append("*://*/*"); continue }
             guard let parts = patternParts(pattern), ["*", "http", "https", "file"].contains(parts.scheme),
                   !parts.host.contains(":"), !parts.path.contains("?"), !parts.path.contains("#") else { return nil }
-            out.append(pattern)
+            if parts.scheme != "file" { out.append(pattern) }
         }
         return out
     }

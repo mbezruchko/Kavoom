@@ -204,6 +204,19 @@ struct MCPWaitAndKeysTests {
         #expect(try await value("log.join(',')", in: webView) == "Enter:true:falsefalsefalsefalse")
     }
 
+    /// Kavoom's password menu takes no part of an app's keys: right after press_key, that web view's focus and keys
+    /// are the app's (`Autofill` ignores them), and no other web view's are.
+    @Test func pressedKeysAreKnownAsTheApps() async throws {
+        let (webView, loading) = await page(Self.form)
+        let (other, otherLoading) = await page(Self.form)
+        _ = (loading, otherLoading)
+        _ = try await target("#a", in: webView)
+        _ = await MCPKeyDelivery.press(try key("Tab"), in: webView)
+        #expect(MCPKeyDelivery.pressedRecently(in: webView))
+        #expect(!MCPKeyDelivery.pressedRecently(in: other))
+        #expect(!MCPKeyDelivery.pressedRecently(in: webView, now: ProcessInfo.processInfo.systemUptime + 3))
+    }
+
     @Test func escapeReachesTheListener() async throws {
         let (webView, loading) = await page(Self.form + "<script>document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.title = 'closed'; })</script>")
         _ = loading

@@ -1154,14 +1154,16 @@ final class Tab: NSObject {
         let waking = isWaking
         if waking {
             wakeParts += 1
-            webView.callAsyncJavaScript(PageState.settled, arguments: [:], in: nil, in: .defaultClient) { [weak self] _ in self?.wakePartDone() }
+            webView.runOwnScript(PageState.settled, asFunction: true) { [weak self] _ in self?.wakePartDone() }
         }
         guard restoresPageState else { return }
         restoresPageState = false
         defer { pageState = nil }
         guard let state = pageState, state.belongs(to: webView.url) else { return }
         if waking { wakeParts += 1 }
-        webView.callAsyncJavaScript(PageState.restorer, arguments: state.restoreArguments, in: nil, in: .defaultClient) { [weak self] _ in
+        // Without a user gesture: the fields it fills tell the page so (input events), and the page's code that hears
+        // them mustn't get to open a window or an app as if you'd clicked.
+        webView.runOwnScript(PageState.restorer, asFunction: true, arguments: state.restoreArguments) { [weak self] _ in
             if waking { self?.wakePartDone() }
         }
     }
@@ -2114,8 +2116,10 @@ extension Tab: WKNavigationDelegate {
         }
         // Clicked downloads save. Script-started ones save too, but not a burst (`DownloadPolicy`). A click in a frame
         // lets it hand over a file shortly after (hidden download frames).
+        // Kavoom's own load asks as the site it goes to; anything else as the page or frame that started it.
+        let asker = ownLoad ? SiteOrigin.of(navigationAction.request.url) : askingOrigin(navigationAction, webView: webView)
         if let policy = downloads.decide(shouldDownload: navigationAction.shouldPerformDownload, clicked: userInitiated || ownLoad,
-                                         isMainFrame: navigationAction.targetFrame?.isMainFrame ?? true) {
+                                         isMainFrame: navigationAction.targetFrame?.isMainFrame ?? true, asker: asker) {
             // A download rule may take it; then WebKit makes no download.
             if policy == .download, let target = navigationAction.request.url,
                await handOffIfWanted(target, request: navigationAction.request, appliesToLinks: false, webView: webView,
@@ -2362,9 +2366,10 @@ extension Tab: WKNavigationDelegate {
         if policy == .download, let target = response.url {
             let filename = DownloadTokens.filename(for: target, suggested: Self.filename(from: disposition) ?? "")
             let wasClicked = downloads.mainFrameWasClicked && navigationResponse.isForMainFrame
+            // The page that started it asks: not the file's own site, which a page could name to get its cookies sent.
             if await handOffIfWanted(target, request: URLRequest(url: target), appliesToLinks: false, webView: webView,
                                      filename: filename, mime: mime,
-                                     wasClicked: wasClicked) {
+                                     wasClicked: wasClicked, pageOrigin: navigationResponse.isForMainFrame ? downloads.mainFrameAsker : nil) {
                 closeIfOnlyADownload(webView)
                 return .cancel
             }
@@ -2969,10 +2974,11 @@ extension Tab: WKUIDelegate {
     }
 
     /// Reported by our hover script: the link under the pointer, or nil.
-    func hoveredLinkChanged(_ url: URL?, target: String = "", rel: String = "") {
+    /// `loadsAhead`: a link of the page itself, not of a frame in it, whose page may be fetched or loaded ahead.
+    func hoveredLinkChanged(_ url: URL?, target: String = "", rel: String = "", loadsAhead: Bool = true) {
         host?.tab(self, hoveringLink: url)
-        LinkPrefetch.hovered(url, on: webView?.url, in: webView)
-        LinkPreload.hovered(url, from: self)
+        LinkPrefetch.hovered(loadsAhead ? url : nil, on: webView?.url, in: webView)
+        LinkPreload.hovered(loadsAhead ? url : nil, from: self)
     }
 
     /// The pointer came to rest on a link, or pressed it: its page loads ahead (`LinkPreload`).

@@ -120,7 +120,11 @@ final class WebRTCProtection: NSObject, WKScriptMessageHandler {
         // Only ask right after a real click or key; the page's own claim isn't trusted. Otherwise show the quiet
         // notice.
         let clicked = (message.body as? [String: Any])?["clicked"] as? Bool ?? true
-        guard clicked, Date().timeIntervalSince(UndoClock.lastPageInput) < 5 else {
+        // The question names the page and Allow turns WebRTC on for all of it: only the page itself (or a frame of its
+        // own site) asks. A frame from another site (an ad) asking as the page would get your address with an Allow
+        // meant for the page; it gets the quiet notice instead.
+        let fromThePage = message.frameInfo.isMainFrame || SiteOrigin.of(message.frameInfo.securityOrigin) == SiteOrigin.of(webView.url)
+        guard clicked, fromThePage, Date().timeIntervalSince(UndoClock.lastPageInput) < 5 else {
             if let tab { Self.notice(in: tab, isMainFrame: message.frameInfo.isMainFrame) }
             return
         }

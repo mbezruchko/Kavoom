@@ -375,11 +375,12 @@ enum SitePermissions {
 
     /// Whether this site may download, asking on its first one. Put off or no window means refused. With asking off
     /// in Settings, unanswered sites download freely; a kept Block still refuses. `asking` is false for page-started
-    /// downloads, which never get a question.
+    /// downloads, which never get a question: with asking on they're refused until the site has an answer (the
+    /// notice that says so offers Allow Once), as the setting promises that a site's first file asks.
     static func downloadsAllowed(origin: String, window: NSWindow?, isPrivate: Bool, tab: Tab? = nil,
                                  asking: Bool = true) async -> Bool {
         if let known = downloads(origin: origin, tab: tab) { return known }
-        guard asking else { return true }
+        guard asking else { return !asksBeforeDownloads }
         // Asking off: same as before sites were asked. A kept Block above still wins.
         guard asksBeforeDownloads else { return true }
         noteAsked(.downloads, origin: origin, isPrivate: isPrivate)

@@ -26,6 +26,19 @@ struct DownloadNameTests {
 /// Tab and popup download policy: attachments are saved, never shown; unrequested downloads can't stream in.
 @MainActor
 struct DownloadPolicyTests {
+    /// A main-frame navigation that turns out to be a file is asked about as the site that started it: a page that
+    /// sends you to another site's file never gets that site's cookies handed off as if it were that site.
+    @Test func theMainFrameNavigationRemembersWhoStartedIt() {
+        let policy = DownloadPolicy()
+        _ = policy.decide(shouldDownload: false, clicked: false, isMainFrame: true, asker: "https://evil.example")
+        #expect(policy.mainFrameAsker == "https://evil.example")
+        // A frame's navigation leaves the main frame's alone.
+        _ = policy.decide(shouldDownload: false, clicked: true, isMainFrame: false, asker: "https://frame.example")
+        #expect(policy.mainFrameAsker == "https://evil.example")
+        _ = policy.decide(shouldDownload: false, clicked: true, isMainFrame: true, asker: "https://victim.example")
+        #expect(policy.mainFrameAsker == "https://victim.example")
+    }
+
     @Test func anAttachmentIsSavedNotShown() {
         let policy = DownloadPolicy()
         _ = policy.decide(shouldDownload: false, clicked: true, isMainFrame: true)
