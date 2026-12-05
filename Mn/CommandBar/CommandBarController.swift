@@ -848,8 +848,18 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
     /// Moves the selection by one row, wrapping around at either end.
     private func step(_ delta: Int) {
         guard !results.isEmpty else { return }
-        select((selectedIndex + delta + results.count) % results.count)
-        // Focus stays in the field, so VoiceOver hears which row the arrows landed on.
+        land(on: (selectedIndex + delta + results.count) % results.count)
+    }
+
+    /// ⌘↑ and ⌘↓: the list's first row, or its last, as in a Mac list.
+    private func jump(toEnd: Bool) {
+        guard !results.isEmpty else { return }
+        land(on: toEnd ? results.count - 1 : 0)
+    }
+
+    private func land(on index: Int) {
+        select(index)
+        // Focus stays in the field, so VoiceOver hears which row the keys landed on.
         let result = results[selectedIndex]
         Announcement.post([result.title, result.detail, result.actionLabel].filter { !$0.isEmpty }.joined(separator: ", "))
     }
@@ -1042,6 +1052,11 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
             step(1); return true
         case #selector(NSResponder.moveUp(_:)):
             step(-1); return true
+        // ⌘↑ and ⌘↓: the first row and the last.
+        case #selector(NSResponder.moveToBeginningOfDocument(_:)):
+            jump(toEnd: false); return true
+        case #selector(NSResponder.moveToEndOfDocument(_:)):
+            jump(toEnd: true); return true
         case #selector(NSResponder.insertNewline(_:)):
             commit(modifiers: NSApp.currentEvent?.modifierFlags ?? []); return true
         // ⌥↩ reaches a text field as this, not as a plain newline.
@@ -1077,8 +1092,7 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
             return true
         // → and End take the completion as typed, caret after it. (End scrolls a text view rather than moving the caret.)
         case #selector(NSResponder.moveRight(_:)), #selector(NSResponder.moveToEndOfLine(_:)), #selector(NSResponder.moveToRightEndOfLine(_:)),
-             #selector(NSResponder.moveToEndOfDocument(_:)), #selector(NSResponder.moveToEndOfParagraph(_:)),
-             #selector(NSResponder.scrollToEndOfDocument(_:)):
+             #selector(NSResponder.moveToEndOfParagraph(_:)), #selector(NSResponder.scrollToEndOfDocument(_:)):
             guard completion != nil, field.stringValue != typed else { return false }
             acceptCompletion(textView)
             return true
