@@ -4,6 +4,27 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+## [0.9.5] - 2026-12-05
+
+Fixes from a security review of the whole app.
+
+### Fixed
+
+- AI chat: a reply shows as pictures only the addresses the AI was given, the page's own pictures and its picture
+  search. Any other picture it writes is a link and isn't loaded, so a page can't use the reply to send what the AI
+  read anywhere.
+- AI apps: an app can no longer get a saved password filled with the keys it presses, or read a password a page shows
+  as text. Kavoom takes no screenshot while one shows, and refuses selectors that look at a field's value.
+- Extensions can't run user scripts on local files or open local files in a tab.
+- Fill from My Card says which fields the form takes from your card, like name, email and phone, and fills only those.
+- Load pages ahead loads only the page's own links, never those of a frame from another site in it, like an ad.
+- Ask before a site downloads files also covers downloads a page starts without a click.
+- Download rules: a page can't get another site's cookies handed to your download app.
+- An OpenAI-compatible service's key goes only to the server it was given for. After changing the server address,
+  enter the key again.
+- Only the page itself can ask to use WebRTC, not a frame from another site in it.
+- Updated ad-blocking lists.
+
 ## [0.9.4] - 2026-12-05
 
 The first public release. Download the DMG, drag Kavoom to Applications, and from here on it updates itself.
