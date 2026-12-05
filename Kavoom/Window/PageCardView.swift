@@ -415,6 +415,13 @@ final class PageCardView: NSView {
         needsLayout = true
     }
 
+    /// The field that shows this card's page's address (the bar's above the page, the sidebar's, or a split pane's
+    /// strip): while it's in sight, the page's load is light running round its edge (`LoadingGlow`) and the line
+    /// below stays away. Nil, or a field out of sight (a sidebar put away): the line.
+    var loadingField: (() -> NSView?)?
+    /// The glow showing this page's load, when its field took it.
+    private weak var glow: LoadingGlow?
+
     /// Page loading, in the space's accent: a thin line along the card's top edge that grows with the load and fades
     /// when done. Between WebKit's steps it keeps creeping on, so a slow page never looks stuck.
     private let progressLine = CALayer()
@@ -433,16 +440,18 @@ final class PageCardView: NSView {
         loadingToken = tab?.changed.observe { [weak self, weak tab] change in
             guard let self, let tab, tab === self.loadingTab else { return }
             if change == .progress || change == .loading || change == .url || change == .navigation {
-                self.setLoading(tab.isLoading, progress: tab.progress)
+                self.setLoading(tab.isLoading || tab.isLoadingInPage, progress: tab.isLoading ? tab.progress : 0)
             }
         }
         // A different page: no line carried over from the last one, and nothing of it sweeping across this one.
         resetLoading()
-        if let tab, tab.isLoading { setLoading(true, progress: tab.progress) }
+        if let tab, tab.isLoading || tab.isLoadingInPage { setLoading(true, progress: tab.isLoading ? tab.progress : 0) }
     }
 
     /// The line gone at once, wherever it was.
     private func resetLoading() {
+        glow?.stop(animated: false)
+        glow = nil
         progressLine.removeAllAnimations()
         stopCreeping()
         isShowingProgress = false
@@ -454,6 +463,19 @@ final class PageCardView: NSView {
     }
 
     private func setLoading(_ loading: Bool, progress value: Double) {
+        if let glow {
+            guard !loading else { glow.start(); return }
+            glow.stop(animated: true)
+            self.glow = nil
+            return
+        }
+        // A fresh load glows round the field, when there's one in sight.
+        if loading, !isShowingProgress, let field = loadingField?(), LoadingGlow.shows(on: field) {
+            let glow = LoadingGlow.on(field)
+            self.glow = glow
+            glow.start()
+            return
+        }
         if progressLine.superlayer == nil {
             progressLine.opacity = 0
             // The surface is flipped: y counts from the top, so the line hangs from its top-left corner.

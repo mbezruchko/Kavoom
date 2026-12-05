@@ -92,6 +92,8 @@ enum WebKitSetup {
             for script in PageScripts.all + Reader.scripts + [JSONViewer.script] { configuration.userContentController.addUserScript(script) }
             // Runs in its own world, invisible to the page.
             configuration.userContentController.add(PageMessages.shared, contentWorld: .defaultClient, name: "mnHover")
+            configuration.userContentController.addUserScript(InPageLoading.script)
+            configuration.userContentController.add(InPageLoading.shared, contentWorld: .defaultClient, name: InPageLoading.messageName)
             configuration.userContentController.addUserScript(PasswordCapture.script)
             configuration.userContentController.add(PasswordCapture.shared, contentWorld: .defaultClient, name: PasswordCapture.messageName)
             configuration.userContentController.addUserScript(Autofill.script)

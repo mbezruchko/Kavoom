@@ -1663,6 +1663,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
                 card.showsHeader = true
                 // Each pane's header, line and address are its own page's, whichever of them you're in.
                 card.header.show(page)
+                card.loadingField = { [weak card] in card?.header.address }
                 card.showLoading(of: page)
                 // A split of two ends showing the other page; a tile group's pages part, this one shown.
                 let keep = pair.isGroup ? page : pages[i == 0 ? 1 : 0]
@@ -1694,6 +1695,11 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
                 root.card.show(tab?.ensureWebView())
             }
             tab?.reloadIfItStopped()
+            // The load glows round the address: the bar's above the page, or the sidebar's.
+            root.card.loadingField = { [weak self] in
+                guard let self else { return nil }
+                return self.root.topBar.holdsAddress ? self.root.topBar.pill : self.sidebar.address
+            }
             root.card.showLoading(of: tab)
             root.card.isFocusedPane = false
             root.card.isUnfocusedPane = false

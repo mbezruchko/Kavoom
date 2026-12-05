@@ -114,6 +114,9 @@ final class Tab: NSObject {
         return under ?? theme
     }
     private(set) var isLoading = false
+    /// The page is changing page in place, without WebKit loading one (YouTube's own navigation, `InPageLoading`):
+    /// shown as a load.
+    private(set) var isLoadingInPage = false
     /// A new page is on its way in (a link followed, an address typed): the one showing is about to go. Until it
     /// arrives (`didCommit`) or never does.
     private(set) var isLeavingPage = false
@@ -437,6 +440,7 @@ final class Tab: NSObject {
         setIgnoresEvents(false)
         WebRTCProtection.apply(to: page, for: page.url, in: self)
         isLoading = page.isLoading
+        isLoadingInPage = false
         progress = page.estimatedProgress
         canGoBack = page.canGoBack
         ownCanGoForward = page.canGoForward
@@ -1958,6 +1962,8 @@ final class Tab: NSObject {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     self.isLoading = wv.isLoading
+                    // A real load takes over from the page's own.
+                    if wv.isLoading { self.isLoadingInPage = false }
                     // Nothing on its way any more (a download, a load that stopped without a word).
                     if !wv.isLoading { self.isLeavingPage = false }
                     // Load ended: start the usual grace period (`settleLandingIfLoading`).
@@ -2981,6 +2987,13 @@ extension Tab: WKUIDelegate {
         host?.tab(self, hoveringLink: url)
         LinkPrefetch.hovered(loadsAhead ? url : nil, on: webView?.url, in: webView)
         LinkPreload.hovered(loadsAhead ? url : nil, from: self)
+    }
+
+    /// The page says it's changing page in place, or is done (`InPageLoading`).
+    func setLoadingInPage(_ busy: Bool) {
+        guard busy != isLoadingInPage, !busy || !isLoading else { return }
+        isLoadingInPage = busy
+        changed.send(.loading)
     }
 
     /// The pointer came to rest on a link, or pressed it (`pressed`): its page loads ahead (`LinkPreload`).

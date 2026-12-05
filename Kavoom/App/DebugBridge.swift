@@ -2371,6 +2371,13 @@ enum DebugBridge {
                 webView.configuration.userContentController.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
                 webView.reload()
             }
+        case "glow":
+            // glow on|off|state: the loading glow on the address field of the page in front, held on as if it loaded,
+            // or let go; state logs it (`LoadingGlow.debugState`).
+            guard let field = controller.root.card.loadingField?() else { debugLog("glow no field"); break }
+            let glow = LoadingGlow.on(field)
+            if arg == "on" { glow.start() } else if arg == "off" { glow.stop(animated: true) }
+            debugLog("glow field=\(type(of: field)) shows=\(LoadingGlow.shows(on: field)) \(glow.debugState)")
         case "webstate":
             // webstate: where the tab in front's page is, as WebKit sees it (for a page that never answers scripts).
             if let view = controller.selectedWebView {

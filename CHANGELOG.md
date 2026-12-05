@@ -15,6 +15,11 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
   from then on. Password fields, code editors and code are never touched, and Settings › General › Fix keyboard
   layout as you type turns it off. Edit › Transformations › Fix Keyboard Layout (⌃⌘L), or Fix Layout in a field's
   right-click menu, retypes the selection or the word before the cursor.
+- A page loading shows as light drifting round the edge of its address field, white with the space's own color,
+  rather than as a line along the top of the page: in the bar above the page, in the sidebar, and in each split pane's
+  own field. It comes in and fades out slowly. YouTube's searches and videos, which change page without loading one,
+  show it too, in place of YouTube's own red line. With the sidebar put away, or in a window without an address field,
+  the line is still there; with Reduce Motion the light stays still.
 
 ### Fixed
 
