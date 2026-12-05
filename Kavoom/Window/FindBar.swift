@@ -12,6 +12,15 @@ final class PlainTextField: NSTextField {
     var centersText = false
     /// Items to offer right after Paste in the field's right-click menu (the address's Paste and Go).
     var pasteMenuItems: (() -> [NSMenuItem])?
+    /// A word typed with the wrong keyboard layout on is fixed once a space follows it (`FieldLayoutTyping`): for
+    /// fields of words (the command bar, Find, names), not ones for addresses or codes.
+    var fixesLayoutAsYouType = false
+    private(set) lazy var layoutTyping = FieldLayoutTyping()
+
+    override func textDidChange(_ notification: Notification) {
+        super.textDidChange(notification)
+        if fixesLayoutAsYouType, let editor = currentEditor() as? NSTextView { layoutTyping.textDidChange(in: editor) }
+    }
 
     /// The field editor asks its delegate, this field, for the menu it shows on a right-click.
     @objc(textView:menu:forEvent:atIndex:)
@@ -114,11 +123,19 @@ final class FindBarController: NSObject, NSTextFieldDelegate {
     private(set) var isVisible = false
     private var query = ""
     var hasQuery: Bool { !query.isEmpty }
+    /// What was typed before the field's text was fixed to another keyboard layout's reading of it: it found nothing
+    /// on the page, and the reading did ("ghbdtn" typed with English on, "привет" on a Russian page). Nil once you
+    /// type on, or take the fix back.
+    private(set) var layoutFixedFrom: String?
+    /// The fixing (`FieldLayoutTyping`): its layouts, its switching of the Mac's layout and the words you took a fix
+    /// back on, the field's own, so a space typed in it and Find's fix are taken back alike.
+    var layoutTyping: FieldLayoutTyping { field.layoutTyping }
 
     init(window: any FindBarHost) {
         self.window = window
         super.init()
         field.delegate = self
+        field.fixesLayoutAsYouType = true
         panel.radius = Tokens.Metric.findBarHeight / 2
         // It drops down from the top of the page it searches, as the notices do, and goes back up the same way as it
         // leaves, however fast you press ⌘F.
@@ -195,7 +212,7 @@ final class FindBarController: NSObject, NSTextFieldDelegate {
     /// `animated` off: it comes back with the tab it belongs to, as part of that page, not as something new.
     func show(query newQuery: String? = nil, focus: Bool = true, animated: Bool = true) {
         guard let window else { return }
-        if let newQuery { query = newQuery; field.stringValue = newQuery }
+        if let newQuery { query = newQuery; field.stringValue = newQuery; layoutFixedFrom = nil }
         // With their shortcuts, as the sidebar's buttons say theirs; read each time, since shortcuts can be changed.
         previousButton.toolTip = Shortcuts.tooltip(String(localized: "Previous", comment: "Tooltip of the find bar's button that goes to the previous match."),
                                                    for: #selector(BrowserWindowController.findPreviousMatch(_:)))
@@ -297,6 +314,7 @@ final class FindBarController: NSObject, NSTextFieldDelegate {
 
     func controlTextDidChange(_ obj: Notification) {
         query = field.stringValue
+        layoutFixedFrom = nil
         if query.isEmpty { countLabel.stringValue = ""; clearHighlights(); layoutPanel(); return }
         search(backwards: false, fromStart: true)
     }
@@ -310,6 +328,9 @@ final class FindBarController: NSObject, NSTextFieldDelegate {
         case #selector(NSResponder.cancelOperation(_:)):
             hide()
             return true
+        // Delete right after a word was fixed as you typed puts it back as typed.
+        case #selector(NSResponder.deleteBackward(_:)):
+            return field.layoutTyping.deleteBackward(in: textView)
         default:
             return false
         }
@@ -366,6 +387,10 @@ final class FindBarController: NSObject, NSTextFieldDelegate {
             guard let result = await PageFind.find(asked, in: webView, backwards: backwards, showsIndicator: !marks) else { return }
             // Typed on since: the newer search says it.
             guard let self, self.query == asked, self.searched === webView else { return }
+            // Nothing for what's typed: maybe it was typed in the wrong layout, and the page has what was meant. Then
+            // that's what the field says, and what's searched (`fixLayout`).
+            if result.count == 0, let other = await self.otherLayoutReading(of: asked, in: webView),
+               self.query == asked, self.searched === webView, self.fixLayout(from: asked, to: other) { return }
             self.show(result)
             guard marks else { return }
             // WebKit's yellow highlight would cover the current match color.
@@ -464,6 +489,41 @@ final class FindBarController: NSObject, NSTextFieldDelegate {
         String(localized: "\(place) of \(count)", comment: "Find bar count: the match you're on, and how many there are, like 3 of 12.")
     }
 
+    /// What's typed, read in another layout, that the page has: the first reading with a match. Not while fixing as
+    /// you type is off, not for what you took a fix back on, and only on pages WebKit can count matches on.
+    private func otherLayoutReading(of typed: String, in webView: WKWebView) async -> String? {
+        guard layoutTyping.isOn(), PageFind.isAvailable, !layoutTyping.exceptions.contains(typed.lowercased()) else { return nil }
+        for guess in LayoutFix.guesses(for: typed, partial: true, layouts: layoutTyping.layouts()).prefix(2) {
+            if let count = await PageFind.count(guess.text, in: webView), count > 0 { return guess.text }
+            guard query == typed else { return nil }
+        }
+        return nil
+    }
+
+    /// The field's text fixed to `fixed`, the reading the page has, in place of what was typed, and the Mac's layout
+    /// switched to it, as typing a space after a word does (`FieldLayoutTyping`): the edit searches it. Delete or ⌘Z
+    /// right after puts what was typed back and searches that, and it isn't fixed again. Shown again with the bar,
+    /// not being typed in, only the search changes: there's nothing to take back with.
+    private func fixLayout(from typed: String, to reading: String) -> Bool {
+        guard let conversion = LayoutFix.conversion(of: typed, to: reading, layouts: layoutTyping.layouts()) else { return false }
+        // The spaces around what was typed stay where they were.
+        let fixed = String(typed.prefix { $0.isWhitespace }) + reading + String(typed.reversed().prefix { $0.isWhitespace }.reversed())
+        if let editor = field.currentEditor() as? NSTextView {
+            let length = (typed as NSString).length
+            guard editor.string == typed, !editor.hasMarkedText() else { return false }
+            // Selected whole as the bar opened: typing on would have replaced it, so the fix goes in its place too.
+            if editor.selectedRange() == NSRange(location: 0, length: length) { editor.setSelectedRange(NSRange(location: length, length: 0)) }
+            guard layoutTyping.fix(typed, to: fixed, with: conversion, in: editor) else { return false }
+        } else {
+            field.stringValue = fixed
+            query = fixed
+            search(backwards: false, fromStart: true)
+        }
+        layoutFixedFrom = typed
+        Announcement.post(fixed)
+        return true
+    }
+
     /// Shows the match count, and has VoiceOver say it when it changes.
     private func showCount(_ text: String) {
         if text != countLabel.stringValue { Announcement.post(text) }
@@ -492,6 +552,7 @@ final class FindBarController: NSObject, NSTextFieldDelegate {
         let webView = searched ?? window?.findableWebView
         var state: [String: Any] = [
             "visible": isVisible, "query": query, "count": countLabel.stringValue, "marksAvailable": FindMarks.isAvailable,
+            "field": field.stringValue, "layoutFixedFrom": layoutFixedFrom ?? "",
             "ticks": ticks.snapshot.marks.count, "current": ticks.snapshot.current ?? -1, "dark": ticks.snapshot.dark,
             "ticksShown": ticks.superview != nil && !ticks.isHidden,
             "ticksFrame": ticks.superview == nil ? "" : NSStringFromRect(ticks.convert(ticks.bounds, to: nil)),
@@ -509,6 +570,27 @@ final class FindBarController: NSObject, NSTextFieldDelegate {
 
     /// Same as clicking a tick (`findtick`).
     func debugPickTick(_ index: Int) { search(backwards: false, toMatch: index) }
+
+    /// Types `text` into the field one character at a time, as keys do, each letter its own search (`findtype`):
+    /// into its editor while it's being typed in, so Undo and Delete see it as typing.
+    func debugType(_ text: String) {
+        if !isVisible { show(query: "") }
+        for character in text {
+            if let editor = field.currentEditor() as? NSTextView {
+                editor.insertText(String(character), replacementRange: editor.selectedRange())
+            } else {
+                field.stringValue += String(character)
+                controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+            }
+        }
+    }
+
+    /// Delete in the field, as the key does (`finddelete`).
+    func debugDelete() { (field.currentEditor() as? NSTextView)?.doCommand(by: #selector(NSResponder.deleteBackward(_:))) }
+
+    /// What the bar says now: what's in the field, the count, and what was typed before the field was fixed to
+    /// another layout.
+    var debugShown: (query: String, count: String, fixedFrom: String?) { (query, countLabel.stringValue, layoutFixedFrom) }
     #endif
 }
 

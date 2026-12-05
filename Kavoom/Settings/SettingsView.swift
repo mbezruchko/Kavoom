@@ -1320,6 +1320,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private var darkPagesToken: SignalToken?
     private let largeNamesToggle = Toggle()
     private let quitToggle = Toggle()
+    private let layoutToggle = Toggle()
     private let scriptJavaScriptToggle = Toggle()
     private let aiAppsToggle = Toggle()
     private var aiAppsToken: SignalToken?
@@ -1559,6 +1560,12 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         generalGroup.add(FormRow(title: String(localized: "Import from another browser", comment: "A setting in Settings › General."),
                                  detail: String(localized: "Passwords, bookmarks and history. The other browser isn’t changed.", comment: "Explanation under “Import from another browser” in Settings › General."),
                                  control: importButton))
+        layoutToggle.onChange = { on in LayoutAutoFix.isOn = on }
+        let layoutRow = FormRow(title: String(localized: "Fix keyboard layout as you type", comment: "A setting in Settings › General: a word typed with the wrong keyboard layout on is retyped in the right one, as Punto Switcher does."),
+                                detail: String(localized: "A word typed with the wrong layout on, like “ghbdtn” for “привет”, is retyped when you type a space after it, and the layout switches. Delete right after puts it back.", comment: "Explanation under “Fix keyboard layout as you type” in Settings › General. Keep the example words as they are: “ghbdtn” is “привет” typed with English on."),
+                                control: layoutToggle)
+        layoutRow.keywords = String(localized: "keyboard layout input source language switch typing wrong punto caramba", comment: "Words that find the Fix keyboard layout as you type setting with Find a setting in Settings. Not shown.")
+        generalGroup.add(layoutRow)
         quitToggle.onChange = { on in AppDelegate.asksBeforeQuitting = on }
         let quitRow = FormRow(title: String(localized: "Ask before quitting", comment: "A setting in Settings › General."),
                               detail: String(localized: "So ⌘Q never closes everything by accident.", comment: "Explanation under “Ask before quitting” in Settings › General."),
@@ -4254,6 +4261,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         doubleClickTabToggle.isOn = SidebarView.doubleClickOpensNewTab
         largeNamesToggle.isOn = SpaceHeaderView.isLarge
         quitToggle.isOn = AppDelegate.asksBeforeQuitting
+        layoutToggle.isOn = LayoutAutoFix.isOn
         scriptJavaScriptToggle.isOn = Scripting.allowsJavaScript
         aiAppsToggle.isOn = MCPService.isOn
         developerToolsToggle.isOn = DeveloperTools.isOn

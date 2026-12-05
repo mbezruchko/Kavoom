@@ -181,8 +181,15 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
     private(set) var mode: Mode = .newTab
     private var suggestions: [String] = []
     private let fetcher = SuggestionFetcher()
+    /// Off, nothing typed here goes to the search engine for suggestions, whatever Settings says: for tests.
+    var asksForSuggestions = true
     /// History's pages and sites for what's typed, read off the main thread; they join the list as they arrive.
     private let history = HistoryLookup(store: Profiles.shared.default.history)
+    /// The same for what's typed read in another keyboard layout (`LayoutFix`), apart, so the two never stop each other.
+    private let otherLayoutHistory = HistoryLookup(store: Profiles.shared.default.history)
+    /// What's typed read in another layout, worked out once for each text: the list is put together again as each of
+    /// History's answers arrives.
+    private var layoutGuess: (typed: String, guess: LayoutFix.Guess?)?
     /// What was typed when the inline completion was last asked of History, while the answer is still coming.
     private var completionAsked: String?
     /// Text the user actually typed; the field may also hold an inline completion after it.
@@ -223,6 +230,8 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         self.host = host
         super.init()
         field.delegate = self
+        // A word typed with the wrong layout on is fixed once a space follows it; an address has none.
+        field.fixesLayoutAsYouType = true
         field.textInset = 2
         field.centersText = true
         // Paste and Go: what's on the clipboard, opened or searched in one step, as in Safari and Chrome.
@@ -261,6 +270,8 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         scrim.letsThrough = { [weak self] point in self?.host?.commandBarLetsClickThrough(at: point) == true }
         history.onPages = { [weak self] in self?.mergeArrived() }
         history.onSites = { [weak self] in self?.completionArrived() }
+        otherLayoutHistory.onPages = { [weak self] in self?.mergeArrived() }
+        otherLayoutHistory.onSites = { [weak self] in self?.mergeArrived() }
     }
 
     // MARK: Showing
@@ -327,6 +338,9 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
             // found then is reused.
             history.use(host.commandBarProfile.history)
             history.reset()
+            otherLayoutHistory.use(host.commandBarProfile.history)
+            otherLayoutHistory.reset()
+            layoutGuess = nil
             completionAsked = nil
             // Another window may have moved it.
             position = CommandBarPlacement.load()
@@ -397,6 +411,7 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         unsent = mode == .newTab && !typed.isEmpty ? (typed, Date()) : nil
         if let typingMonitor { NSEvent.removeMonitor(typingMonitor) }
         typingMonitor = nil
+        layoutPause?.cancel()
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
         clickMonitor = nil
         fetcher.cancel()
@@ -732,7 +747,7 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         let pages = words.map { found in found + meaning.filter { page in !found.contains { $0.url == page.url } } }
         var results = CommandRanker.results(for: query, manager: host.commandBarTabs, profile: host.commandBarProfile, suggestions: suggestions, history: pages,
                                             editingCurrent: mode == .editCurrent, historyOnly: mode == .history,
-                                            leavingOutFailed: controller == nil)
+                                            leavingOutFailed: controller == nil, otherLayout: otherLayout(for: query, in: host))
         if editing { results = [] }
         // Kavoom's commands act on a browser window's tabs: outside one there's nothing for them to act on.
         if controller == nil { results.removeAll { if case .action = $0.kind { true } else { false } } }
@@ -743,6 +758,13 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
             results = queries.compactMap { query in
                 scope.url(for: query).map { CommandResult(kind: .searchOn($0), title: query, detail: String(localized: "Search \(scope.name)", comment: "Under each result while the command bar searches one site. The name is the site's, like YouTube."),
                                                          icon: FaviconStore.shared.cachedIcon(for: scope.home), symbol: "magnifyingglass") }
+            }
+            // What's typed read in another layout, when it's real words: searched there too, right under it.
+            if let other = layoutGuess(for: q), other.readsFine, let url = scope.url(for: other.text) {
+                let row = CommandResult(kind: .searchOn(url), title: other.text, detail: CommandRanker.otherLayoutDetail,
+                                        icon: FaviconStore.shared.cachedIcon(for: scope.home), symbol: "keyboard")
+                results.removeAll { $0 == row || $0.title == other.text }
+                results.insert(row, at: min(1, results.count))
             }
             // Nothing typed yet: the site itself and where you've been on it, so the bar doesn't empty out at Tab.
             if q.isEmpty {
@@ -768,6 +790,87 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         }
         // A short window shows fewer rows rather than letting the list run off its bottom edge.
         return Array(results.prefix(rowsThatFit))
+    }
+
+    /// What's typed read in another keyboard layout, if it might have been typed in the wrong one: once for each text.
+    /// Never while an input method is still composing, whose letters are on their way to being something else.
+    private func layoutGuess(for query: String) -> LayoutFix.Guess? {
+        if let layoutGuess, layoutGuess.typed == query { return layoutGuess.guess }
+        guard (field.currentEditor() as? NSTextView)?.hasMarkedText() != true else { return nil }
+        let guess = query.isEmpty ? nil : LayoutFix.guesses(for: query, partial: true, layouts: layoutTyping.layouts()).first
+        layoutGuess = (query, guess)
+        return guess
+    }
+
+    /// The other layout's reading of what's typed, with what it matches: History's pages and the site it completes to
+    /// (only when what's typed completes to none, whose completion stays first), read as the typed text's are. None
+    /// when a pause in typing is about to fix the last word by the strict rules: it's not offered as well.
+    private func otherLayout(for query: String, in host: CommandBarHost) -> CommandRanker.OtherLayout? {
+        guard !query.isEmpty, let guess = layoutGuess(for: query), pauseFix(for: query)?.strict != true else { return nil }
+        var other = CommandRanker.OtherLayout(text: guess.text, readsFine: guess.readsFine)
+        other.history = otherLayoutHistory.pages(for: guess.text, limit: CommandRanker.historyLimit(historyOnly: mode == .history)) ?? []
+        other.completion = otherLayoutCompletion(for: guess.text, in: host)
+        return other
+    }
+
+    // MARK: Fixing the layout
+
+    /// Fixes words typed in the wrong layout: after a space (the field's own, `FieldLayoutTyping`), and here after a
+    /// pause in typing. Its switching of the Mac's layout and the words you took a fix back on, replaced in tests.
+    var layoutTyping: FieldLayoutTyping { field.layoutTyping }
+    /// How long typing pauses before the word being typed is looked at.
+    static let layoutFixPause: TimeInterval = 0.5
+    private var layoutPause: DispatchWorkItem?
+
+    /// Each change starts the wait again; while an input method composes, there's nothing to look at.
+    private func waitForPauseInTyping(_ editor: NSTextView) {
+        layoutPause?.cancel()
+        guard layoutTyping.isOn(), !editor.hasMarkedText() else { return }
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated { self?.fixLayoutAfterPause() }
+        }
+        layoutPause = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.layoutFixPause, execute: work)
+    }
+
+    /// The fix a pause in typing makes: the last word, when the strict rules say it was typed in the wrong layout and
+    /// isn't the start of a word as typed (`LayoutFix.autoFix`); or, the bar's own, the only word when its other
+    /// layout's reading completes to a site you have, words or not ("нщгегиу" to "youtube", for youtube.com).
+    private func pauseFix(for text: String) -> (word: String, conversion: KeyboardLayout.Conversion, strict: Bool)? {
+        guard layoutTyping.isOn(), let last = text.last, !last.isWhitespace else { return nil }
+        let word = String(text.reversed().prefix { !$0.isWhitespace }.reversed())
+        let layouts = layoutTyping.layouts(), exceptions = layoutTyping.exceptions
+        if let fix = LayoutFix.autoFix(word, layouts: layouts, exceptions: exceptions, partial: true) { return (word, fix, true) }
+        guard word == text, !exceptions.contains(word.lowercased()), let guess = layoutGuess(for: text), let host,
+              otherLayoutCompletion(for: guess.text, in: host) != nil,
+              let conversion = LayoutFix.conversion(of: word, to: guess.text, layouts: layouts) else { return nil }
+        return (word, conversion, false)
+    }
+
+    /// The site the other layout's reading completes to, as `otherLayout` finds it.
+    private func otherLayoutCompletion(for text: String, in host: CommandBarHost) -> InlineCompletion.Match? {
+        guard completion == nil, mode != .history, let prefix = CommandRanker.completionPrefix(for: text) else { return nil }
+        let sites = otherLayoutHistory.completionSites(for: prefix) ?? []
+        return CommandRanker.inlineCompletion(for: text, manager: host.commandBarTabs, profile: host.commandBarProfile, history: sites)
+    }
+
+    /// Typing paused: the last word, if it was typed in the wrong layout, is fixed in place and the layout switches
+    /// (`FieldLayoutTyping.fix`); Delete or ⌘Z right after takes it back. Only with the caret at the end of what you
+    /// typed, nothing selected (a completion showing means a site you've been to), and no input method composing.
+    /// `strictOnly`: Return came first, and only a fix of words goes in before it; a site's row opens as it is.
+    /// The short words before the word go with it (`LayoutAutoFix.plan`): "z yt ghbdtn" becomes "я не привет", and
+    /// "z yt могу", typed after switching by hand, "я не могу".
+    private func fixLayoutAfterPause(strictOnly: Bool = false) {
+        layoutPause = nil
+        guard isVisible, layoutTyping.isOn(), let editor = field.currentEditor() as? NSTextView, !editor.hasMarkedText(), field.stringValue == typed,
+              editor.selectedRange() == NSRange(location: (typed as NSString).length, length: 0),
+              let last = typed.last, !last.isWhitespace else { return }
+        let word = String(typed.reversed().prefix { !$0.isWhitespace }.reversed())
+        if let plan = layoutTyping.plan(for: word, in: typed) {
+            layoutTyping.fix(plan, in: editor)
+        } else if !strictOnly, let fix = pauseFix(for: typed), !fix.strict {
+            layoutTyping.fix(fix.word, to: fix.conversion.text, words: [fix.word], with: fix.conversion, in: editor)
+        }
     }
 
     /// Loads the first row ahead (`TopHitPreload`) where Return on it would open a web page in a new or empty tab.
@@ -1004,8 +1107,9 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         // The first row's page waits for typing to pause (`TopHitPreload.typed`).
         preload.typed()
         refreshResults(animated: true)
+        waitForPauseInTyping(editor)
         // Searching history stays on this Mac: nothing you type there goes to the search engine.
-        guard mode != .history else { fetcher.cancel(); return }
+        guard mode != .history, asksForSuggestions else { fetcher.cancel(); return }
         fetcher.fetch(text) { [weak self] list in
             guard let self, self.isVisible, self.typed == text else { return }
             self.suggestions = list
@@ -1096,6 +1200,9 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
             guard completion != nil, field.stringValue != typed else { return false }
             acceptCompletion(textView)
             return true
+        // Delete right after a word was fixed as you typed puts it back as typed.
+        case #selector(NSResponder.deleteBackward(_:)) where field.layoutTyping.deleteBackward(in: textView):
+            return true
         default:
             guard NSStringFromSelector(selector).hasPrefix("delete") else { return false }
             // Deleting the selected completion takes it back, the way Esc does, so Undo never brings it back as text.
@@ -1150,6 +1257,11 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
     }
 
     private func commit(modifiers: NSEvent.ModifierFlags) {
+        // Return before typing paused: a word about to be fixed is fixed first, so what's searched is what you meant.
+        if let pause = layoutPause, !pause.isCancelled {
+            pause.cancel()
+            fixLayoutAfterPause(strictOnly: true)
+        }
         if results.indices.contains(selectedIndex) {
             guard results[selectedIndex].isActionable else { return }
             activate(results[selectedIndex], modifiers: modifiers)
@@ -1289,6 +1401,19 @@ extension CommandBarController {
         field.currentEditor()?.selectedRange = NSRange(location: (text as NSString).length, length: 0)
         controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
     }
+
+    /// Types `text` into the field's editor a character at a time, as keys do.
+    func debugTypeKeys(_ text: String) {
+        guard let editor = field.currentEditor() as? NSTextView else { return }
+        for character in text { editor.insertText(String(character), replacementRange: editor.selectedRange()) }
+    }
+
+    /// Delete in the field, as the key does.
+    func debugDelete() { (field.currentEditor() as? NSTextView)?.doCommand(by: #selector(NSResponder.deleteBackward(_:))) }
+
+    /// What's in the field, and the rows under it.
+    var debugFieldText: String { field.stringValue }
+    var debugRows: [CommandResult] { results }
 
     /// `preloadstate`: the first row's page loaded ahead, as it is now.
     var debugPreloadState: String {

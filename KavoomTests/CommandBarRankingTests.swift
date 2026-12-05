@@ -86,4 +86,41 @@ struct CommandBarRankingTests {
         #expect(row(never)?.openTab == nil)
         #expect(!results.contains { if case .switchTo = $0.kind { true } else { false } })
     }
+
+    /// What was typed read in another keyboard layout ("ghbdtn" as "привет"): right under what you typed when it's
+    /// only real words, first when it matches something you have, never when it's neither.
+    @MainActor @Test func theOtherLayoutsReadingIsOfferedBesideWhatWasTyped() {
+        let profile = Profiles.shared.profile(forSpace: Library.shared.spaces[0].id)
+        func results(_ text: String, _ other: CommandRanker.OtherLayout?, historyOnly: Bool = false) -> [CommandResult] {
+            CommandRanker.results(for: text, manager: nil, profile: profile, suggestions: ["привет"], history: [], editingCurrent: false,
+                                  historyOnly: historyOnly, otherLayout: other)
+        }
+        // Only words: under what you typed, which Return still searches. The engine's own suggestion of it isn't
+        // listed a second time.
+        let words = results("ghbdtn", .init(text: "привет", readsFine: true))
+        #expect(words.first?.kind == .search("ghbdtn"))
+        #expect(words.dropFirst().first?.kind == .search("привет"))
+        #expect(words.dropFirst().first?.detail == CommandRanker.otherLayoutDetail)
+        #expect(!words.contains { $0.kind == .suggestion("привет") })
+        // Neither words nor anything you have: not offered.
+        #expect(!results("xjqz", .init(text: "чощя")).contains { $0.detail == CommandRanker.otherLayoutDetail })
+        // Pages in History: what you meant comes first, then what you typed, and its pages follow.
+        let page = HistoryEntry(url: URL(string: "https://zqlayout.example/tbank")!, title: "zqlayout tbank", visitCount: 3, lastVisit: Date())
+        let had = results("еифтл", .init(text: "tbank", history: [page]))
+        #expect(had.first?.kind == .search("tbank"))
+        #expect(had.dropFirst().first?.kind == .search("еифтл"))
+        #expect(had.contains { $0.kind == .history(page.url) })
+        // A site it completes to: that site, first.
+        let site = InlineCompletion.Match(text: "zqlayout.example", url: URL(string: "https://zqlayout.example")!)
+        let completed = results("ячдфнщ", .init(text: "zqlayo", completion: site))
+        #expect(completed.first?.kind == .open(site.url))
+        #expect(completed.first?.title == "zqlayout.example")
+        #expect(completed.first?.detail == CommandRanker.otherLayoutDetail)
+        // An address: opened, not searched.
+        #expect(results("нщгегиуюсщь", .init(text: "youtube.com", readsFine: true)).dropFirst().first?.kind
+                == .open(URL(string: "https://youtube.com")!, httpFallback: true))
+        // Searching history: the other layout's pages, and no web search for it.
+        let other = HistoryEntry(url: URL(string: "https://zqlayout.example/other")!, title: "привет zqlayout", visitCount: 1, lastVisit: Date())
+        #expect(results("ghbdtn", .init(text: "привет", readsFine: true, history: [other]), historyOnly: true).map(\.kind) == [.history(other.url)])
+    }
 }

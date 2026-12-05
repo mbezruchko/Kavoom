@@ -4,6 +4,18 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+### New
+
+- Text typed with the wrong keyboard layout on, like “ghbdtn” meant as “привет”, is fixed as you type, and the layout
+  switches to the right one. In page fields (search boxes like YouTube's, chat boxes and Google Docs too) and Kavoom's
+  own (the command bar, Find, names), a word is fixed once you type a space after it, along with short words before it
+  like “z yt” for “я не”. The command bar also fixes the word you're typing when you pause, including one that leads
+  to a site you've been to, like “нщгегиу” for youtube. Find fixes what you typed when it finds nothing on the page and
+  the other layout's reading does. Delete or ⌘Z right after puts it back, switches back, and leaves those words alone
+  from then on. Password fields, code editors and code are never touched, and Settings › General › Fix keyboard
+  layout as you type turns it off. Edit › Transformations › Fix Keyboard Layout (⌃⌘L), or Fix Layout in a field's
+  right-click menu, retypes the selection or the word before the cursor.
+
 ### Fixed
 
 - With dark pages on, light pages no longer freeze for a moment as you come back to their tab, or a few seconds

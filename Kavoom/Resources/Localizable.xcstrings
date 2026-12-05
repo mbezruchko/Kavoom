@@ -11281,6 +11281,53 @@
         }
       }
     },
+    "A word typed with the wrong layout on, like “ghbdtn” for “привет”, is retyped when you type a space after it, and the layout switches. Delete right after puts it back." : {
+      "comment" : "Explanation under “Fix keyboard layout as you type” in Settings › General. Keep the example words as they are: “ghbdtn” is “привет” typed with English on.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Wort, das du mit der falschen Belegung getippt hast, etwa „ghbdtn“ statt „привет“, wird neu geschrieben, sobald du danach ein Leerzeichen tippst, und die Belegung wechselt. Löschen direkt danach macht es rückgängig."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una palabra escrita con la distribución equivocada, como “ghbdtn” en lugar de “привет”, se vuelve a escribir al teclear un espacio después, y la distribución cambia. Borrar justo después la deja como estaba."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un mot tapé avec la mauvaise disposition, comme « ghbdtn » pour « привет », est retapé dès que vous tapez une espace après, et la disposition change. Effacer juste après le remet tel quel."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uma palavra digitada com o layout errado, como “ghbdtn” em vez de “привет”, é redigitada quando você digita um espaço depois dela, e o layout muda. Apagar logo em seguida desfaz a correção."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Слово, набранное не в той раскладке, например «ghbdtn» вместо «привет», перепечатывается, когда вы ставите после него пробел, и раскладка переключается. Удаление сразу после возвращает его как было."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Слово, набране не в тій розкладці, наприклад «ghbdtn» замість «привет», передруковується, коли ви ставите після нього пробіл, і розкладка перемикається. Видалення одразу після повертає його як було."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用错键盘布局输入的词（例如把“привет”打成了“ghbdtn”）会在你输入其后的空格时重新输入，键盘布局也会随之切换。紧接着按删除键可以改回原样。"
+          }
+        }
+      }
+    },
     "AD" : {
       "comment" : "Label on a sample ad in the welcome window’s picture of Kavoom.",
       "localizations" : {
@@ -20226,6 +20273,147 @@
         }
       }
     },
+    "Fix Keyboard Layout" : {
+      "comment" : "Edit › Transformations menu item: in a page's text field, retypes the selection, or the word before the cursor, as the same keys type it in your other keyboard layout, like “ghbdtn” to “привет”.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tastaturbelegung korrigieren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Corregir distribución de teclado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Corriger la disposition du clavier"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Corrigir Layout do Teclado"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исправить раскладку"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Виправити розкладку"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "修正键盘布局"
+          }
+        }
+      }
+    },
+    "Fix Layout: %@" : {
+      "comment" : "Item in a page's right-click menu over a word or selection typed with the wrong keyboard layout on: puts in the same keys typed in your other layout, like “привет” for “ghbdtn”.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Belegung korrigieren: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Corregir distribución: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Corriger la disposition : %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Corrigir layout: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исправить раскладку: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Виправити розкладку: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "修正键盘布局：%@"
+          }
+        }
+      }
+    },
+    "Fix keyboard layout as you type" : {
+      "comment" : "A setting in Settings › General: a word typed with the wrong keyboard layout on is retyped in the right one, as Punto Switcher does.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tastaturbelegung beim Tippen korrigieren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Corregir la distribución del teclado al escribir"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Corriger la disposition du clavier pendant la saisie"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Corrigir o layout do teclado ao digitar"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исправлять раскладку при наборе"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Виправляти розкладку під час набору"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "输入时修正键盘布局"
+          }
+        }
+      }
+    },
     "Follow Setting" : {
       "comment" : "A choice for JavaScript in Settings › Privacy › Sites: the site follows Settings › Privacy › JavaScript.",
       "localizations" : {
@@ -20555,6 +20743,53 @@
         }
       }
     },
+    "Other keyboard layout" : {
+      "comment" : "Under a command bar result for what you typed read in your other keyboard layout, like “привет” for “ghbdtn” typed with English on.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andere Tastaturbelegung"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otra distribución de teclado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autre disposition de clavier"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outro layout de teclado"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другая раскладка"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Інша розкладка"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他键盘布局"
+          }
+        }
+      }
+    },
     "Picture" : {
       "comment" : "Tooltip and accessibility label of the last swatch in a profile's editor: chooses a picture its tile shows in place of its color.\nWhat VoiceOver calls a picture you gave the chat beside the page, shown with your question.",
       "localizations" : {
@@ -20598,6 +20833,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "图像"
+          }
+        }
+      }
+    },
+    "Search “%@”" : {
+      "comment" : "Command bar result: searches for what you typed read in your other keyboard layout, like “привет” for “ghbdtn” typed with English on.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach „%@“ suchen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar “%@”"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechercher « %@ »"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar “%@”"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Искать «%@»"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шукати «%@»"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搜索“%@”"
           }
         }
       }
@@ -21491,6 +21773,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "界面 大小 缩放 放大 缩小 文字 字体 边栏 工具栏 菜单 interface size ui scale"
+          }
+        }
+      }
+    },
+    "keyboard layout input source language switch typing wrong punto caramba" : {
+      "comment" : "Words that find the Fix keyboard layout as you type setting with Find a setting in Settings. Not shown.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tastatur belegung eingabequelle sprache wechseln tippen falsch punto caramba keyboard layout"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "teclado distribución fuente de entrada idioma cambiar escribir error punto caramba keyboard layout"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "clavier disposition source de saisie langue changer frappe erreur punto caramba keyboard layout"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "teclado layout fonte de entrada idioma trocar digitar errado punto caramba keyboard"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "keyboard layout раскладка клавиатура язык ввода переключение набор ошибка punto caramba пунто"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "keyboard layout розкладка клавіатура мова введення перемикання набір помилка punto caramba"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "键盘 布局 输入法 语言 切换 打字 错误 punto caramba keyboard layout"
           }
         }
       }

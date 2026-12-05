@@ -1777,6 +1777,9 @@ enum DebugBridge {
         case "findprev": controller.findBar.next(backwards: true)
         case "findstate": controller.findBar.debugState(to: arg)
         case "findtick": controller.findBar.debugPickTick(Int(arg) ?? 0)
+        // findtype <text>: typed into the find bar a character at a time, each its own search. finddelete: Delete there.
+        case "findtype": controller.findBar.debugType(arg)
+        case "finddelete": controller.findBar.debugDelete()
         // motionsheet, motionmenu [close]: a confirmation and a menu to watch show up and go (cancelsheet closes the sheet).
         case "motionsheet":
             if let host = controller.window?.contentView {

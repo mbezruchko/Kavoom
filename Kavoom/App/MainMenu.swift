@@ -375,6 +375,12 @@ enum MainMenu {
                 item(String(localized: "Make Upper Case", comment: "Edit › Transformations menu item."), #selector(NSResponder.uppercaseWord(_:)), ""),
                 item(String(localized: "Make Lower Case", comment: "Edit › Transformations menu item."), #selector(NSResponder.lowercaseWord(_:)), ""),
                 item(String(localized: "Capitalize", comment: "Edit › Transformations menu item."), #selector(NSResponder.capitalizeWord(_:)), ""),
+                .separator(),
+                // In a page's field: the selection, or the word before the caret, retyped in your other keyboard
+                // layout ("ghbdtn" to "привет"). ⌃⌘L: free in the menu bar and in macOS, and the same key whichever
+                // layout is on. ⇧⌘L is the Services menu's search.
+                item(String(localized: "Fix Keyboard Layout", comment: "Edit › Transformations menu item: in a page's text field, retypes the selection, or the word before the cursor, as the same keys type it in your other keyboard layout, like “ghbdtn” to “привет”."),
+                     #selector(BrowserWebView.fixKeyboardLayout(_:)), "l", [.command, .control]),
             ]),
             submenu(String(localized: "Speech", comment: "Submenu of the Edit menu."), [
                 item(String(localized: "Start Speaking", comment: "Edit › Speech menu item."), #selector(NSTextView.startSpeaking(_:)), ""),

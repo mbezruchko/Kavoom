@@ -41,6 +41,8 @@ final class BrowserWebView: WKWebView {
                 window.makeFirstResponder(cover)
             }
         }
+        // Typing comes back to the page: what's typed from here is a word of its own.
+        layoutTyping.startOver()
         return super.becomeFirstResponder()
     }
 
@@ -246,12 +248,36 @@ final class BrowserWebView: WKWebView {
     override func keyDown(with event: NSEvent) {
         // Escape closes the card of a selection's translation before the page hears it.
         if madeSelectionTranslator?.keyDown(event) == true { return }
+        // Delete right after the layout was fixed as you typed takes the fix back instead.
+        if layoutTyping.keyDown(event) { return }
         owner?.scrolledSinceSave = true
+        // Read before the key goes in: a space that ends what an input method was composing isn't a typed space.
+        let composing = (self as NSView as? NSTextInputClient)?.hasMarkedText() == true
         super.keyDown(with: event)
+        layoutTyping.keyTyped(event, composing: composing)
+    }
+
+    /// The keyboard layout fixed as you type in the page's fields (`PageLayoutTyping`). A private window's keeps
+    /// nothing once Kavoom quits.
+    private(set) lazy var layoutTyping: PageLayoutTyping = {
+        let typing = PageLayoutTyping(webView: self)
+        typing.keepsWordsTakenBack = configuration.websiteDataStore.isPersistent
+        return typing
+    }()
+
+    /// ⌘Z right after the layout was fixed as you typed takes the fix back, as Delete does, before the page's Undo.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if window?.firstResponder === self {
+            if layoutTyping.undoKey(event) { return true }
+            // A shortcut (Paste, Undo, Select All): what the keys typed isn't the word before the caret any more.
+            if !event.modifierFlags.intersection([.command, .control]).isEmpty { layoutTyping.startOver() }
+        }
+        return super.performKeyEquivalent(with: event)
     }
 
     override func mouseDown(with event: NSEvent) {
         owner?.scrolledSinceSave = true
+        layoutTyping.startOver()
         if event.modifierFlags.contains(.control) { readSelectionForMenu() } else { selectionTranslator.pressed(event) }
         super.mouseDown(with: event)
     }
@@ -373,6 +399,7 @@ final class BrowserWebView: WKWebView {
             }
         }
         addOpenSelection(to: menu)
+        addFixLayout(to: menu)
         // Only in a browser window's page, which does the translating; not Kavoom Mini's or a web app's.
         if let owner, WindowManager.shared.controller(for: window) != nil { Self.addTranslate(to: menu, for: owner, target: self, action: #selector(translatePage(_:))) }
         Self.addAutoFill(to: menu)
@@ -384,6 +411,53 @@ final class BrowserWebView: WKWebView {
     }
 
     static let openSelectionIdentifier = "KavoomOpenSelection"
+    static let fixLayoutIdentifier = "KavoomFixLayout"
+
+    /// In a field (a menu with Paste), a selection or the misspelled word you clicked whose other keyboard layout's
+    /// reading is real words where it isn't ("ghbdtn" for "привет") gets Fix Layout at the top (`PageLayoutFix`). The
+    /// word is the one Look Up names, which WebKit selected for the click; no Look Up, as in a password field, no item.
+    private func addFixLayout(to menu: NSMenu) {
+        guard menu.items.contains(where: { $0.identifier?.rawValue == "WKMenuItemIdentifierPaste" }),
+              let text = Self.lookUpText(in: menu), let fixed = PageLayoutFix.offer(for: text) else { return }
+        let item = NSMenuItem(title: String(localized: "Fix Layout: \(fixed)", comment: "Item in a page's right-click menu over a word or selection typed with the wrong keyboard layout on: puts in the same keys typed in your other layout, like “привет” for “ghbdtn”."),
+                              action: #selector(fixLayout(_:)), keyEquivalent: "")
+        item.target = self
+        item.representedObject = [text, fixed]
+        item.identifier = NSUserInterfaceItemIdentifier(Self.fixLayoutIdentifier)
+        menu.insertItem(item, at: 0)
+        if menu.items.count > 1, !menu.items[1].isSeparatorItem { menu.insertItem(.separator(), at: 1) }
+    }
+
+    /// The text WebKit's Look Up item names (Look Up “ghbdtn”), unless it's cut short. In the quotes of the language
+    /// Kavoom speaks, which WebKit's own menu follows: «ghbdtn», „ghbdtn“.
+    static func lookUpText(in menu: NSMenu) -> String? {
+        guard let title = menu.items.first(where: { $0.identifier?.rawValue == "WKMenuItemIdentifierLookUp" })?.title,
+              let open = title.firstIndex(where: { "“«„「『‹\"".contains($0) }),
+              let close = title.lastIndex(where: { "”»“」』›\"".contains($0) }), open < close else { return nil }
+        let text = title[title.index(after: open)..<close].trimmingCharacters(in: .whitespaces)
+        return text.isEmpty || text.hasSuffix("…") ? nil : text
+    }
+
+    @objc private func fixLayout(_ sender: NSMenuItem) {
+        guard let pair = sender.representedObject as? [String], pair.count == 2 else { return }
+        Task { await PageLayoutFix.replace(pair[0], with: pair[1], in: self) }
+    }
+
+    /// Edit › Transformations › Fix Keyboard Layout: the selection in the field you're typing in, or the word before
+    /// the caret, retyped with your other layout's keys (`PageLayoutFix`).
+    @objc func fixKeyboardLayout(_ sender: Any?) {
+        Task {
+            // Nothing to fix (no field, a password field, nothing before the caret): the Mac's beep, as for any
+            // command with nothing to act on.
+            let fixed = await PageLayoutFix.fix(in: self)
+            if !fixed { NSSound.beep() }
+        }
+    }
+
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(fixKeyboardLayout(_:)) { return url != nil }
+        return super.validateUserInterfaceItem(item)
+    }
 
     /// A selected web address that isn't a link ("example.com" in a post) gets Open and Open in New Tab at the top,
     /// like Chrome's Go to (#234). Browser windows only.

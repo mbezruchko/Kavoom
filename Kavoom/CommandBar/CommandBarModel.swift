@@ -401,11 +401,43 @@ enum CommandRanker {
     /// How many pages `results` wants from History: twice what it shows, as some are already a tab or a bookmark.
     static func historyLimit(historyOnly: Bool) -> Int { historyOnly ? 20 : 8 }
 
+    /// What was typed, read as the same keys type it in another keyboard layout ("ghbdtn" as "привет", `LayoutFix`),
+    /// with what it matches of what you have. What you typed is never changed: this is offered beside it.
+    struct OtherLayout {
+        let text: String
+        /// Real words, or an address, where what was typed isn't (`LayoutFix.Guess`).
+        var readsFine = false
+        /// The site the text completes to, as what's typed would (`inlineCompletion`), when what's typed completes to none.
+        var completion: InlineCompletion.Match?
+        /// History's pages for the text, read off the main thread as the typed text's are.
+        var history: [HistoryEntry] = []
+    }
+
+    /// The grey line under a row for what was typed read in another keyboard layout.
+    static var otherLayoutDetail: String {
+        String(localized: "Other keyboard layout", comment: "Under a command bar result for what you typed read in your other keyboard layout, like “привет” for “ghbdtn” typed with English on.")
+    }
+
+    /// The row for what was typed read in another layout: the address it names, or a search for it.
+    static func otherLayoutRow(_ other: OtherLayout, manager: TabManager?) -> CommandResult {
+        if let completion = other.completion {
+            return CommandResult(kind: .open(completion.url), title: displayURL(completion.url), detail: otherLayoutDetail,
+                                 icon: SiteIcons.shownIcon(for: completion.url, privateStore: manager?.privateStore), symbol: "globe")
+        }
+        if let destination = destination(from: other.text) {
+            return CommandResult(kind: .open(destination.url, httpFallback: destination.httpFallback), title: displayURL(destination.url),
+                                 detail: otherLayoutDetail, icon: SiteIcons.shownIcon(for: destination.url, privateStore: manager?.privateStore), symbol: "globe")
+        }
+        return CommandResult(kind: .search(other.text), title: String(localized: "Search “\(other.text)”", comment: "Command bar result: searches for what you typed read in your other keyboard layout, like “привет” for “ghbdtn” typed with English on."),
+                             detail: otherLayoutDetail, symbol: "keyboard")
+    }
+
     /// `manager`: the browser window whose tabs and commands are offered; with none (Kavoom Mini on its own), only
     /// pages to open and searches. `history`: the pages History has for the text, read off the main thread
     /// (`HistoryLookup`, asked for `historyLimit` of them; nil while it still is), so these results never wait on History.
+    /// `otherLayout`: what was typed read in another keyboard layout, with what it matches.
     static func results(for text: String, manager: TabManager?, profile: Profile, suggestions: [String], history: [HistoryEntry]?,
-                        editingCurrent: Bool, historyOnly: Bool, leavingOutFailed: Bool = false) -> [CommandResult] {
+                        editingCurrent: Bool, historyOnly: Bool, leavingOutFailed: Bool = false, otherLayout: OtherLayout? = nil) -> [CommandResult] {
         let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
         var results: [CommandResult] = []
         var seen = Set<String>()
@@ -451,6 +483,27 @@ enum CommandRanker {
                                   symbol: action.symbol), key: "action:\(action.id)")
             }
         }
+        // Favorites first: they're the sites you go to most.
+        let favoritesShown = historyOnly ? [] : Library.shared.favorites(in: profile.id)
+        let pinned = historyOnly ? [] : Library.shared.allBookmarks.filter { Library.shared.profileID(ofSpace: $0.1.id) == profile.id }.map(\.0)
+        // What was typed read in another layout ("ghbdtn" as "привет"): ahead of what you typed when it matches
+        // something you have (a site it completes to, a favorite or pinned tab, pages in History), as what you meant;
+        // right under it when it's only real words; not at all when it's neither.
+        let otherWords = otherLayout.map { HistoryStore.words($0.text) } ?? []
+        var otherRow: (result: CommandResult, key: String, first: Bool)?
+        if let otherLayout, !historyOnly {
+            let has = otherLayout.completion != nil || !otherLayout.history.isEmpty
+                || (favoritesShown + pinned).contains { matches(otherWords, $0.title, $0.url.absoluteString) }
+            if has || otherLayout.readsFine {
+                let row = otherLayoutRow(otherLayout, manager: manager)
+                let key: String = switch row.kind {
+                case .open(let url, _): TabManager.normalize(url)
+                default: "search:\(otherLayout.text)"
+                }
+                otherRow = (row, key, has)
+            }
+        }
+        if let otherRow, otherRow.first { add(otherRow.result, key: otherRow.key) }
         if !historyOnly {
             if let destination = destination(from: query) {
                 let url = destination.url
@@ -461,17 +514,16 @@ enum CommandRanker {
                 add(CommandResult(kind: .search(query), title: query, detail: engine.name, symbol: "magnifyingglass"), key: "search:\(query)")
             }
         }
+        if let otherRow, !otherRow.first { add(otherRow.result, key: otherRow.key) }
         addActions(named)
         addActions(matched.filter { !Self.isNamed($0, by: words) })
 
         if !historyOnly {
             var bookmarkCount = 0
-            // Favorites first: they're the sites you go to most.
-            let shown = Library.shared.favorites(in: profile.id)
-            let favorites = Set(shown.map(\.id))
-            let pinned = Library.shared.allBookmarks.filter { Library.shared.profileID(ofSpace: $0.1.id) == profile.id }.map(\.0)
-            for bookmark in shown + pinned where bookmarkCount < 3 {
-                guard matches(words, bookmark.title, bookmark.url.absoluteString) else { continue }
+            let favorites = Set(favoritesShown.map(\.id))
+            for bookmark in favoritesShown + pinned where bookmarkCount < 3 {
+                guard matches(words, bookmark.title, bookmark.url.absoluteString)
+                    || (!otherWords.isEmpty && matches(otherWords, bookmark.title, bookmark.url.absoluteString)) else { continue }
                 let key = TabManager.normalize(bookmark.url)
                 guard !seen.contains(key) else { continue }
                 add(CommandResult(kind: .bookmark(bookmark.id), title: bookmark.title, detail: detail(displayURL(bookmark.url), under: bookmark.title),
@@ -495,8 +547,10 @@ enum CommandRanker {
 
         var historyCount = 0
         let shown = historyOnly ? 10 : 4
-        let open = history?.isEmpty == false ? manager.map { openPages(in: $0, profile: profile) } ?? [:] : [:]
-        for entry in history ?? [] where historyCount < shown {
+        // The other layout's pages after the typed text's own.
+        let pages = (history ?? []) + (otherLayout?.history ?? [])
+        let open = !pages.isEmpty ? manager.map { openPages(in: $0, profile: profile) } ?? [:] : [:]
+        for entry in pages where historyCount < shown {
             let key = TabManager.normalize(entry.url)
             guard !seen.contains(key), !SearchFolding.isSearchResultsPage(entry.url) else { continue }
             let title = entry.title.isEmpty ? displayURL(entry.url) : entry.title

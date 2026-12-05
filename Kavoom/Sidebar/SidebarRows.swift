@@ -269,6 +269,8 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
         let field = PlainTextField(font: label.font ?? Tokens.Font.body(), placeholder: String(localized: "Name", comment: "Placeholder of the field that renames a tab, in its sidebar row."))
         field.stringValue = label.stringValue
         field.delegate = self
+        // A name is words: one typed with the wrong layout on is fixed once a space follows it.
+        field.fixesLayoutAsYouType = true
         field.onCancel = { [weak self] in self?.endRename(commit: false) }
         label.isHidden = true
         addSubview(field)
@@ -1253,6 +1255,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
                                    : String(localized: "Folder name", comment: "Placeholder of the field that renames a folder, in its sidebar row."))
         field.stringValue = title.stringValue
         field.delegate = self
+        field.fixesLayoutAsYouType = true
         field.onCancel = { [weak self] in self?.endRename(commit: false) }
         title.isHidden = true
         addSubview(field)

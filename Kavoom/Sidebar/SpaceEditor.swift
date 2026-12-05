@@ -1641,6 +1641,7 @@ final class SpaceEditorPanel: FloatingPanelView, NSTextFieldDelegate {
         radius = Tokens.Radius.panel
         nameField.stringValue = space.name
         nameField.delegate = self
+        nameField.fixesLayoutAsYouType = true
         nameBackground.wantsLayer = true
         nameBackground.layer?.cornerCurve = .continuous
         nameBackground.layer?.cornerRadius = Tokens.Radius.row
