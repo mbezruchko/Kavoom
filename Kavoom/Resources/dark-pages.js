@@ -50,6 +50,16 @@
 
   // MARK: Dark Reader
 
+  // Bytes Kavoom sent as base64 (a style sheet or picture fetched for Dark Reader, up to megabytes): WebKit's own
+  // decoder where it has one, else a plain loop, not a callback per byte.
+  const bytesOf = (base64) => {
+    if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(base64);
+    const text = atob(base64);
+    const out = new Uint8Array(text.length);
+    for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i);
+    return out;
+  };
+
   // Dark Reader in this world alone: the page never sees it, and its `window.chrome` stand-in stays here.
   const DarkReader = (() => {
     const module = { exports: {} };
@@ -87,7 +97,7 @@
           if (/^data:image\/svg\+xml/i.test(url)) {
             const got = await window.webkit.messageHandlers.mnDarkImage.postMessage(url);
             if (!got || !got.png) { fail(); return; }
-            const bytes = Uint8Array.from(atob(got.png), (c) => c.charCodeAt(0));
+            const bytes = bytesOf(got.png);
             const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
             draw(bitmap, got.width, got.height);
           } else {
@@ -116,7 +126,7 @@
     if (url.origin === location.origin || url.protocol === 'data:' || url.protocol === 'blob:') return fetch(url.href);
     const got = await window.webkit.messageHandlers.mnDarkFetch.postMessage(url.href);
     if (!got || typeof got.body !== 'string') throw new Error('Not fetched: ' + url.href);
-    const bytes = Uint8Array.from(atob(got.body), (c) => c.charCodeAt(0));
+    const bytes = bytesOf(got.body);
     return new Response(bytes, { status: 200, headers: { 'Content-Type': got.type || '' } });
   });
   const theme = () => config.theme;
@@ -395,10 +405,131 @@
     return false;
   };
 
-  // `settled`: the site just switched its theme, so it's looked at as the theme ends up (`freeze`).
-  const check = (settled) => {
+  // MARK: Whether a look would find anything new
+
+  // On a page Dark Reader draws, a look turns its style off and on again, so the whole page's style is worked out
+  // twice: a fifth of a second or more on a big page (CNN, Wikipedia), the page frozen meanwhile. Most looks are only in
+  // case (a moment after loading, back in sight, the head changing as ads load, a single-page app's new address) and
+  // would find what the last one did. So what could make the page dark or light on its own is noted at each look, and a
+  // look only in case is skipped on a darkened page while all of it is as it was: the page's style that's about its
+  // look (rules for the root or body, ones naming a theme), its theme marks and inline colors on the root
+  // and body, its color-scheme and theme-color, the scheme asked for, the large boxes in the body (an app put in over
+  // its loading screen), and roughly how many elements there are (an app drawn into a box that was already there).
+  // Component style (a widget's, an ad's, a script's classes) is left out: it changes all the time as a page loads. Where
+  // Dark Reader isn't drawing, a look costs a few milliseconds and always runs.
+  const rootSelector = /(^|[\s,>~+(])(html|body|:root)(?![\w-])/i;
+  // A theme's own class or attribute, whole (.dark, .theme-light, [data-theme]): not a widget's .x-dark-filter.
+  const themeSelector = /\.(?:(?:dark|light)(?:-mode|-theme)?|theme-(?:dark|light))(?![\w-])|\[(?:data-color-mode|data-theme|data-bs-theme|data-mode|data-color-scheme|data-mantine-color-scheme)\b/i;
+  const aboutTheLookOfThePage = (rule) => {
+    if (rule.selectorText !== undefined) return rootSelector.test(rule.selectorText) || themeSelector.test(rule.selectorText);
+    if (rule.cssRules) for (const r of rule.cssRules) if (aboutTheLookOfThePage(r)) return true;
+    return false;
+  };
+  // Each sheet's rule count when last read, and how many of those were about the page's look: a sheet a script keeps
+  // adding to is read on from where it was.
+  const readSheets = new WeakMap();
+  // A sheet's part in the page's look: '' if nothing in it is about the look. One that switches with the scheme asked
+  // for, or one of a set of named sheets the site switches between, always counts; one from another site, which can't
+  // be read (a widget's, mostly: the site's own style is there by the first look), only then.
+  const sheetPart = (s) => {
+    const node = s.ownerNode;
+    const media = s.media ? s.media.mediaText : '';
+    const head = (node ? node.nodeName : 'adopted') + ' ' + (s.href || '') + ' ' + media + ' ' + (s.disabled ? 0 : 1);
+    const switches = /prefers-color-scheme/i.test(media) || !!(node && node.getAttribute && node.getAttribute('title'));
+    let rules = null;
+    try { rules = s.cssRules; } catch (e) {}
+    if (!rules) return switches ? head : '';
+    const count = rules.length;
+    let read = readSheets.get(s);
+    if (!read || count < read.count) read = { count: 0, about: 0 };
+    if (count > read.count) {
+      let about = read.about;
+      for (let i = read.count; i < count; i++) if (aboutTheLookOfThePage(rules[i])) about++;
+      read = { count, about };
+      readSheets.set(s, read);
+    }
+    return read.about || switches ? head + ' ' + read.about : '';
+  };
+  const isDarkReaderAdopted = (s) => {
+    try { return !!(s.cssRules[0] && s.cssRules[0].selectorText && s.cssRules[0].selectorText.startsWith('#__darkreader')); } catch (e) { return false; }
+  };
+  // The root's or body's own theme marks and inline colors, as the theme watch reads them (`aboutTheLook`).
+  const marksOf = (el) => {
+    if (!el) return '-';
+    const classes = [...tokens(el.getAttribute('class'))].filter((t) => themeWord.test(t)).sort().join(' ');
+    const colors = [...declarations(el.getAttribute('style'))].filter(([k]) => lookProperty.test(k) && !k.startsWith('--darkreader'))
+      .map(([k, v]) => k + ':' + v).sort().join(';');
+    const others = themeAttributes.filter((a) => a !== 'class' && a !== 'style').map((a) => el.getAttribute(a) || '').join(' ');
+    return classes + '/' + colors + '/' + others;
+  };
+  // The page's look as noted, in parts, so the debug state can say which one changed.
+  const pageKey = () => {
+    const sheets = [];
+    for (const s of document.styleSheets) {
+      const node = s.ownerNode;
+      if (node && ours(node)) continue;
+      const part = sheetPart(s);
+      if (part) sheets.push(part);
+    }
+    for (const s of document.adoptedStyleSheets || []) {
+      if (isDarkReaderAdopted(s)) continue;
+      const part = sheetPart(s);
+      if (part) sheets.push(part);
+    }
+    const metas = ['color-scheme', 'theme-color'].map((name) => {
+      const meta = document.querySelector(`meta[name="${name}"]`);
+      return meta ? meta.content : '-';
+    });
+    const boxes = [];
+    const body = document.body;
+    if (body) {
+      const quarter = innerWidth * innerHeight / 4;
+      let i = 0;
+      for (const child of body.children) {
+        if (++i > 64) break;
+        if (ours(child)) continue;
+        const r = child.getBoundingClientRect();
+        if (r.width * r.height >= quarter) boxes.push(i + ' ' + child.nodeName + '#' + child.id);
+      }
+    }
+    return { sheets: sheets.join('|'), marks: marksOf(document.documentElement) + '|' + marksOf(document.body), metas: metas.join('|'),
+      scheme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', boxes: boxes.join('|') };
+  };
+  const elementCount = () => document.getElementsByTagName('*').length;
+  // What the last look saw (null: nothing yet, or it couldn't decide), how many looks ran and were skipped, and why
+  // the last few ran or didn't (the debug state).
+  let lastKey = null, lastCount = 0, looks = 0, skipped = 0;
+  const trail = [];
+  const note = (entry) => { trail.push(entry); if (trail.length > 24) trail.shift(); };
+  // What changed since the last look: '' for nothing.
+  const changeSinceLastLook = () => {
+    if (lastKey === null) return 'unseen';
+    const count = elementCount();
+    // Twice as many or half as many: something new was drawn.
+    if (count > lastCount * 2 + 50 || count * 2 + 50 < lastCount) return 'count';
+    const key = pageKey();
+    for (const part of Object.keys(key)) if (key[part] !== lastKey[part]) return part;
+    return '';
+  };
+
+  // `settled`: the site just switched its theme, so it's looked at as the theme ends up (`freeze`). `inCase`: nothing
+  // says the look changed, so on a darkened page it's only looked at if what makes it changed since the last look.
+  // `why`: what asked.
+  const check = (settled, inCase, why) => {
     if (retired) return;
     settled = settled === true;
+    let reason = why || 'asked';
+    if (inCase === true && !settled && darkened && native !== null) {
+      const changed = changeSinceLastLook();
+      if (!changed) { skipped++; note(reason + ':same'); return; }
+      reason += ':' + changed;
+    }
+    looks++;
+    note(reason);
+    look(settled);
+    if (native !== null) { lastKey = pageKey(); lastCount = elementCount(); } else lastKey = null;
+  };
+  const look = (settled) => {
     wanted = choice();
     // Not wanted, it's still looked at, for the bar above it: a page dark on its own gives it its dark (#134).
     // A dark app over an unpainted root and body is dark at both the top and middle; a light page with a dark top bar
@@ -468,27 +599,29 @@
   // switching its theme with its own selector, an app drawing its dark over a white page after it has loaded, a
   // style sheet swapped. Never more than once a `delay` from the first change asking: a page changing all the time
   // is looked at as often as that, not once per change. A look asked for sooner than the one waiting takes its place.
-  let checkTimer = 0, checkDue = 0, checkSettled = false;
-  const checkSoon = (delay, settled) => {
+  let checkTimer = 0, checkDue = 0, checkSettled = false, checkWhy = '';
+  const checkSoon = (delay, settled, why) => {
     if (retired) return;
     if (settled) checkSettled = true;
+    if (!checkWhy || settled) checkWhy = why;
     const due = performance.now() + delay;
     if (checkTimer && checkDue <= due) return;
     clearTimeout(checkTimer);
     checkDue = due;
     checkTimer = setTimeout(() => {
       checkTimer = 0;
-      const s = checkSettled;
+      const s = checkSettled, w = checkWhy;
       checkSettled = false;
-      check(s);
+      checkWhy = '';
+      check(s, true, w);
     }, delay);
   };
   // The site switched its theme (a class, data-theme, color-scheme or style on the root or body): looked at almost at
   // once, as the theme ends up, so Dark Reader takes over a page that went light, or steps aside for one that went
   // dark, before much of the other is drawn; and again a little later, for a site whose script finishes it in steps.
   const themeChanged = () => {
-    checkSoon(40, true);
-    setTimeout(() => checkSoon(0, true), 700);
+    checkSoon(40, true, 'theme');
+    setTimeout(() => checkSoon(0, true, 'theme'), 700);
   };
   // Only a change that's about the look: a theme mark set, a class like "dark" or "theme-light" put on or taken off,
   // or the root's or body's own background, colors or color-scheme set inline. A site that sets a class or style on
@@ -527,7 +660,7 @@
     : [...r.addedNodes, ...r.removedNodes].some((n) => !ours(n)));
   // What else can change the look: the body's own children (an app's root put in or swapped), and the head's style
   // sheets, their media and addresses, and its color-scheme and theme-color.
-  const content = new MutationObserver((records) => { if (theirs(records)) checkSoon(400); });
+  const content = new MutationObserver((records) => { if (theirs(records)) checkSoon(400, false, 'content'); });
   let watchedBody = null;
   const watchBody = () => {
     if (document.body && document.body !== watchedBody) {
@@ -545,9 +678,9 @@
   };
   // A fade of the root's or body's background, once it's done.
   addEventListener('transitionend', (e) => {
-    if ((e.target === document.documentElement || e.target === document.body) && /^(background|color|all)/.test(e.propertyName)) checkSoon(30);
+    if ((e.target === document.documentElement || e.target === document.body) && /^(background|color|all)/.test(e.propertyName)) checkSoon(30, false, 'transition');
   }, true);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkSoon(100); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkSoon(100, false, 'visible'); });
   // While the page comes in it's looked at just before each frame is drawn (`requestAnimationFrame` runs then), until
   // it has its style: the first look decides it in the frame its own colors would first show in.
   let decided = false;
@@ -556,7 +689,7 @@
     watchBody();
     watchHead();
     if (!wanted || forced()) { decided = true; return; }
-    if (styled()) { decided = true; check(); return; }
+    if (styled()) { decided = true; check(false, false, 'first'); return; }
     requestAnimationFrame(beforeFrame);
   };
 
@@ -566,19 +699,20 @@
   else { if (wanted) { putPrepaint(); if (native === true) putMark(); } send(); }
   requestAnimationFrame(beforeFrame);
   if (document.documentElement) themes.observe(document.documentElement, themeOptions);
-  document.addEventListener('DOMContentLoaded', () => { watchBody(); watchHead(); if ((!decided || !wanted) && styled()) { decided = true; check(); } });
+  document.addEventListener('DOMContentLoaded', () => { watchBody(); watchHead(); if ((!decided || !wanted) && styled()) { decided = true; check(false, false, 'ready'); } });
   addEventListener('load', () => {
     decided = true;
     // A mark the site never touched isn't one its look uses now.
-    if (markPut) setTimeout(() => { if (markPut) { releaseMark(); check(); } }, 2000);
-    check();
+    if (markPut) setTimeout(() => { if (markPut) { releaseMark(); check(false, false, 'mark'); } }, 2000);
+    check(false, true, 'load');
     watchBody();
     watchHead();
-    // An app that draws a light loading screen, then its own dark, by a style its watched parts don't show.
-    for (const t of [600, 2000, 5000, 10000]) setTimeout(() => checkSoon(0), t);
+    // An app that draws a light loading screen, then its own dark, by a style its watched parts don't show (on a
+    // darkened page, only if what makes its look changed: `check`).
+    for (const t of [600, 2000, 5000, 10000]) setTimeout(() => checkSoon(0, false, 'timer'), t);
   });
   // Back from the back-forward cache, the tab may hold another page's look since: said again even if unchanged here.
-  addEventListener('pageshow', (e) => { if (e.persisted) { lastSent = null; check(); } });
+  addEventListener('pageshow', (e) => { if (e.persisted) { lastSent = null; check(false, false, 'pageshow'); } });
   // The look the page is asked for changed (the Mac's, or a site's choice): a site that follows it switches its theme.
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', themeChanged);
 
@@ -589,10 +723,12 @@
       Object.assign(config, config2);
       // Pure black changed: drawn again with the new theme.
       if (darkened && JSON.stringify(config.theme) !== themeWas) DarkReader.enable(theme(), fix());
-      check();
+      check(false, false, 'set');
     },
-    check,
-    state: () => ({ wanted, darkened, native, color: colorOf(), engine: 'darkreader', forced: forced(), plain: DarkReader.plain === true }),
+    // Kavoom asking again (a single-page app's new address, a change of look drawn): only if anything changed.
+    check: () => check(false, true, 'kavoom'),
+    state: () => ({ wanted, darkened, native, color: colorOf(), engine: 'darkreader', forced: forced(), plain: DarkReader.plain === true,
+      looks, skipped, trail: trail.slice() }),
     // The plain script, which steps aside for Dark Reader's (`retire`) once dark pages are wanted.
     plain: DarkReader.plain === true,
     retire() { retired = true; clearTimeout(checkTimer); themes.disconnect(); content.disconnect(); delete window.__mnDark; },

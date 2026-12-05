@@ -4,6 +4,13 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+### Fixed
+
+- With dark pages on, light pages no longer freeze for a moment as you come back to their tab, or a few seconds
+  after they load. Kavoom looked again whether such a page had gone dark on its own each time, turning Dark Reader's
+  style off and on, a fifth of a second or more on a big page; it now looks only when the page's own style says its
+  look may have changed. Pages also take about a third less work to darken as they load.
+
 ## [0.9.7] - 2026-12-05
 
 Large downloads come over several connections when that's faster, and the ready-made aria2 and Motrix rules are

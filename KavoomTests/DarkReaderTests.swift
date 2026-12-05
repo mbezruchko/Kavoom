@@ -525,4 +525,37 @@ struct DarkReaderTests {
             #expect(try await js(webView, "return document.documentElement.hasAttribute('data-darkreader-mode')") as? Bool == false)
         }
     }
+
+    /// A look turns Dark Reader's style off and on again, a fifth of a second frozen on a big page. One only in case
+    /// (Kavoom asking again, a moment after loading, back in sight, the head changing as ads load) is skipped while
+    /// nothing that makes the page's look has changed; once the site's own style has, it's looked at again.
+    @Test func aLookInCaseIsSkippedUntilTheStyleChanges() async throws {
+        try await withDefaults { () async throws in
+            DarkPages.mode = .always
+            let html = """
+            <html><head><style>body { background: #fff; color: #111; margin: 0; min-height: 600px }</style>
+            </head><body><p>Light.</p></body></html>
+            """
+            let webView = await page(html)
+            let darkened = await until { (try? await state(webView))?["darkened"] as? Bool == true }
+            #expect(darkened)
+            let before = try await state(webView)
+            for _ in 0..<3 {
+                _ = try await webView.callAsyncJavaScript("window.__mnDark.check()", arguments: [:], in: nil, contentWorld: DarkPages.world)
+            }
+            // A script the page adds is no change to its look either.
+            _ = try await js(webView, "document.head.appendChild(document.createElement('script'))")
+            try? await Task.sleep(for: .milliseconds(600))
+            let after = try await state(webView)
+            #expect(after["looks"] as? Int == before["looks"] as? Int)
+            #expect((after["skipped"] as? Int ?? 0) >= (before["skipped"] as? Int ?? 0) + 4)
+            // The site's own dark arrives in a sheet of its own: looked at again, and Dark Reader steps aside.
+            _ = try await js(webView, "const s = document.createElement('style'); s.textContent = 'html, body { background: #121212 !important; color: #eee !important }'; document.head.appendChild(s);")
+            let leftAlone = await until(3) {
+                let s = try? await state(webView)
+                return s?["darkened"] as? Bool == false && s?["native"] as? Bool == true
+            }
+            #expect(leftAlone)
+        }
+    }
 }
