@@ -4,6 +4,11 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+## [0.9.8] - 2026-12-06
+
+Words typed in the wrong keyboard layout fix themselves, a page's video or sound downloads with yt-dlp, a loading page
+glows round its address, and pages show sooner with ad blocking and dark pages on.
+
 ### New
 
 - Text typed with the wrong keyboard layout on, like “ghbdtn” meant as “привет”, is fixed as you type, and the layout
