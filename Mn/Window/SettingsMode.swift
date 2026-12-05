@@ -85,13 +85,12 @@ extension BrowserWindowController {
         case backToTabs
     }
 
-    /// ⌘, closes the Settings it finds and opens them otherwise, in History's place too. With the pointer on the
-    /// sidebar, where their sections or History's days are, it closes either, back to the space's tabs. `fromKey`:
-    /// pressed with this window key; Settings… chosen from the menu only ever opens them.
+    /// ⌘, closes the Settings it finds and opens them otherwise, in History's place too, wherever the pointer is, as
+    /// ⌘Y opens History in theirs. With the pointer on the sidebar, where their sections are, it closes them back to the
+    /// space's tabs. `fromKey`: pressed with this window key; Settings… chosen from the menu only ever opens them.
     nonisolated static func settingsKey(fromKey: Bool, showsSettings: Bool, showsHistory: Bool, pointerOnSidebar: Bool) -> CoverKey {
-        guard fromKey else { return .open }
-        if pointerOnSidebar, showsSettings || showsHistory { return .backToTabs }
-        return showsSettings ? .close : .open
+        guard fromKey, showsSettings else { return .open }
+        return pointerOnSidebar ? .backToTabs : .close
     }
 
     /// ⌘Y closes the History it finds and opens it otherwise, in Settings' place too. With the pointer on the sidebar,

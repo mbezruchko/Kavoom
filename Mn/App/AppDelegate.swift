@@ -477,8 +477,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func showAbout(_ sender: Any?) { AboutWindowController.show() }
 
-    /// Settings open in the front window; with them open there already, ⌘, closes them again, as the back arrow does.
-    /// With the pointer on its sidebar, ⌘, closes History too, back to the space's tabs (`settingsKey`).
+    /// Settings open in the front window, in History's place too; with them open there already, ⌘, closes them again,
+    /// as the back arrow does (`settingsKey`).
     /// Chosen from the menu, Settings… only ever opens them.
     @objc func showSettings(_ sender: Any?) {
         // Held down, ⌘, opens or closes them once: the key's repeats neither close what it opened nor open what it closed.

@@ -259,11 +259,12 @@ struct SettingsSearchTests {
         #expect(C.historyKey(fromKey: false, showsHistory: true, pointerOnSidebar: true) == .open)
     }
 
-    /// With the pointer on the sidebar, ⌘, closes Settings or History, whichever is in it, back to the space's tabs.
+    /// With the pointer on the sidebar, ⌘, closes Settings back to the space's tabs; History there gives way to Settings,
+    /// as Settings give way to History for ⌘Y.
     @Test func commandCommaOnTheSidebarGoesBackToTheTabs() {
         typealias C = BrowserWindowController
         #expect(C.settingsKey(fromKey: true, showsSettings: true, showsHistory: false, pointerOnSidebar: true) == .backToTabs)
-        #expect(C.settingsKey(fromKey: true, showsSettings: false, showsHistory: true, pointerOnSidebar: true) == .backToTabs)
+        #expect(C.settingsKey(fromKey: true, showsSettings: false, showsHistory: true, pointerOnSidebar: true) == .open)
         // Nothing over the pages: Settings come, wherever the pointer is.
         #expect(C.settingsKey(fromKey: true, showsSettings: false, showsHistory: false, pointerOnSidebar: true) == .open)
     }
