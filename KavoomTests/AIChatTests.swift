@@ -509,11 +509,26 @@ struct AIReplyTextTests {
         #expect(links == [URL(string: "https://example.com")!])
     }
 
+    /// A long word in a cell breaks between syllables, by the table's language, and a short one never does.
+    @Test func longWordsInCellsBreakBetweenSyllables() {
+        let russian = NSMutableAttributedString(string: "объясняется в ячейку")
+        AIReplyText.softHyphenate(russian, language: "ru")
+        #expect(russian.string.contains("\u{AD}"))
+        #expect(russian.string.replacingOccurrences(of: "\u{AD}", with: "") == "объясняется в ячейку")
+        // Short words keep whole.
+        #expect(!russian.string.components(separatedBy: " ").dropFirst().joined().contains("\u{AD}"))
+        // A table's language is told from all of it, not a word: Russian, not Bulgarian.
+        #expect(AIReplyText.language(of: "Страница Тема Что объясняется Введение Основы Практика Зачем нужна книга") == "ru")
+    }
+
     @Test func tablesAreTables() throws {
         let markdown = "Here:\n\n| Family | Jaw |\n|---|:---:|\n| Crocodylidae | V-shaped |\n| Alligatoridae | U \\| broad |\n\nAfter."
         let text = AIReplyText.attributed(markdown, accent: .systemBlue)
         #expect(!text.string.contains("|---") && !text.string.contains("| Family"))
-        #expect(text.string.contains("Crocodylidae") && text.string.contains("U | broad") && text.string.hasSuffix("After."))
+        // As read: a long word carries soft hyphens for breaking in its column, never shown unless it breaks there.
+        let read = text.string.replacingOccurrences(of: "\u{AD}", with: "")
+        #expect(read.contains("Crocodylidae") && read.contains("U | broad") && read.hasSuffix("After."))
+        #expect(text.string.contains("Croco\u{AD}dyl\u{AD}idae") || text.string.contains("\u{AD}"))
         var blocks: [NSTextTableBlock] = []
         text.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: text.length)) { value, _, _ in
             if let block = (value as? NSParagraphStyle)?.textBlocks.first as? NSTextTableBlock, !blocks.contains(where: { $0 === block }) { blocks.append(block) }

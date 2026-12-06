@@ -1327,6 +1327,15 @@ private final class ChatTextView: NSTextView {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    /// Copied without the soft hyphens a table's long words carry for breaking (`AIReplyText.softHyphenate`).
+    override func writeSelection(to pboard: NSPasteboard, types: [NSPasteboard.PasteboardType]) -> Bool {
+        guard super.writeSelection(to: pboard, types: types) else { return false }
+        if let text = pboard.string(forType: .string), text.contains("\u{AD}") {
+            pboard.setString(text.replacingOccurrences(of: "\u{AD}", with: ""), forType: .string)
+        }
+        return true
+    }
+
     /// Sized to show all of it at `width`; its height.
     func fit(width: CGFloat) -> CGFloat {
         guard let container = textContainer, let layout = layoutManager else { return 0 }

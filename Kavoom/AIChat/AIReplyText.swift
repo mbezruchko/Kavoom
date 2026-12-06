@@ -1,4 +1,5 @@
 import AppKit
+import NaturalLanguage
 
 /// A reply's Markdown as text to read in the chat: paragraphs, headings, lists, quotes, tables and code drawn in
 /// Kavoom's type, words in bold, italics, code and links inline. Only web links are links. Read again from the start as a
@@ -256,23 +257,25 @@ enum AIReplyText {
         return cells.map { $0.trimmingCharacters(in: .whitespaces) }
     }
 
-    /// The rows as a table across the reply's width: hairlines between the cells, its head on a soft fill in the
-    /// heading's weight, each cell's words wrapping in it, columns as wide as their words ask.
+    /// The rows as a table across the reply's width, a card with continuous corners: hairlines round it and between
+    /// the cells (`AIReplyTableCell` draws them), its head on a soft fill in the heading's weight, each cell's words
+    /// wrapping in it, columns as wide as their words ask (`AIReplyTable`).
     private static func table(_ rows: [[String]], alignments: [NSTextAlignment], font: NSFont, accent: NSColor) -> NSAttributedString {
         let columns = max(alignments.count, rows.map(\.count).max() ?? 0)
-        let table = NSTextTable()
+        let table = AIReplyTable()
         table.numberOfColumns = columns
-        table.layoutAlgorithm = .automaticLayoutAlgorithm
-        table.collapsesBorders = true
+        // The columns' widths are the cells' own, which the table sets as it's laid out.
+        table.layoutAlgorithm = .fixedLayoutAlgorithm
         table.hidesEmptyCells = false
         table.setContentWidth(100, type: .percentageValueType)
+        var needs = Array(repeating: AIReplyTable.Need(least: 0, most: 0), count: columns)
         let out = NSMutableAttributedString()
         let head = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask)
+        let language = Self.language(of: rows.flatMap { $0 }.joined(separator: " "))
         for (r, row) in rows.enumerated() {
             for c in 0..<columns {
-                let block = NSTextTableBlock(table: table, startingRow: r, rowSpan: 1, startingColumn: c, columnSpan: 1)
-                block.setWidth(Tokens.Metric.hairline, type: .absoluteValueType, for: .border)
-                block.setBorderColor(Tokens.Color.separator)
+                let block = AIReplyTableCell(table: table, row: r, column: c, lastRow: r == rows.count - 1)
+                table.add(block)
                 block.setWidth(Tokens.Space.x2, type: .absoluteValueType, for: .padding, edge: .minX)
                 block.setWidth(Tokens.Space.x2, type: .absoluteValueType, for: .padding, edge: .maxX)
                 block.setWidth(Tokens.Space.x1, type: .absoluteValueType, for: .padding, edge: .minY)
@@ -284,16 +287,81 @@ enum AIReplyText {
                 style.textBlocks = [block]
                 style.lineBreakMode = .byWordWrapping
                 style.lineHeightMultiple = 1.08
+                // A word too long for its column breaks between syllables, with a hyphen, not at any letter; a word
+                // that would only leave a line short wraps whole.
+                style.hyphenationFactor = 0.1
                 style.alignment = c < alignments.count ? alignments[c] : .natural
                 let cell = NSMutableAttributedString(attributedString: inline(c < row.count ? row[c] : "", font: r == 0 ? head : font, accent: accent))
+                // Its words hyphenated by the table's language's rules, not the Mac's: told from all its text, as a cell
+                // of a word or two is easily taken for another (Bulgarian, whose letters SF draws in other shapes).
+                if let language { cell.addAttribute(Self.language, value: language, range: NSRange(location: 0, length: cell.length)) }
+                Self.softHyphenate(cell, language: language)
+                let asks = need(of: cell)
+                needs[c].least = max(needs[c].least, asks.least)
+                needs[c].most = max(needs[c].most, asks.most)
                 // Each cell is a paragraph of its own: it ends in a line break, but for the table's last.
                 if r < rows.count - 1 || c < columns - 1 { cell.append(NSAttributedString(string: "\n", attributes: [.font: font])) }
                 cell.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: cell.length))
                 out.append(cell)
             }
         }
+        table.needs = needs
         return out
     }
+
+    /// What a cell's words ask for: its widest word, which a table with room for it never breaks, and the whole of it
+    /// on one line. Words are what's between spaces, a comma after one with it: a line never breaks between them.
+    private static func need(of text: NSAttributedString) -> AIReplyTable.Need {
+        guard text.length > 0 else { return AIReplyTable.Need(least: 0, most: 0) }
+        // One line of it, measured once: a word's width is how far along it its end is from its start.
+        let line = CTLineCreateWithAttributedString(text)
+        var least: CGFloat = 0
+        for word in wordPattern.matches(in: text.string, range: NSRange(location: 0, length: text.length)) {
+            let start = CTLineGetOffsetForStringIndex(line, word.range.location, nil)
+            let end = CTLineGetOffsetForStringIndex(line, NSMaxRange(word.range), nil)
+            least = max(least, abs(end - start))
+        }
+        return AIReplyTable.Need(least: ceil(least), most: ceil(CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))))
+    }
+
+    private static let wordPattern = try! NSRegularExpression(pattern: #"\S+"#)
+
+    /// Soft hyphens (U+00AD) at the syllable breaks of the long words in `text`, by `language`'s rules (the Mac's
+    /// when nil). TextKit hyphenates no word wider than a whole line, so a word too long for its column broke at any
+    /// letter ("объясняетс/я"); at a soft hyphen it breaks with a hyphen ("объясня-/ется"), and nowhere else it fits.
+    static func softHyphenate(_ text: NSMutableAttributedString, language: String?) {
+        let locale = Locale(identifier: language ?? Locale.current.identifier) as CFLocale
+        guard CFStringIsHyphenationAvailableForLocale(locale) else { return }
+        let string = text.string as NSString
+        for match in longWord.matches(in: text.string, range: NSRange(location: 0, length: string.length)).reversed() {
+            let word = string.substring(with: match.range) as CFString
+            let length = CFStringGetLength(word)
+            var points: [Int] = []
+            var before = length
+            while before > 2 {
+                let point = CFStringGetHyphenationLocationBeforeIndex(word, before, CFRange(location: 0, length: length), 0, locale, nil)
+                guard point != kCFNotFound, point >= 2, point < before else { break }
+                if point <= length - 2 { points.append(point) }
+                before = point
+            }
+            // From the end back, so the places further in stay where they are.
+            for point in points { text.replaceCharacters(in: NSRange(location: match.range.location + point, length: 0), with: "\u{AD}") }
+        }
+    }
+
+    /// A word long enough to be worth breaking.
+    private static let longWord = try! NSRegularExpression(pattern: #"\p{L}{9,}"#)
+
+    /// The language `text` is in, when that's clear (most of the recognizer's confidence); nil leaves it to the Mac's.
+    static func language(of text: String) -> String? {
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(text)
+        guard let (best, confidence) = recognizer.languageHypotheses(withMaximum: 1).first, confidence > 0.6 else { return nil }
+        return best.rawValue
+    }
+
+    /// The language text is in, as Core Text reads it (`kCTLanguageAttributeName`): its hyphenation follows it.
+    static let language = NSAttributedString.Key(kCTLanguageAttributeName as String)
 
     private static func codeBlock(_ lines: [String], font: NSFont) -> NSAttributedString {
         NSAttributedString(string: lines.joined(separator: "\n"),

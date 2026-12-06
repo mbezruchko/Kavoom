@@ -11,6 +11,8 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
   spelling as other text fields do, and ↑ and ↓ bring back the questions you asked in that chat.
 - In a split or tile group, the chat's next question takes every page of it along, each named, the one you're in
   first. The line over the field names them all, and one × keeps them out.
+- Tables in the chat's replies are rounded cards with columns as wide as their words need, and a long word that
+  doesn't fit breaks between syllables, with a hyphen.
 - The Translate card for selected text has a menu for the language to translate into, which becomes the one pages are
   translated into too. With an AI service connected for the chat, Settings › Translation › Translate with can send
   pages and selected text to it instead of using Apple's translation on the Mac; the setting says where the text goes.
@@ -26,6 +28,7 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 - Kavoom could crash as the pointer moved over a page whose tooltip had just changed.
 - On a page zoomed in with a pinch, two fingers sideways pan it to its edge first; only there do they go back or
   forward.
+- Tables in the chat's replies were missing their right edge.
 
 ## [0.9.8] - 2026-12-06
 

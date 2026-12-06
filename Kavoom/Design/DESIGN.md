@@ -536,7 +536,7 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   pages with the panel shadow; out on `edgeSlide` when the pointer meets the far edge (a strip the frame's width,
   below the bar), back on `edgeTuck` once it leaves (`SidebarEdgeReveal`'s rules), held out while you type in it.
   Pictures in a reply are tiles 112 square, `Radius.tile`, the picture filling them, the site small in white along
-  their foot over a shade; tables are hairline cells with the head on `fieldFill` in its semibold. While a tool works,
+  their foot over a shade; tables are a card of hairline cells (`Radius.group` continuous corners, a hairline all round) with the head on `fieldFill` in its semibold. While a tool works,
   the reply's tertiary line says what it does ("Searching the web for …"). A question sits at the trailing side on
   `fieldFill` in `Radius.row`, as wide as its words (at most 85%), the pages it carried a small tertiary line over it;
   a reply is plain selectable text across the pane (`AIReplyText`: headings in heading and row semibold, lists with
