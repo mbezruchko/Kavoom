@@ -4,6 +4,25 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+## [0.9.10] - 2026-12-06
+
+Switching spaces, swiping between them and sliding the sidebar out stay smooth, on large displays and over a playing
+video too, and pages show wide-gamut colors as fully as the display can.
+
+### New
+
+- Pages, their pictures and their video show wide-gamut (Display P3) colors as fully as the display can, instead of
+  clipped to sRGB. Everyday colors look as before.
+
+### Fixed
+
+- Switching spaces, and swiping between them with the sidebar slid out, drops far fewer frames: the sidebar's lists
+  no longer hold up the screen as they slide and fade, and the window answers sooner after each switch.
+- The sidebar sliding out over the page, and back, starts and stops without a hitch; showing and hiding the docked
+  sidebar drops far fewer frames.
+- Landing on a space no longer stalls, even back on a page left a while ago or whose video went to the mini player:
+  a page reading its language, getting Reader ready or loading a link ahead waits until the switch has landed.
+
 ## [0.9.9] - 2026-12-06
 
 The AI chat's replies light up as they come and its field glows a moment as you click in; whatever is fixed as you
