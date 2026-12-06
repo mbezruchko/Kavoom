@@ -6,6 +6,7 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ### Fixed
 
+- Kavoom could crash as the pointer moved over a page whose tooltip had just changed.
 - On a page zoomed in with a pinch, two fingers sideways pan it to its edge first; only there do they go back or
   forward.
 

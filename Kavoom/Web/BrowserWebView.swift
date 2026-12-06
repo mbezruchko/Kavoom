@@ -201,13 +201,21 @@ final class BrowserWebView: WKWebView {
     }
 
     /// WebKit's own areas, the ones that follow the pointer, out of the view: none but this view's own and those of
-    /// views of its own (WebKit's, for the cursor) stay.
+    /// views of its own (WebKit's, for the cursor) stay, and AppKit's for the page's tooltips (`followsPointerForPage`).
     private func putPageTrackingAside() {
-        for area in trackingAreas where area !== coverWatchArea && !(area.owner is NSView)
-            && !area.options.isDisjoint(with: [.mouseMoved, .mouseEnteredAndExited]) {
+        for area in trackingAreas where area !== coverWatchArea && Self.followsPointerForPage(area) {
             removeTrackingArea(area)
             if !pageTrackingAside.contains(where: { $0 === area }) { pageTrackingAside.append(area) }
         }
+    }
+
+    /// An area of WebKit's own that follows the pointer for the page (its `WKMouseTrackingObserver`'s). Not a view's,
+    /// and not AppKit's for a tooltip (`NSToolTipManager`'s): one of those put aside and back after WebKit replaced the
+    /// tooltip (another title under the pointer) pointed at a tooltip already freed, and AppKit crashed going through
+    /// them (`trackingRectOfToolTip`, in 0.9.5 and 0.9.8).
+    static func followsPointerForPage(_ area: NSTrackingArea) -> Bool {
+        guard let owner = area.owner, !(owner is NSView), !area.options.isDisjoint(with: [.mouseMoved, .mouseEnteredAndExited]) else { return false }
+        return NSStringFromClass(type(of: owner)).hasPrefix("WK")
     }
 
     private func bringPageTrackingBack() {
