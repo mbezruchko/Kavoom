@@ -1672,8 +1672,12 @@ final class DeskMeter: NSObject {
     private var observer: CFRunLoopObserver?
     private var count = 0
 
-    init(_ kind: String = "desk") {
+    /// How long it measures, in seconds.
+    private let length: CFTimeInterval
+
+    init(_ kind: String = "desk", length: CFTimeInterval = 0.6) {
         self.kind = kind
+        self.length = length
     }
 
     func begin(_ name: String, in view: NSView) {
@@ -1716,7 +1720,7 @@ final class DeskMeter: NSObject {
         let now = CACurrentMediaTime()
         frames.append((now - last) * 1000)
         last = now
-        if now - start > 0.6 { finish() }
+        if now - start > length { finish() }
     }
 
     private func finish() {

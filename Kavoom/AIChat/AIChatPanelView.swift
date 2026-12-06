@@ -138,6 +138,8 @@ final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
         // Scrolled, the messages coming near what's shown join the transcript and those gone far leave it.
         scroll.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
+        // Scrolled by hand: the transcript stops following a reply down.
+        NotificationCenter.default.addObserver(self, selector: #selector(scrolledByHand), name: NSScrollView.willStartLiveScrollNotification, object: scroll)
         addSubview(scroll)
         transcript.addSubview(pending)
         pending.isHidden = true
@@ -172,8 +174,13 @@ final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
         attachPageButton.onClick = { [weak self] _ in self?.conversation?.attachesPage = true }
         field.placeholder = String(localized: "Ask about this page", comment: "Placeholder of the field in the chat beside the page.")
         field.setAccessibilityLabel(String(localized: "Message", comment: "What VoiceOver calls the field in the chat beside the page."))
-        field.onChange = { [weak self] _ in self?.fieldChanged() }
+        field.onChange = { [weak self] _ in self?.typedInField() }
         field.onCommand = { [weak self] selector in self?.command(selector) ?? false }
+        // Light runs round it a moment as typing comes to it; what's typed is checked and corrected as anywhere else.
+        field.glowsOnFocus = true
+        field.isProse = true
+        // A word put right comes in lit, as the replies do.
+        field.lightsCorrections = true
         sendButton.setAccessibilityLabel(String(localized: "Send", comment: "What VoiceOver calls the send button in the chat beside the page."))
         sendButton.toolTip = String(localized: "Send", comment: "What VoiceOver calls the send button in the chat beside the page.")
         sendButton.onClick = { [weak self] _ in self?.sendTyped() }
@@ -236,9 +243,27 @@ final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
             isDictating = false
             onReturnToPage?()
             return true
+        // Your own questions back, as a shell's history: ↑ on the first line the one before, ↓ on the last the one
+        // after, and past the newest what you were typing.
+        case #selector(NSResponder.moveUp(_:)) where field.caretOnFirstLine:
+            return recall(-1)
+        case #selector(NSResponder.moveDown(_:)) where field.caretOnLastLine:
+            return recall(1)
         default:
             return false
         }
+    }
+
+    private var recalled = ChatRecall()
+
+    /// One of your questions in this chat called back into the field, `step` from the one shown; false when there's
+    /// none that way, and the key does what it would.
+    private func recall(_ step: Int) -> Bool {
+        let asked = conversation?.entries.filter { $0.role == .user && !$0.text.isEmpty }.map(\.text) ?? []
+        guard let text = recalled.step(step, past: ChatRecall.distinct(asked), current: field.text) else { return false }
+        field.recall(text)
+        fieldChanged()
+        return true
     }
 
     private func sendTyped() {
@@ -246,6 +271,7 @@ final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
         guard !text.isEmpty || conversation?.attached.isEmpty == false, conversation?.isBusy == false else { return }
         if isDictating { toggleDictation() }
         field.text = ""
+        recalled.reset()
         send(text)
     }
 
@@ -300,6 +326,12 @@ final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
         let flat = quote?.replacingOccurrences(of: "\n", with: " ") ?? ""
         quoteLabel.stringValue = flat.isEmpty ? "" : "“" + flat + "”"
         refreshComposer()
+    }
+
+    /// Typed into: a question called back is yours now, and ↑ starts again from the newest.
+    private func typedInField() {
+        recalled.reset()
+        fieldChanged()
     }
 
     private func fieldChanged() {
@@ -467,13 +499,66 @@ final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
     /// The reply on its way drawn again with what's come.
     private func renderStreamTick() {
         guard let entry = conversation?.entries.last, let row = rows[entry.id] else { return }
-        let following = isAtEnd
+        let following = follower != nil || isAtEnd
         row.update(entry, accent: Brand.Theme.for(self).accent, given: conversation?.givenPictures ?? [])
         layoutTranscript()
-        if following { scrollToEnd() }
+        if following { glideToEnd() }
     }
 
+    // MARK: Following a reply down
+
+    /// While a reply comes in past the bottom, the transcript glides after it a little behind, rather than jumping a
+    /// line or a paragraph at a time as each piece is laid out. Scrolling by hand stops it; with Reduce Motion it jumps.
+    private var follower: CADisplayLink?
+    private var followedAt: CFTimeInterval = 0
+    /// How quickly it closes the gap: most of it in this many seconds.
+    private static let followLag: CFTimeInterval = 0.1
+
+    private func glideToEnd() {
+        guard !Tokens.Motion.reduceMotion, window != nil else { return scrollToEnd() }
+        guard follower == nil else { return }
+        let link = displayLink(target: self, selector: #selector(followStep(_:)))
+        link.add(to: .main, forMode: .common)
+        follower = link
+        followedAt = CACurrentMediaTime()
+    }
+
+    @objc private func followStep(_ link: CADisplayLink) {
+        let now = CACurrentMediaTime(), elapsed = min(0.05, now - followedAt)
+        followedAt = now
+        let end = max(0, transcript.frame.height - scroll.contentSize.height)
+        let at = scroll.contentView.bounds.origin.y
+        let gap = end - at
+        guard abs(gap) > 0.5 else {
+            stopFollowing()
+            if gap != 0 { scrollTo(end) }
+            return
+        }
+        // Eased toward the end, the further behind the faster, so it never falls far behind a fast reply.
+        scrollTo(at + gap * (1 - exp(-elapsed / (Self.followLag * Tokens.Motion.debugSlowdown))))
+    }
+
+    private func scrollTo(_ y: CGFloat) {
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: y))
+        scroll.reflectScrolledClipView(scroll.contentView)
+    }
+
+    private func stopFollowing() {
+        follower?.invalidate()
+        follower = nil
+    }
+
+    @objc private func scrolledByHand() { stopFollowing() }
+
     #if DEBUG
+    /// The field's ring or light again (`aichat infront`).
+    func debugRefreshField() { field.refreshAccent() }
+
+    var debugFieldState: String { field.debugGlowState }
+    func debugInsert(_ text: String) { field.debugInsert(text) }
+    func debugArrow(up: Bool) { field.debugCommand(up ? #selector(NSResponder.moveUp(_:)) : #selector(NSResponder.moveDown(_:))) }
+    func debugCheck() { field.debugCheck() }
+
     /// For checking a long chat: scrolled `fraction` of the way down (0 the top, 1 the end).
     func debugScroll(to fraction: CGFloat) {
         let end = max(0, transcript.frame.height - scroll.contentSize.height)
@@ -530,6 +615,7 @@ final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
     }
 
     private func scrollToEnd() {
+        stopFollowing()
         layoutSubtreeIfNeeded()
         let end = max(0, transcript.frame.height - scroll.contentSize.height)
         scroll.contentView.scroll(to: NSPoint(x: 0, y: end))
@@ -672,6 +758,8 @@ final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        // Out of a window, the clock that follows a reply down would never tick again, nor let go.
+        if window == nil { stopFollowing() }
         renderAll()
         refreshModelPicker()
     }
@@ -773,6 +861,8 @@ private final class ChatRow: NSView {
             gallery.delegate = delegate
             gallery.isHidden = true
             addSubview(gallery)
+            // A reply's words light up as they come in.
+            text.glowing?.isOn = true
         }
         [status, retryButton].forEach { addSubview($0) }
         retryButton.onClick = { [weak self] _ in self?.onRetry?() }
@@ -787,11 +877,14 @@ private final class ChatRow: NSView {
         if let given { self.given = given }
         guard force || givenChanged || entry != shown else { return }
         let textChanged = force || givenChanged || entry.text != shown?.text
+        // More of a reply this row was already showing: what's new lights up. A reply drawn the first time (another
+        // tab's chat coming back) is just there.
+        let arriving = shown?.id == entry.id && entry.text.count > (shown?.text.count ?? 0)
         shown = entry
         measured = nil
         if textChanged, let storage = text.textStorage {
             if kind == .reply {
-                draw(entry.text, accent: accent, in: storage, again: force || givenChanged)
+                draw(entry.text, accent: accent, in: storage, again: force || givenChanged, lights: arriving)
             } else {
                 storage.setAttributedString(NSAttributedString(string: entry.text, attributes: [.font: Tokens.Font.body(), .foregroundColor: Tokens.Color.textPrimary]))
             }
@@ -870,22 +963,59 @@ private final class ChatRow: NSView {
         update(shown, accent: accent, force: true)
     }
 
-    /// A reply's Markdown into the text: what follows its settled start only, when that start is drawn already.
-    private func draw(_ markdown: String, accent: NSColor, in storage: NSTextStorage, again: Bool) {
+    /// A reply's Markdown into the text: what follows its settled start only, when that start is drawn already. Only
+    /// what changed goes in, so what's new can light up as it arrives (`lights`).
+    private func draw(_ markdown: String, accent: NSColor, in storage: NSTextStorage, again: Bool, lights: Bool) {
         let (start, rest) = AIReplyText.split(markdown)
         let restDrawn = AIReplyText.attributed(rest, accent: accent, given: given)
         let piece = NSMutableAttributedString()
         if !start.isEmpty, restDrawn.length > 0 { piece.append(NSAttributedString(string: "\n", attributes: [.font: Tokens.Font.body()])) }
         piece.append(restDrawn)
         if !again, let drawn = drawnStart, drawn.source == start, drawn.length <= storage.length {
-            storage.replaceCharacters(in: NSRange(location: drawn.length, length: storage.length - drawn.length), with: piece)
+            replace(from: drawn.length, with: piece, in: storage, lights: lights)
             return
         }
         let whole = NSMutableAttributedString(attributedString: AIReplyText.attributed(start, accent: accent, given: given))
         let startLength = whole.length
         whole.append(piece)
-        storage.setAttributedString(whole)
+        if again { storage.setAttributedString(whole) } else { replace(from: 0, with: whole, in: storage, lights: lights) }
         drawnStart = (start, startLength)
+    }
+
+    /// The text from `location` on becomes `new`. What it shares with what's there stays, its looks brought up to date,
+    /// and only the rest is put in, so the characters still lighting up keep their light. What it grew by, at its end,
+    /// is what arrived (`lights`): it lights up.
+    private func replace(from location: Int, with new: NSAttributedString, in storage: NSTextStorage, lights: Bool) {
+        let oldTail = (storage.string as NSString).substring(from: location)
+        let newString = new.string as NSString
+        let tail = (oldTail as NSString).length
+        var same = min(oldTail.commonPrefix(with: new.string, options: .literal).utf16.count, tail, newString.length)
+        // Never through the middle of a character (an emoji, a letter and its accent).
+        if same > 0, same < newString.length { same = newString.rangeOfComposedCharacterSequence(at: same).location }
+        if same > 0 {
+            // Only looks that changed (a word turned bold as its closing marks came): set again, the whole tail would be
+            // laid out and drawn again on every piece of a reply.
+            var changed: [(NSRange, [NSAttributedString.Key: Any])] = []
+            new.enumerateAttributes(in: NSRange(location: 0, length: same)) { attributes, range, _ in
+                var held = NSRange()
+                let now = storage.attributes(at: location + range.location, longestEffectiveRange: &held,
+                                             in: NSRange(location: location + range.location, length: range.length))
+                if held.length < range.length || !NSDictionary(dictionary: now).isEqual(to: attributes) {
+                    changed.append((NSRange(location: location + range.location, length: range.length), attributes))
+                }
+            }
+            if !changed.isEmpty {
+                storage.beginEditing()
+                changed.forEach { storage.setAttributes($0.1, range: $0.0) }
+                storage.endEditing()
+            }
+        }
+        if same < tail || same < newString.length {
+            storage.replaceCharacters(in: NSRange(location: location + same, length: tail - same),
+                                      with: new.attributedSubstring(from: NSRange(location: same, length: newString.length - same)))
+        }
+        let grew = min(newString.length - tail, newString.length - same)
+        if lights, grew > 0 { text.glowing?.light(NSRange(location: storage.length - grew, length: grew)) }
     }
 
     /// Lays out at `width`; the height it takes. Unchanged since, at the same width, it's what it was.
@@ -1125,10 +1255,14 @@ private final class PictureRemoveBadge: InteractiveView {
 
 /// Selectable, wrapping text that knows its height at a width.
 private final class ChatTextView: NSTextView {
+    /// Lights a reply's text as it arrives (`GlowingTextLayout`).
+    var glowing: GlowingTextLayout? { layoutManager as? GlowingTextLayout }
+
     init() {
         let storage = NSTextStorage()
-        let layout = NSLayoutManager()
+        let layout = GlowingTextLayout()
         storage.addLayoutManager(layout)
+        storage.delegate = layout
         let container = NSTextContainer(size: NSSize(width: 100, height: CGFloat.greatestFiniteMagnitude))
         container.widthTracksTextView = false
         container.lineFragmentPadding = 0
@@ -1195,4 +1329,40 @@ private final class WrappingLabel: NSTextField {
 
 private extension String {
     var nilIfEmpty: String? { isEmpty ? nil : self }
+}
+
+/// Your own questions called back into the chat's field with ↑ and ↓, as a shell's history: ↑ the one before the one
+/// shown, ↓ the one after, and past the newest what you were typing before you began.
+struct ChatRecall {
+    /// Which of the questions is shown; nil while it's your own text.
+    private(set) var shown: Int?
+    private var draft = ""
+
+    /// The text one step back (`-1`) or forward (`1`) from what's in the field (`current`), among `past` (oldest
+    /// first); nil when there's nowhere to go that way.
+    mutating func step(_ step: Int, past: [String], current: String) -> String? {
+        guard !past.isEmpty else { return nil }
+        guard let shown else {
+            guard step < 0 else { return nil }
+            draft = current
+            self.shown = past.count - 1
+            return past[past.count - 1]
+        }
+        let next = shown + step
+        guard next >= 0 else { return nil }
+        if next >= past.count {
+            self.shown = nil
+            return draft
+        }
+        self.shown = next
+        return past[next]
+    }
+
+    /// Typed into, or sent: the next ↑ starts from the newest again.
+    mutating func reset() { shown = nil }
+
+    /// The same question asked twice running is one step back, not two.
+    static func distinct(_ asked: [String]) -> [String] {
+        asked.reduce(into: []) { if $0.last != $1 { $0.append($1) } }
+    }
 }

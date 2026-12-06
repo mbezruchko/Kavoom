@@ -1,11 +1,42 @@
 import AppKit
 
-/// A multiline plain text field (script arguments, JSON bodies) with `FilledField`'s look and smart quotes and dashes
-/// off.
+/// A multiline plain text field (script arguments, JSON bodies) with `FilledField`'s look, and smart quotes, dashes
+/// and corrections off unless it's for prose (`isProse`, the chat's field).
 final class MultilineField: NSView, NSTextViewDelegate {
     private let scroll = NSScrollView()
     private let textView: FieldTextView
     private var responderWatch: NSKeyValueObservation?
+    private var keyWatches: [NSObjectProtocol] = []
+    /// The light round its edge as typing comes to it (`glowsOnFocus`), made the first time it's needed.
+    private var edgeGlow: LoadingGlow?
+    private var glowEnd: DispatchWorkItem?
+    /// Typing went here when the colors were last brought up to date: the light comes only as it arrives.
+    private var wasEditing = false
+
+    /// As typing comes to it, light runs round its edge for a moment, as round the address field while a page loads
+    /// (`LoadingGlow`), then fades into the accent ring: the chat's field. Typing before it's done settles it into the
+    /// ring at once. Only in the window in front, and with Metal.
+    var glowsOnFocus = false
+
+    /// The light comes in, runs from the field's left end along its top, and fades into the ring: 1.5 s in all, and
+    /// quicker as typing starts.
+    private static let glowIn: TimeInterval = 0.35
+    private static let glowRuns: TimeInterval = 0.6
+    private static let glowOut: TimeInterval = 0.55
+    private static let glowOutTyping: TimeInterval = 0.3
+
+    /// Prose rather than code (the chat's field): spelling checked and corrected, text replaced, and quotes and dashes
+    /// made smart, each as the Mac's settings have it (Keyboard › Text Input). Off by default, for arguments and JSON.
+    var isProse = false {
+        didSet { applyTextChecking() }
+    }
+
+    /// A word put right as you type (autocorrection, a text replacement) comes in lit, as the AI's reply does
+    /// (`GlowingTextLayout`).
+    var lightsCorrections: Bool {
+        get { (textView.layoutManager as? GlowingTextLayout)?.isOn ?? false }
+        set { (textView.layoutManager as? GlowingTextLayout)?.isOn = newValue }
+    }
 
     /// What the field takes from a drop or a paste before its text does: the pasteboard's contents as something else
     /// (pictures into the chat), true when taken; otherwise they go in as text.
@@ -53,11 +84,40 @@ final class MultilineField: NSView, NSTextViewDelegate {
     /// Typing goes here now.
     var isFocused: Bool { isEditing }
 
+    /// The caret is on the first line of what's typed (↑ has nowhere further up to go), or on the last (↓ hasn't).
+    /// Both while a word is still being composed in an input method: the keys are its.
+    var caretOnFirstLine: Bool { caretLine(first: true) }
+    var caretOnLastLine: Bool { caretLine(first: false) }
+
+    private func caretLine(first: Bool) -> Bool {
+        guard !textView.hasMarkedText() else { return false }
+        guard let layout = textView.layoutManager, let container = textView.textContainer, textView.selectedRange().length == 0 else { return false }
+        let length = (textView.string as NSString).length
+        guard length > 0 else { return true }
+        layout.ensureLayout(for: container)
+        let caret = textView.selectedRange().location
+        let line = caret >= length && !layout.extraLineFragmentRect.isEmpty
+            ? layout.extraLineFragmentRect
+            : layout.lineFragmentRect(forGlyphAt: layout.glyphIndexForCharacter(at: min(caret, length - 1)), effectiveRange: nil)
+        let used = layout.usedRect(for: container)
+        return first ? line.minY <= used.minY + 0.5 : line.maxY >= used.maxY - 0.5
+    }
+
+    /// What's typed replaced by `text`, the caret after it, as a past message called back is (not an edit of yours:
+    /// `onChange` isn't told).
+    func recall(_ text: String) {
+        self.text = text
+        textView.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+        textView.scrollRangeToVisible(textView.selectedRange())
+        textView.undoManager?.removeAllActions(withTarget: textView)
+    }
+
     /// `font`: body by default (monospaced for code).
     init(text: String, font: NSFont = Tokens.Font.body()) {
         let storage = NSTextStorage()
-        let layout = NSLayoutManager()
+        let layout = GlowingTextLayout()
         storage.addLayoutManager(layout)
+        storage.delegate = layout
         let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
         container.widthTracksTextView = true
         layout.addTextContainer(container)
@@ -69,10 +129,7 @@ final class MultilineField: NSView, NSTextViewDelegate {
         textView.textColor = Tokens.Color.textPrimary
         textView.drawsBackground = false
         textView.isRichText = false
-        textView.isAutomaticQuoteSubstitutionEnabled = false
-        textView.isAutomaticDashSubstitutionEnabled = false
-        textView.isAutomaticTextReplacementEnabled = false
-        textView.isAutomaticSpellingCorrectionEnabled = false
+        applyTextChecking()
         textView.allowsUndo = true
         textView.textContainerInset = NSSize(width: 4, height: 6)
         textView.minSize = .zero
@@ -96,7 +153,17 @@ final class MultilineField: NSView, NSTextViewDelegate {
 
     private var isEditing: Bool { window?.firstResponder === textView }
 
+    private func applyTextChecking() {
+        textView.isContinuousSpellCheckingEnabled = isProse
+        textView.isAutomaticSpellingCorrectionEnabled = isProse && NSSpellChecker.isAutomaticSpellingCorrectionEnabled
+        textView.isAutomaticTextReplacementEnabled = isProse && NSSpellChecker.isAutomaticTextReplacementEnabled
+        textView.isAutomaticQuoteSubstitutionEnabled = isProse && NSSpellChecker.isAutomaticQuoteSubstitutionEnabled
+        textView.isAutomaticDashSubstitutionEnabled = isProse && NSSpellChecker.isAutomaticDashSubstitutionEnabled
+    }
+
     func textDidChange(_ notification: Notification) {
+        // Typing: the light has done its part.
+        if edgeGlow?.isGlowing == true { endFlash(animated: true, fadeOut: Self.glowOutTyping) }
         needsLayout = true
         placeholderLabel.isHidden = placeholder.isEmpty || !textView.string.isEmpty
         onChange?(textView.string)
@@ -125,6 +192,26 @@ final class MultilineField: NSView, NSTextViewDelegate {
         responderWatch = window?.observe(\.firstResponder, options: [.new]) { [weak self] _, _ in
             MainActor.assumeIsolated { self?.updateColors() }
         }
+        // The light only in the window in front.
+        keyWatches.forEach(NotificationCenter.default.removeObserver)
+        keyWatches = []
+        if let window {
+            keyWatches = [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification].map { name in
+                NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.updateColors() }
+                }
+            }
+        }
+        updateColors()
+    }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        updateColors()
+    }
+
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
         updateColors()
     }
 
@@ -139,14 +226,60 @@ final class MultilineField: NSView, NSTextViewDelegate {
 
     private func updateColors() {
         let accent = Brand.Theme.for(self).accent
+        let editing = isEditing
+        var inFront = window?.isKeyWindow == true
+        #if DEBUG
+        inFront = inFront || (Self.debugInFront && window != nil)
+        #endif
+        let shown = editing && inFront && !isHiddenOrHasHiddenAncestor
+        if glowsOnFocus, shown, !wasEditing, GlowRenderer.shared != nil { flash() }
+        if !shown, edgeGlow?.isGlowing == true { endFlash(animated: window != nil, fadeOut: Self.glowOut) }
+        wasEditing = editing
+        let glowing = edgeGlow?.isGlowing == true
         effectiveAppearance.performAsCurrentDrawingAppearance {
             layer?.backgroundColor = Tokens.Color.fieldFill.cgColor
             let ring = accent.withAlphaComponent(Tokens.Color.focusAlpha)
-            layer?.borderColor = (isEditing ? ring : .clear).cgColor
+            setRing((editing && !glowing ? ring : .clear).cgColor)
         }
         // The caret and the selection in the same accent, never the system's blue.
         textView.insertionPointColor = accent
         textView.selectedTextAttributes = [.backgroundColor: accent.withAlphaComponent(Tokens.Color.textSelectionAlpha)]
+    }
+
+    /// Typing came to it: the light runs a moment, then fades into the ring.
+    private func flash() {
+        if edgeGlow == nil { edgeGlow = LoadingGlow.on(self) }
+        // Once round, in from the left end, over the whole of its time: it fades as it comes back to where it began.
+        edgeGlow?.start(fadeIn: Self.glowIn, sweep: Self.glowIn + Self.glowRuns + Self.glowOut)
+        glowEnd?.cancel()
+        let end = DispatchWorkItem { [weak self] in self?.endFlash(animated: true, fadeOut: Self.glowOut) }
+        glowEnd = end
+        DispatchQueue.main.asyncAfter(deadline: .now() + (Self.glowIn + Self.glowRuns) * Tokens.Motion.debugSlowdown, execute: end)
+    }
+
+    private func endFlash(animated: Bool, fadeOut: TimeInterval) {
+        glowEnd?.cancel()
+        glowEnd = nil
+        edgeGlow?.stop(animated: animated, fadeOut: fadeOut)
+        ringFade = animated ? fadeOut : 0
+        updateColors()
+        ringFade = 0
+    }
+
+    /// The ring comes back as the light fades, over as long, not at once.
+    private var ringFade: TimeInterval = 0
+
+    private func setRing(_ color: CGColor) {
+        guard let layer, layer.borderColor != color else { return }
+        let from = layer.presentation()?.borderColor ?? layer.borderColor
+        layer.borderColor = color
+        guard ringFade > 0, !Tokens.Motion.reduceMotion else { return }
+        let fade = CABasicAnimation(keyPath: "borderColor")
+        fade.fromValue = from
+        fade.toValue = color
+        fade.duration = ringFade * Tokens.Motion.debugSlowdown
+        fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        layer.add(fade, forKey: "ring")
     }
 
     override func layout() {
@@ -164,6 +297,34 @@ final class MultilineField: NSView, NSTextViewDelegate {
                                             width: max(0, scroll.frame.width - inset.width * 2 - padding), height: height)
         }
     }
+
+    #if DEBUG
+    /// `aichat infront on`: its light as if its window were in front, for pictures of Kavoom Dev behind other apps.
+    static var debugInFront = false
+
+    /// `aichat key up|down`: the arrow's command, as its key sends it.
+    func debugCommand(_ selector: Selector) { textView.doCommand(by: selector) }
+
+    /// `aichat insert <text>`: the text put in as typing puts it.
+    func debugInsert(_ text: String) { textView.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0)) }
+
+    /// `aichat check`: its first word corrected the way typing has it corrected (`handleTextCheckingResults` with the
+    /// spell checker's correction), since a debug command can't type.
+    func debugCheck() {
+        let text = textView.string as NSString
+        let word = text.range(of: "^\\S+", options: .regularExpression)
+        guard word.length > 0, let fixed = NSSpellChecker.shared.correction(forWordRange: word, in: textView.string, language: "en",
+                                                                             inSpellDocumentWithTag: textView.spellCheckerDocumentTag) else { return }
+        textView.handleTextCheckingResults([NSTextCheckingResult.correctionCheckingResult(range: word, replacementString: fixed)],
+                                           forRange: NSRange(location: 0, length: text.length), types: NSTextCheckingResult.CheckingType.correction.rawValue,
+                                           options: [:], orthography: NSOrthography.defaultOrthography(forLanguage: "en"), wordCount: 1)
+    }
+
+    /// `aichat glowstate`: the light round its edge, and whether typing is here.
+    var debugGlowState: String {
+        "text=\(textView.string) sparks=\((textView.layoutManager as? GlowingTextLayout)?.sparks.count ?? -1) correcting=\(textView.isAutomaticSpellingCorrectionEnabled) spelling=\(textView.isContinuousSpellCheckingEnabled) editing=\(isEditing) wasEditing=\(wasEditing) key=\(window?.isKeyWindow == true) glow=\(edgeGlow?.debugState ?? "none") ending=\(glowEnd != nil)"
+    }
+    #endif
 }
 
 /// Something that takes what's dropped on or pasted into a field before its text does.
@@ -228,5 +389,23 @@ private final class FieldTextView: NSTextView {
         let pasteboard = NSPasteboard.general
         if let taker, taker.takes(pasteboard) { taker.take(pasteboard); return }
         super.paste(sender)
+    }
+
+    /// What's typed goes in here; a correction waiting for the word to end (the Mac's autocorrection) is made here too,
+    /// as the space or stop after it goes in: it lights up (`MultilineField.lightsCorrections`).
+    override func insertText(_ string: Any, replacementRange: NSRange) {
+        let glow = layoutManager as? GlowingTextLayout
+        glow?.typing = (string as? NSAttributedString)?.string ?? string as? String
+        defer { glow?.typing = nil }
+        super.insertText(string, replacementRange: replacementRange)
+    }
+
+    /// Spelling put right and text replaced as you type can come through here too: what they put in lights up.
+    override func handleTextCheckingResults(_ results: [NSTextCheckingResult], forRange range: NSRange, types checkingTypes: NSTextCheckingTypes,
+                                            options: [NSSpellChecker.OptionKey: Any] = [:], orthography: NSOrthography, wordCount: Int) {
+        let glow = layoutManager as? GlowingTextLayout
+        glow?.lightsEdits = true
+        defer { glow?.lightsEdits = false }
+        super.handleTextCheckingResults(results, forRange: range, types: checkingTypes, options: options, orthography: orthography, wordCount: wordCount)
     }
 }

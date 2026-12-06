@@ -6,6 +6,9 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ### New
 
+- The AI chat's replies come in as if typed: each character lights up and settles into the text, and the chat follows
+  a long reply down smoothly. Its field glows round the edge for a moment as you click into it, checks and corrects
+  spelling as other text fields do, and ↑ and ↓ bring back the questions you asked in that chat.
 - Switches look like the Mac's own on macOS 26: a pill of a knob that turns to glass while held and can be dragged
   across, the trackpad tapping as it crosses the middle.
 

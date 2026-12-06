@@ -11,6 +11,8 @@ import QuartzCore
 ///
 /// Metal draws it frame by frame on a thread of its own (`GlowDrawer`): nothing the main thread does while a page loads
 /// holds the light up.
+///
+/// The chat's field wears the same light while you type in it (`MultilineField.glowsWhileFocused`).
 @MainActor
 final class LoadingGlow {
     /// The glow on `field`, made the first time it's asked for; it lives as long as the field.
@@ -67,7 +69,9 @@ final class LoadingGlow {
     deinit { drawer?.invalidate() }
 
     /// The page started loading, or goes on: the light comes in, from the start of its loop, or keeps running.
-    func start() {
+    /// `fadeIn`: how long it takes to come in, when not the load's. `sweep`: instead of the loop, the light runs once
+    /// round the field in that many seconds (`GlowMotion.sweep`), for a moment's light rather than a wait's.
+    func start(fadeIn: TimeInterval? = nil, sweep: TimeInterval? = nil) {
         guard let drawer, field != nil else { return }
         settling?.cancel()
         settling = nil
@@ -76,15 +80,17 @@ final class LoadingGlow {
         isGlowing = true
         watch()
         drawer.run(from: GlowMotion.hoverStart, at: CACurrentMediaTime(), still: Tokens.Motion.reduceMotion,
+                   sweep: sweep.map { $0 * Tokens.Motion.debugSlowdown },
                    pace: 1 / Tokens.Motion.debugSlowdown, keepsGoing: metal.presentation().map { $0.opacity > 0.01 } ?? false)
-        fade(to: 1, duration: Self.fadeIn * Tokens.Motion.debugSlowdown)
+        fade(to: 1, duration: (fadeIn ?? Self.fadeIn) * Tokens.Motion.debugSlowdown)
     }
 
     /// The page is in (or another page took the field): the light fades where it is, then stops drawing.
-    func stop(animated: Bool) {
+    /// `fadeOut`: how long it takes to go, when not the load's.
+    func stop(animated: Bool, fadeOut: TimeInterval? = nil) {
         guard isGlowing else { return }
         isGlowing = false
-        let length = animated ? Self.fadeOut * Tokens.Motion.debugSlowdown : 0
+        let length = animated ? (fadeOut ?? Self.fadeOut) * Tokens.Motion.debugSlowdown : 0
         fade(to: 0, duration: length)
         let settle = DispatchWorkItem { [weak self] in
             guard let self, !self.isGlowing else { return }
@@ -344,6 +350,22 @@ nonisolated enum GlowMotion {
         var tint: Double
     }
 
+    /// The light run once round the field, `progress` of the way (0 to 1): a moment's light, as typing comes to the
+    /// chat's field (`MultilineField.glowsOnFocus`). In from the field's leading end and along its top, as a load's,
+    /// gathering speed and easing off again, so it neither starts nor stops with a jerk; long and bright, with its
+    /// color a little ahead, paling as it goes round.
+    static func sweep(at progress: Double) -> Look {
+        let p = min(1, max(0, progress))
+        // Smootherstep: no jerk at either end. Its speed is at most 1.875 laps a sweep, halfway.
+        let travelled = p * p * p * (p * (p * 6 - 15) + 10)
+        let speed = 30 * p * p * (p - 1) * (p - 1) / 1.875
+        let place = 0.75 + travelled
+        // A share of the rim per unit of the light tables: longer as it speeds up, as the loop's light streaks.
+        let unit = 0.075 * (1 + 0.5 * speed)
+        func light(_ at: Double) -> Light { Light(at: at - at.rounded(.down), unit: unit, gain: 1 - 0.12 * speed) }
+        return Look(white: light(place), colored: light(place + 0.06), bright: 1, tint: 0.9 - 0.45 * p)
+    }
+
     static func look(at frame: Double) -> Look {
         let f = frame.truncatingRemainder(dividingBy: frames) + (frame < 0 ? frames : 0)
         func clamp(_ v: Double) -> Double { min(1, max(0, v)) }
@@ -384,11 +406,17 @@ nonisolated struct GlowPalette: Sendable, Equatable {
     /// the white core is a deep shade of the same hue. A gray space's light stays near white.
     static func of(accent: SIMD3<Float>, dark: Bool) -> GlowPalette {
         let (hue, saturation) = hueAndSaturation(accent)
-        let vivid = rgb(hue: hue, saturation: saturation * 0.95, brightness: dark ? 0.9 : 0.85)
-        let lead = rgb(hue: hue - 0.04, saturation: saturation * 1.05, brightness: dark ? 0.78 : 0.72)
-        if dark { return GlowPalette(core: SIMD3(1, 1, 1), blue: lead, magenta: vivid, cover: 0, strength: 0.68, halo: 0.75) }
+        // The two colors a little further apart round the wheel, as light split at a glass's edge is.
+        let vivid = rgb(hue: hue + 0.02, saturation: saturation * 0.95, brightness: dark ? 0.9 : 0.85)
+        let lead = rgb(hue: hue - 0.07, saturation: saturation * 1.05, brightness: dark ? 0.78 : 0.72)
+        // Not a white lamp: the core is the edge of a glass catching the light, a pale shade of the space's color, and
+        // the bloom and haze round it are faint, so it reads as the rim bending what's behind it more than as a glow.
+        if dark {
+            let rim = (SIMD3<Float>(1, 1, 1) * 0.55 + vivid * 0.45) * 0.62
+            return GlowPalette(core: rim, blue: lead, magenta: vivid, cover: 0, strength: 0.8, halo: 0.38)
+        }
         let core = rgb(hue: hue, saturation: max(saturation, 0.15) * 1.2, brightness: 0.45)
-        return GlowPalette(core: core, blue: lead, magenta: vivid, cover: 1, strength: 0.7, halo: 0.45)
+        return GlowPalette(core: core, blue: lead, magenta: vivid, cover: 1, strength: 0.62, halo: 0.3)
     }
 
     /// Hue (0–1) and saturation of an sRGB color, as HSB has them.
@@ -565,6 +593,8 @@ nonisolated final class GlowDrawer: NSObject, CAMetalDisplayLinkDelegate, @unche
         var from: Double = 0
         var start: CFTimeInterval = 0
         var still = false
+        /// Once round in this many seconds from `start`, in place of the loop.
+        var sweep: TimeInterval?
         /// 1, or slower for checking the motion (`Tokens.Motion.debugSlowdown`).
         var pace: Double = 1
     }
@@ -594,10 +624,10 @@ nonisolated final class GlowDrawer: NSObject, CAMetalDisplayLinkDelegate, @unche
 
     /// Starts drawing from `frame` of the loop at `time`, or, while the light is still fading out (`keepsGoing`), goes
     /// on from where it is.
-    func run(from frame: Double, at time: CFTimeInterval, still: Bool, pace: Double, keepsGoing: Bool) {
+    func run(from frame: Double, at time: CFTimeInterval, still: Bool, sweep: TimeInterval? = nil, pace: Double, keepsGoing: Bool) {
         GlowThread.shared.perform { [self] in
             lock.withLock {
-                if !keepsGoing || scene.still != still {
+                if !keepsGoing || scene.still != still || sweep != nil {
                     scene.from = still ? 0 : frame
                     scene.start = time
                 } else if let last = frameAt {
@@ -605,6 +635,7 @@ nonisolated final class GlowDrawer: NSObject, CAMetalDisplayLinkDelegate, @unche
                     scene.start = last.time
                 }
                 scene.still = still
+                scene.sweep = sweep
                 scene.pace = pace
             }
             drewStill = false
@@ -633,12 +664,13 @@ nonisolated final class GlowDrawer: NSObject, CAMetalDisplayLinkDelegate, @unche
         guard let pipeline = renderer.pipeline, scene.shape.width > 0 else { return }
         let time = update.targetPresentationTimestamp
         let frame = scene.still ? 0 : scene.from + (time - scene.start) * GlowMotion.frames / GlowMotion.loop * scene.pace
+        let look = !scene.still && scene.sweep != nil ? GlowMotion.sweep(at: (time - scene.start) / max(scene.sweep ?? 1, 0.01)) : GlowMotion.look(at: frame)
         frameAt = (frame, time)
         let drawable = update.drawable
         let texture = drawable.texture
         // The drawable a moment behind a resize: what's drawn keeps to the size it has.
         let fit = scene.shape.drawable.x > 0 ? Float(texture.width) / scene.shape.drawable.x : 1
-        var u = Self.uniforms(scene.shape, scene.palette, GlowMotion.look(at: frame), scale: fit)
+        var u = Self.uniforms(scene.shape, scene.palette, look, scale: fit)
         u[0] = Float(texture.width)
         u[1] = Float(texture.height)
         let pass = MTLRenderPassDescriptor()

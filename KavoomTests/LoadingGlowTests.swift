@@ -56,6 +56,29 @@ struct LoadingGlowTests {
         #expect(hold.bright == 1)
     }
 
+    /// The chat field's moment of light goes once round, in from the leading end along the top, starting and ending at
+    /// rest: no jerk at either end, and always forward.
+    @Test func aSweepGoesOnceRoundSmoothly() {
+        let start = GlowMotion.sweep(at: 0), end = GlowMotion.sweep(at: 1)
+        #expect(abs(start.white.at - 0.75) < 0.001 && abs(end.white.at - 0.75) < 0.001)
+        var last = start.white.at, total = 0.0, steps: [Double] = []
+        for i in 1...200 {
+            let at = GlowMotion.sweep(at: Double(i) / 200).white.at
+            var moved = at - last
+            if moved < -0.5 { moved += 1 }
+            #expect(moved >= 0)
+            steps.append(moved)
+            total += moved
+            last = at
+        }
+        #expect(abs(total - 1) < 0.001)
+        // Eased: the first and last steps are tiny next to the middle's.
+        #expect(steps.first! < steps[100] * 0.01 && steps.last! < steps[100] * 0.01)
+        // Its color a little ahead, paling as it goes.
+        #expect(GlowMotion.sweep(at: 0.5).colored.at > GlowMotion.sweep(at: 0.5).white.at)
+        #expect(end.tint < start.tint)
+    }
+
     /// A faster light is a little longer and a little dimmer, never gone.
     @Test func aFasterLightStreaksALittle() {
         let looks = stride(from: 0.0, to: GlowMotion.frames, by: 1).map(GlowMotion.look)
@@ -111,8 +134,10 @@ struct LoadingGlowColorTests {
         #expect(red.magenta.x > red.magenta.y + 0.3 && red.magenta.x > red.magenta.z + 0.3)
         // The lead-in a little round the wheel: from red toward magenta.
         #expect(red.blue.z > red.blue.y)
-        // On a dark field the core stays white, adding up as light.
-        #expect(red.core == SIMD3(1, 1, 1) && red.cover == 0)
+        // On a dark field the core is no white lamp but a pale, dim shade of the space's color, adding up as light.
+        #expect(red.cover == 0)
+        #expect(red.core.x > red.core.y && red.core.x > red.core.z && red.core.y > 0.3)
+        #expect(max(red.core.x, red.core.y, red.core.z) < 0.8)
         let green = GlowPalette.of(accent: SIMD3(0.3, 0.8, 0.45), dark: true)
         #expect(green.magenta.y > green.magenta.x && green.magenta.y > green.magenta.z)
     }
