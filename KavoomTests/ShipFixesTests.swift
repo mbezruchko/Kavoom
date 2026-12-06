@@ -288,6 +288,25 @@ struct BookmarkFolderTests {
         #expect(decide(dx: 14, scrolls: nil, page: .left, waited: 0.001) == .track(-1))
     }
 
+    /// A page pinched in pans sideways with two fingers until it's at its edge; only there do they go back or forward.
+    /// WebKit's pinned edges (`_pinnedState`, a mask of `CGRectEdge`s) say which way it can still go.
+    @Test func aPinchedInPageKeepsTheSwipeUntilItsEdge() {
+        let left: UInt = 1 << UInt(CGRectEdge.minXEdge.rawValue), right: UInt = 1 << UInt(CGRectEdge.maxXEdge.rawValue)
+        let top: UInt = 1 << UInt(CGRectEdge.minYEdge.rawValue)
+        // In the middle: it pans either way, and the swipe back is the page's.
+        let middle = SwipeDecision.room(pinned: 0)
+        #expect(middle == (true, true))
+        #expect(decide(dx: 14, scrolls: middle) == .ignore)
+        // At its left edge (and its top): back goes back; forward, toward the right, still pans.
+        let atLeft = SwipeDecision.room(pinned: left | top)
+        #expect(atLeft == (false, true))
+        #expect(decide(dx: 14, scrolls: atLeft) == .track(-1))
+        #expect(decide(dx: -14, forward: true, scrolls: atLeft) == .ignore)
+        // At its right edge: forward goes forward.
+        let atRight = SwipeDecision.room(pinned: right)
+        #expect(decide(dx: -14, forward: true, scrolls: atRight) == .track(1))
+    }
+
     /// The progress values at which a swipe's moves tap, for moves given as (progress, flicking).
     private func taps(_ moves: [(CGFloat, Bool)]) -> [CGFloat] {
         var tap = SwipeTap()

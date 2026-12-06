@@ -1548,7 +1548,17 @@ enum DebugBridge {
             case "toggle": webView.selectionTranslator.debugToggle()
             case "moved": webView.selectionTranslator.moved()
             case _ where arg.hasPrefix("magnify "):
-                if let x = Double(arg.dropFirst("magnify ".count)) { webView.magnification = x }
+                // magnify <x> [left|middle|right]: pinched to x, centred on the page's left edge, middle or right edge.
+                let parts = arg.split(separator: " ").map(String.init)
+                if parts.count > 1, let x = Double(parts[1]) {
+                    let w = webView.bounds.width, at = parts.count > 2 ? parts[2] : ""
+                    let px: CGFloat = at == "left" ? 0 : at == "right" ? w : w / 2
+                    if at.isEmpty { webView.magnification = x } else { webView.setMagnification(x, centeredAt: NSPoint(x: px, y: webView.bounds.midY)) }
+                }
+            case "room":
+                // room: which ways the page pinched in still pans sideways, as a swipe asks.
+                let pinned = webView.value(forKey: "_pinnedState") as? UInt ?? 0
+                debugLog("seltranslate room magnification=\(webView.magnification) pinned=\(pinned) room=\(SwipeNavigator.zoomedRoom(webView).map { "\($0.left),\($0.right)" } ?? "nil")")
             default: debugLog("seltranslate: \(webView.selectionTranslator.debugState)")
             }
         case "split":

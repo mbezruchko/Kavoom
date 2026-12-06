@@ -41,6 +41,8 @@ final class SwipeNavigator {
     private var gesture = 0
     /// Something covering the page has this gesture (a zoomed-in PDF), and says what room it has.
     private var covered = false
+    /// The page pinched in: which ways it pans before it's at an edge (`zoomedRoom`), whatever the page itself says.
+    private var zoomed: (left: Bool, right: Bool)?
     private var armed = false
     /// When the trackpad taps for this gesture.
     private var tap = SwipeTap()
@@ -119,7 +121,11 @@ final class SwipeNavigator {
             // Something covering the page has the scroll, not the page: what it says is its room.
             covered = room != nil
             page = covered ? .left : .unknown
-            if let room { pageScrolls = room } else { probe(at: webView.convert(event.locationInWindow, from: nil)) }
+            zoomed = covered ? nil : Self.zoomedRoom(webView)
+            if let room { pageScrolls = room } else {
+                pageScrolls = zoomed
+                probe(at: webView.convert(event.locationInWindow, from: nil))
+            }
             return false
         case .changed:
             // What covers the page knows its room as it scrolls: it's kept up to date through the gesture.
@@ -237,6 +243,15 @@ final class SwipeNavigator {
         restMonitor = nil
     }
 
+    /// A page pinched in (`magnification`) pans sideways with two fingers until it's at its left or right edge, and only
+    /// then do they go back or forward, as in Safari. WebKit knows where it is (`_pinnedState`); the page's own script
+    /// doesn't, since pinching moves the view, not the page's scroll. Nil when it isn't pinched in.
+    static func zoomedRoom(_ webView: WKWebView) -> (left: Bool, right: Bool)? {
+        guard webView.magnification > 1.001, webView.responds(to: NSSelectorFromString("_pinnedState")),
+              let pinned = webView.value(forKey: "_pinnedState") as? UInt else { return nil }
+        return SwipeDecision.room(pinned: pinned)
+    }
+
     private func pageTakes(_ direction: Int) -> Bool {
         guard let pageScrolls else { return false }
         return direction < 0 ? pageScrolls.left : pageScrolls.right
@@ -260,7 +275,8 @@ final class SwipeNavigator {
         webView.evaluateJavaScript(script, in: nil, in: .defaultClient) { [weak self] result in
             guard let self, self.gesture == gesture, !self.covered,
                   case .success(let value) = result, let answer = value as? [Bool], answer.count == 4 else { return }
-            self.pageScrolls = (answer[0], answer[1])
+            // Pinched in, the page pans until it's at an edge, whatever scrolls under the pointer.
+            self.pageScrolls = (answer[0] || self.zoomed?.left == true, answer[1] || self.zoomed?.right == true)
             self.overFrame = answer[2]
             // The page asked for no overscroll: like a page that cancels the scrolls, it keeps the gesture.
             if answer[3] { self.pageAnswered(kept: true, at: .infinity) }
@@ -487,6 +503,12 @@ enum SwipeDecision: Equatable {
     /// `pageScrolls` is the room the page (or what covers it) can still scroll sideways under the pointer, once known;
     /// `waited`, the time since the gesture began; `overFrame`, that the pointer is over a frame in the page. `dx` is
     /// the scroll, not the fingers: positive is toward the page's left edge, whichever way the Mac scrolls.
+    /// Which ways a page can still pan sideways, from the edges WebKit says it's pinned to (`_pinnedState`, a mask of
+    /// `CGRectEdge`s).
+    static func room(pinned: UInt) -> (left: Bool, right: Bool) {
+        (pinned & 1 << UInt(CGRectEdge.minXEdge.rawValue) == 0, pinned & 1 << UInt(CGRectEdge.maxXEdge.rawValue) == 0)
+    }
+
     static func decide(dx: CGFloat, dy: CGFloat, canGoBack: Bool, canGoForward: Bool,
                        pageScrolls: (left: Bool, right: Bool)?, page: Page, waited: TimeInterval,
                        overFrame: Bool = false) -> SwipeDecision {

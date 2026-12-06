@@ -4,6 +4,11 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+### Fixed
+
+- On a page zoomed in with a pinch, two fingers sideways pan it to its edge first; only there do they go back or
+  forward.
+
 ## [0.9.8] - 2026-12-06
 
 Words typed in the wrong keyboard layout fix themselves, a page's video or sound downloads with yt-dlp, a loading page
