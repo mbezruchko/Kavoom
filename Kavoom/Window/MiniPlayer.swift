@@ -1409,6 +1409,7 @@ final class MiniPlayerView: NSView {
         self.holder = holder
         holder.autoresizingMask = []
         holder.move(into: host, at: NSRect(origin: .zero, size: holder.frameSize(keepingItsPointsIn: host)))
+        perfMark("miniplayer adopt")
     }
 
     /// A part of the page, in the web view's own points, as it lies in what the card shows: the same, unless the Web
@@ -1423,6 +1424,7 @@ final class MiniPlayerView: NSView {
     @discardableResult
     func release() -> PageHolder? {
         guard let holder, holder.superview === host else { return nil }
+        perfMark("miniplayer release")
         holder.removeFromSuperview()
         holder.autoresizingMask = [.width, .height]
         self.holder = nil
@@ -2870,6 +2872,8 @@ final class MiniPlayerPanel: NSPanel {
         self.card = card
         super.init(contentRect: NSRect(x: 0, y: 0, width: 320, height: 180), styleMask: [.borderless, .nonactivatingPanel],
                    backing: .buffered, defer: false)
+        // As the browser window's: the page comes and goes between them without being drawn again.
+        if let space = NSWindow.pagesColorSpace { colorSpace = space }
         isFloatingPanel = true
         level = .floating
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]

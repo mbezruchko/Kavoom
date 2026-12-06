@@ -22,6 +22,7 @@ final class BrowserWindow: NSWindow {
         super.init(contentRect: contentRect,
                    styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                    backing: .buffered, defer: false)
+        if let space = NSWindow.pagesColorSpace { colorSpace = space }
         titlebarAppearsTransparent = true
         titleVisibility = .hidden
         isMovableByWindowBackground = true
@@ -587,6 +588,21 @@ final class TrafficLightKeeper: NSView {
 }
 
 extension NSWindow {
+    /// What every window that shows web pages draws in: Display P3, by name. Left to the screen, a window's color space
+    /// is the display's own profile, and WebKit tags each tile of a page with it; Core Animation then parsed that ICC
+    /// profile again for every tile it was handed, a quarter or so of the main thread's part of a page coming into
+    /// sight (back from the mini player, drawn ahead, laid out at a new width). A named space is read by its name.
+    /// Pages' own colors come out as before, the window server matching P3 to the display, and wide-gamut colors
+    /// (`color(display-p3 …)`, P3 images and video) show as fully as the display can. The same for every window a
+    /// page can be in, so one moving between them (a video into the mini player) is neither drawn again nor shifted.
+    static let pagesColorSpace: NSColorSpace? = {
+        #if DEBUG
+        // KAVOOM_SCREEN_COLORSPACE: the screen's own, as before, to compare.
+        if ProcessInfo.processInfo.environment["KAVOOM_SCREEN_COLORSPACE"] != nil { return nil }
+        #endif
+        return .displayP3
+    }()
+
     /// Places the system buttons with the close button's top left at `origin` (window coordinates from the top left).
     /// `spacing` is measured once from AppKit's layout and kept by the caller: read mid-move it can be wrong. Moving
     /// can re-enter, so it's not inout.

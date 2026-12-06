@@ -668,6 +668,8 @@ private final class PopupWindow: NSWindow {
 
     override init(contentRect: NSRect, styleMask style: NSWindow.StyleMask, backing backingStoreType: NSWindow.BackingStoreType, defer flag: Bool) {
         super.init(contentRect: contentRect, styleMask: style, backing: backingStoreType, defer: flag)
+        // As the browser window's (`NSWindow.pagesColorSpace`): a popup's page can become a tab.
+        if let space = NSWindow.pagesColorSpace { colorSpace = space }
         // AppKit resets the buttons on every title bar layout.
         TrafficLightKeeper.install(in: self) { [weak self] in self?.placeTrafficLights() }
     }
