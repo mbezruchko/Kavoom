@@ -29024,7 +29024,7 @@
       }
     },
     "Choose a password export (a .csv file), a bookmarks export (an .html file), Safari’s exported browsing data (a .zip file) or Dia’s exported data (an .md file)." : {
-      "comment" : "Message of the open panel from the welcome window’s Import a password file… link. Dia is a browser's name.",
+      "comment" : "Message of the open panel from the welcome window’s Import from a file… link. Dia is a browser's name.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -51654,53 +51654,6 @@
         }
       }
     },
-    "Import a password file…" : {
-      "comment" : "Link in the welcome window’s import step: choose a passwords export file.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Passwortdatei importieren …"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Importar un archivo de contraseñas…"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Importer un fichier de mots de passe…"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Importar um arquivo de senhas…"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Импортировать файл паролей…"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Імпортувати файл паролів…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "导入密码文件…"
-          }
-        }
-      }
-    },
     "Import from Another Browser…" : {
       "comment" : "A command in the command bar, named as in the menu bar.\nFile menu item.",
       "localizations" : {
@@ -51744,6 +51697,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "从其他浏览器导入…"
+          }
+        }
+      }
+    },
+    "Import from a file…" : {
+      "comment" : "Link in the welcome window’s import step, under the browsers: choose an exported file (passwords, bookmarks, Safari’s or Dia’s export).",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus einer Datei importieren …"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar desde un archivo…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importer depuis un fichier…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar de um arquivo…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортировать из файла…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Імпортувати з файлу…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从文件导入…"
           }
         }
       }
@@ -67941,49 +67941,49 @@
         }
       }
     },
-    "Orion’s passwords stay in Orion. Export them there (File › Export › Passwords), then use Import a password file." : {
-      "comment" : "Under Orion in the welcome window. File › Export › Passwords is Orion’s own menu wording; Import a password file is a link here.",
+    "Orion’s passwords stay in Orion. Export them there (File › Export › Passwords), then use Import from a file." : {
+      "comment" : "Under Orion in the welcome window. File › Export › Passwords is Orion’s own menu wording; Import from a file is a link here.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Passwörter von Orion bleiben in Orion. Exportiere sie dort („File › Export › Passwords“) und verwende dann „Passwortdatei importieren“."
+            "value" : "Die Passwörter von Orion bleiben in Orion. Exportiere sie dort („File › Export › Passwords“) und verwende dann „Aus einer Datei importieren“."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Las contraseñas de Orion se quedan en Orion. Expórtalas desde allí (File › Export › Passwords) y luego usa “Importar un archivo de contraseñas”."
+            "value" : "Las contraseñas de Orion se quedan en Orion. Expórtalas desde allí (File › Export › Passwords) y luego usa “Importar desde un archivo”."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les mots de passe d’Orion restent dans Orion. Exportez-les depuis Orion (File › Export › Passwords), puis utilisez Importer un fichier de mots de passe."
+            "value" : "Les mots de passe d’Orion restent dans Orion. Exportez-les depuis Orion (File › Export › Passwords), puis utilisez Importer depuis un fichier."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "As senhas do Orion ficam no Orion. Exporte-as lá (File › Export › Passwords) e use Importar um arquivo de senhas."
+            "value" : "As senhas do Orion ficam no Orion. Exporte-as lá (File › Export › Passwords) e use Importar de um arquivo."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Пароли Orion остаются в Orion. Экспортируйте их там («Файл › Экспортировать › Пароли»), а затем нажмите «Импортировать файл паролей»."
+            "value" : "Пароли Orion остаются в Orion. Экспортируйте их там («Файл › Экспортировать › Пароли»), а затем нажмите «Импортировать из файла»."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Паролі Orion залишаються в Orion. Експортуйте їх там («File › Export › Passwords»), а тоді скористайтеся посиланням «Імпортувати файл паролів»."
+            "value" : "Паролі Orion залишаються в Orion. Експортуйте їх там («File › Export › Passwords»), а тоді скористайтеся посиланням «Імпортувати з файлу»."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Orion 的密码保存在 Orion 中。请在那里导出（文件 › 导出 › 密码），然后使用“导入密码文件”。"
+            "value" : "Orion 的密码保存在 Orion 中。请在那里导出（文件 › 导出 › 密码），然后使用“从文件导入”。"
           }
         }
       }
@@ -79864,49 +79864,49 @@
         }
       }
     },
-    "Safari’s passwords are in the Passwords app. Export them there, then use Import a password file." : {
-      "comment" : "Under Safari in the welcome window. Passwords is Apple’s app; Import a password file is a link here.",
+    "Safari’s passwords are in the Passwords app. Export them there, then use Import from a file." : {
+      "comment" : "Under Safari in the welcome window. Passwords is Apple’s app; Import from a file is a link here.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Passwörter von Safari befinden sich in der App „Passwörter“. Exportiere sie dort und verwende dann „Passwortdatei importieren“."
+            "value" : "Die Passwörter von Safari befinden sich in der App „Passwörter“. Exportiere sie dort und verwende dann „Aus einer Datei importieren“."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Las contraseñas de Safari están en la app Contraseñas. Expórtalas desde allí y luego usa “Importar un archivo de contraseñas”."
+            "value" : "Las contraseñas de Safari están en la app Contraseñas. Expórtalas desde allí y luego usa “Importar desde un archivo”."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les mots de passe de Safari se trouvent dans l’app Mots de passe. Exportez-les depuis cette app, puis utilisez Importer un fichier de mots de passe."
+            "value" : "Les mots de passe de Safari se trouvent dans l’app Mots de passe. Exportez-les depuis cette app, puis utilisez Importer depuis un fichier."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "As senhas do Safari ficam no app Senhas. Exporte-as lá e use Importar um arquivo de senhas."
+            "value" : "As senhas do Safari ficam no app Senhas. Exporte-as lá e use Importar de um arquivo."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Пароли Safari хранятся в приложении «Пароли». Экспортируйте их там, а затем нажмите «Импортировать файл паролей»."
+            "value" : "Пароли Safari хранятся в приложении «Пароли». Экспортируйте их там, а затем нажмите «Импортировать из файла»."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Паролі Safari зберігаються в програмі «Паролі». Експортуйте їх там, а тоді скористайтеся посиланням «Імпортувати файл паролів»."
+            "value" : "Паролі Safari зберігаються в програмі «Паролі». Експортуйте їх там, а тоді скористайтеся посиланням «Імпортувати з файлу»."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Safari 的密码存放在“密码”App 中。请在那里导出，然后使用“导入密码文件”。"
+            "value" : "Safari 的密码存放在“密码”App 中。请在那里导出，然后使用“从文件导入”。"
           }
         }
       }

@@ -1053,7 +1053,9 @@ private final class BringPicker: StepContent {
     private let hint = Label("", font: Tokens.Font.small(), color: Onboard.dim(0.7))
     private let bringLabel = Label(String(localized: "Bring", comment: "Label in the Import window, before the choices of what to bring over: Passwords, Bookmarks…"), font: Tokens.Font.small(.medium), color: Onboard.dim(0.6))
     private var pills: [(ImportCoordinator.Choice, DataToggle)] = []
-    private let fileLink = Onboard.quiet(String(localized: "Import a password file…", comment: "Link in the welcome window’s import step: choose a passwords export file."))
+    /// Always under the list: what's in no browser here (a password manager's export, Safari's or Orion's passwords,
+    /// Safari's or Dia's export) comes over as a file.
+    private let fileLink = Onboard.quiet(String(localized: "Import from a file…", comment: "Link in the welcome window’s import step, under the browsers: choose an exported file (passwords, bookmarks, Safari’s or Dia’s export)."))
     /// The one choice shown here: unlike bookmarks or history, sign-ins open your accounts, so you see it and can
     /// leave it off. On to start with, as passwords are.
     private let signIns = OptionRow(String(localized: "Stay signed in to your sites", comment: "Row with a checkbox in the welcome window’s import step: bring over the sites you’re signed in to."),
@@ -1097,10 +1099,8 @@ private final class BringPicker: StepContent {
             pills.append((choice, pill))
         }
         fileLink.onClick = { [weak self] _ in self?.pickFile() }
-        // Everything comes over; choosing what lives in the Import window in Settings. The file link shows once
-        // Safari's passwords are the only thing left, which only come over as a file.
+        // Everything comes over; choosing what lives in the Import window in Settings.
         pills.forEach { $0.1.isHidden = true }
-        fileLink.isHidden = true
         bringLabel.isHidden = true
         refresh()
     }
@@ -1212,6 +1212,7 @@ private final class BringPicker: StepContent {
         pills.forEach { $0.1.isHidden = true }
         arrow.show(rows.filter(\.isChosen).map(\.source.icon))
         rows.forEach { $0.isLocked = isImporting }
+        fileLink.isEnabled = !isImporting
         let problems = rows.contains { if case .done(let s) = $0.state { !s.problems.isEmpty } else { false } }
         let broughtAny = rows.contains { if case .done(let s) = $0.state { s.broughtAny } else { false } }
         signIns.isHidden = !offersSignIns
@@ -1247,13 +1248,11 @@ private final class BringPicker: StepContent {
                 let summary = await ImportCoordinator.run(row.source, wanted)
                 row.state = .done(summary)
                 if isSafari, choice.contains(.passwords), summary.problems.isEmpty {
-                    row.note(String(localized: "Safari’s passwords are in the Passwords app. Export them there, then use Import a password file.", comment: "Under Safari in the welcome window. Passwords is Apple’s app; Import a password file is a link here."))
-                    self.fileLink.isHidden = false
+                    row.note(String(localized: "Safari’s passwords are in the Passwords app. Export them there, then use Import from a file.", comment: "Under Safari in the welcome window. Passwords is Apple’s app; Import from a file is a link here."))
                 }
                 if isOrion, choice.contains(.passwords), summary.problems.isEmpty {
-                    row.note(String(localized: "Orion’s passwords stay in Orion. Export them there (File › Export › Passwords), then use Import a password file.",
-                                    comment: "Under Orion in the welcome window. File › Export › Passwords is Orion’s own menu wording; Import a password file is a link here."))
-                    self.fileLink.isHidden = false
+                    row.note(String(localized: "Orion’s passwords stay in Orion. Export them there (File › Export › Passwords), then use Import from a file.",
+                                    comment: "Under Orion in the welcome window. File › Export › Passwords is Orion’s own menu wording; Import from a file is a link here."))
                 }
                 self.needsLayout = true
             }
@@ -1346,7 +1345,7 @@ private final class BringPicker: StepContent {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = ImportCoordinator.fileTypes
         panel.message = String(localized: "Choose a password export (a .csv file), a bookmarks export (an .html file), Safari’s exported browsing data (a .zip file) or Dia’s exported data (an .md file).",
-                               comment: "Message of the open panel from the welcome window’s Import a password file… link. Dia is a browser's name.")
+                               comment: "Message of the open panel from the welcome window’s Import from a file… link. Dia is a browser's name.")
         panel.prompt = String(localized: "Import", comment: "Main button in the Import window.")
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url, let self else { return }
@@ -1365,8 +1364,8 @@ private final class BringPicker: StepContent {
         ceil(empty.sizeThatFits(NSSize(width: width, height: .greatestFiniteMagnitude)).height)
     }
 
-    /// Room for the file link under the list, while it shows.
-    private var linkHeight: CGFloat { (fileLink.isHidden ? 0 : Tokens.Space.x3 + Tokens.Space.x8) + signInsHeight }
+    /// Room for the file link under the list, and the sign-ins choice while it shows.
+    private var linkHeight: CGFloat { Tokens.Space.x3 + Tokens.Space.x8 + signInsHeight }
 
     /// Room for the sign-ins choice and its line under the list, while they show.
     private var signInsHeight: CGFloat { signIns.isHidden ? 0 : Tokens.Space.x3 + OptionRow.height }
