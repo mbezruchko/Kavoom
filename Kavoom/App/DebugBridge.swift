@@ -1094,7 +1094,10 @@ enum DebugBridge {
             BrowserWebView.debugCursorUpdates = 0
             target.cursorUpdate(with: event)
             debugLog("cursorevent target=\(type(of: target)) pageHeard=\(BrowserWebView.debugCursorUpdates) hand=\(NSCursor.current == NSCursor.pointingHand) arrow=\(NSCursor.current == NSCursor.arrow)")
-        case "edit": controller.commandBar.show(mode: .editCurrent); if !arg.isEmpty { controller.commandBar.debugType(arg) }
+        case "edit":
+            controller.tuckSidebar(offAddress: nil)
+            controller.commandBar.show(mode: .editCurrent)
+            if !arg.isEmpty { controller.commandBar.debugType(arg) }
         case "dismissbar": controller.commandBar.dismiss()
         // do <selector>: a menu action on the window, as its keys would send it (`do newTab:`).
         case "do":

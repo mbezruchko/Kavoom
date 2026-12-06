@@ -219,7 +219,10 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         let pill = root.topBar.pill
         pill.onClick = { [weak self, weak pill] _ in
             guard let self, let pill else { return }
-            if let tab = self.tabManager.selectedTab { self.editAddress(of: tab, from: pill) } else { self.commandBar.show(mode: .editCurrent, anchor: pill) }
+            if let tab = self.tabManager.selectedTab { self.editAddress(of: tab, from: pill) } else {
+                self.tuckSidebar(offAddress: pill)
+                self.commandBar.show(mode: .editCurrent, anchor: pill)
+            }
         }
         pill.onRightClick = { [weak self] _ in
             if let self { SitePanel.toggle(in: self, from: self.sidebar.address) }
@@ -506,6 +509,10 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         #else
         func mark(_ name: String) {}
         #endif
+        // An address being edited was the last space's page's: it goes with the switch, as a click away would put it.
+        if old != nil, old != tabManager.currentSpaceID, commandBar.isVisible, commandBar.mode == .editCurrent {
+            commandBar.dismiss()
+        }
         lastSpaceID = tabManager.currentSpaceID
         sidebar.currentSpaceID = tabManager.currentSpaceID
         sidebar.reloadSpaces(current: tabManager.currentSpaceID)
@@ -1926,7 +1933,18 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     /// over the pill, as the sidebar's does for the page you're in.
     func editAddress(of tab: Tab, from anchor: NSView) {
         if tabManager.selectedTab !== tab { tabManager.select(tab) }
+        tuckSidebar(offAddress: anchor)
         commandBar.show(mode: .editCurrent, anchor: anchor)
+    }
+
+    /// The sidebar slid out over the address about to open for editing (the bar's above the page, a pane's) tucks away
+    /// first, so the field opens over the address itself and not over the sidebar's top, its space's name and the
+    /// traffic lights. The sidebar's own address opens as a bar beside it instead (`commandBarAnchor`), so it stays.
+    func tuckSidebar(offAddress asked: NSView?) {
+        guard root.isSidebarFloatingVisible, let anchor = commandBarAnchor(asked: asked), anchor.window != nil else { return }
+        let sidebar = root.sidebarContainer
+        guard anchor.convert(anchor.bounds, to: nil).intersects(sidebar.convert(sidebar.bounds, to: nil)) else { return }
+        root.reveal(false)
     }
 
     /// Site Controls from a split pane's strip: that pane becomes the one you're in, and the panel is about its page,

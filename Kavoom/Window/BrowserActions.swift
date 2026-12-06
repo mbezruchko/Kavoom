@@ -35,6 +35,7 @@ extension BrowserWindowController: NSMenuItemValidation {
             if !(commandBar.isVisible && commandBar.mode == .newTab) { commandBar.show(mode: .newTab) }
             return
         }
+        tuckSidebar(offAddress: nil)
         commandBar.show(mode: .editCurrent)
     }
     /// Select All after a sidebar click with no field or page to take it: select its tabs (#302).

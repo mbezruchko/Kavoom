@@ -28,6 +28,8 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 - Kavoom could crash as the pointer moved over a page whose tooltip had just changed.
 - On a page zoomed in with a pinch, two fingers sideways pan it to its edge first; only there do they go back or
   forward.
+- Editing the address with the sidebar slid out over the page tucks the sidebar away first, instead of opening over
+  its top, and switching spaces puts away an address you were editing.
 - Tables in the chat's replies were missing their right edge.
 
 ## [0.9.8] - 2026-12-06
