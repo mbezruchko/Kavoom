@@ -63,4 +63,21 @@ struct PageStatePrivacyTests {
         let values = try await webView.evaluateJavaScript("['pw', 'card', 'note'].map((id) => document.getElementById(id).value)") as? [String]
         #expect(values == ["", "", "hello"])
     }
+
+    /// The page's main video (its largest) set to repeat is noted, as YouTube's Loop sets it; a small looping one
+    /// beside it (a site's background clip) isn't. Coming back, the page is asked to repeat it again.
+    @Test func aRepeatingVideoIsAskedToRepeatAgain() async throws {
+        let url = try #require(URL(string: "https://example.com/"))
+        let (looping, _) = await page(#"<video width="640" height="360" loop></video><video width="80" height="45"></video>"#)
+        let read = try await looping.evaluateJavaScript(PageState.reader, in: nil, contentWorld: .defaultClient)
+        #expect(try #require(PageState(read, url: url)).repeatsVideo)
+        let (background, _) = await page(#"<video width="640" height="360"></video><video width="80" height="45" loop></video>"#)
+        let other = try await background.evaluateJavaScript(PageState.reader, in: nil, contentWorld: .defaultClient)
+        #expect(try #require(PageState(other, url: url)).repeatsVideo == false)
+
+        _ = try await looping.evaluateJavaScript("window.asked = 0; document.addEventListener('\(PageVideos.repeatEvent)', () => { window.asked += 1; }); true")
+        let arguments = PageState(url: url, scroll: .zero, repeatsVideo: true).restoreArguments
+        _ = try await looping.callAsyncJavaScript(PageState.restorer, arguments: arguments, in: nil, contentWorld: .defaultClient)
+        #expect(try await looping.evaluateJavaScript("window.asked") as? Int == 1)
+    }
 }

@@ -232,6 +232,59 @@ final class PageVideos: NSObject, WKScriptMessageHandler {
     })();
     """, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .defaultClient)
 
+    /// The event `PageState.restorer` sends a page back from sleep whose video was set to repeat.
+    nonisolated static let repeatEvent = "kavoom-repeat"
+
+    /// YouTube's Loop stays on for the video you set it on. YouTube's player turns it off whenever it loads the video
+    /// again: an ad blocker's fix for a stalled stream reloads it in place (uBlock's quick fixes do), and a page back
+    /// from sleep starts without it, so the video ended and the next one played. Loop is put back on for that same
+    /// video, unless you turned it off yourself (a press in the page just before), and forgotten as you go to another.
+    /// In the page's world, where YouTube's player can be asked; it adds nothing to the page but its listeners.
+    static let youTubeRepeatScript = WKUserScript(source: """
+    (() => {
+      // YouTube itself; YouTube Music has repeat modes of its own.
+      if (!/^((www|m)\\.)?youtube\\.com$/.test(location.hostname)) return;
+      let wanted = null, pressed = -Infinity, checked = 0, restored = -Infinity;
+      const check = () => {
+        const p = document.getElementById('movie_player');
+        if (!p || typeof p.getLoopVideo !== 'function' || typeof p.setLoopVideo !== 'function') return;
+        let id = null;
+        try { id = p.getVideoData()?.video_id || null; } catch (e) {}
+        if (!id) return;
+        if (p.getLoopVideo()) { wanted = id; return; }
+        // Another video: Loop was that one's. Not in the minute after sleep, while something else may play first.
+        if (wanted !== id) {
+          if (performance.now() - restored > 60000) wanted = null;
+          return;
+        }
+        if (performance.now() - pressed < 1500) { wanted = null; return; }
+        p.setLoopVideo(true);
+      };
+      const media = (e) => {
+        if (!e.target || e.target.tagName !== 'VIDEO') return;
+        const now = performance.now();
+        if (e.type === 'timeupdate' && now - checked < 500) return;
+        checked = now;
+        check();
+      };
+      for (const kind of ['loadeddata', 'playing', 'timeupdate']) document.addEventListener(kind, media, true);
+      // Your own press: Loop turned off right after it was yours, and is seen at once even while paused.
+      const press = (e) => {
+        if (!e.isTrusted) return;
+        pressed = performance.now();
+        setTimeout(check, 300);
+      };
+      addEventListener('click', press, true);
+      addEventListener('keyup', press, true);
+      addEventListener('yt-navigate-start', () => { wanted = null; }, true);
+      document.addEventListener('\(repeatEvent)', () => {
+        wanted = new URLSearchParams(location.search).get('v') || wanted;
+        restored = performance.now();
+        check();
+      });
+    })();
+    """, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page)
+
     /// What one frame last said.
     struct Frame {
         let id: String

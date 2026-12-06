@@ -9,6 +9,11 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 - The welcome window's import step always offers Import from a file…, under the browsers: a password manager's
   export, a bookmarks file, or Safari's or Dia's export come over from there.
 
+### Fixed
+
+- YouTube's Loop stays on. It went off whenever the page loaded the video again: when an ad blocker's fix for a
+  stalled stream reloaded it, or when the tab came back from sleep, so the video ended and the next one played.
+
 ## [0.9.11] - 2026-12-06
 
 Control+Tab keeps to the space you're in, and translation can use any of the AI service's models.

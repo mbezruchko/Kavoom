@@ -22,13 +22,17 @@ nonisolated struct PageState: Equatable, Sendable {
     /// you're reading in its address does: it's given a moment to put itself there, and only a page that stays at
     /// the top (a topic list, which never does) is scrolled back for it.
     let placesItself: Bool
+    /// The page's video (its largest) was set to repeat, as YouTube's Loop does: asked for again as it comes back
+    /// (`PageVideos.youTubeRepeatScript`).
+    let repeatsVideo: Bool
 
-    init(url: URL, scroll: CGPoint, fields: [Field] = [], hasTypedText: Bool = false, placesItself: Bool = false) {
+    init(url: URL, scroll: CGPoint, fields: [Field] = [], hasTypedText: Bool = false, placesItself: Bool = false, repeatsVideo: Bool = false) {
         self.url = url
         self.scroll = scroll
         self.fields = fields
         self.hasTypedText = hasTypedText || !fields.isEmpty
         self.placesItself = placesItself
+        self.repeatsVideo = repeatsVideo
     }
 
     /// From what `reader` returns.
@@ -36,7 +40,8 @@ nonisolated struct PageState: Equatable, Sendable {
         guard let url, let result = result as? [String: Any] else { return nil }
         let fields = (result["fields"] as? [[String]] ?? []).compactMap { $0.count == 2 ? Field(selector: $0[0], value: $0[1]) : nil }
         self.init(url: url, scroll: CGPoint(x: result["x"] as? Double ?? 0, y: result["y"] as? Double ?? 0), fields: fields,
-                  hasTypedText: result["typed"] as? Bool ?? false, placesItself: result["manual"] as? Bool ?? false)
+                  hasTypedText: result["typed"] as? Bool ?? false, placesItself: result["manual"] as? Bool ?? false,
+                  repeatsVideo: result["loop"] as? Bool ?? false)
     }
 
     /// Whether this is the page now loaded: the same address, give or take its #fragment.
@@ -48,7 +53,7 @@ nonisolated struct PageState: Equatable, Sendable {
 
     /// The arguments `restorer` takes.
     var restoreArguments: [String: Any] {
-        ["x": Double(scroll.x), "y": Double(scroll.y), "waits": placesItself, "fields": fields.map { [$0.selector, $0.value] }]
+        ["x": Double(scroll.x), "y": Double(scroll.y), "waits": placesItself, "fields": fields.map { [$0.selector, $0.value] }, "loop": repeatsVideo]
     }
 
     /// Notes which fields you typed into (the page's own script filling one in doesn't count). In Kavoom's own
@@ -106,12 +111,19 @@ nonisolated struct PageState: Equatable, Sendable {
         size += el.value.length;
         fields.push([path(el), el.value]);
       }
-      return { x: scrollX, y: scrollY, fields, typed: editing, manual: history.scrollRestoration === 'manual' };
+      // The page's main video, its largest, set to repeat.
+      let main = null, area = 0;
+      for (const v of document.querySelectorAll('video')) {
+        const r = v.getBoundingClientRect();
+        if (r.width * r.height > area) { main = v; area = r.width * r.height; }
+      }
+      return { x: scrollX, y: scrollY, fields, typed: editing, manual: history.scrollRestoration === 'manual', loop: !!main?.loop };
     })()
     """
 
-    /// Puts the page back: what you typed into fields that are empty again, and the scroll, unless the page has put
-    /// itself somewhere or you've scrolled or typed since. Tried again as the page builds, for up to five seconds.
+    /// Puts the page back: what you typed into fields that are empty again, its video's repeat, and the scroll,
+    /// unless the page has put itself somewhere or you've scrolled or typed since. Tried again as the page builds,
+    /// for up to five seconds.
     /// `waits`: a page that does its own scrolling gets a second and a half to put itself somewhere first.
     /// Resolves once nothing has come into the page for a moment (what it fetches once loaded, filled in), or after
     /// a second and a half at most: a page back from sleep shows only then (`Tab.isWaking`). Only content counts, not
@@ -129,6 +141,8 @@ nonisolated struct PageState: Equatable, Sendable {
 
     static let restorer = """
     \(fieldRules)
+    // Its video repeated: the page is asked to again (YouTube's player, which starts without its Loop).
+    if (loop) document.dispatchEvent(new Event('\(PageVideos.repeatEvent)'));
     const waitFor = waits ? 6 : 0;
     let moved = false;
     const stop = () => { moved = true; };

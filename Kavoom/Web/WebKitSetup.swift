@@ -104,6 +104,7 @@ enum WebKitSetup {
             configuration.userContentController.add(PageFrames.shared, contentWorld: .defaultClient, name: PageFrames.messageName)
             configuration.userContentController.addUserScript(PageVideos.script)
             configuration.userContentController.add(PageVideos.shared, contentWorld: .defaultClient, name: PageVideos.messageName)
+            configuration.userContentController.addUserScript(PageVideos.youTubeRepeatScript)
             configuration.userContentController.addUserScript(SwipeAnswers.script)
             configuration.userContentController.addUserScript(PageState.script)
             // A word WebKit's autocorrection puts right in a page's field comes in lit, as a layout fix does there.
