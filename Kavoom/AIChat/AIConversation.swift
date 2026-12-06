@@ -12,8 +12,9 @@ final class AIConversation {
         /// A question as it was sent, with the page and the selection it carried; sent the same on every later
         /// request so the conversation stays cached.
         var sent: String?
-        /// The page a question carried, shown above it.
-        var page: AIPageContext.Page?
+        /// The pages a question carried, shown above it: the page, or in a split or tile group those beside it too,
+        /// the one you were in first.
+        var pages: [AIPageContext.Page] = []
         /// What was selected on the page when it was asked.
         var quote: String?
         /// The pictures you gave with a question (dropped or pasted), shown with it and sent before the page's.
@@ -45,7 +46,8 @@ final class AIConversation {
 
     private(set) var entries: [Entry] = []
     private(set) var state = State.idle
-    /// The page goes with the next question (unless it already went and hasn't changed since).
+    /// The page goes with the next question, and in a split or tile group the pages beside it (unless they already
+    /// went and haven't changed since).
     var attachesPage = true { didSet { if attachesPage != oldValue { changed.send() } } }
     /// Pictures waiting to go with the next question, as you dropped or pasted them.
     private(set) var attached: [AIAttachedPicture] = []
@@ -54,15 +56,16 @@ final class AIConversation {
     /// The picture addresses the model was given: the pages' pictures sent with questions, and what `find_pictures`
     /// found. A reply shows only these as pictures (`AIReplyText.attributed`).
     var givenPictures: Set<String> {
-        Set(entries.flatMap { entry in (entry.page?.images.map(\.url) ?? []) + entry.images.map(\.url) }.map(\.absoluteString))
+        Set(entries.flatMap { entry in entry.pages.flatMap { $0.images.map(\.url) } + entry.images.map(\.url) }.map(\.absoluteString))
     }
     /// Entries were added, removed or finished, or the state changed.
     let changed = Signal<Void>()
     /// The reply on its way got more words.
     let streamed = Signal<Void>()
 
-    /// The page whose text the conversation carries already: it isn't sent again until the tab is somewhere else.
-    private var sentPage: URL?
+    /// The pages whose text the conversation carries already, by address (`pageKey`): one isn't sent again until its
+    /// tab is somewhere else. Those of the last question that carried pages, and of the panes still open beside them.
+    private var sentPages: Set<String> = []
     /// What this chat may use, fixed when it starts (`AIChat.tools`): its history is sent as it was, tools and all.
     private var tools: AITools?
     /// The model turned down pictures or tools: this chat asks plainly from then on.
@@ -106,8 +109,9 @@ final class AIConversation {
         changed.send()
     }
 
-    /// Asks `question` about the tab's page, with the pictures waiting: either may be all there is.
-    func send(_ question: String, tab: Tab?, quote: String? = nil) {
+    /// Asks `question` about the tab's page, with the pictures waiting: either may be all there is. `beside`: the other
+    /// pages of the tab's split or tile group, in its order, which go too, after the tab's own.
+    func send(_ question: String, tab: Tab?, beside: [Tab] = [], quote: String? = nil) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
         let pictures = attached
         guard !question.isEmpty || !pictures.isEmpty, !isBusy else { return }
@@ -116,21 +120,21 @@ final class AIConversation {
         let index = entries.count - 1
         state = .waiting
         changed.send()
-        task = Task { [weak self, weak tab] in
+        let panes = ([tab].compactMap { $0 } + beside.filter { $0 !== tab }).map { Pane(tab: $0) }
+        let hasFocus = tab != nil
+        task = Task { [weak self] in
             guard let self else { return }
-            var page: AIPageContext.Page?
-            if self.attachesPage, let tab, let url = tab.url, Self.pageKey(url) != self.sentPage.map(Self.pageKey) {
-                page = await AIPageContext.capture(tab)
-            }
+            let (pages, open, sentFirst) = await self.read(panes)
             guard !Task.isCancelled, index < self.entries.count else { return }
-            if let page { self.sentPage = page.url }
-            self.entries[index].page = page
-            self.entries[index].sent = AIPageContext.message(question: question, page: page, quote: quote)
+            if !pages.isEmpty { self.sentPages = self.sentPages.intersection(open).union(pages.map { Self.pageKey($0.url) }) }
+            self.entries[index].pages = pages
+            self.entries[index].sent = AIPageContext.message(question: question, pages: pages, panes: max(open.count, 1),
+                                                             focusedFirst: hasFocus && sentFirst, quote: quote)
             // Yours first, whatever the setting for the page's: you gave them to be looked at.
             self.entries[index].sentImages = pictures.map(\.jpeg)
-            // The page's first pictures, for the model to look at, read here first and sent as plain JPEG.
-            if let page, !page.images.isEmpty, AIChat.seesPictures, !self.plain, !AIChat.isPlain(self.model) {
-                let urls = page.images.prefix(Self.picturesToSee).map(\.url)
+            // The pages' first pictures, for the model to look at, read here first and sent as plain JPEG.
+            if pages.contains(where: { !$0.images.isEmpty }), AIChat.seesPictures, !self.plain, !AIChat.isPlain(self.model) {
+                let urls = AIPageContext.picturesToSee(in: pages, count: Self.picturesToSee)
                 var pagePictures: [Data] = []
                 for url in urls { if let jpeg = await AIImages.jpeg(for: url) { pagePictures.append(jpeg) } }
                 guard !Task.isCancelled, index < self.entries.count else { return }
@@ -138,6 +142,26 @@ final class AIConversation {
             }
             await self.reply()
         }
+    }
+
+    /// A pane whose page goes with a question, held weakly while the question is on its way: a tab closed meanwhile
+    /// isn't kept for it.
+    private struct Pane {
+        weak var tab: Tab?
+    }
+
+    /// What the panes' pages give a question: the pages not in the conversation already, read now (none while the
+    /// page is kept out), the address of every pane's page there is to read, and whether the first page read is the
+    /// first pane's, the one you're in.
+    private func read(_ panes: [Pane]) async -> (pages: [AIPageContext.Page], open: [String], firstIsFirstPane: Bool) {
+        let open = panes.compactMap { pane in
+            pane.tab.flatMap { tab in AIPageContext.canRead(tab) ? tab.url.map { (tab: tab, key: Self.pageKey($0)) } : nil }
+        }
+        guard attachesPage else { return ([], open.map(\.key), false) }
+        let fresh = open.filter { !sentPages.contains($0.key) }
+        let pages = await AIPageContext.capture(fresh.map(\.tab))
+        let firstIsFirstPane = fresh.first?.tab === panes.first?.tab && pages.first.map { Self.pageKey($0.url) } == fresh.first?.key
+        return (pages, open.map(\.key), firstIsFirstPane)
     }
 
     /// Stops the reply on its way, keeping what came.
@@ -167,7 +191,7 @@ final class AIConversation {
         task = nil
         entries = []
         attached = []
-        sentPage = nil
+        sentPages = []
         tools = nil
         plain = false
         // A new chat starts with the default model.

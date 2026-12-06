@@ -67,10 +67,10 @@ connections Kavoom makes on its own, apart from the pages you open:
   as a preview.
 - **AI chat.** Off until you turn on Settings › AI Features › Chat about pages and connect a service: Anthropic's, or
   one that speaks OpenAI's API at the address you give (a server on your Mac, like Ollama, keeps it all on the Mac).
-  Only when you send a message do your question, the page's text and the addresses of its pictures (unless you keep
-  the page out), the first few of those pictures (with See pictures on) and what you selected go to that service,
-  with your key, which stays in your Keychain. With Search the web on, Claude may search and read the web on
-  Anthropic's side. With Find pictures on, the words the AI looks for pictures by go to Wikimedia Commons. Pictures
+  Only when you send a message do your question, the page's text and the addresses of its pictures (every page's in
+  a split or tile group, unless you keep them out), the first few of those pictures (with See pictures on) and what
+  you selected go to that service, with your key, which stays in your Keychain. With Search the web on, Claude may
+  search and read the web on Anthropic's side. With Find pictures on, the words the AI looks for pictures by go to Wikimedia Commons. Pictures
   shown in the chat come from where they are, without cookies. While Settings › AI Features shows, and when the chat
   opens without it, Kavoom asks the service for its list of models. Conversations stay in memory and are never saved.
 

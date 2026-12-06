@@ -404,6 +404,88 @@ struct AIConversationTests {
         #expect(conversation.history.isEmpty)
         #expect(!conversation.isBusy)
     }
+
+    // MARK: The pages of a split or tile group
+
+    private func page(_ name: String, length: Int = 10, pictures: Int = 0) -> AIPageContext.Page {
+        AIPageContext.Page(url: URL(string: "https://en.wikipedia.org/wiki/\(name)")!, title: "\(name) - Wikipedia",
+                           text: String(repeating: "x", count: length), truncated: false,
+                           images: (0..<pictures).map { AIPageContext.PageImage(url: URL(string: "https://upload.example/\(name)/\($0).jpg")!, text: "") })
+    }
+
+    /// The pages share what one may carry: an equal part each, what a short page leaves going to the longer ones,
+    /// and what doesn't divide to the page you're in, first.
+    @Test func pagesShareTheRoomOfOne() {
+        #expect(AIPageContext.shares(of: 60, among: [10, 100, 100]) == [10, 25, 25])
+        #expect(AIPageContext.shares(of: 10, among: [100, 100, 100]) == [4, 3, 3])
+        #expect(AIPageContext.shares(of: 60_000, among: [5_000]) == [5_000])
+        #expect(AIPageContext.shares(of: 30, among: [0, 50]) == [0, 30])
+        #expect(AIPageContext.shares(of: 100, among: [20, 30]) == [20, 30])
+    }
+
+    @Test func aPageCutToItsShareSaysSo() {
+        let fitted = AIPageContext.fit([page("Swing_bowling", length: 10, pictures: 2), page("Test_cricket", length: 100, pictures: 9),
+                                        page("Cricket_ball", length: 100)], characters: 60, images: 6)
+        #expect(fitted.map(\.text.count) == [10, 25, 25])
+        #expect(fitted.map(\.truncated) == [false, true, true])
+        #expect(fitted.map(\.images.count) == [2, 4, 0])
+        // One page alone keeps all it had, as it always did.
+        let alone = page("Cricket_ball", length: 500, pictures: 3)
+        #expect(AIPageContext.fit([alone], characters: 60_000, images: 30) == [alone])
+    }
+
+    /// Each page fenced off on its own, labelled with its title and address, the one you're in first and said to be.
+    @Test func eachPageGoesLabelledTheOneYoureInFirst() throws {
+        let pages = [page("Swing_bowling"), page("Test_cricket"), page("Cricket_ball")]
+        let message = AIPageContext.message(question: "Compare them.", pages: pages, panes: 3, quote: "seam", tag: "t2")
+        #expect(message.hasPrefix("The 3 pages I have open side by side now."))
+        #expect(message.contains("<page-content-t2>\nPage 1 of 3, the one I'm in\nTitle: Swing_bowling - Wikipedia\nAddress: https://en.wikipedia.org/wiki/Swing_bowling\n"))
+        #expect(message.contains("<page-content-t2>\nPage 2 of 3\nTitle: Test_cricket - Wikipedia\n"))
+        #expect(message.contains("<page-content-t2>\nPage 3 of 3\nTitle: Cricket_ball - Wikipedia\n"))
+        let first = try #require(message.range(of: "Swing_bowling - Wikipedia"))
+        let last = try #require(message.range(of: "Cricket_ball - Wikipedia"))
+        #expect(first.lowerBound < last.lowerBound)
+        // Three fences for the pages, one for the selection: each closed before the next opens.
+        #expect(message.components(separatedBy: "<page-content-t2>").count - 1 == 4)
+        #expect(message.components(separatedBy: "</page-content-t2>").count - 1 == 4)
+        #expect(message.contains("What I selected on the page I'm in:\n<page-content-t2>\nseam\n</page-content-t2>"))
+        #expect(message.hasSuffix("Compare them."))
+    }
+
+    /// Pages that went with an earlier question aren't sent again: the model is told the others came before.
+    @Test func pagesSentBeforeAreSaidToHaveCome() {
+        let message = AIPageContext.message(question: "And this one?", pages: [page("Cricket_ball")], panes: 3, focusedFirst: false,
+                                            quote: nil, tag: "t3")
+        #expect(message.hasPrefix("Pages I have open side by side now, 3 in all; the others came with an earlier message and haven't changed."))
+        #expect(message.contains("<page-content-t3>\nA page open beside it\nTitle: Cricket_ball - Wikipedia"))
+    }
+
+    /// With no split, the page goes exactly as it always did.
+    @Test func onePageGoesAsItAlwaysDid() {
+        let one = page("Cricket_ball")
+        #expect(AIPageContext.message(question: "Q", pages: [one], panes: 1, quote: "q", tag: "t4")
+                == AIPageContext.message(question: "Q", page: one, quote: "q", tag: "t4"))
+        #expect(AIPageContext.message(question: "Q", page: one, quote: nil, tag: "t4").hasPrefix("The page I'm on now. "))
+    }
+
+    @Test func thePagesAreNamedWithoutTheSitesNameTheyShare() {
+        let wiki = URL(string: "https://en.wikipedia.org/wiki/x")
+        #expect(AIPageContext.shortTitles(of: [("Swing bowling - Wikipedia", wiki), ("Test cricket - Wikipedia", wiki), ("Cricket ball - Wikipedia", wiki)])
+                == ["Swing bowling", "Test cricket", "Cricket ball"])
+        // Different sites, or one page alone: as they are. No title: the site.
+        #expect(AIPageContext.shortTitles(of: [("Swing bowling - Wikipedia", wiki), ("Scores | ESPN", nil)]) == ["Swing bowling - Wikipedia", "Scores | ESPN"])
+        #expect(AIPageContext.shortTitles(of: [("Cricket ball - Wikipedia", wiki)]) == ["Cricket ball - Wikipedia"])
+        #expect(AIPageContext.shortTitles(of: [("", wiki), ("Cricket", nil)]) == ["en.wikipedia.org", "Cricket"])
+    }
+
+    /// The pictures shown to the model come from every page in turn, the one you're in first.
+    @Test func picturesToLookAtComeFromEveryPage() {
+        let pages = [page("A", pictures: 3), page("B", pictures: 1), page("C", pictures: 2)]
+        let names = AIPageContext.picturesToSee(in: pages, count: 4).map { $0.pathComponents.suffix(2).joined(separator: "/") }
+        #expect(names == ["A/0.jpg", "B/0.jpg", "C/0.jpg", "A/1.jpg"])
+        #expect(AIPageContext.picturesToSee(in: [page("A", pictures: 6)], count: 4).count == 4)
+        #expect(AIPageContext.picturesToSee(in: [page("A")], count: 4).isEmpty)
+    }
 }
 
 @MainActor

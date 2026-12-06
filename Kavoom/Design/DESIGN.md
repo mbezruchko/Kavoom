@@ -538,14 +538,16 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   Pictures in a reply are tiles 112 square, `Radius.tile`, the picture filling them, the site small in white along
   their foot over a shade; tables are hairline cells with the head on `fieldFill` in its semibold. While a tool works,
   the reply's tertiary line says what it does ("Searching the web for …"). A question sits at the trailing side on
-  `fieldFill` in `Radius.row`, as wide as its words (at most 85%), the page it carried a small tertiary line over it;
+  `fieldFill` in `Radius.row`, as wide as its words (at most 85%), the pages it carried a small tertiary line over it;
   a reply is plain selectable text across the pane (`AIReplyText`: headings in heading and row semibold, lists with
   hanging bullets, code in SF Mono a point smaller, links in the space's accent and only web links), how it ended in
   a tertiary line under it, Try Again for one that failed or was declined. Empty: one quiet line and three `.quiet`
   suggestions; not connected: one line and Open Settings. The field (`MultilineField`) grows to six lines, Return
   sends and ⇧Return breaks the line, Esc goes back to the page; beside it the `.prominent` send (a `.plain` stop
   while a reply comes), above it the page that goes with the next question (a compact × keeps it out, Add Page brings
-  it back) and the quoted selection. Motion: it comes in from the window's edge as the page gives it room, on
+  it back) and the quoted selection. In a split or tile group every page of it goes, the one you're in first, named on
+  that one line ("3 pages: Swing bowling, Test cricket and Cricket ball", without the site's name they share); the ×
+  keeps them all out, Add Pages brings them back. Motion: it comes in from the window's edge as the page gives it room, on
   `edgeSlide` (and back on `edgeTuck`), the page's edge moving at widths WebKit has drawn (`FrameTween.followsPage`),
   the chat keeping to it; it crosses with the pages when the sidebar changes sides.
 - **Reader** (`Reader.swift`): the article on the page card, scripts off, crossfading in and out in `crossfade`. One

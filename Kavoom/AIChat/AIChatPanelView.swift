@@ -2,7 +2,8 @@ import AppKit
 
 /// The chat beside the page (⌘E): docked on the side away from the sidebar, a second pane like an extension's side
 /// panel. It shows the chat of the tab you're on (`AIChatStore`), and goes with you from tab to tab. Its header names
-/// it and the model; then the conversation; then the field, with the page that goes with the next question.
+/// it and the model; then the conversation; then the field, with the page that goes with the next question: in a
+/// split or tile group, every page of it, the one you're in first.
 final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
     var onClose: (() -> Void)?
     var onOpenSettings: (() -> Void)?
@@ -12,6 +13,9 @@ final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
     var onReturnToPage: (() -> Void)?
     /// Its header's button: dock it beside the page, or let it float tucked away at the edge.
     var onToggleFloat: (() -> Void)?
+    /// The pages on screen with a tab, its split's or tile group's in their order (`TabManager.panes(of:)`): all of
+    /// them go with the next question. Only the tab itself when nothing says otherwise.
+    var panesOf: ((Tab) -> [Tab])?
 
     /// Floating over the page (`BrowserRootView.setChatFloats`): a shadow under it, and its button says Dock.
     var floats = false {
@@ -102,7 +106,8 @@ final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
     private var conversationTokens: [SignalToken] = []
     private var settingsToken: SignalToken?
     private var themeToken: SignalToken?
-    private var tabToken: SignalToken?
+    /// The tab's and the pages' beside it: a title or address changed shows on the line over the field.
+    private var paneTokens: [SignalToken] = []
     /// What was selected on the page when the chat was opened, sent as a quote with the next question.
     private var quote: String?
     private var streamRenderPending = false
@@ -206,10 +211,10 @@ final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
     /// Shows the chat of `owner`: `tab`'s, or with no page open, the space's own.
     func show(_ tab: Tab?, owner: UUID?) {
         refreshModelPicker(fetch: true)
-        guard owner != self.owner || conversation == nil else { refreshComposer(); return }
+        guard owner != self.owner || conversation == nil else { panesChanged(); return }
         self.tab = tab
         self.owner = owner
-        tabToken = tab?.changed.observe { [weak self] _ in self?.refreshComposer() }
+        watchPanes()
         conversation = owner.map { AIChatStore.conversation(for: $0) }
         conversationTokens = conversation.map { conversation in
             [conversation.changed.observe { [weak self] in self?.conversationChanged() },
@@ -222,6 +227,26 @@ final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
         order = []
         conversationChanged()
         scrollToEnd()
+    }
+
+    /// The tab's split or tile group changed (a page came or went): the line over the field names what goes now.
+    func panesChanged() {
+        watchPanes()
+        refreshComposer()
+    }
+
+    /// The pages on screen with the tab, the tab's own first, then the others in their group's order.
+    private var panes: [Tab] {
+        guard let tab else { return [] }
+        let all = panesOf?(tab) ?? [tab]
+        return [tab] + all.filter { $0 !== tab }
+    }
+
+    /// Those of them the chat can read: what the next question carries.
+    private var readablePanes: [Tab] { panes.filter(AIPageContext.canRead) }
+
+    private func watchPanes() {
+        paneTokens = panes.map { $0.changed.observe { [weak self] _ in self?.refreshComposer() } }
     }
 
     /// Typing goes to the field; what's selected on the page goes with the next question.
@@ -279,7 +304,7 @@ final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
         guard let conversation, AIChat.isReady else { return }
         let quote = self.quote
         setQuote(nil)
-        conversation.send(text, tab: tab, quote: quote)
+        conversation.send(text, tab: tab, beside: readablePanes.filter { $0 !== tab }, quote: quote)
         scrollToEnd()
     }
 
@@ -448,7 +473,9 @@ final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
         }
         order = kept
         let busy = conversation?.isBusy ?? false
-        pending.stringValue = String(localized: "Reading the page…", comment: "In the chat beside the page while the page is read before the question goes.")
+        pending.stringValue = readablePanes.count > 1 && conversation?.attachesPage != false
+            ? String(localized: "Reading the pages…", comment: "In the chat beside the page, when the tab is in a split or tile group, while its pages are read before the question goes.")
+            : String(localized: "Reading the page…", comment: "In the chat beside the page while the page is read before the question goes.")
         pending.isHidden = !(ready && busy && entries.last?.role == .user)
         emptyLine.isHidden = !ready || !entries.isEmpty
         let canSuggest = AIPageContext.canRead(tab)
@@ -465,7 +492,8 @@ final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
 
     private func refreshComposer() {
         let ready = AIChat.isReady
-        let readable = AIPageContext.canRead(tab)
+        let panes = readablePanes
+        let readable = !panes.isEmpty
         let attaches = conversation?.attachesPage ?? true
         [field, sendButton].forEach { $0.isHidden = !ready || ($0 === sendButton && conversation?.isBusy == true) }
         micButton.isHidden = !ready
@@ -475,8 +503,20 @@ final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
         pageLabel.isHidden = !showsPage
         detachPageButton.isHidden = !showsPage
         attachPageButton.isHidden = !(ready && readable && !attaches)
-        pageLabel.stringValue = tab?.displayTitle ?? ""
-        pageLabel.toolTip = tab?.url?.absoluteString
+        // The page that goes; in a split or tile group, all of its pages, on the one line: one × keeps them all out,
+        // and one button brings them all back.
+        if panes.count > 1 {
+            let titles = Words.list(AIPageContext.shortTitles(of: panes.map { ($0.displayTitle, $0.url) }))
+            pageLabel.stringValue = String(localized: "\(panes.count) pages: \(titles)",
+                                           comment: "Over the field in the chat beside the page, when the tab is in a split or tile group: how many of its pages go with the next question (always 2 to 4), then their titles.")
+            detachPageButton.toolTip = String(localized: "Don’t Send Pages", comment: "Tooltip of the button that keeps the text of the pages of a split or tile group out of the next question in the chat beside the page.")
+            attachPageButton.title = String(localized: "Add Pages", comment: "Button in the chat beside the page, when the tab is in a split or tile group: sends the text of all its pages with the next question again.")
+        } else {
+            pageLabel.stringValue = panes.first?.displayTitle ?? ""
+            detachPageButton.toolTip = String(localized: "Don’t Send Page", comment: "Tooltip of the button that keeps the page's text out of the next question in the chat beside the page.")
+            attachPageButton.title = String(localized: "Add Page", comment: "Button in the chat beside the page that sends the page's text with the next question again.")
+        }
+        pageLabel.toolTip = panes.compactMap { $0.url?.absoluteString }.joined(separator: "\n").nilIfEmpty
         let showsQuote = ready && quote != nil
         quoteLabel.isHidden = !showsQuote
         dropQuoteButton.isHidden = !showsQuote
@@ -890,9 +930,11 @@ private final class ChatRow: NSView {
             }
         }
         if kind == .question {
-            pageLine.stringValue = entry.page.map { "↳ " + ($0.title.isEmpty ? $0.url.host() ?? "" : $0.title) } ?? ""
-            pageLine.toolTip = entry.page?.url.absoluteString
-            pageLine.isHidden = entry.page == nil
+            // The page that went along, or the pages of a split or tile group, by their titles.
+            let titles = AIPageContext.shortTitles(of: entry.pages.map { ($0.title, $0.url) })
+            pageLine.stringValue = titles.isEmpty ? "" : "↳ " + (titles.count == 1 ? titles[0] : Words.list(titles))
+            pageLine.toolTip = entry.pages.isEmpty ? nil : entry.pages.map(\.url.absoluteString).joined(separator: "\n")
+            pageLine.isHidden = entry.pages.isEmpty
             quoteLine.stringValue = entry.quote.map { "“" + $0.replacingOccurrences(of: "\n", with: " ") + "”" } ?? ""
             quoteLine.isHidden = entry.quote == nil
             if entry.pictures != shownPictures {

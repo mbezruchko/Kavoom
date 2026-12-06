@@ -874,7 +874,7 @@ enum DebugBridge {
             debugLog("sideframes right=\(r.sidebarOnRight) sidebar=\(r.sidebarContainer.frame) card=\(r.cardFrame) bar=\(r.showsTopBar ? r.topBarFrame : .zero) "
                      + "lights=\(close.map { $0.convert($0.bounds, to: nil) } ?? .zero) hidden=\(close?.isHidden ?? true) "
                      + "chat=\(r.chatPanel.frame) chatShown=\(r.showsChatPanel) chatHidden=\(r.chatPanel.isHidden) pageCard=\(r.card.frame)")
-        // aichat on|off|open|close|server <url>|model <id>|chatmodel <id>|provider anthropic|openai|send <text>|log <path>: the chat beside
+        // aichat on|off|open|close|server <url>|model <id>|chatmodel <id>|provider anthropic|openai|send <text>|glowat <ms>|infront on|off|focus|log <path>: the chat beside
         // the page (Settings › AI Features › Chat about pages). Keys are never set from here: only in Settings.
         case "aichat":
             let words = arg.split(separator: " ", maxSplits: 1).map(String.init)
@@ -891,7 +891,23 @@ enum DebugBridge {
                 if let tab = controller.tabManager.selectedTab { AIChatStore.conversation(for: tab.id).choose(model: rest) }
             case "provider": AIChat.provider = rest == "openai" ? .openAICompatible : .anthropic
             case "send":
-                if let tab = controller.tabManager.selectedTab { AIChatStore.conversation(for: tab.id).send(rest, tab: tab) }
+                // send <text>: asked as the field sends it, with every pane of a split going along.
+                if let tab = controller.tabManager.selectedTab {
+                    let beside = controller.tabManager.panes(of: tab).filter { $0 !== tab && AIPageContext.canRead($0) }
+                    AIChatStore.conversation(for: tab.id).send(rest, tab: tab, beside: beside)
+                }
+            case "sendmeter":
+                // sendmeter <text>: send, and measure the frames and the main thread's busy stretches for 3 s.
+                DebugBridge.chatMeter = DeskMeter("chat", length: 3)
+                DebugBridge.chatMeter?.begin("reply", in: controller.root.chatPanel)
+                if let tab = controller.tabManager.selectedTab {
+                    let beside = controller.tabManager.panes(of: tab).filter { $0 !== tab && AIPageContext.canRead($0) }
+                    AIChatStore.conversation(for: tab.id).send(rest, tab: tab, beside: beside)
+                }
+            case "sent":
+                // sent: the last question as it went to the model (the pages' fences, labels and lengths), logged.
+                let last = controller.tabManager.selectedTab.flatMap { AIChatStore.existing(for: $0.id) }?.entries.last { $0.role == .user }
+                debugLog("aichat sent: \(last?.sent ?? "none")")
             case "picture", "pixels":
                 // picture <path>: the file dropped on the chat, as from Finder; pixels <path>: its pixels with a link
                 // beside them, as a picture dragged off a page comes. Both through the drop's own reading.
@@ -907,6 +923,38 @@ enum DebugBridge {
                 let panel = controller.root.chatPanel
                 debugLog("aichat picture takes=\(panel.takes(board))")
                 if panel.takes(board) { panel.take(board) }
+            case "infront":
+                // infront on|off: the chat's field lit as if its window were in front, with Dev behind other apps.
+                MultilineField.debugInFront = rest == "on"
+                controller.root.chatPanel.debugRefreshField()
+            case "key":
+                // key up|down: the arrow pressed in the chat's field (your questions called back).
+                controller.root.chatPanel.debugArrow(up: rest == "up")
+            case "insert":
+                // insert <text>: put into the chat's field as typing puts it.
+                controller.root.chatPanel.debugInsert(rest)
+            case "check":
+                // check: the chat's field checked for spelling, corrections made (they light up).
+                controller.root.chatPanel.debugCheck()
+            case "glowoff":
+                // glowoff on|off: a reply's text doesn't light, to measure what's left.
+                GlowingTextLayout.debugOff = rest == "on"
+            case "glowperf":
+                // glowperf: how long drawing a reply's lit characters took since last asked, logged.
+                let p = GlowingTextLayout.perf
+                debugLog(String(format: "aichat glowperf draws=%d avg=%.2fms worst=%.2fms mostLit=%d ticks=%d tickAvg=%.2fms", p.draws,
+                                p.draws > 0 ? p.total / Double(p.draws) * 1000 : 0, p.worst * 1000, p.mostLit, p.ticks,
+                                p.ticks > 0 ? p.tickTotal / Double(p.ticks) * 1000 : 0))
+                GlowingTextLayout.perf = (0, 0, 0, 0, 0, 0)
+            case "glowstate":
+                // glowstate: the chat field's light round its edge, logged.
+                debugLog("aichat glowstate \(controller.root.chatPanel.debugFieldState)")
+            case "focus":
+                // focus: typing goes to the chat's field.
+                controller.root.chatPanel.focus(quoting: nil)
+            case "glowat":
+                // glowat <ms>|off: every character of a reply still lit held at that age, for pictures of it.
+                GlowingTextLayout.heldAge = Double(rest).map { $0 / 1000 }
             case "unfocus":
                 // unfocus: typing goes back to the page, as Esc in the chat's field does.
                 if let webView = controller.selectedWebView { controller.window?.makeFirstResponder(webView) }
@@ -4048,6 +4096,7 @@ enum DebugBridge {
     private static var motionTimer: Timer?
     /// `aichat framelog`'s.
     private static var chatFrameTimer: Timer?
+    private static var chatMeter: DeskMeter?
     private static var switchLogTimer: Timer?
     private static var coverLogTimer: Timer?
     private static var titleLogTimer: Timer?

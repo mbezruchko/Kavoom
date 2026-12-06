@@ -455,6 +455,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             // A playing tab closed in the background: Now Playing lets it go, and so does the mini player.
             updateNowPlaying()
             miniPlayer.tabsChanged()
+            // A page came into the tab's split or left it: the chat names the pages that go with a question now.
+            if root.showsChatPanel { root.chatPanel.panesChanged() }
         case .selection:
             if tabManager.selectedTab != nil { commandBar.pageArrived() }
             showSelectedTab()
@@ -3019,6 +3021,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             guard let self, let webView = self.selectedWebView else { return }
             self.window?.makeFirstResponder(webView)
         }
+        // The pages beside the tab in its split or tile group go with a question too.
+        chat.panesOf = { [weak self] tab in self?.tabManager.panes(of: tab) ?? [tab] }
         // The traffic lights move between the bar and a panel docked at the window's left as it comes and goes; the
         // pages of the spaces either side are drawn ahead again at the room they'd have now (floating, the chat takes
         // none; docked, as wide as it's been made).
