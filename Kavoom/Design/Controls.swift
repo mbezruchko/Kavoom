@@ -1393,16 +1393,33 @@ final class ChoicePill: InteractiveView {
     }
 }
 
-/// A slide switch, as on a good piece of hardware: a small round knob in a recessed track. Off, a porcelain knob on
-/// the left of a neutral track; on, the knob slides right and the track fills with the space's own accent, so on
-/// reads at a glance. It stretches a little while held, so a press reads at once; with Reduce Motion it moves at
-/// once and only the color fades.
+/// A slide switch in the look of the Mac's own (macOS 26, Liquid Glass): a flat capsule of a track and a white pill of a
+/// knob. Off, the track is a faint tint of what it's set in; on, the knob slides right and the track fills with the
+/// space's own accent, where the Mac's takes the system's. Held, the knob swells into a lens of clear glass over the
+/// track, slides as glass, and settles back to white where it lands. As on the Mac's, the knob can be dragged: it
+/// follows the pointer, the trackpad taps as it crosses the middle, and let go it goes to the side it's nearer. A
+/// click flips it without a tap. With Reduce Motion it moves at once; before
+/// macOS 26, with no glass, the held knob stretches a little toward where it would go.
 final class Toggle: InteractiveView {
     private let knob = CALayer()
-    /// The track's recess: shade under its upper lip.
-    private let recess = CAGradientLayer()
+    /// The knob while it's held: clear glass a little larger than it (macOS 26 and later).
+    private var glass: NSView?
+    private var showsGlass = false
+    /// The glass settling back into the knob once it's let go and done sliding.
+    private var settle: DispatchWorkItem?
+    private var slideEnds: CFTimeInterval = 0
+    /// A press on it: where it began, the knob's place then (0 off, 1 on), and whether it has become a drag.
+    private var press: (x: CGFloat, from: CGFloat, dragged: Bool)?
+    /// While the knob is dragged, its place: 0 at the left stop, 1 at the right.
+    private var dragged: CGFloat?
     var onChange: ((Bool) -> Void)?
     var isOn = false { didSet { if oldValue != isOn { update(animated: window != nil) } } }
+
+    /// How long the knob takes to slide, to swell into glass and to settle back.
+    private static let slide: TimeInterval = 0.3
+    private static let swell: TimeInterval = 0.16
+    /// How much bigger than the knob the glass is, each side.
+    private static let lens = NSSize(width: 4, height: 4)
 
     init(isOn: Bool = false) {
         self.isOn = isOn
@@ -1411,13 +1428,18 @@ final class Toggle: InteractiveView {
         layer?.cornerCurve = .continuous
         layer?.borderWidth = Tokens.Metric.hairline
         layer?.masksToBounds = false
-        recess.cornerCurve = .continuous
-        layer?.addSublayer(recess)
-        knob.cornerRadius = Tokens.Metric.toggleKnob / 2
         knob.cornerCurve = .continuous
         knob.borderWidth = 0.5
         knob.shadowOpacity = 1
         layer?.addSublayer(knob)
+        if #available(macOS 26.0, *) {
+            let glass = NSGlassEffectView()
+            // The same glass as the address bar's capsule, untinted: the track shows through it as it is.
+            glass.style = .regular
+            glass.alphaValue = 0
+            addSubview(glass)
+            self.glass = glass
+        }
         onClick = { [weak self] _ in
             guard let self, self.isEnabled else { return }
             self.isOn.toggle()
@@ -1433,59 +1455,165 @@ final class Toggle: InteractiveView {
     override var intrinsicContentSize: NSSize { Tokens.Metric.toggleSize }
     override func accessibilityValue() -> Any? { isOn ? 1 : 0 }
 
-    private var inset: CGFloat { (bounds.height - Tokens.Metric.toggleKnob) / 2 }
+    /// The glass is the knob's look, not something to click: the switch takes every press.
+    override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
 
     private var knobFrame: CGRect {
-        let side = Tokens.Metric.toggleKnob
-        // Held, the knob stretches toward the middle, as if about to go.
-        let width = side + (isPressed ? 4 : 0)
-        return CGRect(x: isOn ? bounds.width - width - inset : inset, y: inset, width: width, height: side)
+        let size = Tokens.Metric.toggleKnob, inset = (bounds.height - size.height) / 2
+        // Held with no glass to show it, the knob stretches toward the middle, as if about to go.
+        let width = size.width + (isPressed && glass == nil && dragged == nil ? 4 : 0)
+        let place = dragged ?? (isOn ? 1 : 0)
+        return CGRect(x: inset + place * (bounds.width - width - inset * 2), y: inset, width: width, height: size.height)
+    }
+
+    /// How far the knob travels, stop to stop.
+    private var travel: CGFloat { max(1, bounds.width - Tokens.Metric.toggleKnob.width - (bounds.height - Tokens.Metric.toggleKnob.height)) }
+
+    /// On, by where the knob is: the side it's nearer while it's dragged.
+    private var showsOn: Bool { dragged.map { $0 >= 0.5 } ?? isOn }
+
+    // MARK: Dragging the knob
+
+    override func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)
+        guard isEnabled, event.clickCount < 2 else { return }
+        press = (convert(event.locationInWindow, from: nil).x, isOn ? 1 : 0, false)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard isEnabled, var press else { return super.mouseDragged(with: event) }
+        let x = convert(event.locationInWindow, from: nil).x
+        // A few points before it's a drag, so a click that wobbles is still a click.
+        guard press.dragged || abs(x - press.x) > 3 else { return }
+        press.dragged = true
+        self.press = press
+        let wasOn = showsOn
+        dragged = min(1, max(0, press.from + (x - press.x) / travel))
+        Tokens.Motion.withoutAnimation { knob.frame = knobFrame }
+        placeGlass(animated: false)
+        if showsOn != wasOn {
+            paint(fading: true)
+            Haptics.toggled()
+        }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard let press, press.dragged, let place = dragged else {
+            self.press = nil
+            return super.mouseUp(with: event)
+        }
+        self.press = nil
+        // The press ends without a click: where the knob was let go decides.
+        let click = onClick
+        onClick = nil
+        super.mouseUp(with: event)
+        onClick = click
+        dragged = nil
+        let on = place >= 0.5
+        if on != isOn {
+            isOn = on
+            onChange?(on)
+        } else {
+            update(animated: true)
+        }
+    }
+
+    private var glassFrame: CGRect {
+        showsGlass ? knobFrame.insetBy(dx: -Self.lens.width, dy: -Self.lens.height) : knobFrame
     }
 
     override func layout() {
         super.layout()
         layer?.cornerRadius = bounds.height / 2
         Tokens.Motion.withoutAnimation {
-            recess.frame = bounds
-            recess.cornerRadius = bounds.height / 2
             knob.frame = knobFrame
+            knob.cornerRadius = knobFrame.height / 2
         }
+        placeGlass(animated: false)
     }
 
     private func update(animated: Bool) {
-        if animated && !Tokens.Motion.reduceMotion {
+        let moves = animated && !Tokens.Motion.reduceMotion
+        if moves {
             // The knob travels its short way eased out, from wherever it is, like a slider meeting its stop.
             let move = CABasicAnimation(keyPath: "position.x")
             move.fromValue = knob.presentation()?.position.x ?? knob.position.x
             move.toValue = knobFrame.midX
-            move.duration = Tokens.Motion.state
+            move.duration = Self.slide
             move.timingFunction = Tokens.Motion.easeOut
             knob.add(move, forKey: "move")
+            slideEnds = CACurrentMediaTime() + Self.slide
+        }
+        Tokens.Motion.withoutAnimation { knob.frame = knobFrame }
+        placeGlass(animated: moves, duration: Self.slide)
+        // Let go before it got here (the click comes as the press ends): the glass settles once it's done sliding.
+        if showsGlass && !isPressed { settleLater() }
+        paint(fading: animated)
+    }
+
+    override func stateDidChange(animated: Bool) {
+        if isPressed && isEnabled {
+            settle?.cancel()
+            // The press comes unanimated; the swell into glass is always seen.
+            setGlass(true, animated: window != nil)
+        } else if showsGlass {
+            settleLater()
         }
         Tokens.Motion.withoutAnimation { knob.frame = knobFrame }
         paint(fading: animated)
     }
 
-    override func stateDidChange(animated: Bool) {
-        // Pressing stretches the knob at once; letting go puts it back.
-        Tokens.Motion.withoutAnimation { knob.frame = knobFrame }
-        paint(fading: animated)
+    private func settleLater() {
+        settle?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, !self.isPressed else { return }
+            self.setGlass(false, animated: true)
+        }
+        settle = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0.04, slideEnds - CACurrentMediaTime()), execute: work)
+    }
+
+    /// The knob swells into glass, or settles back into white.
+    private func setGlass(_ shown: Bool, animated: Bool) {
+        guard glass != nil, shown != showsGlass else { return }
+        showsGlass = shown
+        let duration = animated && !Tokens.Motion.reduceMotion ? Self.swell : 0
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(duration)
+        CATransaction.setAnimationTimingFunction(Tokens.Motion.easeOut)
+        knob.opacity = shown ? 0 : 1
+        CATransaction.commit()
+        placeGlass(animated: duration > 0, duration: duration)
+    }
+
+    private func placeGlass(animated: Bool, duration: TimeInterval = 0) {
+        guard let glass else { return }
+        let frame = glassFrame
+        if #available(macOS 26.0, *) { (glass as? NSGlassEffectView)?.cornerRadius = frame.height / 2 }
+        guard animated, duration > 0 else {
+            glass.frame = frame
+            glass.alphaValue = showsGlass ? 1 : 0
+            return
+        }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = duration
+            context.timingFunction = Tokens.Motion.easeOut
+            context.allowsImplicitAnimation = true
+            glass.animator().frame = frame
+            glass.animator().alphaValue = showsGlass ? 1 : 0
+        }
     }
 
     private func paint(fading: Bool) {
-        // Off, the recess: a matte track a step darker than what it's set in, deeper under the pointer (`Switch`).
-        // On, the track is the space's accent, a step deeper under the pointer and pressed.
+        // Off, a faint tint of what it's set in; on, the space's accent, a step deeper while held.
         typealias S = Tokens.Switch
         let accent = Brand.Theme.for(self).accent
-        let track = isOn ? (isPressed ? accent.withSystemEffect(.pressed) : isHovered ? accent.withSystemEffect(.rollover) : accent)
-            : (isPressed ? S.trackPressed : isHovered ? S.trackHover : S.track)
+        let track = showsOn ? (isPressed ? accent.withSystemEffect(.pressed) : accent) : (isPressed ? S.trackPressed : S.track)
+
         layer?.set(backgroundColor: cgColor(track), animated: fading, duration: Tokens.Motion.state)
-        knob.set(backgroundColor: cgColor(isOn ? S.knobOn : S.knob), animated: fading, duration: Tokens.Motion.state)
         Tokens.Motion.withoutAnimation {
-            layer?.borderColor = cgColor(isOn ? S.edgeOn : S.edge)
-            recess.colors = [cgColor(S.recess), cgColor(NSColor.clear)]
-            recess.startPoint = CGPoint(x: 0.5, y: isFlipped ? 0 : 1)
-            recess.endPoint = CGPoint(x: 0.5, y: isFlipped ? S.recessDepth : 1 - S.recessDepth)
+            layer?.borderColor = cgColor(showsOn ? S.edgeOn : S.edge)
+            knob.backgroundColor = cgColor(S.knob)
             knob.borderColor = cgColor(S.knobEdge)
             knob.shadowColor = cgColor(S.knobShadow)
             knob.shadowRadius = S.knobShadowRadius

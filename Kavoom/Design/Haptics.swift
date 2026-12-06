@@ -9,6 +9,12 @@ enum Haptics {
         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
     }
 
+    /// A switch's knob dragged across its middle (`Toggle`): it's going to flip as it's let go. A click flips it
+    /// without one.
+    static func toggled() {
+        NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+    }
+
     /// A page's two-finger gesture reached the point where letting go acts: a pull reloads, a swipe goes back or
     /// forward. Only these: nothing else in a scroll taps.
     ///

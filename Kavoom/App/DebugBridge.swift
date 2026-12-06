@@ -1538,6 +1538,16 @@ enum DebugBridge {
             debugLog("translatestate button=\(button.isHidden ? "hidden" : "shown") selected=\(button.isSelected) tip=\(button.toolTip ?? "") "
                      + "page=\(tab?.isTranslated == true ? "translated" : "original") foreign=\(tab?.foreignLanguage.map(PageTranslator.code(of:)) ?? "none") "
                      + "shown=\(tab.map(controller.showsTranslated) == true ? "translated" : "original") reader=\(controller.isReaderOpen)")
+        case "togglepress":
+            // togglepress down|up [n]: the n-th switch in the window (0 the first) held, or let go and flipped as a click
+            // flips it, to see its look without a pointer. Only its look: what it switches isn't told.
+            let parts = arg.split(separator: " ").map(String.init)
+            func switches(in view: NSView) -> [Toggle] { (view as? Toggle).map { [$0] } ?? view.subviews.flatMap(switches) }
+            let all = controller.window?.contentView.map(switches) ?? []
+            let n = parts.count > 1 ? Int(parts[1]) ?? 0 : 0
+            guard all.indices.contains(n) else { debugLog("togglepress: \(all.count) switches"); break }
+            if parts.first == "down" { all[n].isPressed = true } else { all[n].isPressed = false; all[n].isOn.toggle() }
+            debugLog("togglepress \(arg) of \(all.count) at \(all[n].convert(all[n].bounds, to: nil))")
         case "seltranslate":
             // seltranslate read|toggle|moved|magnify <x>|state: the Translate button beside the shown page's selection,
             // read as letting go of the mouse reads it; its card opened or closed as a click on it does; stepping aside

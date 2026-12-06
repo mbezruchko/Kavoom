@@ -4,6 +4,11 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+### New
+
+- Switches look like the Mac's own on macOS 26: a pill of a knob that turns to glass while held and can be dragged
+  across, the trackpad tapping as it crosses the middle.
+
 ### Fixed
 
 - Kavoom could crash as the pointer moved over a page whose tooltip had just changed.

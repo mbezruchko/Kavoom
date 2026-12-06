@@ -835,11 +835,13 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
     left only for the plain `ButtonLook.primary` with no tint.
   - Quiet (`.quiet`): no fill until the pointer is over it.
   `PrimaryButton` and `TextButton` draw the same looks for the forms that still use them; new code uses `PillButton`.
-- **Switch** (`Toggle`): a slide switch, 34 by 20: a matte recessed track (shade under its upper lip, a hairline
-  around it) and a small round 14pt knob. Off, a porcelain knob on the left of a neutral track; on, the knob slides
-  right, turns white, and the track fills with the space's accent (`Switch.knobOn`, `edgeOn`), a step deeper under
-  the pointer, so on reads at a glance in every space and with Increase Contrast. The knob settles in `Motion.state` (160ms), eased out, and stretches
-  4pt while held; the track's color fades over the same time. Reduce Motion: the knob jumps, the color fades.
+- **Switch** (`Toggle`): the Mac's own switch as macOS 26 draws it (Liquid Glass), measured on the compact
+  `NSSwitch`: a flat capsule track, 38 by 20, and a white pill of a knob, 21 by 16. Off, the track is a faint tint of
+  its ground (`Switch.track`); on, the knob slides right and the track fills with the space's accent, where the
+  Mac's takes the system accent: so on reads at a glance in every space. Held, the knob swells 4pt each way into a
+  lens of glass (`NSGlassEffectView`, `.regular`, untinted, as the address bar's capsule) over the track, slides as glass (300ms, eased out) and settles
+  back to white where it lands (160ms). Reduce Motion: the knob jumps, the color fades. Before macOS 26 there's no
+  glass: the held knob stretches 4pt toward where it would go.
 - **Field** (`FilledField`): soft fill, accent ring while typing; `.isPill` for a field on its own in a panel;
   `.isOutlined` for the page look, white with a hairline and a faint shadow like the buttons beside it, which a
   page's header gives its search; `FilledField.search` with the magnifying glass.

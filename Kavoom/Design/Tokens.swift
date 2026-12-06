@@ -108,9 +108,9 @@ enum Tokens {
         /// it would open beside.
         static let dropEdge: CGFloat = 1.5
         static let dropInset: CGFloat = 3
-        /// Kavoom's switch (`Toggle`): track and knob.
-        static let toggleSize = NSSize(width: 34, height: 20)
-        static let toggleKnob: CGFloat = 14
+        /// Kavoom's switch (`Toggle`): track and knob, as the Mac's own compact switch has them (macOS 26).
+        static let toggleSize = NSSize(width: 38, height: 20)
+        static let toggleKnob = NSSize(width: 21, height: 16)
         /// A field being typed in or recording: the accent ring's width.
         static let fieldRing: CGFloat = 1.5
         /// A list's bullet (What's New).
@@ -1621,34 +1621,27 @@ enum Tokens {
 
     // MARK: - The slide switch
 
-    /// `Toggle`, a slide switch: a recessed matte track (`Metric.toggleSize`, 34 by 20) with a hairline edge and shade
-    /// under its upper lip, and a small round knob (`Metric.toggleKnob`, 14) that is porcelain when off and the one
-    /// space's accent when on. The track never lights up; on and off differ by the knob's place and color.
+    /// `Toggle`, a slide switch in the Mac's own look (macOS 26): a flat capsule track (`Metric.toggleSize`, 38 by 20)
+    /// and a white pill of a knob (`Metric.toggleKnob`, 21 by 16), measured on the system's compact `NSSwitch`. Off,
+    /// the track is a faint tint of what it's set in; on, it's the space's accent.
     enum Switch {
         private static func ink(_ alpha: CGFloat) -> NSColor { Color.hex(0x000000, alpha: alpha) }
         private static func light(_ alpha: CGFloat) -> NSColor { Color.hex(0xFFFFFF, alpha: alpha) }
-        /// Off track: darker than the page in light; lighter in dark, like macOS's switch, since a darker track
-        /// vanishes.
-        static let track = Color.dynamic(light: ink(0.075), dark: light(0.16),
-            highLight: ink(0.16), highDark: light(0.26))
-        static let trackHover = Color.dynamic(light: ink(0.095), dark: light(0.19),
-            highLight: ink(0.19), highDark: light(0.3))
-        static let trackPressed = Color.dynamic(light: ink(0.115), dark: light(0.22),
-            highLight: ink(0.22), highDark: light(0.34))
-        static let edge = Color.dynamic(light: ink(0.06), dark: light(0.08),
+        /// Off track: darker than its ground in light, lighter in dark, as the Mac's switch is.
+        static let track = Color.dynamic(light: ink(0.08), dark: light(0.12),
+            highLight: ink(0.18), highDark: light(0.26))
+        static let trackPressed = Color.dynamic(light: ink(0.12), dark: light(0.17),
+            highLight: ink(0.24), highDark: light(0.32))
+        /// The track's edge: next to nothing, as on the Mac's; drawn with Increase Contrast.
+        static let edge = Color.dynamic(light: ink(0.03), dark: light(0.03),
             highLight: ink(0.4), highDark: light(0.35))
-        /// The shade under the track's upper lip, fading out by `recessDepth` of its height.
-        static let recess = Color.dynamic(light: ink(0.07), dark: ink(0.18))
-        static let recessDepth: CGFloat = 0.55
-        static let knob = Color.dynamic(light: Color.hex(0xFBFAF8), dark: Color.hex(0xE9E7E4))
-        /// On: white on the accent-filled track, in both modes.
-        static let knobOn = Color.hex(0xFFFFFF)
-        /// On: the accent track's edge, a touch deeper than it, stronger with Increase Contrast.
-        static let edgeOn = Color.dynamic(light: ink(0.1), dark: ink(0.2),
+        static let edgeOn = Color.dynamic(light: ink(0.05), dark: ink(0.1),
             highLight: ink(0.45), highDark: Color.hex(0xFFFFFF, alpha: 0.4))
-        static let knobEdge = Color.dynamic(light: ink(0.11), dark: ink(0.3),
+        /// White, on or off, in both modes.
+        static let knob = Color.hex(0xFFFFFF)
+        static let knobEdge = Color.dynamic(light: ink(0.05), dark: ink(0.12),
             highLight: ink(0.4), highDark: ink(0.5))
-        static let knobShadow = Color.dynamic(light: ink(0.18), dark: ink(0.45))
+        static let knobShadow = Color.dynamic(light: ink(0.2), dark: ink(0.35))
         static let knobShadowRadius: CGFloat = 1
         static let knobShadowDrop: CGFloat = 0.5
     }
