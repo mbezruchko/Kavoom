@@ -8,6 +8,8 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 - Control+Tab stays in the space you're in unless you turn off Settings › Tabs › Control+Tab stays in the space,
   which shows every space's pages, a row each.
+- Settings › Translation › Translate with lists every model of the AI service you connected, so translation can
+  use a quicker or a larger one than the chat; until you choose, it uses the chat's.
 
 ## [0.9.10] - 2026-12-06
 

@@ -20,6 +20,7 @@ enum AIChat {
     private static let providerKey = "AIChatProvider"
     private static let serverKey = "AIChatServer"
     private static func modelKey(_ provider: Provider) -> String { "AIChatModel.\(provider.rawValue)" }
+    private static func translationModelKey(_ provider: Provider) -> String { "AITranslationModel.\(provider.rawValue)" }
 
     static let defaultServer = "https://api.openai.com/v1"
     /// The model a new Anthropic connection starts with.
@@ -75,6 +76,21 @@ enum AIChat {
     }
 
     static var model: String { model(for: provider) }
+
+    /// The model translating, when Settings › Translation › Translate with is set to the AI: the one chosen there,
+    /// or the chat's default until one is. Each provider keeps its own.
+    static func translationModel(for provider: Provider) -> String {
+        let saved = defaults.string(forKey: translationModelKey(provider))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return saved.isEmpty ? model(for: provider) : saved
+    }
+
+    static func setTranslationModel(_ model: String, for provider: Provider) {
+        let trimmed = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { defaults.removeObject(forKey: translationModelKey(provider)) } else { defaults.set(trimmed, forKey: translationModelKey(provider)) }
+        changed.send()
+    }
+
+    static var translationModel: String { translationModel(for: provider) }
 
     /// The key for the provider chosen now, if one was given. An OpenAI-compatible service's key goes only to the
     /// server it was given for: pointed at another (a server on your network, or wherever a changed setting points),
@@ -163,12 +179,16 @@ enum AIChat {
     /// The models listed for the connection as it is now; empty until they've been asked for.
     static var knownModels: [String] { listed[listKey] ?? [] }
 
+    /// The service answered with its models: menus that show them (Settings › Translation) show them as listed.
+    static let modelsListed = Signal<Void>()
+
     /// Asks the service for its models (Settings, and the chat's model menu), and keeps the list.
     @discardableResult
     static func listModels() async throws -> [String] {
         let key = listKey
         let models = try await AIClient.models(connection.client)
         listed[key] = models
+        modelsListed.send()
         return models
     }
 

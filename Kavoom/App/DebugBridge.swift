@@ -3904,6 +3904,26 @@ enum DebugBridge {
             }
             let space = controller.tabManager.currentSpaceID
             debugLog("pinstate folders=\(Library.shared.folders(in: space).map { "\($0.name) \($0.bookmarkIDs.compactMap { Library.shared.bookmark($0)?.title })" }) list=\(Library.shared.bookmarks(in: space).map(\.title))")
+        case "dropdowns":
+            // dropdowns [choose <n> <option>]: each pop-up menu in the window (Settings' among them), its choices with
+            // the chosen one marked, in the log; with choose, the n-th's option is picked as a click on it would.
+            var found: [DropdownButton] = []
+            func collect(_ view: NSView) {
+                if let dropdown = view as? DropdownButton { found.append(dropdown) }
+                view.subviews.forEach(collect)
+            }
+            if let content = controller.window?.contentView { collect(content) }
+            let words = arg.split(separator: " ").compactMap { Int($0) }
+            if arg.hasPrefix("choose"), words.count == 2, found.indices.contains(words[0]),
+               found[words[0]].options.indices.contains(words[1]) {
+                let dropdown = found[words[0]]
+                dropdown.selectedIndex = words[1]
+                dropdown.onSelect?(words[1])
+            }
+            for (index, dropdown) in found.enumerated() {
+                let choices = dropdown.options.enumerated().map { $0.offset == dropdown.selectedIndex ? "[\($0.element.title)]" : $0.element.title }
+                debugLog("dropdown \(index): \(choices.joined(separator: " | "))")
+            }
         case "capture":
             // capture <path>: this window as it shows on screen, web pages and all, by its own window number (so never
             // another app's or another copy's window), as a PNG.

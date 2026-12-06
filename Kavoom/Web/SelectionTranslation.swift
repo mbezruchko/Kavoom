@@ -540,7 +540,7 @@ final class SelectionTranslator {
     /// The same by the AI service connected for the chat, on its connection as it is now: its words show as they
     /// come, and the copy button once they're all in. Each word that comes starts the wait again.
     private func translateWithAI(_ shown: Shown, ticket: Int) {
-        let connection = AIChat.connection
+        let connection = AIChat.connection(model: AIChat.translationModel)
         aiRun = Task { @MainActor [weak self] in
             do {
                 let text = try await AITranslator.translate(shown.text, from: shown.source, to: shown.target, over: connection) { [weak self] words in

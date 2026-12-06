@@ -1397,8 +1397,10 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private let translateOffer = Toggle()
     private let translateSelection = Toggle()
     private let translateInto = DropdownButton()
-    /// Apple's translation or the chat's AI service, there once the AI is connected (`AIChat.isReady`).
+    /// Apple's translation or one of the chat's AI service's models, there once the AI is connected (`AIChat.isReady`).
     private let translateEngine = DropdownButton()
+    /// The models in `translateEngine`, after Apple's.
+    private var translationModels: [String] = []
     /// The language or what translates changed from elsewhere (a selection's card), or the AI was connected or let go.
     private var translationTokens: [SignalToken] = []
     private var languages: [(id: String, name: String)] = []
@@ -2016,8 +2018,16 @@ final class SettingsView: NSView, NSTextFieldDelegate {
             guard let self else { return }
             PageTranslator.chosenLanguage = index == 0 ? nil : self.languages[index - 1].id
         }
-        translateEngine.onSelect = { index in PageTranslator.chosenEngine = index == 1 ? .ai : .apple }
-        translationTokens = [PageTranslator.changed, AIChat.changed].map { signal in
+        translateEngine.onSelect = { [weak self] index in
+            guard let self, index > 0, self.translationModels.indices.contains(index - 1) else {
+                PageTranslator.chosenEngine = .apple
+                return
+            }
+            AIChat.setTranslationModel(self.translationModels[index - 1], for: AIChat.provider)
+            PageTranslator.chosenEngine = .ai
+        }
+        // The service's models, once Settings › AI Features or a chat has asked for them.
+        translationTokens = [PageTranslator.changed, AIChat.changed, AIChat.modelsListed].map { signal in
             signal.observe { [weak self] in
                 self?.reloadTranslation()
                 self?.layoutDocument()
@@ -3049,11 +3059,16 @@ final class SettingsView: NSView, NSTextFieldDelegate {
                                      detail: String(localized: "The language you read.", comment: "Explanation under “Translate pages into” in Settings › Translation."),
                                      control: translateInto))
         if AIChat.isReady {
-            // The AI connected for the chat, as a choice beside Apple's: what's sent where, said under it.
+            // The AI connected for the chat, each of its models a choice beside Apple's (the one translating first
+            // if the service doesn't list it): what's sent where, said under it.
             let engine = PageTranslator.chosenEngine
-            translateEngine.options = [DropdownButton.Option(title: String(localized: "Apple, on this Mac", comment: "A choice for “Translate with” in Settings › Translation: Apple's translation, which runs on this Mac.")),
-                                       DropdownButton.Option(title: AIChat.model)]
-            translateEngine.selectedIndex = engine == .ai ? 1 : 0
+            let model = AIChat.translationModel
+            var models = AIChat.knownModels
+            if !model.isEmpty, !models.contains(model) { models.insert(model, at: 0) }
+            translationModels = models
+            translateEngine.options = [DropdownButton.Option(title: String(localized: "Apple, on this Mac", comment: "A choice for “Translate with” in Settings › Translation: Apple's translation, which runs on this Mac."))]
+                + models.map { DropdownButton.Option(title: $0) }
+            translateEngine.selectedIndex = engine == .ai ? models.firstIndex(of: model).map { $0 + 1 } ?? 0 : 0
             let service = AIChat.provider == .anthropic ? "Anthropic"
                 : URL(string: AIChat.serverAddress)?.host() ?? AIChat.serverAddress
             let row = FormRow(title: String(localized: "Translate with", comment: "A setting in Settings › Translation, there once an AI service is connected in AI Features: Apple's translation on this Mac, or that AI's model."),

@@ -311,6 +311,27 @@ struct AIChatSettingsTests {
         #expect(!AIChat.isReady)
     }
 
+    /// Translation talks to the chat's default model until Settings › Translation chooses another, each service
+    /// keeping its own; the AI translates only while that model is ready.
+    @Test func translationFollowsTheChatsModelUntilOneIsChosen() {
+        AIChat.isOn = true
+        AIChat.setKey("anthropic-key", for: .anthropic)
+        #expect(AIChat.translationModel == AIChat.defaultAnthropicModel)
+        AIChat.setModel("claude-sonnet-5-5", for: .anthropic)
+        #expect(AIChat.translationModel == "claude-sonnet-5-5")
+        AIChat.setTranslationModel("claude-haiku-5-5", for: .anthropic)
+        #expect(AIChat.translationModel == "claude-haiku-5-5")
+        #expect(AIChat.model == "claude-sonnet-5-5")
+        AIChat.provider = .openAICompatible
+        AIChat.setModel("llama3", for: .openAICompatible)
+        #expect(AIChat.translationModel == "llama3")
+        AIChat.provider = .anthropic
+        #expect(AIChat.translationModel == "claude-haiku-5-5")
+        #expect(PageTranslator.engine(chosen: .ai, aiReady: AIChat.isReady(model: AIChat.translationModel)) == .ai)
+        AIChat.setTranslationModel("", for: .anthropic)
+        #expect(AIChat.translationModel == "claude-sonnet-5-5")
+    }
+
     /// An OpenAI-compatible service's key goes only to the server it was given for: pointed elsewhere (a server on the
     /// network, a changed setting), none is sent until one is given there, and back on its server it's there again.
     @Test func aKeyGoesOnlyToItsOwnServer() {

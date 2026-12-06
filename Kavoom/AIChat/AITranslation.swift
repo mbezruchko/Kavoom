@@ -2,9 +2,9 @@ import Foundation
 
 /// Translation by the AI service connected for the chat (Settings › AI Features) in place of Apple's on this Mac, once
 /// it's chosen in Settings › Translation (`PageTranslator.Engine.ai`): the words selected on a page, for their card,
-/// and a page's text a batch at a time. Each is one request on the chat's connection, to its default model with your
-/// key, through the chat's own client (`AIClient`): it carries the words to translate and nothing else of the page,
-/// and nothing of it is kept.
+/// and a page's text a batch at a time. Each is one request on the chat's connection, to the model chosen for
+/// translating (`AIChat.translationModel`) with your key, through the chat's own client (`AIClient`): it carries the
+/// words to translate and nothing else of the page, and nothing of it is kept.
 enum AITranslator {
     /// A page's pieces in one request: about a screenful of text, which a large model answers well within the page's
     /// wait for each batch (`BrowserWindowController.translationTimeout`).

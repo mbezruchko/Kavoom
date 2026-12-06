@@ -35,7 +35,8 @@ enum PageTranslator {
     enum Engine: String, Sendable {
         /// Apple's Translation, on this Mac.
         case apple
-        /// The AI service connected for the chat (Settings › AI Features), its default model, with your key.
+        /// The AI service connected for the chat (Settings › AI Features), with your key, to the model chosen for
+        /// translating (`AIChat.translationModel`).
         case ai
     }
 
@@ -50,7 +51,7 @@ enum PageTranslator {
 
     /// What translates now: the AI service only while it's chosen and ready to answer (`AIChat.isReady`), Apple's
     /// otherwise, so a chat turned off or a key removed never leaves translation with nothing to translate by.
-    static var engine: Engine { engine(chosen: chosenEngine, aiReady: AIChat.isReady) }
+    static var engine: Engine { engine(chosen: chosenEngine, aiReady: AIChat.isReady(model: AIChat.translationModel)) }
 
     /// The AI's readiness is asked only once it's chosen: it reads the key from the Keychain, and this is asked on
     /// every page that loads.
@@ -918,7 +919,7 @@ final class TranslationHost {
     /// than Apple's (`AITranslator.batchPieces`), since every request carries its instructions again.
     private func translateWithAI(_ webView: WKWebView, pieces: [String], groups: [PageTranslator.Group], into target: Locale.Language,
                                  progress: @escaping ([Int: String], Double) -> Void, completion: @escaping (Result<Void, Error>) -> Void) {
-        let connection = AIChat.connection
+        let connection = AIChat.connection(model: AIChat.translationModel)
         let page = webView.url
         let total = groups.reduce(0) { $0 + $1.pieces.count }
         aiRun = Task { @MainActor [weak webView] in
