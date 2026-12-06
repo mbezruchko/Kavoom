@@ -1396,6 +1396,10 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private let translateOffer = Toggle()
     private let translateSelection = Toggle()
     private let translateInto = DropdownButton()
+    /// Apple's translation or the chat's AI service, there once the AI is connected (`AIChat.isReady`).
+    private let translateEngine = DropdownButton()
+    /// The language or what translates changed from elsewhere (a selection's card), or the AI was connected or let go.
+    private var translationTokens: [SignalToken] = []
     private var languages: [(id: String, name: String)] = []
     private let addSpaceButton = PillButton(title: String(localized: "New Space", comment: "Button beside Your Spaces in Settings › Spaces."))
     private let addRouteButton = PillButton(title: String(localized: "Add Site…", comment: "Button beside Sites in Spaces in Settings › Spaces: opens the sheet that sends a site to a space."))
@@ -2003,6 +2007,13 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         translateInto.onSelect = { [weak self] index in
             guard let self else { return }
             PageTranslator.chosenLanguage = index == 0 ? nil : self.languages[index - 1].id
+        }
+        translateEngine.onSelect = { index in PageTranslator.chosenEngine = index == 1 ? .ai : .apple }
+        translationTokens = [PageTranslator.changed, AIChat.changed].map { signal in
+            signal.observe { [weak self] in
+                self?.reloadTranslation()
+                self?.layoutDocument()
+            }
         }
         reloadTranslation()
         Task { @MainActor in
@@ -3029,6 +3040,24 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         translationGroup.add(FormRow(title: String(localized: "Translate pages into", comment: "A setting in Settings › Translation."),
                                      detail: String(localized: "The language you read.", comment: "Explanation under “Translate pages into” in Settings › Translation."),
                                      control: translateInto))
+        if AIChat.isReady {
+            // The AI connected for the chat, as a choice beside Apple's: what's sent where, said under it.
+            let engine = PageTranslator.chosenEngine
+            translateEngine.options = [DropdownButton.Option(title: String(localized: "Apple, on this Mac", comment: "A choice for “Translate with” in Settings › Translation: Apple's translation, which runs on this Mac.")),
+                                       DropdownButton.Option(title: AIChat.model)]
+            translateEngine.selectedIndex = engine == .ai ? 1 : 0
+            let service = AIChat.provider == .anthropic ? "Anthropic"
+                : URL(string: AIChat.serverAddress)?.host() ?? AIChat.serverAddress
+            let row = FormRow(title: String(localized: "Translate with", comment: "A setting in Settings › Translation, there once an AI service is connected in AI Features: Apple's translation on this Mac, or that AI's model."),
+                              detail: engine == .ai
+                                ? String(localized: "Pages and text you translate go to \(service) with your key, as the chat’s questions do.",
+                                         comment: "Explanation under “Translate with” in Settings › Translation with the AI's model chosen. The placeholder is the AI service, like Anthropic, or its server's address, like api.openai.com.")
+                                : String(localized: "Apple’s translation, on this Mac: what you translate never leaves it.",
+                                         comment: "Explanation under “Translate with” in Settings › Translation with Apple's translation chosen."),
+                              control: translateEngine)
+            row.keywords = Self.chatKeywords
+            translationGroup.add(row)
+        }
         translationGroup.add(FormRow(title: String(localized: "Offer to translate", comment: "A setting in Settings › Translation."),
                                      detail: String(localized: "When a page is in another language, Kavoom asks once per site.", comment: "Explanation under “Offer to translate” in Settings › Translation."),
                                      control: translateOffer))

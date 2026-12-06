@@ -2283,13 +2283,15 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     // MARK: Translation
 
     /// One page's translation, running on its own: its own session with Apple's translation (its own invisible
-    /// host), its own toast, shown only while its page is the one in view.
+    /// host), or its own requests to the AI service, its own toast, shown only while its page is the one in view.
     private final class PageTranslation {
         weak var tab: Tab?
         weak var webView: WKWebView?
         /// The page it was asked for: another page in the tab ends it.
         let page: URL?
         let target: Locale.Language
+        /// What translates it: Apple's translation, or the AI service connected for the chat.
+        let engine: PageTranslator.Engine
         /// The language it's translated into, by name ("English").
         var into: String { PageTranslator.name(of: target) }
         let site: String?
@@ -2311,16 +2313,17 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         var translated: [Int: String] = [:]
         var complete = false
 
-        init(tab: Tab, webView: WKWebView, into target: Locale.Language, site: String?, pieces: [String], groups: [PageTranslator.Group],
-             generation: Int) {
+        init(tab: Tab, webView: WKWebView, into target: Locale.Language, by engine: PageTranslator.Engine, site: String?, pieces: [String],
+             groups: [PageTranslator.Group], generation: Int) {
             self.tab = tab
             self.webView = webView
             self.page = webView.url
             self.target = target
+            self.engine = engine
             self.site = site
             self.pieces = pieces
             self.groups = groups
-            memory = TranslatedPage.Key(webView.url, article: webView !== tab.webView, into: target)
+            memory = TranslatedPage.Key(webView.url, article: webView !== tab.webView, into: target, by: engine)
             self.generation = generation
         }
     }
@@ -2438,13 +2441,14 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             // Asked of the page itself: a translation can start before the tab has heard whether it's an article.
             if webView === tab.webView, await Reader.isArticle(webView) { await Reader.keep(webView) }
             let target = PageTranslator.readerLanguage
+            let engine = PageTranslator.engine
             let text = await PageTranslator.text(in: webView)
-            let before = TranslatedPage.Key(address, article: webView !== tab.webView, into: target)
+            let before = TranslatedPage.Key(address, article: webView !== tab.webView, into: target, by: engine)
                 .flatMap { TranslationMemory.shared.page($0, in: tab.id) }
             if let before, let all = before.translations(for: text.pieces) {
                 guard let self, self.stillReads(webView, of: tab, since: commits) else { return }
                 self.startTranslating(tab, webView: webView, pieces: text.pieces, groups: before.groups, remembered: all, left: [],
-                                      into: target, site: webView === tab.webView ? site : nil, generation: generation)
+                                      into: target, by: engine, site: webView === tab.webView ? site : nil, generation: generation)
                 return
             }
             let kept = site.flatMap { self?.translatedSites[$0] }
@@ -2455,7 +2459,9 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             }.value
             var routed: [PageTranslator.Group] = [], status: [LanguageAvailability.Status] = []
             for var group in planned {
-                let route = await PageTranslator.route(from: group.source, to: target)
+                // The AI service takes any language, with nothing to download.
+                let route = engine == .ai ? (status: LanguageAvailability.Status.installed, quick: false)
+                    : await PageTranslator.route(from: group.source, to: target)
                 group.quick = route.quick
                 routed.append(group)
                 status.append(route.status)
@@ -2479,7 +2485,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             let (remembered, left) = before?.reuse(groups, pieces: text.pieces) ?? ([:], groups)
             // The article translated in Reader leaves the site's next pages as they come.
             self.startTranslating(tab, webView: webView, pieces: text.pieces, groups: groups, remembered: remembered, left: left,
-                                  into: target, site: webView === tab.webView ? site : nil, generation: generation)
+                                  into: target, by: engine, site: webView === tab.webView ? site : nil, generation: generation)
         }
     }
 
@@ -2533,8 +2539,10 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     /// Translates `groups` of the page's `pieces`: those `remembered` from translating it before go in at once, and
     /// the groups `left` are translated. `generation` is the tab's in `TranslationMemory` when it was asked for.
     private func startTranslating(_ tab: Tab, webView: WKWebView, pieces: [String], groups: [PageTranslator.Group], remembered: [Int: String],
-                                  left: [PageTranslator.Group], into target: Locale.Language, site: String?, generation: Int) {
-        let run = PageTranslation(tab: tab, webView: webView, into: target, site: site, pieces: pieces, groups: groups, generation: generation)
+                                  left: [PageTranslator.Group], into target: Locale.Language, by engine: PageTranslator.Engine, site: String?,
+                                  generation: Int) {
+        let run = PageTranslation(tab: tab, webView: webView, into: target, by: engine, site: site, pieces: pieces, groups: groups,
+                                  generation: generation)
         let key = ObjectIdentifier(webView)
         guard translations.begin(run, for: key) else { return }
         updateTranslateButton()
@@ -2558,7 +2566,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             }
         }
         watchTranslation(run, for: key)
-        run.host.translate(webView, pieces: pieces, groups: left, into: target, progress: { [weak self, weak run, weak tab] translated, _ in
+        run.host.translate(webView, pieces: pieces, groups: left, into: target, by: engine, progress: { [weak self, weak run, weak tab] translated, _ in
             guard let self, let run, self.translations.isCurrent(run, for: key) else { return }
             run.translated.merge(translated) { $1 }
             self.watchTranslation(run, for: key)
@@ -2590,11 +2598,17 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         switch result {
         case .success:
             if let site = run.site, let source = run.source { translatedSites[site] = source }
-        case .failure:
+        case .failure(let error):
             // Half done is no use to read: the page (or the article) goes back to how it was.
             showOriginal(tab, webView: shown, site: nil)
             guard translationInView(tab) else { return }
-            showTranslationFailed(tab, from: run.groups.map(\.source), into: run.target)
+            // What the AI service said (a key it refused, its limit reached), as the chat would say it.
+            if run.engine == .ai, let message = AITranslator.message(for: error) {
+                Toast.show(message, symbol: "exclamationmark.triangle", duration: 6, in: self)
+                return
+            }
+            // Nothing to download for the AI service: only that it couldn't.
+            showTranslationFailed(tab, from: run.engine == .ai ? [] : run.groups.map(\.source), into: run.target)
         }
     }
 
@@ -2631,7 +2645,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             self.endTranslation(run, for: key)
             if let webView = run.webView, webView.url == run.page { self.showOriginal(tab, webView: webView, site: nil) }
             guard self.translationInView(tab) else { return }
-            self.showTranslationFailed(tab, from: run.source.map { [$0] } ?? [], into: PageTranslator.readerLanguage)
+            self.showTranslationFailed(tab, from: run.engine == .ai ? [] : run.source.map { [$0] } ?? [], into: PageTranslator.readerLanguage)
         }
         run.timeout = work
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.translationTimeout, execute: work)

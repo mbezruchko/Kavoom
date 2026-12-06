@@ -4,21 +4,57 @@ import SwiftUI
 import Translation
 import WebKit
 
-/// Page translation with Apple's Translation framework: on this Mac, no account, nothing sent to us.
+/// Page translation with Apple's Translation framework: on this Mac, no account, nothing sent to us. Or, once you
+/// choose it in Settings › Translation, with the AI service you connected for the chat (`Engine.ai`): then the text
+/// translated goes to that service, with your key, and nowhere else.
 /// The page's text is read and written back in Kavoom's own script world, so the page's scripts can't see
 /// or interfere; the original words are kept so "Show Original" puts them back exactly.
 enum PageTranslator {
     /// The language pages are translated into: chosen in Settings, or the system's first language.
     static var readerLanguage: Locale.Language {
         if let chosen = UserDefaults.standard.string(forKey: "TranslateInto") { return Locale.Language(identifier: chosen) }
-        return Locale.Language(identifier: Locale.preferredLanguages.first ?? "en")
+        return Locale.Language(identifier: systemLanguage)
     }
 
-    /// nil follows the system.
+    /// The Mac's first language, which pages are translated into until another is chosen.
+    static var systemLanguage: String { Locale.preferredLanguages.first ?? "en" }
+
+    /// nil follows the system. Chosen in Settings, or in the card of a selection's translation.
     static var chosenLanguage: String? {
         get { UserDefaults.standard.string(forKey: "TranslateInto") }
-        set { UserDefaults.standard.set(newValue, forKey: "TranslateInto") }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "TranslateInto")
+            changed.send()
+        }
     }
+
+    /// The language translated into, or what translates, changed: Settings shows it as it is now.
+    static let changed = Signal<Void>()
+
+    /// What translates pages and selected text.
+    enum Engine: String, Sendable {
+        /// Apple's Translation, on this Mac.
+        case apple
+        /// The AI service connected for the chat (Settings › AI Features), its default model, with your key.
+        case ai
+    }
+
+    /// What Settings › Translation › Translate with is set to. Kept while the AI isn't connected, for when it is again.
+    static var chosenEngine: Engine {
+        get { UserDefaults.standard.string(forKey: "TranslateEngine").flatMap(Engine.init(rawValue:)) ?? .apple }
+        set {
+            UserDefaults.standard.set(newValue.rawValue, forKey: "TranslateEngine")
+            changed.send()
+        }
+    }
+
+    /// What translates now: the AI service only while it's chosen and ready to answer (`AIChat.isReady`), Apple's
+    /// otherwise, so a chat turned off or a key removed never leaves translation with nothing to translate by.
+    static var engine: Engine { engine(chosen: chosenEngine, aiReady: AIChat.isReady) }
+
+    /// The AI's readiness is asked only once it's chosen: it reads the key from the Keychain, and this is asked on
+    /// every page that loads.
+    static func engine(chosen: Engine, aiReady: @autoclosure () -> Bool) -> Engine { chosen == .ai && aiReady() ? .ai : .apple }
 
     /// Offer to translate pages in other languages. On by default.
     static var offers: Bool {
@@ -71,9 +107,11 @@ enum PageTranslator {
         await foreign(await pageLanguage(of: webView))
     }
 
-    /// The language, when it isn't the reader's and Apple can translate it.
+    /// The language, when it isn't the reader's and it can be translated: by Apple here, or by the AI service, which
+    /// takes any.
     static func foreign(_ language: Locale.Language?) async -> Locale.Language? {
         guard let language, language.languageCode != readerLanguage.languageCode else { return nil }
+        if engine == .ai { return language }
         return await canTranslate(from: language, to: readerLanguage) ? language : nil
     }
 
@@ -651,20 +689,23 @@ struct TranslationRuns<Key: Hashable, Run: AnyObject> {
 /// still has.
 struct TranslatedPage {
     /// Which page: its address without the part that only scrolls it, whether it's Reader's article of it rather
-    /// than the page itself, and the language it was translated into.
+    /// than the page itself, the language it was translated into, and what translated it (translated again by the
+    /// AI after Apple, it's the AI's words that are wanted, not Apple's put back).
     struct Key: Hashable {
         let page: String
         let article: Bool
         let target: String
+        let engine: PageTranslator.Engine
 
         /// Nil for a page without an address.
-        init?(_ url: URL?, article: Bool, into target: Locale.Language) {
+        init?(_ url: URL?, article: Bool, into target: Locale.Language, by engine: PageTranslator.Engine = .apple) {
             guard let url else { return nil }
             var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
             parts?.fragment = nil
             page = parts?.string ?? url.absoluteString
             self.article = article
             self.target = target.minimalIdentifier
+            self.engine = engine
         }
     }
 
@@ -843,18 +884,61 @@ final class TranslationHost {
     func cancel() {
         model.isCancelled = true
         model.job = nil
+        aiRun?.cancel()
+        aiRun = nil
     }
 
-    /// Translates the pieces of the page in a web view, a language at a time, into `target`. `pieces` are the
-    /// page's text as `PageTranslator.text(in:)` read it, and each group names the pieces in one language.
+    /// Translates the pieces of the page in a web view, a language at a time, into `target`, by `engine`. `pieces`
+    /// are the page's text as `PageTranslator.text(in:)` read it, and each group names the pieces in one language.
     /// Calls back with each batch put in the page (what its pieces became, and how much of it all is done), and
     /// with what happened.
     func translate(_ webView: WKWebView, pieces: [String], groups: [PageTranslator.Group], into target: Locale.Language,
+                   by engine: PageTranslator.Engine = .apple,
                    progress: @escaping ([Int: String], Double) -> Void, completion: @escaping (Result<Void, Error>) -> Void) {
         guard let first = groups.first else { completion(.success(())); return }
+        if engine == .ai {
+            translateWithAI(webView, pieces: pieces, groups: groups, into: target, progress: progress, completion: completion)
+            return
+        }
         model.job = Job(webView: webView, url: webView.url, pieces: pieces, groups: groups, target: target,
                         total: groups.reduce(0) { $0 + $1.pieces.count }, progress: progress, completion: completion)
         model.start(first, to: target)
+    }
+
+    /// The AI service's translation while it runs (`PageTranslator.Engine.ai`).
+    private var aiRun: Task<Void, Never>?
+
+    /// The same by the AI service connected for the chat, on its connection as it is now: no session to wait for,
+    /// each batch a request of its own, in page order, so the top of the page changes first. Its batches are larger
+    /// than Apple's (`AITranslator.batchPieces`), since every request carries its instructions again.
+    private func translateWithAI(_ webView: WKWebView, pieces: [String], groups: [PageTranslator.Group], into target: Locale.Language,
+                                 progress: @escaping ([Int: String], Double) -> Void, completion: @escaping (Result<Void, Error>) -> Void) {
+        let connection = AIChat.connection
+        let page = webView.url
+        let total = groups.reduce(0) { $0 + $1.pieces.count }
+        aiRun = Task { @MainActor [weak webView] in
+            var done = 0
+            do {
+                for group in groups {
+                    for chunk in PageTranslator.batches(of: group.pieces, in: pieces, count: AITranslator.batchPieces,
+                                                        characters: AITranslator.batchCharacters) {
+                        let asked = Dictionary(uniqueKeysWithValues: chunk.map { ($0, pieces[$0]) })
+                        let translated = try await AITranslator.translate(asked, from: group.source, to: target, over: connection)
+                        // Cancelled meanwhile: quietly, with nothing more put in the page.
+                        if Task.isCancelled { return }
+                        guard let webView, webView.url == page else { throw Cancelled() }
+                        await PageTranslator.apply(translated, in: webView)
+                        if Task.isCancelled { return }
+                        done += chunk.count
+                        progress(translated, Double(done) / Double(max(total, 1)))
+                    }
+                }
+                completion(.success(()))
+            } catch {
+                if Task.isCancelled || error is CancellationError { return }
+                completion(.failure(error))
+            }
+        }
     }
 
     /// Small enough that each comes back well within the watchdog's wait even from Apple Intelligence's model (2 to 4

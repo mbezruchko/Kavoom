@@ -5,9 +5,11 @@ import WebKit
 
 /// The Translate button beside text you select on a page in another language, as in Google Translate's extension:
 /// it shows just past where the selection ends, and a click opens a card with the translation, by Apple's
-/// Translation framework on this Mac. A card rather than the page's own text: a selection can run across a link or
-/// half a paragraph, which a translation put in its place would break, and the words you selected stay to read
-/// beside it. Translate Page is there for the whole page in place.
+/// Translation framework on this Mac, or by the AI service connected for the chat once it's chosen in Settings ›
+/// Translation (`PageTranslator.engine`), which is then sent the words. A card rather than the page's own text: a
+/// selection can run across a link or half a paragraph, which a translation put in its place would break, and the
+/// words you selected stay to read beside it. Translate Page is there for the whole page in place. The card's heading
+/// chooses the language it's translated into, for this selection and from then on.
 ///
 /// Native and quiet: the page never learns you selected or translated anything (its text is read in Kavoom's own world
 /// once you let go of the mouse, never by a script left in the page), the button only shows for text that isn't in
@@ -34,6 +36,12 @@ final class SelectionTranslator {
     /// Bumped as a translation starts or is given up, so a late answer changes nothing.
     private var translations = 0
     private var host: TextTranslationHost?
+    /// The AI service's translation while it runs, in place of `host`.
+    private var aiRun: Task<Void, Never>?
+    /// Bumped as another language is chosen in the card, so only the last choice is translated into.
+    private var retargets = 0
+    /// The ids of the languages the card's menu lists, in its order.
+    private var targetIDs: [String] = []
     private var watchdog: DispatchWorkItem?
     private var pressedAt: NSPoint?
     /// The button stepped aside for a scroll or a resize, to come back once the page is still.
@@ -53,14 +61,17 @@ final class SelectionTranslator {
         let source: Locale.Language
         let target: Locale.Language
         let quick: Bool
+        /// What translates it, as it was when the button showed.
+        let engine: PageTranslator.Engine
         let line: NSRect
-        var key: String { source.minimalIdentifier + ">" + target.minimalIdentifier + ":" + text }
+        var key: String { engine.rawValue + "|" + source.minimalIdentifier + ">" + target.minimalIdentifier + ":" + text }
     }
 
     init(webView: BrowserWebView) {
         self.webView = webView
         chip.button.onClick = { [weak self] _ in self?.toggleCard() }
         card.onClose = { [weak self] in self?.closeCard() }
+        card.onChooseTarget = { [weak self] index in self?.chooseTarget(index) }
         pageWatch = webView.observe(\.url, options: [.new]) { [weak self] _, _ in
             MainActor.assumeIsolated { self?.pageChanged() }
         }
@@ -152,19 +163,21 @@ final class SelectionTranslator {
         }
     }
 
-    /// Shows the button for what was selected, if it's in a language Apple can translate into yours. The button is
-    /// only ever for the selection there is: for anything else, one still showing goes.
+    /// Shows the button for what was selected, if it's in a language that can be translated into yours: by Apple
+    /// here, or by the AI service, which takes any. The button is only ever for the selection there is: for anything
+    /// else, one still showing goes.
     private func consider(_ found: Found, ticket: Int) async {
         guard let webView else { return }
         let target = PageTranslator.readerLanguage
+        let engine = PageTranslator.engine
         let page = await languageOfPage(webView)
         guard ticket == reads else { return }
         guard let source = PageTranslator.selectionLanguage(found.text, page: page), source.languageCode != target.languageCode else { hide(); return }
-        let route = await route(from: source, to: target)
+        let route = await route(from: source, to: target, by: engine)
         guard ticket == reads else { return }
         guard route.status != .unsupported, let line = found.line(in: webView) else { hide(); return }
         if cardShown, shown?.text != found.text { closeCard() }
-        shown = Shown(text: found.text, source: source, target: target, quick: route.quick, line: line)
+        shown = Shown(text: found.text, source: source, target: target, quick: route.quick, engine: engine, line: line)
         showChip()
     }
 
@@ -178,7 +191,10 @@ final class SelectionTranslator {
         return language
     }
 
-    private func route(from source: Locale.Language, to target: Locale.Language) async -> (status: LanguageAvailability.Status, quick: Bool) {
+    /// Whether the pair can be translated here, and with Apple's quick model. The AI service takes any pair.
+    private func route(from source: Locale.Language, to target: Locale.Language,
+                       by engine: PageTranslator.Engine) async -> (status: LanguageAvailability.Status, quick: Bool) {
+        if engine == .ai { return (.installed, false) }
         let key = source.minimalIdentifier + ">" + target.minimalIdentifier
         // Only what's here for good is kept: a language not yet downloaded may be by the next selection.
         if let known = routes[key], known.status == .installed { return known }
@@ -295,8 +311,8 @@ final class SelectionTranslator {
 
     private func showChip() {
         guard let shown, let layer = ensureLayer() else { return }
-        chip.button.toolTip = PageTranslator.menuTitle(translated: false)
-        chip.button.setAccessibilityLabel(PageTranslator.menuTitle(translated: false))
+        Self.loadTargetLanguages()
+        nameChip()
         chip.button.isSelected = cardShown
         // Already there (the same selection read again): it only moves to the words.
         let there = chipShown && chip.superview === layer && !chip.dismissing
@@ -306,6 +322,12 @@ final class SelectionTranslator {
         if chip.superview !== layer { layer.addSubview(chip) }
         chipShown = true
         if !there { chip.present(arrival: .pop) }
+    }
+
+    /// "Translate to English": the language you read now.
+    private func nameChip() {
+        chip.button.toolTip = PageTranslator.menuTitle(translated: false)
+        chip.button.setAccessibilityLabel(PageTranslator.menuTitle(translated: false))
     }
 
     /// Takes the button and card away, back the way they came, or at once.
@@ -344,13 +366,8 @@ final class SelectionTranslator {
 
     private func openCard() {
         guard let shown, let layer = ensureLayer(), chipShown else { return }
-        card.heading = "\(PageTranslator.name(of: shown.source)) → \(PageTranslator.name(of: shown.target))"
-        if let translated = done[shown.key] {
-            card.show(translation: translated)
-        } else {
-            card.show(status: String(localized: "Translating…", comment: "In the card of text selected on a page, while its translation is on its way."))
-            translate(shown)
-        }
+        showLanguages(of: shown)
+        showTranslation(of: shown)
         if card.superview !== layer { layer.addSubview(card) }
         place(card, in: layer)
         card.grow(from: chip.frame)
@@ -359,12 +376,108 @@ final class SelectionTranslator {
         card.present(arrival: .pop)
     }
 
+    /// The translation into `shown`'s language: at once if it was done a moment ago, otherwise on its way.
+    private func showTranslation(of shown: Shown) {
+        if let translated = done[shown.key] {
+            card.show(translation: translated)
+        } else {
+            card.show(status: String(localized: "Translating…", comment: "In the card of text selected on a page, while its translation is on its way."))
+            translate(shown)
+        }
+    }
+
     private func closeCard(instantly: Bool = false) {
         guard cardShown else { return }
         cardShown = false
         chip.button.isSelected = false
         stopTranslating()
+        retargets += 1
+        card.closeMenu()
         card.dismiss(instantly: instantly) { [weak self] in self?.removeLayerIfIdle() }
+    }
+
+    /// The card's heading for `shown`: its language, and the menu of those it can be translated into.
+    private func showLanguages(of shown: Shown) {
+        let made = Self.targetChoices(Self.targetLanguages, source: shown.source, current: shown.target, name: PageTranslator.name(of: shown.target))
+        targetIDs = made.choices.map(\.id)
+        card.setLanguages(from: PageTranslator.name(of: shown.source), into: made.choices.map(\.name), chosen: made.chosen)
+    }
+
+    /// Another language chosen in the card's menu: the selection is translated into it, and it's the language you
+    /// read from then on, for pages too, as if chosen in Settings (`PageTranslator.chosenLanguage`): one setting, so
+    /// a selection's card and a page never disagree about what you read.
+    private func chooseTarget(_ index: Int) {
+        guard cardShown, let was = shown, targetIDs.indices.contains(index) else { return }
+        let id = targetIDs[index]
+        let target = Locale.Language(identifier: id)
+        guard target.minimalIdentifier != was.target.minimalIdentifier else { return }
+        PageTranslator.chosenLanguage = Self.setting(choosing: id, system: PageTranslator.systemLanguage)
+        nameChip()
+        stopTranslating()
+        retargets += 1
+        let ticket = retargets
+        let engine = PageTranslator.engine
+        card.show(status: String(localized: "Translating…", comment: "In the card of text selected on a page, while its translation is on its way."))
+        if let layer { place(card, in: layer) }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let route = await self.route(from: was.source, to: target, by: engine)
+            // The selection read again meanwhile keeps its words: only a card still open for them goes on.
+            guard ticket == self.retargets, self.cardShown, let now = self.shown, now.text == was.text else { return }
+            let next = Shown(text: was.text, source: was.source, target: target, quick: route.quick, engine: engine, line: now.line)
+            self.shown = next
+            self.showLanguages(of: next)
+            if route.status == .unsupported {
+                self.card.show(status: String(localized: "Can’t translate \(PageTranslator.name(of: next.source)) into \(PageTranslator.name(of: target)) on this Mac.",
+                                              comment: "In the card of text selected on a page, after choosing a language Apple's translation can't translate the text into on this Mac. The languages are names, like German and Thai."))
+            } else {
+                self.showTranslation(of: next)
+            }
+            if let layer = self.layer { self.place(self.card, in: layer) }
+        }
+    }
+
+    // MARK: Languages to translate into
+
+    /// The languages Apple translates into here, by id and name, as Settings lists them: asked for once, as the first
+    /// button shows, so the card's menu has them by the time it opens.
+    private static var targetLanguages: [(id: String, name: String)] = []
+    private static var asksTargetLanguages = false
+
+    private static func loadTargetLanguages() {
+        guard targetLanguages.isEmpty, !asksTargetLanguages else { return }
+        asksTargetLanguages = true
+        Task { @MainActor in
+            targetLanguages = await PageTranslator.targetLanguages()
+            asksTargetLanguages = false
+        }
+    }
+
+    /// What the card's menu offers to translate into: `languages` (by id and name) but the selection's own, into which
+    /// there's nothing to translate, with `current` chosen. It's found by its id, or else as the first of its
+    /// language in its script ("English" for a Mac in "en-DE"); a language the list doesn't have (not loaded yet) is
+    /// added first, by `name`.
+    nonisolated static func targetChoices(_ languages: [(id: String, name: String)], source: Locale.Language, current: Locale.Language,
+                                          name: String) -> (choices: [(id: String, name: String)], chosen: Int) {
+        var choices = languages.filter { Locale.Language(identifier: $0.id).languageCode != source.languageCode }
+        if let exact = choices.firstIndex(where: { Locale.Language(identifier: $0.id).minimalIdentifier == current.minimalIdentifier }) {
+            return (choices, exact)
+        }
+        func script(_ language: Locale.Language) -> Locale.Script? { Locale.Language(identifier: language.maximalIdentifier).script }
+        if let near = choices.firstIndex(where: {
+            let choice = Locale.Language(identifier: $0.id)
+            return choice.languageCode == current.languageCode && script(choice) == script(current)
+        }) {
+            return (choices, near)
+        }
+        choices.insert((current.minimalIdentifier, name), at: 0)
+        return (choices, 0)
+    }
+
+    /// What's kept for a language chosen in the card: its id, or nil for the Mac's own language, which then follows
+    /// the Mac again, as Settings' first choice does.
+    nonisolated static func setting(choosing id: String, system: String) -> String? {
+        Locale.Language(identifier: id).minimalIdentifier == Locale.Language(identifier: system).minimalIdentifier ? nil : id
     }
 
     /// Under the button, or over the selection's line when there's no room under it; inside the page, as tall as the
@@ -401,6 +514,10 @@ final class SelectionTranslator {
         guard let layer else { return }
         translations += 1
         let ticket = translations
+        if shown.engine == .ai {
+            translateWithAI(shown, ticket: ticket)
+            return
+        }
         let host = TextTranslationHost()
         self.host = host
         layer.addSubview(host.view)
@@ -420,8 +537,43 @@ final class SelectionTranslator {
         watch(ticket, shown)
     }
 
-    /// The card says what went wrong: a language whose download was closed, or anything else.
-    private func failed(_ shown: Shown) {
+    /// The same by the AI service connected for the chat, on its connection as it is now: its words show as they
+    /// come, and the copy button once they're all in. Each word that comes starts the wait again.
+    private func translateWithAI(_ shown: Shown, ticket: Int) {
+        let connection = AIChat.connection
+        aiRun = Task { @MainActor [weak self] in
+            do {
+                let text = try await AITranslator.translate(shown.text, from: shown.source, to: shown.target, over: connection) { [weak self] words in
+                    guard let self, ticket == self.translations, self.cardShown, self.shown?.key == shown.key else { return }
+                    self.card.show(translation: words, coming: true)
+                    if let layer = self.layer { self.place(self.card, in: layer) }
+                    self.watch(ticket, shown)
+                }
+                guard let self, ticket == self.translations else { return }
+                self.stopTranslating()
+                self.remember(text, for: shown.key)
+                guard self.cardShown, self.shown?.key == shown.key else { return }
+                self.card.show(translation: text)
+                if let layer = self.layer { self.place(self.card, in: layer) }
+            } catch {
+                guard let self, ticket == self.translations else { return }
+                self.stopTranslating()
+                self.failed(shown, error: error)
+            }
+        }
+        watch(ticket, shown)
+    }
+
+    /// The card says what went wrong: what the AI service said, a language whose download was closed, or anything
+    /// else.
+    private func failed(_ shown: Shown, error: Error? = nil) {
+        if shown.engine == .ai {
+            guard cardShown, self.shown?.key == shown.key else { return }
+            card.show(status: error.flatMap(AITranslator.message(for:))
+                      ?? String(localized: "Couldn’t translate this. Try again in a moment.", comment: "In the card of text selected on a page, when its translation failed."))
+            if let layer { place(card, in: layer) }
+            return
+        }
         Task { @MainActor [weak self] in
             let missing = await PageTranslator.notDownloaded([shown.source], into: shown.target)
             guard let self, self.cardShown, self.shown?.key == shown.key else { return }
@@ -435,7 +587,7 @@ final class SelectionTranslator {
     private static let patience: TimeInterval = 60
 
     /// No answer in time: it says it couldn't, rather than waiting on. While macOS asks to download the language (its
-    /// sheet on this window), it waits for you.
+    /// sheet on this window), it waits for you; while the AI service is writing, it waits for the next words.
     private func watch(_ ticket: Int, _ shown: Shown) {
         watchdog?.cancel()
         let work = DispatchWorkItem { [weak self] in
@@ -455,6 +607,8 @@ final class SelectionTranslator {
         host?.cancel()
         host?.view.removeFromSuperview()
         host = nil
+        aiRun?.cancel()
+        aiRun = nil
     }
 
     private func remember(_ translation: String, for key: String) {
@@ -469,10 +623,21 @@ final class SelectionTranslator {
     /// Opens or closes the card, as a click on the button does.
     func debugToggle() { toggleCard() }
 
+    /// Opens the card's menu of languages, as a click on it does.
+    func debugOpenTargetMenu() { card.debugOpenMenu() }
+
+    /// Chooses the language with this id ("en", "en-GB") in the card's menu, as a click on it there does. False when
+    /// the menu doesn't list it.
+    func debugChooseTarget(_ id: String) -> Bool {
+        guard cardShown, let index = targetIDs.firstIndex(of: id) else { return false }
+        card.debugChoose(index)
+        return true
+    }
+
     var debugState: String {
         let frames = [chipShown ? "chip \(NSStringFromRect(chip.frame))" : "no chip", cardShown ? "card \(NSStringFromRect(card.frame))" : "no card"]
-        let words = shown.map { "\($0.source.minimalIdentifier)→\($0.target.minimalIdentifier) “\($0.text.prefix(60))” line \(NSStringFromRect($0.line))" } ?? "nothing"
-        return "\(frames.joined(separator: ", ")); \(words); card: \(card.debugText.prefix(200))"
+        let words = shown.map { "\($0.engine.rawValue) \($0.source.minimalIdentifier)→\($0.target.minimalIdentifier) “\($0.text.prefix(60))” line \(NSStringFromRect($0.line))" } ?? "nothing"
+        return "\(frames.joined(separator: ", ")); \(words); \(card.debugHeading) of \(targetIDs.count); card: \(card.debugText.prefix(200))"
     }
     #endif
 
@@ -517,15 +682,28 @@ final class SelectionTranslateChip: FloatingPanelView {
 
 // MARK: - The card
 
-/// The translation of a selection: which languages, the translation (selectable, scrolling past a few paragraphs) and
-/// a way to copy it. A floating panel like the site controls.
+/// The translation of a selection: which languages, the one it's in a menu to choose another, the translation
+/// (selectable, scrolling past a few paragraphs) and a way to copy it. A floating panel like the site controls.
 final class SelectionTranslationCard: FloatingPanelView {
     static let width: CGFloat = 340
     /// Taller translations scroll.
     static let mostHeight: CGFloat = 280
     private static let pad = Tokens.Space.x3
 
-    private let headingLabel = Label("", font: Tokens.Font.label(), color: Tokens.Color.textTertiary)
+    /// The selection's language and the arrow, "German →", as the heading was.
+    private let sourceLabel = Label("", font: Tokens.Font.label(), color: Tokens.Color.textTertiary)
+    /// The language it's translated into, to choose another: quiet, as the chat's model menu is in its header, a
+    /// compact button's height so the heading's line keeps its place, and its menu in the card's look (the page's,
+    /// under Dark Pages) rather than the window's.
+    private let targetMenu: DropdownButton = {
+        let menu = DropdownButton()
+        menu.look = .quiet
+        menu.menuTakesOwnLook = true
+        menu.setAccessibilityLabel(String(localized: "Translate into", comment: "VoiceOver label of the menu in the card of text selected on a page that chooses the language it's translated into."))
+        return menu
+    }()
+    /// The menu as wide as the language chosen, not the longest it lists, so its arrows stay by the name.
+    private var targetWidth: CGFloat = 0
     private let copyButton = IconButton(symbol: "doc.on.doc", size: .compact,
                                         toolTip: String(localized: "Copy", comment: "Button that copies something to the clipboard."))
     private let scroll = NSScrollView()
@@ -533,10 +711,29 @@ final class SelectionTranslationCard: FloatingPanelView {
     private var translation: String?
     private var copiedReset: DispatchWorkItem?
     var onClose: (() -> Void)?
+    /// Another language was chosen in its menu, by its place there.
+    var onChooseTarget: ((Int) -> Void)?
 
-    var heading: String {
-        get { headingLabel.stringValue }
-        set { headingLabel.stringValue = newValue }
+    /// The heading: the selection's language by name, then the languages it can be translated into with the one it
+    /// is now chosen.
+    func setLanguages(from source: String, into targets: [String], chosen: Int) {
+        sourceLabel.stringValue = "\(source) →"
+        targetMenu.options = targets.map { DropdownButton.Option(title: $0) }
+        targetMenu.selectedIndex = chosen
+        fitTargetMenu()
+    }
+
+    /// The menu's choice, as its words are now: `naturalWidth` of a menu holding that one alone.
+    private func fitTargetMenu() {
+        let sizer = DropdownButton()
+        if targetMenu.options.indices.contains(targetMenu.selectedIndex) { sizer.options = [targetMenu.options[targetMenu.selectedIndex]] }
+        targetWidth = sizer.naturalWidth
+        needsLayout = true
+    }
+
+    /// Its menu goes with it: the card closing under it (a scroll, another tab) leaves no menu over the page.
+    func closeMenu() {
+        if let menu = MenuPanel.current, menu.anchor === targetMenu { menu.close(animated: false) }
     }
 
     override init(frame: NSRect) {
@@ -560,7 +757,12 @@ final class SelectionTranslationCard: FloatingPanelView {
         scroll.scrollerStyle = .overlay
         copyButton.onClick = { [weak self] _ in self?.copy() }
         copyButton.isEnabled = false
-        addSubview(headingLabel)
+        targetMenu.onSelect = { [weak self] index in
+            self?.fitTargetMenu()
+            self?.onChooseTarget?(index)
+        }
+        addSubview(sourceLabel)
+        addSubview(targetMenu)
         addSubview(copyButton)
         addSubview(scroll)
         onLayout = { [weak self] in self?.placeContent() }
@@ -571,9 +773,11 @@ final class SelectionTranslationCard: FloatingPanelView {
     /// Escape closes it, wherever the keyboard is in it.
     override func cancelOperation(_ sender: Any?) { onClose?() }
 
-    func show(translation: String) {
-        self.translation = translation
-        copyButton.isEnabled = true
+    /// The translation, or as much of it as has come (`coming`, from the AI service as it writes): copied only once
+    /// it's whole.
+    func show(translation: String, coming: Bool = false) {
+        self.translation = coming ? nil : translation
+        copyButton.isEnabled = !coming
         setText(translation, color: Tokens.Color.textPrimary)
     }
 
@@ -598,8 +802,8 @@ final class SelectionTranslationCard: FloatingPanelView {
         return [.font: Tokens.Font.body(), .foregroundColor: color, .paragraphStyle: paragraph]
     }
 
-    /// The heading's line, which the copy button's glyph is centered on.
-    private var headerHeight: CGFloat { max(Tokens.Symbol.compactGlyph, headingLabel.lineHeight) }
+    /// The heading's line, which the copy button's glyph and the menu's words are centered on.
+    private var headerHeight: CGFloat { max(Tokens.Symbol.compactGlyph, sourceLabel.lineHeight) }
     private static let headerGap = Tokens.Space.x2
 
     /// The card's height at this width: its text whole, or `most` and scrolling.
@@ -618,14 +822,22 @@ final class SelectionTranslationCard: FloatingPanelView {
 
     private func placeContent() {
         let pad = Self.pad
-        let lineHeight = headingLabel.lineHeight
         let header = NSRect(x: pad, y: pad, width: max(bounds.width - pad * 2, 1), height: headerHeight)
         // The copy button's glyph at the text's right edge, on the heading's line.
         let side = Tokens.Metric.compactIconButton
         let inset = (side - Tokens.Symbol.compactGlyph) / 2
         copyButton.frame = NSRect(x: header.maxX - side + inset, y: header.midY - side / 2, width: side, height: side)
-        headingLabel.frame = NSRect(x: pad - Label.inset, y: header.midY - lineHeight / 2,
-                                    width: copyButton.frame.minX - pad + Label.inset, height: lineHeight)
+        // The menu as tall as the copy button and on the same line, both reaching past it alike, so the card keeps its
+        // height. It starts a step after the arrow, as the chat's model menu follows its title; a long language before
+        // the arrow leaves the menu half the line at least.
+        let menu = NSRect(x: 0, y: header.midY - side / 2, width: 0, height: side)
+        let room = copyButton.frame.minX - Tokens.Space.x1 - header.minX
+        let sourceInk = min(sourceLabel.inkWidth, max(room - min(targetWidth, room / 2) - Tokens.Space.x1, 0))
+        sourceLabel.frame = NSRect(x: pad - Label.inset, y: menu.minY + sourceLabel.centeredY(in: menu.height),
+                                   width: sourceInk + sourceLabel.textWidth - sourceLabel.inkWidth, height: sourceLabel.lineHeight)
+        let menuX = header.minX + sourceInk + Tokens.Space.x1
+        targetMenu.frame = NSRect(x: menuX, y: menu.minY, width: max(0, min(targetWidth, copyButton.frame.minX - Tokens.Space.x1 - menuX)),
+                                  height: menu.height)
         let top = header.maxY + Self.headerGap
         scroll.frame = NSRect(x: pad, y: top, width: header.width, height: max(bounds.height - top - pad, 1))
         let width = scroll.contentSize.width
@@ -658,6 +870,16 @@ final class SelectionTranslationCard: FloatingPanelView {
 
     #if DEBUG
     var debugText: String { "[text \(Int(text.frame.height)) in \(Int(scroll.frame.height))] " + text.string }
+    /// The heading as laid out: the language and arrow, and the menu with its choice.
+    var debugHeading: String {
+        "heading “\(sourceLabel.stringValue)” \(NSStringFromRect(sourceLabel.frame)), menu “\(targetMenu.accessibilityValue() as? String ?? "")” "
+            + NSStringFromRect(targetMenu.frame)
+    }
+    func debugOpenMenu() { targetMenu.openMenu() }
+    func debugChoose(_ index: Int) {
+        targetMenu.selectedIndex = index
+        targetMenu.onSelect?(index)
+    }
     #endif
 }
 

@@ -51,8 +51,9 @@ page, are to be reworked: until then they stay as they were.)
 5. **Calm chrome, the page first.** Thin icons, light type, no boxes, Kavoom's own drawn controls. *In practice:*
    build from `Kavoom/Design` and `Tokens.swift`; a view never invents a color, size or duration (DESIGN.md › Character).
 6. **Private by default.** Nothing a person browses, types or saves leaves their Mac unless they ask.
-   *In practice:* every connection Kavoom makes on its own is listed in README.md › Privacy; translation and history
-   search by meaning run on the Mac; pages load ahead only on the same site, for links that can't act.
+   *In practice:* every connection Kavoom makes on its own is listed in README.md › Privacy; translation (unless you
+   choose your connected AI service for it) and history search by meaning run on the Mac; pages load ahead only on the
+   same site, for links that can't act.
 7. **Instant where it's frequent.** What you do many times an hour, from the keyboard above all, answers at once.
    *In practice:* the command bar, the switchers, typing and switching tabs never animate; the window's layout still
    moves from a key, so you see where things went (DESIGN.md › Motion, Keys).

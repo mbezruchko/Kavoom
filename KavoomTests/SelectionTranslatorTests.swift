@@ -142,6 +142,67 @@ struct SelectionTranslatorTests {
         #expect(worded == [0, 3])
     }
 
+    // MARK: The language it's translated into
+
+    private static let listed: [(id: String, name: String)] = [
+        ("zh", "Chinese"), ("zh-TW", "Chinese (Taiwan)"), ("en", "English"), ("en-GB", "English (United Kingdom)"),
+        ("de", "German"), ("de-AT", "German (Austria)"), ("ru", "Russian"),
+    ]
+
+    /// The card's menu lists the languages Apple translates into, but not the selection's own, with the one it's
+    /// translated into now chosen, found by its id or, for a Mac in a variant the list doesn't name, by its language.
+    @Test func theMenuChoosesTheLanguageItsTranslatedIntoNow() {
+        let fromGerman = SelectionTranslator.targetChoices(Self.listed, source: Self.german, current: Locale.Language(identifier: "ru-RU"), name: "Russian")
+        #expect(fromGerman.choices.map(\.id) == ["zh", "zh-TW", "en", "en-GB", "ru"])
+        #expect(fromGerman.choices[fromGerman.chosen].id == "ru")
+        let british = SelectionTranslator.targetChoices(Self.listed, source: Self.german, current: Locale.Language(identifier: "en-GB"), name: "English")
+        #expect(british.choices[british.chosen].id == "en-GB")
+        // English as written in Germany: the list's English. Traditional Chinese of Hong Kong: Taiwan's, in its script.
+        let inGermany = SelectionTranslator.targetChoices(Self.listed, source: Self.russian, current: Locale.Language(identifier: "en-DE"), name: "English")
+        #expect(inGermany.choices[inGermany.chosen].id == "en")
+        let hongKong = SelectionTranslator.targetChoices(Self.listed, source: Self.german, current: Locale.Language(identifier: "zh-Hant-HK"), name: "Chinese")
+        #expect(hongKong.choices[hongKong.chosen].id == "zh-TW")
+    }
+
+    @Test func aLanguageTheListDoesntHaveIsAddedFirst() {
+        let czech = SelectionTranslator.targetChoices(Self.listed, source: Self.german, current: Locale.Language(identifier: "cs"), name: "Czech")
+        #expect(czech.chosen == 0)
+        #expect(czech.choices.first?.id == "cs" && czech.choices.first?.name == "Czech")
+        #expect(czech.choices.count == 6)
+        // The list not loaded yet: the language alone.
+        let alone = SelectionTranslator.targetChoices([], source: Self.german, current: Self.russian, name: "Russian")
+        #expect(alone.choices.map(\.id) == ["ru"] && alone.chosen == 0)
+    }
+
+    /// Chosen in the card, a language is kept as Settings keeps it; the Mac's own follows the Mac again.
+    @Test func theMacsOwnLanguageFollowsTheMacAgain() {
+        #expect(SelectionTranslator.setting(choosing: "ru", system: "ru-RU") == nil)
+        #expect(SelectionTranslator.setting(choosing: "en", system: "en-US") == nil)
+        #expect(SelectionTranslator.setting(choosing: "en", system: "ru-RU") == "en")
+        #expect(SelectionTranslator.setting(choosing: "en-GB", system: "en-US") == "en-GB")
+    }
+
+    // MARK: What translates
+
+    /// The AI service translates only while it's chosen and connected; otherwise Apple's translation does.
+    @Test func theAITranslatesOnlyWhileItsChosenAndReady() {
+        #expect(PageTranslator.engine(chosen: .ai, aiReady: true) == .ai)
+        #expect(PageTranslator.engine(chosen: .ai, aiReady: false) == .apple)
+        #expect(PageTranslator.engine(chosen: .apple, aiReady: true) == .apple)
+        // With Apple's chosen, the AI isn't asked about (its key is in the Keychain), on every page that loads.
+        var asked = false
+        #expect(PageTranslator.engine(chosen: .apple, aiReady: { asked = true; return true }()) == .apple)
+        #expect(!asked)
+    }
+
+    /// A page translated by Apple isn't put back for a translation asked of the AI, nor the other way round.
+    @Test func aPageKeptIsKeptForWhatTranslatedIt() throws {
+        let url = try #require(URL(string: "https://example.de/artikel"))
+        let apple = TranslatedPage.Key(url, article: false, into: Self.russian)
+        #expect(apple == TranslatedPage.Key(url, article: false, into: Self.russian, by: .apple))
+        #expect(apple != TranslatedPage.Key(url, article: false, into: Self.russian, by: .ai))
+    }
+
     // MARK: What the page says
 
     private final class Loading: NSObject, WKNavigationDelegate {

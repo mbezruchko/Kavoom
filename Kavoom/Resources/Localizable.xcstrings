@@ -16359,6 +16359,100 @@
         }
       }
     },
+    "Apple, on this Mac" : {
+      "comment" : "A choice for “Translate with” in Settings › Translation: Apple's translation, which runs on this Mac.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple, auf diesem Mac"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple, en este Mac"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple, sur ce Mac"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple, neste Mac"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple, на этом Mac"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple, на цьому Mac"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple（在这台 Mac 上）"
+          }
+        }
+      }
+    },
+    "Apple’s translation, on this Mac: what you translate never leaves it." : {
+      "comment" : "Explanation under “Translate with” in Settings › Translation with Apple's translation chosen.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apples Übersetzung, auf diesem Mac: Was du übersetzt, verlässt ihn nie."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La traducción de Apple, en este Mac: lo que traduces nunca sale de él."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La traduction d’Apple, sur ce Mac : ce que vous traduisez ne le quitte jamais."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A tradução da Apple, neste Mac: o que você traduz nunca sai dele."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перевод Apple на этом Mac: то, что вы переводите, никуда не передается."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переклад Apple на цьому Mac: те, що ви перекладаєте, ніколи його не залишає."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple 翻译，在这台 Mac 上进行：你翻译的内容不会离开它。"
+          }
+        }
+      }
+    },
     "Applies to" : {
       "comment" : "Label of the choice of what a download rule catches, in its sheet.",
       "localizations" : {
@@ -26857,6 +26951,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法读取此网站"
+          }
+        }
+      }
+    },
+    "Can’t translate %@ into %@ on this Mac." : {
+      "comment" : "In the card of text selected on a page, after choosing a language Apple's translation can't translate the text into on this Mac. The languages are names, like German and Thai.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ kann auf diesem Mac nicht in %2$@ übersetzt werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se puede traducir del %1$@ al %2$@ en este Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de traduire sur ce Mac : %1$@ → %2$@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não é possível traduzir de %1$@ para %2$@ neste Mac."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На этом Mac недоступен перевод: %1$@ → %2$@."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На цьому Mac недоступний переклад: %1$@ → %2$@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 Mac 无法将%1$@翻译成%2$@。"
           }
         }
       }
@@ -68511,6 +68652,53 @@
         }
       }
     },
+    "Pages and text you translate go to %@ with your key, as the chat’s questions do." : {
+      "comment" : "Explanation under “Translate with” in Settings › Translation with the AI's model chosen. The placeholder is the AI service, like Anthropic, or its server's address, like api.openai.com.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seiten und Texte, die du übersetzt, gehen mit deinem Schlüssel an %@, wie die Fragen im Chat."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las páginas y el texto que traduces van a %@ con tu clave, como las preguntas del chat."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les pages et le texte que vous traduisez partent vers %@ avec votre clé, comme les questions de la discussion."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As páginas e o texto que você traduz vão para %@ com sua chave, como as perguntas do chat."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Страницы и текст, которые вы переводите, уходят в %@ с вашим ключом, как и вопросы в чате."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сторінки й текст, які ви перекладаєте, надходять до %@ з вашим ключем, як і запитання в чаті."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你翻译的网页和文字会连同你的密钥发给 %@，和聊天中的提问一样。"
+          }
+        }
+      }
+    },
     "Pages in these languages are translated as soon as they open." : {
       "comment" : "Under the list of languages in Settings › Translation.",
       "localizations" : {
@@ -96691,6 +96879,53 @@
         }
       }
     },
+    "Translate into" : {
+      "comment" : "VoiceOver label of the menu in the card of text selected on a page that chooses the language it's translated into.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übersetzen in"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Traducir a"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Traduire en"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Traduzir para"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перевести на"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перекласти на"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "翻译成"
+          }
+        }
+      }
+    },
     "Translate Page" : {
       "comment" : "Menu bar item: translates the page.\nView menu item.",
       "localizations" : {
@@ -96828,6 +97063,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "翻译成%@"
+          }
+        }
+      }
+    },
+    "Translate with" : {
+      "comment" : "A setting in Settings › Translation, there once an AI service is connected in AI Features: Apple's translation on this Mac, or that AI's model.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übersetzen mit"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Traducir con"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Traduire avec"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Traduzir com"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переводить с помощью"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перекладати за допомогою"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "翻译方式"
           }
         }
       }

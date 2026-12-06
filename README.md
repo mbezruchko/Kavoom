@@ -74,7 +74,9 @@ connections Kavoom makes on its own, apart from the pages you open:
   shown in the chat come from where they are, without cookies. While Settings › AI Features shows, and when the chat
   opens without it, Kavoom asks the service for its list of models. Conversations stay in memory and are never saved.
 
-Translation runs on your Mac, with Apple's on-device Translation. Fraudulent website warnings are WebKit's own,
+Translation runs on your Mac, with Apple's on-device Translation, unless you choose the AI service you connected for
+the chat in Settings › Translation › Translate with: then the text of the pages and selections you translate goes to
+that service, with your key, and nothing else of the page. Fraudulent website warnings are WebKit's own,
 the same as Safari's. Passwords stay in your Mac's Keychain and sync only through your own iCloud Keychain.
 Help › Report a Problem writes a report you can read first, and nothing is sent unless you send it.
 

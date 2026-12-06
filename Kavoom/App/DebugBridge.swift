@@ -1549,13 +1549,18 @@ enum DebugBridge {
             if parts.first == "down" { all[n].isPressed = true } else { all[n].isPressed = false; all[n].isOn.toggle() }
             debugLog("togglepress \(arg) of \(all.count) at \(all[n].convert(all[n].bounds, to: nil))")
         case "seltranslate":
-            // seltranslate read|toggle|moved|magnify <x>|state: the Translate button beside the shown page's selection,
+            // seltranslate read|toggle|menu|into <id>|moved|magnify <x> [left|middle|right]|room|state: the Translate button beside the shown page's selection,
             // read as letting go of the mouse reads it; its card opened or closed as a click on it does; stepping aside
             // as for a scroll; the page pinched to a magnification; or where they are, logged.
             guard let webView = controller.selectedWebView as? BrowserWebView else { break }
             switch arg {
             case "read": webView.selectionTranslator.read(after: 0)
             case "toggle": webView.selectionTranslator.debugToggle()
+            case "menu": webView.selectionTranslator.debugOpenTargetMenu()
+            case _ where arg.hasPrefix("into "):
+                // into <id>: chooses that language ("en", "en-GB") in the card's menu, as a click on it there does.
+                let id = String(arg.dropFirst(5))
+                if !webView.selectionTranslator.debugChooseTarget(id) { debugLog("seltranslate: the card's menu has no \(id)") }
             case "moved": webView.selectionTranslator.moved()
             case _ where arg.hasPrefix("magnify "):
                 // magnify <x> [left|middle|right]: pinched to x, centred on the page's left edge, middle or right edge.
