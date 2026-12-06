@@ -19756,6 +19756,147 @@
         }
       }
     },
+    "control tab switcher recent tabs space row ctrl" : {
+      "comment" : "Words that find the Control+Tab stays in the space setting with Find a setting in Settings. Not shown.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "control tab wechsler zuletzt tabs space reihe ctrl"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "control tab selector pestañas recientes espacio fila ctrl"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "contrôle tab sélecteur onglets récents espace rangée ctrl"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "control tab alternador abas recentes espaço fileira ctrl"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "control tab переключатель недавние вкладки пространство ряд ctrl"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "control tab перемикач недавні вкладки простір ряд ctrl"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "control tab 切换器 最近 标签页 空间 行 ctrl"
+          }
+        }
+      }
+    },
+    "Control+Tab goes only through the tabs of the space you're in. When off, every space's tabs show, each space in a row of its own." : {
+      "comment" : "Explanation under “Control+Tab stays in the space” in Settings › Tabs.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Control-Tab wechselt nur zwischen den Tabs des Space, in dem du bist. Aus: Die Tabs aller Spaces erscheinen, jeder Space in einer eigenen Reihe."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Control+Tab solo recorre las pestañas del espacio en el que estás. Si está desactivado, aparecen las pestañas de todos los espacios, cada espacio en su propia fila."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contrôle+Tab ne parcourt que les onglets de l’espace où vous êtes. Désactivé, les onglets de tous les espaces s’affichent, chaque espace sur sa propre rangée."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Control+Tab passa só pelas abas do Espaço em que você está. Desativado, aparecem as abas de todos os Espaços, cada Espaço em sua própria fileira."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Control+Tab переключает только вкладки пространства, в котором вы находитесь. Если выключено, показываются вкладки всех пространств, у каждого пространства свой ряд."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Control+Tab перемикає лише вкладки простору, у якому ви перебуваєте. Якщо вимкнено, показуються вкладки всіх просторів, у кожного простору свій ряд."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Control+Tab 只在你所在空间的标签页之间切换。关闭时，会显示所有空间的标签页，每个空间各占一行。"
+          }
+        }
+      }
+    },
+    "Control+Tab stays in the space" : {
+      "comment" : "A setting in Settings › Tabs: Control+Tab switches only among the tabs of the space you're in.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Control-Tab bleibt im Space"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Control+Tab se queda en el espacio"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contrôle+Tab reste dans l’espace"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Control+Tab fica no Espaço"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Control+Tab в пределах пространства"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Control+Tab у межах простору"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Control+Tab 只在当前空间内切换"
+          }
+        }
+      }
+    },
     "Couldn’t finish the recording" : {
       "comment" : "Why a live recording failed: once stopped, yt-dlp didn't finish its file in time. Under a download's name in the downloads panel.",
       "localizations" : {

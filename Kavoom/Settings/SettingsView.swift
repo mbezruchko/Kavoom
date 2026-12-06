@@ -1247,6 +1247,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private var openedLinksRow: FormRow!
     private let shareTabsToggle = Toggle()
     private let swipeToggle = Toggle()
+    private let switcherSpaceToggle = Toggle()
     private let hapticToggle = Toggle()
     private let miniToggle = Toggle()
     private let energyToggle = Toggle()
@@ -1871,6 +1872,13 @@ final class SettingsView: NSView, NSTextFieldDelegate {
                                     control: fullScreenFill)
         fullScreenRow.keywords = String(localized: "full screen fullscreen window tab pane video youtube in window", comment: "Words that find the Full screen videos fill setting with Find a setting in Settings. Not shown.")
         tabsGroup.add(fullScreenRow)
+        switcherSpaceToggle.onChange = { on in TabSwitcher.staysInSpace = on }
+        let switcherRow = FormRow(title: String(localized: "Control+Tab stays in the space", comment: "A setting in Settings › Tabs: Control+Tab switches only among the tabs of the space you're in."),
+                                  detail: String(localized: "Control+Tab goes only through the tabs of the space you're in. When off, every space's tabs show, each space in a row of its own.",
+                                                 comment: "Explanation under “Control+Tab stays in the space” in Settings › Tabs."),
+                                  control: switcherSpaceToggle)
+        switcherRow.keywords = String(localized: "control tab switcher recent tabs space row ctrl", comment: "Words that find the Control+Tab stays in the space setting with Find a setting in Settings. Not shown.")
+        tabsGroup.add(switcherRow)
         swipeToggle.onChange = { on in SwipeNavigator.isOn = on }
         tabsGroup.add(FormRow(title: String(localized: "Swipe to go back and forward", comment: "A setting in Settings › Tabs: two fingers sideways on the trackpad go back or forward."),
                               detail: String(localized: "Two fingers sideways on the trackpad. When off, websites get every swipe.", comment: "Explanation under “Swipe to go back and forward” in Settings › Tabs."),
@@ -4306,6 +4314,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         shareTabsToggle.isOn = TabStore.windowsShareTabs
         ownProfileToggle.isOn = Library.newSpacesGetOwnProfile
         swipeToggle.isOn = SwipeNavigator.isOn
+        switcherSpaceToggle.isOn = TabSwitcher.staysInSpace
         hapticToggle.isOn = Haptics.pageGesturesTap
         miniToggle.isOn = MiniWindowController.opensExternalLinks
         miniKeys.keys = Shortcuts.allItems.first { $0.action == #selector(AppDelegate.newMiniWindow(_:)) }.map(Shortcuts.caps) ?? []

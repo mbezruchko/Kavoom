@@ -427,6 +427,11 @@ final class TabThumbnailView: InteractiveView {
 
 /// Control+Tab: big thumbnails of recent tabs, like Command+Tab for apps.
 /// Hold Control, press Tab to step through, let go to switch.
+///
+/// With tabs from several spaces, each space is a row of its own, named, in the sidebar's order of spaces, each row
+/// most recent first. Tab still goes by how recently you were on each page,
+/// row to row, so a quick Control+Tab is the page you were just on wherever it is; held, ← and → go along a row and ↑
+/// and ↓ from space to space. Settings › Tabs can keep it to the space you're in (`staysInSpace`).
 final class TabSwitcher {
     private weak var controller: BrowserWindowController?
     private let panel = FloatingPanelView()
@@ -439,6 +444,57 @@ final class TabSwitcher {
     /// Cards in a row, for ↑ and ↓.
     private var columns = 1
     private(set) var isActive = false
+    /// The cards a row a space (`spaceRows`), each row's indices into `tabs`; nil for one space's cards in a grid.
+    private var spaceRows: [[Int]]?
+    /// The rows' names.
+    private var labels: [NSView] = []
+
+    /// Control+Tab only among the space you're in (Settings › Tabs). Off, every space's pages, a row each.
+    static var staysInSpace: Bool {
+        get { UserDefaults.standard.bool(forKey: staysKey) }
+        set { UserDefaults.standard.set(newValue, forKey: staysKey) }
+    }
+    private static let staysKey = "TabSwitcherStaysInSpace"
+    /// At most this many spaces' rows, and pages in a row.
+    static let mostRows = 5
+    static let mostInRow = 8
+    /// A row's name, above its cards.
+    static let rowLabelHeight: CGFloat = 22
+
+    /// How the recent pages go into rows, given each one's space (`spaces`, most recent first): a row a space, in the
+    /// sidebar's order of spaces (`sidebar`); in a row its pages most recent first, at most `perRow`. With more than
+    /// `rows` spaces, the ones kept are the space you're in and those you were in last (so the page you were just on
+    /// is always there), still in the sidebar's order. The pages kept (indices into `spaces`, in their order), and
+    /// each row's, as indices into those kept.
+    static func spaceRows(_ spaces: [UUID], current: UUID, sidebar: [UUID], perRow: Int, rows most: Int) -> (kept: [Int], rows: [[Int]]) {
+        var lately: [UUID] = spaces.contains(current) ? [current] : []
+        for space in spaces where !lately.contains(space) { lately.append(space) }
+        let shown = Set(lately.prefix(most))
+        // The sidebar's order; a space it doesn't list (gone meanwhile) after those it does.
+        let order = sidebar.filter(shown.contains) + lately.filter { shown.contains($0) && !sidebar.contains($0) }
+        var rows: [[Int]] = []
+        for space in order {
+            let members = spaces.indices.filter { spaces[$0] == space }.prefix(max(1, perRow))
+            if !members.isEmpty { rows.append(Array(members)) }
+        }
+        let kept = rows.flatMap { $0 }.sorted()
+        let position = Dictionary(uniqueKeysWithValues: kept.enumerated().map { ($1, $0) })
+        return (kept, rows.map { $0.compactMap { position[$0] } })
+    }
+
+    /// How wide the cards are in rows a space: as wide as the usual card when the longest row fits, narrower when
+    /// not, and smaller again, keeping their shape, when the rows with their names are taller than the room.
+    static func rowCardWidth(longest: Int, rows: Int, room: NSSize, aspect: CGFloat, chrome: CGFloat, gap: CGFloat) -> CGFloat {
+        let full = Tokens.Metric.switcherThumbWidth, least = Tokens.Metric.switcherThumbMinWidth
+        guard longest > 0, rows > 0, room.width > 0 else { return full }
+        var width = min(full, floor((room.width - CGFloat(longest - 1) * gap) / CGFloat(longest)))
+        let each = chrome + rowLabelHeight
+        if CGFloat(rows) * (width * aspect + each) + CGFloat(rows - 1) * gap > room.height {
+            let pictures = (room.height - CGFloat(rows - 1) * gap - CGFloat(rows) * each) / (CGFloat(rows) * aspect)
+            width = min(width, max(least * 0.6, floor(pictures)))
+        }
+        return width
+    }
 
     /// How many cards go in a row, and how wide each is: as big as the usual card when they fit side by side,
     /// otherwise in rows, balanced, so titles stay readable instead of the row shrinking to slivers. Narrower only
@@ -529,6 +585,17 @@ final class TabSwitcher {
             guard event.keyCode == 48 /* tab */, event.modifierFlags.contains(.control) else {
                 guard isActive else { return false }
                 // While it's up, the arrows step through the tabs and Return switches, as well as letting go.
+                if spaceRows != nil {
+                    // A row a space: along it, round its ends, and from space to space.
+                    switch event.keyCode {
+                    case 123 /* ← */: alongRow(-1)
+                    case 124 /* → */: alongRow(1)
+                    case 126 /* ↑ */: if shown { toRow(-1) }
+                    case 125 /* ↓ */: if shown { toRow(1) }
+                    default: break
+                    }
+                    return true
+                }
                 switch event.keyCode {
                 case 123 /* ← */: step(-1)
                 case 124 /* → */: step(1)
@@ -590,10 +657,24 @@ final class TabSwitcher {
         let manager = controller.tabManager
         // A split is one card, as on the desk: the half you were on last stands for both.
         var seen: Set<UUID> = []
-        tabs = Array(manager.recentTabs.filter { tab in
+        var recent = manager.recentTabs.filter { tab in
             defer { seen.insert(tab.id) }
             return !manager.partners(of: tab).contains { seen.contains($0.id) }
-        }.prefix(9))
+        }
+        let current = manager.currentSpaceID
+        if Self.staysInSpace { recent = recent.filter { $0.spaceID == current } }
+        spaceRows = nil
+        if !Self.staysInSpace, Set(recent.map(\.spaceID)).count > 1 {
+            // As many in a row as fit on the page at the smallest card.
+            let room = Self.room(on: controller.root.cardFrame, pad: Tokens.Space.x1)
+            let fits = max(1, Int((room.width + Tokens.Space.x2) / (Tokens.Metric.switcherThumbMinWidth + Tokens.Space.x2)))
+            let laid = Self.spaceRows(recent.map(\.spaceID), current: current, sidebar: Library.shared.spaces.map(\.id),
+                                      perRow: min(Self.mostInRow, fits), rows: Self.mostRows)
+            tabs = laid.kept.map { recent[$0] }
+            spaceRows = laid.rows
+        } else {
+            tabs = Array(recent.prefix(9))
+        }
         guard tabs.count > 1 else { return }
         controller.tabManager.selectedTab?.captureSnapshot()
         isActive = true
@@ -609,6 +690,9 @@ final class TabSwitcher {
         guard isActive, let controller else { return }
         shown = true
         thumbs.forEach { $0.removeFromSuperview() }
+        labels.forEach { $0.removeFromSuperview() }
+        labels = []
+        if let rows = spaceRows { return showRows(rows, in: controller) }
         let card = controller.root.cardFrame
         let aspect = min(max(card.height / max(card.width, 1), 0.5), 0.8)
         // Cards side by side, the panel a step in from them: panel, card and picture corners run together.
@@ -655,6 +739,79 @@ final class TabSwitcher {
         controller.root.overlay.addSubview(panel)
         // Flicked through with ⌃Tab many times an hour: simply there.
         panel.present(arrival: .instant)
+        updateSelection()
+    }
+
+    /// The cards a row a space, each row under the space's name, left to right most recent first.
+    private func showRows(_ rows: [[Int]], in controller: BrowserWindowController) {
+        let card = controller.root.cardFrame
+        let aspect = min(max(card.height / max(card.width, 1), 0.5), 0.8)
+        let pad = Tokens.Space.x1, inset = Tokens.Space.x1, gap = Tokens.Space.x2
+        let longest = rows.map(\.count).max() ?? 1
+        let thumbWidth = Self.rowCardWidth(longest: longest, rows: rows.count, room: Self.room(on: card, pad: pad), aspect: aspect,
+                                           chrome: TabThumbnailView.titleHeight + inset * 2, gap: gap)
+        let thumbHeight = round((thumbWidth - inset * 2) * aspect) + TabThumbnailView.titleHeight + inset
+        let label = Self.rowLabelHeight
+        let width = pad * 2 + CGFloat(longest) * thumbWidth + CGFloat(longest - 1) * gap
+        var made: [Int: TabThumbnailView] = [:]
+        for (row, members) in rows.enumerated() {
+            let top = pad + CGFloat(row) * (label + thumbHeight + gap)
+            if let first = members.first {
+                let name = SpaceRowName(space: Library.shared.space(tabs[first].spaceID))
+                name.frame = NSRect(x: pad + inset, y: top, width: width - pad * 2 - inset * 2, height: label)
+                panel.addSubview(name)
+                labels.append(name)
+            }
+            for (column, i) in members.enumerated() {
+                let tab = tabs[i]
+                let thumb = TabThumbnailView()
+                let pages = controller.tabManager.panes(of: tab)
+                if let pair = controller.tabManager.split(for: tab), pages.count == pair.count {
+                    thumb.configure(pages[0], partners: Array(pages.dropFirst()), shape: pair.shape, space: tab.spaceID)
+                } else {
+                    thumb.configure(tab)
+                }
+                thumb.showsHover = false
+                thumb.showsRing = true
+                thumb.frame = NSRect(x: pad + CGFloat(column) * (thumbWidth + gap), y: top + label, width: thumbWidth, height: thumbHeight)
+                thumb.onClick = { [weak self] _ in self?.index = i; self?.commit() }
+                thumb.hoverChanged = { [weak self] hovered in
+                    guard hovered, let self, self.isActive, self.pointerMoved else { return }
+                    self.choose(i)
+                }
+                panel.addSubview(thumb)
+                made[i] = thumb
+            }
+        }
+        thumbs = tabs.indices.compactMap { made[$0] }
+        let height = pad * 2 + CGFloat(rows.count) * (label + thumbHeight) + CGFloat(rows.count - 1) * gap
+        panel.frame = Self.panelFrame(size: NSSize(width: width, height: height), page: card, window: controller.root.overlay.bounds)
+        pointerAtShow = NSEvent.mouseLocation
+        controller.root.overlay.addSubview(panel)
+        panel.present(arrival: .instant)
+        updateSelection()
+    }
+
+    /// The chosen card's row and its place in it, in rows a space.
+    private var place: (row: Int, column: Int)? {
+        guard let rows = spaceRows else { return nil }
+        for (row, members) in rows.enumerated() { if let column = members.firstIndex(of: index) { return (row, column) } }
+        return nil
+    }
+
+    /// Along the chosen card's row, round from one end to the other.
+    private func alongRow(_ delta: Int) {
+        guard let rows = spaceRows, let place else { return }
+        let members = rows[place.row]
+        index = members[(place.column + delta + members.count) % members.count]
+        updateSelection()
+    }
+
+    /// To the space's row above or below, as near the same place in it as it has.
+    private func toRow(_ delta: Int) {
+        guard let rows = spaceRows, let place, rows.indices.contains(place.row + delta) else { return }
+        let members = rows[place.row + delta]
+        index = members[min(place.column, members.count - 1)]
         updateSelection()
     }
 
@@ -720,5 +877,35 @@ final class TabSwitcher {
         #if DEBUG
         debugPointerMoved = false
         #endif
+    }
+}
+
+/// A row's name in Control+Tab: the space's color as a dot, then its name.
+private final class SpaceRowName: NSView {
+    private let dot = ColorView()
+    private let name: Label
+
+    init(space: SpaceInfo?) {
+        name = Label(space?.name ?? "", font: Tokens.Font.small(), color: Tokens.Color.textSecondary)
+        super.init(frame: .zero)
+        dot.color = space.map { Brand.Theme.kept($0).accent } ?? Tokens.Color.textTertiary
+        dot.layer?.cornerRadius = 3.5
+        [dot, name].forEach { addSubview($0) }
+        setAccessibilityElement(true)
+        setAccessibilityRole(.staticText)
+        setAccessibilityLabel(space?.name)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+
+    override func layout() {
+        super.layout()
+        let side: CGFloat = 7
+        dot.frame = NSRect(x: 0, y: round((bounds.height - side) / 2), width: side, height: side)
+        let height = name.lineHeight
+        name.frame = NSRect(x: side + Tokens.Space.x1 + 2 - Label.inset, y: round((bounds.height - height) / 2),
+                            width: max(0, bounds.width - side - Tokens.Space.x1), height: height)
     }
 }

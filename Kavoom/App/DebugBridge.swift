@@ -1868,7 +1868,7 @@ enum DebugBridge {
             }
         case "peek": if let url = URL(string: arg) { controller.open(url, disposition: .peek) }
         case "peekclose": controller.peek.close()
-        case "switcher": controller.debugSwitcher()
+        case "switcher": controller.debugSwitcher(arg)
         case "switchermouse":
             // switchermouse state | moved|down|up x y (window points, bottom-left origin) [still]: the pointer while
             // ⌃Tab's cards are up, Control held; `still` keeps the pointer as unmoved since they came up.

@@ -357,6 +357,7 @@
 		8A9BF08B09A0B41DE81FCF37 /* MiniPlayerSoundTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B02A76DE212383928F4E483A /* MiniPlayerSoundTests.swift */; };
 		8B37947282D9AE785260223D /* ExtensionImportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 659F605F4EF2A0CA41A22944 /* ExtensionImportTests.swift */; };
 		8B92DE25F2E6428270A1395D /* MCPServerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DF213ED20D5C1FE2AFE22ED /* MCPServerTests.swift */; };
+		8BCAA4C13A579E6B7F75B6DA /* TabSwitcherRowsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3A7B36D406A354ED7EA026B /* TabSwitcherRowsTests.swift */; };
 		8BFBB097C3AF9A263B65C9BF /* SignInImportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59C208561D9D0FE7ECC8DC47 /* SignInImportTests.swift */; };
 		8C0C859E009FE94AB6B644DD /* SiteHidingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B01323B17E385D079EE49639 /* SiteHidingTests.swift */; };
 		8CE585C2270F0A9E8B2C4F7D /* public_suffix_list.txt in Resources */ = {isa = PBXBuildFile; fileRef = A8E8316ADA48B9770F94FC76 /* public_suffix_list.txt */; };
@@ -1143,6 +1144,7 @@
 		B144A7DBACD5AD31EC35037A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		B2688F400811E70DD81084C9 /* MediaTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaTools.swift; sourceTree = "<group>"; };
 		B285B988B8F43831EE483CDF /* DeveloperToolTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeveloperToolTests.swift; sourceTree = "<group>"; };
+		B3A7B36D406A354ED7EA026B /* TabSwitcherRowsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabSwitcherRowsTests.swift; sourceTree = "<group>"; };
 		B4676B3C29599258BB05E233 /* darkreader-proxy.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "darkreader-proxy.js"; sourceTree = "<group>"; };
 		B54CFF137437CC109C040139 /* ghostery-adblocker.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "ghostery-adblocker.js"; sourceTree = "<group>"; };
 		B5983FD932488B407E8B0B00 /* DeveloperStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeveloperStateTests.swift; sourceTree = "<group>"; };
@@ -1596,6 +1598,7 @@
 				847D1E6F6E58EDF26EFDBDED /* TabSleepTests.swift */,
 				0F39E50B48A7DC3A4F1EF3AC /* TabStateCacheTests.swift */,
 				27F784708951515E830911D0 /* TabSwitcherGridTests.swift */,
+				B3A7B36D406A354ED7EA026B /* TabSwitcherRowsTests.swift */,
 				30FEE46D9B5B08BFBADF7E23 /* TabToMiniTests.swift */,
 				C1083735154BFCF18D12CCDC /* TampermonkeyBetaTests.swift */,
 				5B147EF88AC7C1178F5AE994 /* TileLayoutTests.swift */,
@@ -2781,6 +2784,7 @@
 				50157C6BCD14A3026280EC3E /* TabSleepTests.swift in Sources */,
 				23888F10C01849813850B426 /* TabStateCacheTests.swift in Sources */,
 				6244CB1A079962082A73D7A1 /* TabSwitcherGridTests.swift in Sources */,
+				8BCAA4C13A579E6B7F75B6DA /* TabSwitcherRowsTests.swift in Sources */,
 				BC20267FF575E2E7DEA104AF /* TabToMiniTests.swift in Sources */,
 				758B285EA8FC625DD7CD32D8 /* TampermonkeyBetaTests.swift in Sources */,
 				FD8936AF73536A1670B17CE8 /* TileLayoutTests.swift in Sources */,

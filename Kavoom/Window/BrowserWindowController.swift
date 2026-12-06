@@ -4474,9 +4474,12 @@ extension BrowserWindowController {
         previews.hover(tabs[index], row: row, bookmark: nil)
     }
     var debugTabSwitcher: TabSwitcher { switcher }
-    func debugSwitcher() {
+    /// `switcher [left|right|up|down|esc]`: Control+Tab pressed (Control left held), or a key while its cards are up.
+    func debugSwitcher(_ key: String = "") {
+        let keys: [String: (UInt16, String)] = ["": (48, "\t"), "left": (123, ""), "right": (124, ""), "up": (126, ""), "down": (125, ""), "esc": (53, "\u{1b}")]
+        guard let (code, chars) = keys[key] else { return }
         let down = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.control], timestamp: 0, windowNumber: window?.windowNumber ?? 0,
-                                    context: nil, characters: "\t", charactersIgnoringModifiers: "\t", isARepeat: false, keyCode: 48)!
+                                    context: nil, characters: chars, charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code)!
         _ = switcher.handle(down)
     }
     func debugSpaceSwitcher(_ arg: String) {

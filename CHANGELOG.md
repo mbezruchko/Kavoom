@@ -20,6 +20,9 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
   command bar, Find, the chat and the fields of web pages. The chat's field fixes the layout as you type too. More is
   fixed now: words with letters on punctuation keys (“uhf;lfyt” for “граждане”), words the Mac's Russian dictionary
   lacks (“ujnjdrf” for “готовка”), and runs of short words (“Ш пщ ещ еру school” for “I go to the school”).
+- Control+Tab shows each space's pages in a row of its own, named, in the sidebar's order of spaces. A quick
+  Control+Tab still goes to the page you were just on, wherever it is; held, ← and → move along a row and ↑ and ↓
+  between spaces. Settings › Tabs › Control+Tab stays in the space keeps it to the space you're in.
 - Switches look like the Mac's own on macOS 26: a pill of a knob that turns to glass while held and can be dragged
   across, the trackpad tapping as it crosses the middle.
 
