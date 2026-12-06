@@ -4,6 +4,12 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+## [0.9.9] - 2026-12-06
+
+The AI chat's replies light up as they come and its field glows a moment as you click in; whatever is fixed as you
+type lights up everywhere, and more words typed in the wrong layout are fixed; Control+Tab shows a row for each space,
+switches look like the Mac's own, and translation can use the chat's AI.
+
 ### New
 
 - The AI chat's replies come in as if typed: each character lights up and settles into the text, and the chat follows
