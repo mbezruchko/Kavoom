@@ -167,7 +167,7 @@ final class PDFViewerView: NSView {
         bar.present(arrival: .pop)
     }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
@@ -657,7 +657,7 @@ private final class PDFContentsView: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     private func rebuild() {
         rows.forEach { $0.row.removeFromSuperview() }

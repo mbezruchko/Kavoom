@@ -31,6 +31,10 @@ final class SidebarContainer: NSView {
     /// rows. Always the frosting, never Liquid Glass: its clear kind over the page, recomposing the page under it on
     /// every frame, cost the sidebar its smoothness (the floating panels keep it, `FloatingPanelView`).
     private let frost = NSVisualEffectView()
+    #if DEBUG
+    /// The frosted glass hidden, to time what it costs (`frost off`).
+    var debugFrostHidden = false { didSet { refresh() } }
+    #endif
     /// Reduce Transparency, or Low Power Mode on a Mac with Liquid Glass: floating it's the space's solid color, as
     /// before glass. On battery alone it stays glass: it's there only while the sidebar is out.
     private var isGlass: Bool {
@@ -77,7 +81,7 @@ final class SidebarContainer: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     private var backdrop: CALayer?
     private let dropRing = CALayer()
@@ -201,8 +205,17 @@ final class SidebarContainer: NSView {
             backdrop?.contentsScale = scale
             grainLayer.contentsScale = scale
         }
-        layer?.shadowPath = isFloating ? CGPath(roundedRect: bounds, cornerWidth: Tokens.Radius.card, cornerHeight: Tokens.Radius.card, transform: nil) : nil
+        // Only when its size or float changes: a new path, even the same shape, has the render server draw the
+        // card-high shadow again, and a swipe over the sidebar lays it out on every step.
+        let shadow = isFloating ? bounds : nil
+        if shadow != shadowShape {
+            shadowShape = shadow
+            layer?.shadowPath = shadow.map { CGPath(roundedRect: $0, cornerWidth: Tokens.Radius.card, cornerHeight: Tokens.Radius.card, transform: nil) }
+        }
     }
+
+    /// The bounds the shadow's path was made for, nil with none.
+    private var shadowShape: NSRect?
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
@@ -240,6 +253,9 @@ final class SidebarContainer: NSView {
             // As glass the color lies once, in the backdrop: twice would thicken it.
             sidebar.layer?.backgroundColor = isFloating && !isGlass ? cgColor(tint) : nil
             frost.isHidden = !isFloating || (!isGlass && cgColor(tint).alpha > 0.99)
+            #if DEBUG
+            if debugFrostHidden { frost.isHidden = true }
+            #endif
             frost.layer?.cornerRadius = floatingRadius
             // The grain blends inside this clipped layer, so the color sits here too, under it, as in the window.
             backdrop?.backgroundColor = isFloating ? overGlass(tint) : nil
@@ -789,7 +805,7 @@ final class BrowserRootView: SpaceFrameView {
     /// finds the window's first card from a page in it (`MiniPlayer`).
     final class LeavingPanes: NSView {
         weak var card: PageCardView?
-        override var isFlipped: Bool { true }
+        nonisolated override var isFlipped: Bool { true }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 
@@ -797,7 +813,7 @@ final class BrowserRootView: SpaceFrameView {
 
     /// The other space's pages mid-swipe (`peekPanes`): only a look, never in the way of the pointer.
     private final class PanesLook: NSView {
-        override var isFlipped: Bool { true }
+        nonisolated override var isFlipped: Bool { true }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 
@@ -1766,6 +1782,8 @@ final class BrowserRootView: SpaceFrameView {
             guard let self, self.cardTween === tween else { return }
             self.cardTween = nil
             self.needsLayout = true
+            // The pages drawn ahead in them take the cards' new size now, once (`PageCardView.refitWarm`).
+            self.paneCards.forEach { $0.needsLayout = true }
         }
         onPagesSlide?(curve.duration * Tokens.Motion.debugSlowdown, curve.timing)
     }
@@ -1824,6 +1842,8 @@ final class BrowserRootView: SpaceFrameView {
             guard let self, self.cardTween === tween else { return }
             self.cardTween = nil
             self.needsLayout = true
+            // The pages drawn ahead in them take the cards' new size now, once (`PageCardView.refitWarm`).
+            self.paneCards.forEach { $0.needsLayout = true }
         }
         onPagesSlide?(curve.duration * Tokens.Motion.debugSlowdown, curve.timing)
         let chat = chatPanel
@@ -2329,6 +2349,8 @@ final class BrowserRootView: SpaceFrameView {
     private func releaseHeldSidebar() {
         guard sidebarHeldUnder != nil else { return }
         sidebarHeldUnder = nil
+        // Drawn live again: above the page it can float out, its frosted glass showing what's behind it.
+        sidebarContainer.layer?.shouldRasterize = false
         sidebarContainer.layer?.removeAnimation(forKey: "opacity")
         sidebarContainer.alphaValue = 1
         addSubview(sidebarContainer, positioned: .above, relativeTo: attentionEdge)
@@ -2337,6 +2359,7 @@ final class BrowserRootView: SpaceFrameView {
 
     func setSidebarVisible(_ visible: Bool, animated: Bool) {
         guard visible != sidebarVisible else { return }
+        perfMark("dock \(visible ? "show" : "hide")")
         // Docked from where it floated out: it keeps its own ground as the page slides out from under it, rather than
         // turning to see-through glass at once with the page still beneath.
         arrivesDocked = visible && sidebarRevealed && animated && !Tokens.Motion.reduceMotion
@@ -2388,6 +2411,16 @@ final class BrowserRootView: SpaceFrameView {
             topBarSlideFrame = (topBarSlideFrame ?? oldBar).union(topBarFrame)
             placeTopBar()
         }
+        // Its lists as pictures of themselves while they fade or slide (`SidebarView.rasterizeWhileFading`); held
+        // under the page and fading as one, the whole docked sidebar too (no frosted glass in it then, nothing that
+        // has to show what's behind it live).
+        if duration > 0 {
+            sidebarContainer.sidebar.rasterizeWhileFading()
+            if sidebarHeldUnder != nil, !sidebarContainer.isFloating, let layer = sidebarContainer.layer {
+                layer.rasterizationScale = sidebarContainer.pixelScale
+                layer.shouldRasterize = true
+            }
+        }
         onSlide?(duration, curve.timing)
         // Borderless: the corners square off as the page grows to the window's edges, and round again as it shrinks.
         // Beside the sidebar, borderless, the page rounds like the window's corner; floating, like a card.
@@ -2424,6 +2457,8 @@ final class BrowserRootView: SpaceFrameView {
         tween.start(on: self) { [weak self] in
             guard let self, self.cardTween === tween else { return }
             self.cardTween = nil
+            perfMark("dock tween end")
+            self.paneCards.forEach { $0.needsLayout = true }
             if self.arrivesDocked {
                 self.arrivesDocked = false
                 self.sidebarContainer.isFloating = !self.sidebarVisible && !self.leavesDocked
@@ -2436,6 +2471,10 @@ final class BrowserRootView: SpaceFrameView {
             if self.sidebarHeldUnder != nil { self.sidebarContainer.animator().alphaValue = visible ? 1 : 0 }
         }, completion: {
             self.leavesDocked = false
+            if self.topBarSlides == slide {
+                self.sidebarContainer.sidebar.endFadeRasterizing()
+                self.sidebarContainer.layer?.shouldRasterize = false
+            }
             // Not if another slide took over meanwhile: that one ends it.
             if self.topBarSlides == slide, self.topBarSlideFrame != nil { self.topBarSlideFrame = nil }
             self.needsLayout = true
@@ -2739,6 +2778,7 @@ final class BrowserRootView: SpaceFrameView {
             Tokens.Motion.withoutAnimation { sidebarContainer.frame = target }
             return Tokens.Motion.slide(sidebarContainer, fromOffsetX: offset, curve: curve)
         }
+        perfMark("reveal \(show ? "out" : "in") dur=\(duration)")
         if let roomBefore { glideCoverRoom(from: roomBefore, duration: duration, timing: curve.timing) }
         onSlide?(duration, curve.timing)
     }
@@ -2989,7 +3029,7 @@ struct SidebarEdgeReveal: Equatable {
 
 /// A full-size layer for floating UI that lets clicks fall through where it has nothing.
 final class PassthroughView: NSView {
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
@@ -3028,7 +3068,7 @@ final class SplitDropHint: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     /// Where a pane dragged by its strip would go now (`PaneMove`), in this view's terms; nil while it would stay.
@@ -3162,7 +3202,7 @@ final class EmptySpaceMark: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
-    override var isFlipped: Bool { false }
+    nonisolated override var isFlipped: Bool { false }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
     override func layout() { super.layout(); needsDisplay = true }

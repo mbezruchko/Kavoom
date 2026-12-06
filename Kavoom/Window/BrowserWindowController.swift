@@ -488,7 +488,23 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         return max(0, ProcessInfo.processInfo.systemUptime - max(lastSpaceSwitch, sidebar.lastSwipeEventTime))
     }
 
+    /// Whether the spaces have stayed still a moment (`MiniPlayer.restAfterSwitch`), no switch still on screen.
+    var spacesRest: Bool { sinceSpacesMoved >= MiniPlayer.restAfterSwitch && !root.card.isSwitchingSpaces }
+
+    /// Runs `work` once the spaces rest (`spacesRest`): work that holds the main thread for a while (a web view made,
+    /// a page loading) never lands in a switch, its landing or a swipe.
+    func whenSpacesRest(_ work: @escaping () -> Void) {
+        guard spacesRest else {
+            let wait = max(MiniPlayer.restAfterSwitch - sinceSpacesMoved, 0.1)
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.whenSpacesRest(work) }
+            return
+        }
+        work()
+    }
+
     private func spaceChanged() {
+        perfMark("spaceChanged begin")
+        defer { perfMark("spaceChanged end") }
         lastSpaceSwitch = ProcessInfo.processInfo.systemUptime
         let spaces = Library.shared.spaces
         let old = lastSpaceID
@@ -1144,6 +1160,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     /// The rest of a tab coming forward, after its page and address: the sidebar's rows, the favorites, the title,
     /// the extensions' buttons, the mini player and the rest.
     private func finishShowingSelectedTab(_ tab: Tab?) {
+        perfMark("finishShowingSelectedTab")
         // Shown in a pane some other way (split beside the page you're on): the mini player lets it go.
         miniPlayer.tabsChanged()
         // Back on the tab whose video went to the mini player: return it to the page.
@@ -1151,14 +1168,29 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         // A collapsed pinned section and a folded tab group (#209) show the current tab, so they update with the
         // selection.
         let space = tabManager.currentSpaceID
-        if SidebarListView.isCollapsed(space) || tabManager.groups(in: space).contains(where: { !$0.isOpen }) {
+        if sidebar.isHandingOff {
+            // The list on screen is the one a switch is taking away: the one coming in is brought up to date as it
+            // lands (`SidebarView.endHandOff`), and refreshing every row of this one now was work in the switch's
+            // first frames for nothing.
+        } else if SidebarListView.isCollapsed(space) || tabManager.groups(in: space).contains(where: { !$0.isOpen }) {
             sidebar.list.reload(animated: true)
         } else {
             sidebar.list.refreshRows()
         }
         reloadFavorites()
         sidebar.address.setCapture(camera: tab?.isUsingCamera ?? false, microphone: tab?.isUsingMicrophone ?? false)
-        updateWindowTitle()
+        // The window's title (the Window menu, Mission Control) once the spaces rest, and after the mini player has
+        // started then: AppKit lays the title bar out again and rebuilds the Window menu for each new title, a few
+        // milliseconds in the middle of a switch for something no one sees there. The page accessibility clients are
+        // told of at once.
+        if spacesRest {
+            updateWindowTitle()
+        } else {
+            window?.setAccessibilityDocument(tab?.url?.absoluteString)
+            DispatchQueue.main.asyncAfter(deadline: .now() + MiniPlayer.restAfterSwitch + 0.1) { [weak self] in
+                self?.whenSpacesRest { self?.updateWindowTitle() }
+            }
+        }
         refreshExtensionActions()
         updateNowPlaying()
         offerWebStoreExtension()
@@ -1569,6 +1601,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     /// Puts the selected tab in the page card, or the pages of its split or tile group side by side, each in a card.
     private func showPages() {
+        perfMark("showPages begin")
+        defer { perfMark("showPages end") }
         leavePanesWithSwitch()
         // Before the page goes on its card, so it never takes the size of the page that was there.
         showPageSize()
@@ -3090,7 +3124,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         guard duration > 0, !stays else { slideEndsAt = .distantPast; layoutTrafficLights(); return }
         slideEndsAt = Date().addingTimeInterval(duration)
         layoutTrafficLights()
-        DispatchQueue.main.asyncAfter(deadline: .now() + duration + 0.01) { [weak self] in self?.layoutTrafficLights() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration + 0.01) { [weak self] in perfMark("slide lights"); self?.layoutTrafficLights() }
     }
 
     func layoutTrafficLights() {
@@ -3151,6 +3185,15 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         root.topBar.heldSidebarButtonOrigin = nil
         sidebar.sidebarButton.isHidden = root.showsTopBar
         sidebar.sidebarButton.alphaValue = 1
+        sidebar.sidebarButton.isSelected = false
+        // The tooltips only change with the sidebar shown or not and the shortcuts: made again only then, as each one
+        // looks its shortcut up in the menus and setting one resets the view's tooltip tracking.
+        let loading = selectedTab?.isLoading ?? false
+        // Not while an installed web app's menu bar is the app's (`WebAppMenuBar`): it has none of these shortcuts.
+        let menu = NSApp.mainMenu.map(ObjectIdentifier.init)
+        guard lightsTips?.docked != docked || lightsTips?.loading != loading || lightsTips?.shortcuts != Shortcuts.generation
+            || lightsTips?.menu != menu else { return }
+        lightsTips = (docked, loading, Shortcuts.generation, menu)
         sidebar.sidebarButton.toolTip = Shortcuts.tooltip(docked ? String(localized: "Hide Sidebar", comment: "Tooltip of the sidebar button while the sidebar shows.")
                                                                   : String(localized: "Show Sidebar", comment: "Tooltip of the sidebar button while the sidebar is hidden."),
                                                            for: #selector(toggleBrowserSidebar(_:)))
@@ -3161,8 +3204,10 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         sidebar.forwardButton.toolTip = Shortcuts.tooltip(String(localized: "Forward", comment: "Tooltip of the sidebar's forward button."), for: #selector(goForward(_:)))
         sidebar.reloadButton.toolTip = SidebarView.reloadTip(loading: selectedTab?.isLoading ?? false)
         sidebar.downloadsButton.toolTip = Shortcuts.tooltip(String(localized: "Downloads", comment: "Tooltip of the sidebar's downloads button."), for: #selector(showDownloads(_:)))
-        sidebar.sidebarButton.isSelected = false
     }
+
+    /// What the traffic lights' layout last made the toolbar tooltips for.
+    private var lightsTips: (docked: Bool, loading: Bool, shortcuts: Int, menu: ObjectIdentifier?)?
 
     func windowDidResize(_ notification: Notification) { layoutTrafficLights(); onStateChange?(); pagesRoomChanged() }
     func windowDidMove(_ notification: Notification) { onStateChange?() }

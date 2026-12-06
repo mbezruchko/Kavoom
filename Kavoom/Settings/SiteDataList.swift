@@ -75,7 +75,7 @@ final class SiteDataList: NSView, SettingsSizedRow, SettingsFilteredRow, Setting
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     // MARK: What's shown
 
@@ -311,7 +311,7 @@ final class SiteDataRow: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     func show(_ entry: SiteDataEntry, words: [String], icon: NSImage?) {
         site = entry.site
@@ -385,7 +385,7 @@ final class SiteDataToolbar: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     func setRemoveTitle(filtering: Bool) {
         let title = filtering ? String(localized: "Remove All Shown…", comment: "Button over the list in Settings › Privacy › Stored by Websites while it's searched: removes the data of the sites shown.")

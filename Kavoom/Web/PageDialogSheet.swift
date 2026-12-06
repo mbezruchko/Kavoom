@@ -129,7 +129,7 @@ final class PageDialogSheet: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     /// The selected choice if there's a list, else the fields' contents.
     private func finishChoosing() {
@@ -450,7 +450,7 @@ private final class ChoiceRow: InteractiveView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
     override func accessibilityValue() -> Any? { isSelected ? 1 : 0 }
 
     override func layout() {

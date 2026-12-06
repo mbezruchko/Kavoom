@@ -2146,12 +2146,20 @@ func debugLog(_ message: @autoclosure () -> String) {
     #if DEBUG
     let line = "\(Date()) \(message())\n"
     let url = Paths.support.appendingPathComponent("debug.log")
-    if let handle = try? FileHandle(forWritingTo: url) {
-        _ = try? handle.seekToEnd()
-        try? handle.write(contentsOf: Data(line.utf8))
-        try? handle.close()
-    } else {
-        try? Data(line.utf8).write(to: url)
+    // Written on a queue of its own: opening, writing and closing the file on the main thread blocked it for up to
+    // 15 ms at a time, in the middle of what was being measured.
+    debugLogQueue.async {
+        if let handle = try? FileHandle(forWritingTo: url) {
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: Data(line.utf8))
+            try? handle.close()
+        } else {
+            try? Data(line.utf8).write(to: url)
+        }
     }
     #endif
 }
+
+#if DEBUG
+private let debugLogQueue = DispatchQueue(label: "debug.log", qos: .utility)
+#endif

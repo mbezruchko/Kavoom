@@ -16,6 +16,8 @@ enum Shortcuts {
     /// Each item's shortcut as Kavoom ships it, read before any change is applied.
     private static var defaults: [String: Combo] = [:]
     static let changed = Signal<Void>()
+    /// Counts the changes `changed` announces: what was made from the shortcuts (tooltips) knows to make itself again.
+    private(set) static var generation = 0
 
     /// An item is known by what it does (its action and tag), since some titles change with state.
     static func id(_ item: NSMenuItem) -> String? {
@@ -151,6 +153,7 @@ enum Shortcuts {
         write(combo, to: item)
         saved[id] = combo == defaults[id] ? nil : combo
         overrides = saved
+        generation += 1
         changed.send(())
         return previous
     }
@@ -168,6 +171,7 @@ enum Shortcuts {
         var saved = overrides
         saved[id] = nil
         overrides = saved
+        generation += 1
         changed.send(())
     }
 
@@ -176,6 +180,7 @@ enum Shortcuts {
     static func resetAll() {
         for item in allItems { if let id = id(item), let shipped = defaults[id] { write(shipped, to: item) } }
         overrides = [:]
+        generation += 1
         changed.send(())
     }
 

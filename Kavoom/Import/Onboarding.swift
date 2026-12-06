@@ -35,7 +35,7 @@ final class OnboardingView: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     private var shell: StepPage?
     private var keyMonitor: Any?
@@ -207,7 +207,7 @@ class StepContent: NSView {
     var isQuestion: Bool { false }
     /// Called by a question once it's answered.
     var onAnswer: (() -> Void)?
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 }
 
 /// Every step the same way: on the left, progress, a title and one line, the choice, and Back · Skip · Continue;
@@ -253,7 +253,7 @@ private final class StepPage: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     private static func dot() -> ColorView {
         let dot = ColorView(color: Brand.mint)
@@ -563,7 +563,7 @@ private final class HelloPage: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     /// Return: as a click on Get Started.
     func pressStart() -> Bool { start.accessibilityPerformPress() }
@@ -639,7 +639,7 @@ private final class DataToggle: InteractiveView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     var fittingWidth: CGFloat { ceil(Tokens.Space.x3 + 10 + Tokens.Space.x1 + label.inkWidth + Tokens.Space.x3) }
 
@@ -715,7 +715,7 @@ private final class OptionRow: InteractiveView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     private func refresh() {
         Onboard.tintCheckbox(box, on: isOn)
@@ -826,7 +826,7 @@ private final class BrowserRow: InteractiveView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     private static func isSafari(_ source: ImportCoordinator.Source) -> Bool { if case .safari = source.kind { true } else { false } }
 
@@ -1447,7 +1447,7 @@ final class IntoKavoom: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     func show(_ icons: [NSImage]) {
         sources.forEach { $0.removeFromSuperview() }
@@ -1641,7 +1641,7 @@ private final class PickTile: InteractiveView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     private func refresh() {
         // Quiet at rest, a soft accent wash and a check when picked: the icon does the talking.
@@ -1958,7 +1958,7 @@ final class LiveBrowser: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     /// Takes on the first space's color and look.
     func refreshColors() {
@@ -2187,5 +2187,5 @@ private final class ReadyPicker: StepContent {
 
 /// A clip view whose content starts at the top, so a scrolling list reads top-down.
 final class FlippedClipView: NSClipView {
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 }

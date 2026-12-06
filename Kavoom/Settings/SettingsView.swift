@@ -21,7 +21,7 @@ final class FormGroup: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     func add(_ row: NSView) {
         if !rows.isEmpty {
@@ -272,7 +272,7 @@ final class FormRow: NSView, SettingsSearchable {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     /// The row's trash, in its control: shown on hover, with keyboard focus anywhere in the row, and to VoiceOver.
     /// The stack it's in keeps its room while it's hidden.
@@ -587,7 +587,7 @@ final class DraggableRow: InteractiveView, SettingsSizedRow, SettingsSearchable 
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     func height(for width: CGFloat) -> CGFloat {
         (row as? FormRow)?.height(for: width)
@@ -1460,7 +1460,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         sideToken.map(NotificationCenter.default.removeObserver)
     }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
     /// Covering the page, it takes the keyboard from the web view underneath, so typing goes nowhere unexpected.
     override var acceptsFirstResponder: Bool { true }
     override var wantsUpdateLayer: Bool { true }
@@ -5108,7 +5108,7 @@ final class KeyCaps: NSView {
     }
     private var caps: [KeyCap] = []
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
     override var intrinsicContentSize: NSSize {
         NSSize(width: caps.reduce(0) { $0 + $1.width } + Tokens.Space.x1 * CGFloat(max(0, caps.count - 1)), height: Tokens.Metric.keyCapHeight)
     }
@@ -5182,7 +5182,7 @@ final class ShortcutRow: InteractiveView, SettingsSearchable {
     }
 
     required init?(coder: NSCoder) { fatalError() }
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     private func setup(keys: [String]) {
         self.keys = keys
@@ -5388,7 +5388,7 @@ final class ShortcutRow: InteractiveView, SettingsSearchable {
 }
 
 final class FlippedView: NSView {
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 }
 
 enum DefaultBrowser {

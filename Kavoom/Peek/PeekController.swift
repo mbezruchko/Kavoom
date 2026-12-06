@@ -26,7 +26,7 @@ final class PeekHeaderView: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     /// The color under the strip: the peeked page's (nil: the panel's own surface). Its icons and text turn light or
     /// dark, whichever reads more clearly on it, as a split view pane's strip does (`PaneHeaderView.ground`).

@@ -955,6 +955,8 @@ final class TabManager {
     // MARK: Spaces
 
     func switchToSpace(_ id: UUID) {
+        perfMark("switchToSpace begin")
+        defer { perfMark("switchToSpace end") }
         // A private window keeps to one space: a swipe or ⌃1 there would leave its tabs out of sight.
         guard !isPrivate, id != currentSpaceID, Library.shared.space(id) != nil else { return }
         // Making a space switches to it on its own; going somewhere after that is the guide's last step.

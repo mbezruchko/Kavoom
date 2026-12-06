@@ -652,7 +652,7 @@ final class PageCardView: NSView {
         surface.addSubview(backdrop, positioned: .below, relativeTo: clip)
     }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     private weak var backdrop: EmptyPageBackdrop?
 
@@ -1128,7 +1128,10 @@ final class PageCardView: NSView {
         let shadeWhole = still ? Tokens.Motion.spaceSwitch.duration * Tokens.Motion.debugSlowdown : whole
         let lifts = Tokens.Motion.spaceShadeLifts
         let shadeLength = shadeWhole * (1 - max(p, lifts))
-        if let layer = veil.layer, shadeLength > 0 {
+        // No shade at all (`spaceShade` 0): the veil stays out of the render server's way, hidden, rather than a
+        // card-sized layer animated from nothing to nothing on every frame of the switch.
+        if Tokens.Motion.spaceShade == 0 { veil.isHidden = true }
+        if let layer = veil.layer, shadeLength > 0, Tokens.Motion.spaceShade > 0 {
             let lift = CABasicAnimation(keyPath: "opacity")
             lift.fromValue = SpacePeek.veil(at: progress)
             lift.toValue = 0
@@ -1140,7 +1143,11 @@ final class PageCardView: NSView {
             layer.add(lift, forKey: "space.opacity")
         }
         if still, let leaving = old {
-            along(leaving, "transform") { scaled(leaving, SpacePeek.look(at: $0, onward: onward).leaving.scale) }
+            // No depth (`spaceDepth` 0): its scale is 1 the whole way, and an animation of it would only keep the
+            // leaving page's layers animating for nothing.
+            if Tokens.Motion.spaceDepth != 0 {
+                along(leaving, "transform") { scaled(leaving, SpacePeek.look(at: $0, onward: onward).leaving.scale) }
+            }
             Tokens.Motion.withoutAnimation { leaving.layer?.transform = scaled(leaving, onward ? near : 1) }
         }
         let landing = DispatchWorkItem { [weak self] in self?.landSpaceSlide() }
@@ -1197,7 +1204,10 @@ final class PageCardView: NSView {
     /// Pages drawn ahead take the card's new size once it has settled: not every frame of a sidebar sliding beside it
     /// or of the window being resized, which would have each laid out again as often.
     private func refitWarm(to content: NSRect) {
-        guard let room = clip.subviews.first(where: { $0 is WarmRoom }), heldWidth == nil, !inLiveResize else { return }
+        // Not while the root slides the cards to a new size frame by frame (the sidebar or the chat coming or going):
+        // it lays them out again once the slide is done.
+        let sliding = (superview as? BrowserRootView)?.cardTween?.isRunning == true
+        guard let room = clip.subviews.first(where: { $0 is WarmRoom }), heldWidth == nil, !inLiveResize, !sliding else { return }
         for case let holder as PageHolder in room.subviews where holder.frame.size != content.size && !warmAtOwnSize.contains(holder) {
             holder.frame = content
             holder.placeSizedPage()
@@ -1312,6 +1322,7 @@ final class PageCardView: NSView {
     /// page's) changes softly rather than at a cut.
     private func endCover(_ holder: PageHolder? = nil, animated: Bool = false) {
         guard let covering, holder == nil || covering.holder === holder else { return }
+        perfMark("endCover")
         wakeToken = nil
         if let reachMonitor {
             NSEvent.removeMonitor(reachMonitor)
@@ -1471,7 +1482,7 @@ final class PageCardView: NSView {
 
         required init?(coder: NSCoder) { fatalError() }
 
-        override var isFlipped: Bool { true }
+        nonisolated override var isFlipped: Bool { true }
 
         override func setFrameSize(_ newSize: NSSize) {
             super.setFrameSize(newSize)
@@ -1724,6 +1735,7 @@ final class PageCardView: NSView {
     /// shown again meanwhile.
     private func landSpaceSlide(early: Bool = false) {
         guard let slide = spaceSlide else { return }
+        perfMark("landSpaceSlide early=\(early)")
         spaceSlide = nil
         slide.landing.cancel()
         if early { carryLight(of: slide.container) }

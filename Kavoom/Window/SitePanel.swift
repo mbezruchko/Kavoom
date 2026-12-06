@@ -1644,7 +1644,7 @@ final class PanelGroup: NSView {
     /// as its top does, so this much less is added there.
     var bottomSlack: CGFloat { rows.last?.bottomSlack ?? 0 }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     override func layout() {
         super.layout()
@@ -1680,7 +1680,7 @@ final class PanelRow: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     /// A short name, a switch, and under the name what the switch means right now ("Allowed on this site").
     static func toggle(_ title: String, on: Bool, status: @escaping (Bool) -> String, changed: @escaping (Bool) -> Void) -> PanelRow {
@@ -1887,7 +1887,7 @@ final class ZoomStepper: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     override var intrinsicContentSize: NSSize {
         NSSize(width: Tokens.Metric.compactIconButton * 2 + percentWidth, height: Tokens.Page.controlHeight)
@@ -2015,7 +2015,7 @@ final class PanelPageHeader: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     override func layout() {
         super.layout()

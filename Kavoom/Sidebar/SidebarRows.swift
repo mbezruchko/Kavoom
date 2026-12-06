@@ -135,7 +135,7 @@ final class SelectionCardView: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override func layout() {
@@ -796,14 +796,20 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
             needsLayout = true
         }
         // A pinned page's saved icon until the page has its own; never a globe while one is loading.
-        icon.image = tab?.displayIcon ?? (fixedTitle != nil || isAway ? bookmarkIcon : nil)
-        icon.isLoading = (tab?.isLoading ?? false) && !(tab?.isSuspended ?? true)
+        // Each set only when it differs too: every row of a list is refreshed as a switch between spaces lands, and a
+        // view given its own image, color or visibility again is drawn again in that landing's commit.
+        let image = tab?.displayIcon ?? (fixedTitle != nil || isAway ? bookmarkIcon : nil)
+        let loading = (tab?.isLoading ?? false) && !(tab?.isSuspended ?? true)
+        // Again as loading starts or stops too: the icon decides whether its globe shows only as it's given an image.
+        if icon.image !== image || icon.isLoading != loading { icon.image = image }
+        if icon.isLoading != loading { icon.isLoading = loading }
         // Why it isn't running (asleep, and what that freed, or not loaded since Kavoom reopened) is in its hover card
         // (`TabPreviewView`), not a tooltip on top of it.
-        icon.isUnloaded = showsUnloaded(tab)
+        let unloaded = showsUnloaded(tab)
+        if icon.isUnloaded != unloaded { icon.isUnloaded = unloaded }
         let sound = tab?.isMuted == true ? "speaker.slash" : "speaker.wave.2"
         if audioButton.symbol != sound { audioButton.symbol = sound }
-        let audioTip = tab?.isMuted == true ? String(localized: "Unmute Tab", comment: "Tooltip of a button on a tab's row in the sidebar.") : String(localized: "Mute Tab", comment: "Tooltip of a button on a tab's row in the sidebar.")
+        let audioTip = tab?.isMuted == true ? Self.unmuteTip : Self.muteTip
         if audioButton.toolTip != audioTip { audioButton.toolTip = audioTip }
         refreshUnloaded()
         refreshAccessibilityLabel()
@@ -813,6 +819,9 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
 
     var bookmarkIcon: NSImage?
 
+    private static let muteTip = String(localized: "Mute Tab", comment: "Tooltip of a button on a tab's row in the sidebar.")
+    private static let unmuteTip = String(localized: "Unmute Tab", comment: "Tooltip of a button on a tab's row in the sidebar.")
+
     private func refreshTitleColor() {
         // A pinned tab that isn't loaded reads the same as one that is: faded means old elsewhere in Kavoom.
         let theme = Brand.Theme.for(self)
@@ -820,11 +829,14 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
         // Fixed weight so selection never shifts text. In the selected split, the focused page's title uses the row's ink and
         // the others are dimmer, matching the page area.
         func inked(part: Int) -> NSColor { isSplit && isSelected && focusedHalf != part ? theme.quietInk : ink }
-        title.textColor = inked(part: 0)
-        partnerTitle.textColor = inked(part: 1)
-        extraViews?.enumerated().forEach { $1.title.textColor = inked(part: $0 + 2) }
-        dropHalf.color = Tokens.Color.accent.withAlphaComponent(Tokens.Color.dropAlpha)
-        dropHalf.layer?.borderColor = cgColor(Tokens.Color.accent.withAlphaComponent(Tokens.Color.dropEdgeAlpha))
+        func paint(_ field: NSTextField, _ color: NSColor) { if field.textColor != color { field.textColor = color } }
+        paint(title, inked(part: 0))
+        paint(partnerTitle, inked(part: 1))
+        extraViews?.enumerated().forEach { paint($1.title, inked(part: $0 + 2)) }
+        let drop = Tokens.Color.accent.withAlphaComponent(Tokens.Color.dropAlpha)
+        if dropHalf.color != drop { dropHalf.color = drop }
+        let edge = cgColor(Tokens.Color.accent.withAlphaComponent(Tokens.Color.dropEdgeAlpha))
+        if dropHalf.layer?.borderColor != edge { dropHalf.layer?.borderColor = edge }
     }
 
     private func refreshAccessories() {
@@ -833,15 +845,17 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
         let showClose = (isHovered || (isSelected && !isBookmark)) && !isLifted && renameField == nil && number == nil
         // What's shown, to lay the row out again only when that changed.
         let shownBefore = shownAccessories
-        closeButton.isHidden = !showClose
+        if closeButton.isHidden == showClose { closeButton.isHidden = !showClose }
         let closeTip = isAway ? String(localized: "Back to Pinned Page", comment: "Tooltip of a button on a tab's row in the sidebar. The pinned tab wandered off; this goes back to its page.")
             : removesPin ? String(localized: "Remove from Pinned", comment: "Tooltip of a button on a pinned tab's row in the sidebar, while its page isn't open: takes it off the pinned tabs.")
             : isBookmark ? String(localized: "Unload Page", comment: "Tooltip of a button on a tab's row in the sidebar. Unloads a pinned tab's page; the pin stays.") : String(localized: "Close Tab", comment: "Tooltip of a button on a tab's row in the sidebar.")
         if closeButton.toolTip != closeTip { closeButton.toolTip = closeTip }
-        audioButton.isHidden = !showsAudio || renameField != nil
+        let audioHidden = !showsAudio || renameField != nil
+        if audioButton.isHidden != audioHidden { audioButton.isHidden = audioHidden }
         refreshDeveloperMode()
         refreshAttention()
-        partnerAudioButton.isHidden = !isSplit || !partnerShowsAudio || renameField != nil
+        let partnerAudioHidden = !isSplit || !partnerShowsAudio || renameField != nil
+        if partnerAudioButton.isHidden != partnerAudioHidden { partnerAudioButton.isHidden = partnerAudioHidden }
         for (i, views) in (extraViews ?? []).enumerated() {
             let page = extraPages.indices.contains(i) ? extraPages[i] : nil
             views.audio.isHidden = page.map { !($0.isPlayingAudio || $0.isMuted) } ?? true || renameField != nil
@@ -1539,7 +1553,7 @@ final class SeparatorRowView: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     private func refreshClear() {
         let show = clearShown
@@ -1623,7 +1637,7 @@ final class InsertionLineView: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     override func layout() {
         super.layout()

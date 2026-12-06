@@ -800,8 +800,13 @@ enum DebugBridge {
         // next's, so ⌘Z would take back both. An event of our own after it closes it.
         if let event = NSEvent.otherEvent(with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
                                           context: nil, subtype: 0, data1: 0, data2: 0) { NSApp.postEvent(event, atStart: false) }
-        NSApp.activate()
-        controller.window?.makeKeyAndOrderFront(nil)
+        // KAVOOM_DEBUG_QUIET: a copy being timed is driven where it is, never brought forward first: activating it
+        // cost its main thread work and waits on the window server before every command, in the middle of what was
+        // timed.
+        if ProcessInfo.processInfo.environment["KAVOOM_DEBUG_QUIET"] == nil {
+            NSApp.activate()
+            controller.window?.makeKeyAndOrderFront(nil)
+        }
         switch name {
         case "open": if let url = URL(string: arg) { controller.open(url, disposition: .foregroundTab, allowSwitch: false) }
         case "bg": if let url = URL(string: arg) { controller.open(url, disposition: .backgroundTab, allowSwitch: false) }
@@ -1021,6 +1026,47 @@ enum DebugBridge {
                 }
                 try? out.joined(separator: "\n---\n").write(toFile: rest, atomically: true, encoding: .utf8)
             default: break
+            }
+        // listfx nomask|raster|both|off: an experiment on the sidebar's lists, kept up 20 times a second (switches put
+        // masks back): their bottom-fade masks taken off, or each list drawn as one rasterized layer. frost off|on:
+        // the floating sidebar's frosted glass hidden.
+        case "listfx":
+            listFXTimer?.invalidate()
+            listFXTimer = nil
+            let sidebar = controller.sidebar
+            func scrolls(_ view: NSView) -> [NSScrollView] { view.subviews.flatMap { ($0 as? NSScrollView).map { [$0] } ?? scrolls($0) } }
+            let apply = { @MainActor (mask: Bool, raster: Bool) in
+                for scroll in scrolls(sidebar) {
+                    if !mask { scroll.layer?.mask = nil }
+                    scroll.layer?.shouldRasterize = raster
+                    if raster { scroll.layer?.rasterizationScale = sidebar.window?.backingScaleFactor ?? 2 }
+                }
+            }
+            if arg == "off" { apply(true, false); break }
+            let mask = !(arg == "nomask" || arg == "both"), raster = arg == "raster" || arg == "both"
+            let timer = Timer(timeInterval: 0.05, repeats: true) { [weak sidebar] _ in
+                MainActor.assumeIsolated {
+                    guard let sidebar else { return }
+                    for scroll in scrolls(sidebar) {
+                        if !mask { scroll.layer?.mask = nil }
+                        scroll.layer?.shouldRasterize = raster
+                        if raster { scroll.layer?.rasterizationScale = sidebar.window?.backingScaleFactor ?? 2 }
+                    }
+                }
+            }
+            listFXTimer = timer
+            RunLoop.main.add(timer, forMode: .common)
+        case "frost": controller.root.sidebarContainer.debugFrostHidden = arg == "off"
+        // slideraster on|off: the lists a switch moves drawn as pictures of themselves while they move.
+        case "slideraster": SidebarView.rasterizesSlides = arg != "off"
+        // probe start <path> | probe stop | probe mark <name>: frame timing over a whole scenario (`PerfProbe`).
+        case "probe":
+            let f = arg.split(separator: " ", maxSplits: 1).map(String.init)
+            switch f.first {
+            case "start": if f.count == 2 { PerfProbe.start(f[1], in: controller.root) }
+            case "mark": perfMark(f.count == 2 ? f[1] : "mark")
+            case "pulse": PerfProbe.current?.pulse()
+            default: PerfProbe.current?.stop()
             }
         case "reveal": controller.root.holdReveal = arg == "hold"; controller.root.reveal(true)
         case "unreveal": controller.root.holdReveal = false; controller.root.reveal(false)
@@ -4101,6 +4147,7 @@ enum DebugBridge {
     private static var chatFrameTimer: Timer?
     private static var chatMeter: DeskMeter?
     private static var switchLogTimer: Timer?
+    private static var listFXTimer: Timer?
     private static var coverLogTimer: Timer?
     private static var titleLogTimer: Timer?
 

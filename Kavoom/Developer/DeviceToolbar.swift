@@ -66,7 +66,7 @@ final class DeviceToolbar: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     /// The tab whose page it's above, and the window that runs its tools.
     func show(_ tab: Tab?, in controller: BrowserWindowController?) {
@@ -179,7 +179,7 @@ final class WidthPresets: NSView {
     private var hovered: Int? { didSet { if hovered != oldValue { needsDisplay = true } } }
     private var tracking: NSTrackingArea?
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 

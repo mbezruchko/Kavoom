@@ -644,7 +644,7 @@ final class SelectionTranslator {
     /// The web view's whole area, for the button and card to lie in, top-down. It takes no clicks itself: they reach
     /// the page under it.
     final class Layer: NSView {
-        override var isFlipped: Bool { true }
+        nonisolated override var isFlipped: Bool { true }
         override func hitTest(_ point: NSPoint) -> NSView? {
             let hit = super.hitTest(point)
             return hit === self ? nil : hit

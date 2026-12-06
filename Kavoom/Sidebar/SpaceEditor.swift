@@ -62,7 +62,7 @@ final class ColorWheel: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
@@ -578,7 +578,7 @@ final class LookSlider: NSView {
         String(localized: "Tint", comment: "A slider in the space editor, under See-through: how much of the space's color the glass over the page takes (the sidebar slid out over it, panels), as see-through either way.")
     }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
@@ -758,7 +758,7 @@ final class DirectionKnob: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
@@ -1329,7 +1329,7 @@ final class SpaceLookEditor: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     /// Left and right move keyboard focus along the swatches.
     override func keyDown(with event: NSEvent) {

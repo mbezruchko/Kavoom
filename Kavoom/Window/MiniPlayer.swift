@@ -418,6 +418,7 @@ final class MiniPlayer {
     }
 
     private func start(_ tab: Tab) {
+        perfMark("miniplayer start")
         // Leaving its page in a switch between spaces, the video comes into the card once the switch has landed and the
         // spaces have rested (`startWhenSpacesRest`): the page goes with the switch whole and live, and the card's own
         // work (a window of its own, WebKit moving the page into it, tens of milliseconds) holds up neither the switch
@@ -1274,7 +1275,9 @@ final class MiniPlayerView: NSView {
         set {
             guard let window else { frame = newValue; return }
             let target = MiniPlayer.global(newValue)
-            if window.frame != target { window.setFrame(target, display: true) }
+            // Drawn there at once only once it's on screen: a panel not shown yet is drawn as it comes forward, and
+            // drawing it here too held the main thread as the mini player started.
+            if window.frame != target { window.setFrame(target, display: window.isVisible) }
         }
     }
     var siteName = "" {
@@ -1396,7 +1399,7 @@ final class MiniPlayerView: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
 
     // MARK: The page inside
@@ -2534,7 +2537,7 @@ final class MiniPlayerVolume: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     /// What shows of it, in its own terms: the speaker's circle closed, the whole pill open.
     var shownRect: NSRect {
@@ -2595,7 +2598,10 @@ final class MiniPlayerVolume: NSView {
 /// arrow fades.
 private final class MiniPlayerTuckTab: NSView {
     static let label = String(localized: "Show Video", comment: "VoiceOver name and tooltip of the mini player tucked away past the side of the screen; pressed, it comes back.")
-    private let surface: NSView = {
+    /// Made the first time the card is tucked, not with every card: the glass has a SwiftUI view inside, a few
+    /// milliseconds as the mini player started, and most cards are never tucked.
+    private lazy var surface: NSView = {
+        self.surfaceMade = true
         if #available(macOS 26.0, *) {
             let glass = NSGlassEffectView()
             glass.style = .regular
@@ -2626,17 +2632,36 @@ private final class MiniPlayerTuckTab: NSView {
             Tokens.Motion.animate(Tokens.Motion.feedback) { self.wash.animator().alphaValue = self.isHovered ? 0.1 : 0 }
         }
     }
+    private var surfaceMade = false
+
+    /// Made at rest a moment after the card is out, so a tuck later only shows it: made in the tuck itself, it was the
+    /// slide's first frame that paid.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard window != nil, !surfaceMade else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            guard let self, self.window != nil, !self.surfaceMade else { return }
+            self.surface.isHidden = true
+            self.addSubview(self.surface, positioned: .below, relativeTo: self.wash)
+            self.needsLayout = true
+        }
+    }
+
     /// Tucked: the glass there at once, the arrow coming in `entering`; out, both gone at once.
     func show(_ on: Bool) {
-        surface.isHidden = !on
+        if on, !surfaceMade {
+            surface.isHidden = true
+            addSubview(surface, positioned: .below, relativeTo: wash)
+            needsLayout = true
+            layoutSubtreeIfNeeded()
+        }
+        if surfaceMade { surface.isHidden = !on }
         wash.isHidden = !on
         Tokens.Motion.animate(on ? Tokens.Motion.entering : Tokens.Motion.feedback) { self.arrow.animator().alphaValue = on ? 1 : 0 }
     }
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        surface.isHidden = true
-        addSubview(surface)
         wash.alphaValue = 0
         wash.isHidden = true
         addSubview(wash)
@@ -2658,17 +2683,19 @@ private final class MiniPlayerTuckTab: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override func accessibilityPerformPress() -> Bool { onPress?(); return true }
-    override func isAccessibilityElement() -> Bool { !surface.isHidden }
+    override func isAccessibilityElement() -> Bool { surfaceMade && !surface.isHidden }
 
     override func layout() {
         super.layout()
         // Wider than the tab on its far side, off the screen, so only its own rounded side shows, catching the light.
         let reach = Tokens.Radius.panel * 2
-        surface.frame = NSRect(x: side == .right ? 0 : -reach, y: 0, width: bounds.width + reach, height: bounds.height)
-        surface.subviews.first?.frame = surface.bounds
+        if surfaceMade {
+            surface.frame = NSRect(x: side == .right ? 0 : -reach, y: 0, width: bounds.width + reach, height: bounds.height)
+            surface.subviews.first?.frame = surface.bounds
+        }
         wash.frame = bounds
         let size = arrow.image?.size ?? .zero
         arrow.frame = NSRect(x: round((bounds.width - size.width) / 2), y: round((bounds.height - size.height) / 2), width: size.width, height: size.height)
@@ -2693,7 +2720,7 @@ private final class MiniPlayerScrim: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override func layout() {
@@ -2714,7 +2741,7 @@ private final class MiniPlayerScrim: NSView {
 
 /// A holder whose y runs down, for the card's controls.
 private final class MiniPlayerControls: NSView {
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 }
 
 /// The card's rounded outline: drawn, never clicked.
@@ -2734,7 +2761,7 @@ private final class MiniPlayerShape: NSView {
 
 /// A view whose y runs down, as the page's does, so the part of the page that shows is placed from its top.
 private final class MiniPlayerPage: NSView {
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
     // The page inside never takes the pointer.
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
@@ -2880,7 +2907,7 @@ final class MiniPlayerPanel: NSPanel {
 
 /// The panel's view, running down as the card's places on screen do.
 private final class MiniPlayerPanelContent: NSView {
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 }
 
 /// Under the pointer while two fingers move the card. The fingers move the card, not the pointer, so the gesture would

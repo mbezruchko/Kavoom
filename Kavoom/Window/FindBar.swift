@@ -892,7 +892,7 @@ class FloatingPanelView: NSView {
         refreshColors()
     }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
     /// A panel is never a handle for the window (#216).
     override var mouseDownCanMoveWindow: Bool { false }
 

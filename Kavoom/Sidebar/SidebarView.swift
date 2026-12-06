@@ -721,7 +721,7 @@ final class AddressView: InteractiveView {
 final class PinShelf: NSView {
     fileprivate weak var owner: AddressView?
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     override func layout() {
         super.layout()
@@ -995,7 +995,7 @@ final class SidebarView: NSView {
     /// Hairline under the space name while the list is scrolled, like a Mac scroll edge.
     private let topSeparator = ColorView(color: Tokens.Color.separator)
     /// Width reserved on the left of the top row for the traffic lights.
-    var trafficLightsWidth: CGFloat = 52 { didSet { needsLayout = true } }
+    var trafficLightsWidth: CGFloat = 52 { didSet { if trafficLightsWidth != oldValue { needsLayout = true } } }
     /// The sidebar is on the window's right: its toggle's glyph shows that, and while the bar above the page holds the
     /// address and the traffic lights its top row is the left one's mirror image (`topRowFrames`).
     var isOnRight = false {
@@ -1116,7 +1116,7 @@ final class SidebarView: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { true }
 
     /// What the + says it does, for its tooltip and VoiceOver.
@@ -1180,6 +1180,8 @@ final class SidebarView: NSView {
     }
 
     @objc private func listScrolled() {
+        // Scrolled, it's drawn live: a picture of it left by a slide would be drawn again on every step of the scroll.
+        if !rasterized.isEmpty, handOff == nil, swipeState != .tracking { endRasterizing() }
         list.pinHeader()
         updateBottomFade()
         updateTopSeparator()
@@ -1561,8 +1563,8 @@ final class SidebarView: NSView {
     #endif
 
     func showTrafficLightsPicture(_ image: NSImage?) {
-        trafficLightsPicture.image = image
-        trafficLightsPicture.isHidden = image == nil
+        if trafficLightsPicture.image !== image { trafficLightsPicture.image = image }
+        if trafficLightsPicture.isHidden != (image == nil) { trafficLightsPicture.isHidden = image == nil }
         placeTrafficLightsPicture()
     }
 
@@ -2318,6 +2320,11 @@ final class SidebarView: NSView {
         placePlus()
         mark("place")
 
+        // Each list going or coming, and its favorites, drawn once as a picture of itself until it's home: sliding
+        // and fading, their rows, text and bottom-fade masks were otherwise drawn again by the window server on every
+        // frame of the switch (on the 5K, with the sidebar out over the page, a third of the frames ran past their
+        // refresh).
+        rasterizeForSlide([incoming.scroll, incoming.favoritesHolder, scrollView, favorites])
         if Tokens.Motion.reduceMotion {
             // Nothing slides: the two lists cross-fade where they stand, the old going as the new comes, so their
             // rows never show on top of each other.
@@ -2349,6 +2356,66 @@ final class SidebarView: NSView {
     /// A switch in progress: the pane bringing the new space in, and the swap to make once it's home.
     private var handOff: (pane: SpacePane, work: DispatchWorkItem)?
 
+    /// A switch's lists are still sliding: the list is the one going, the new space's comes in over it.
+    var isHandingOff: Bool { handOff != nil }
+
+    /// Whether the lists a switch moves are drawn as pictures of themselves while they move (`rasterizeForSlide`).
+    static var rasterizesSlides = true
+    /// The views drawn so for the switch under way.
+    private var rasterized: [NSView] = []
+
+    /// `views` are each drawn once, as one picture at the screen's resolution, and moved and faded as that until
+    /// `endRasterizing`: nothing in them changes while they slide, and a row that does is simply drawn again.
+    private func rasterizeForSlide(_ views: [NSView]) {
+        guard Self.rasterizesSlides else { return }
+        for view in views where !rasterized.contains(where: { $0 === view }) {
+            // Not one with something animating inside (a row's loading ribbon): its picture would be drawn again on
+            // every frame, dearer than drawing it as it is.
+            guard let layer = view.layer, !Self.animates(inside: layer) else { continue }
+            // At the pixels the view is drawn at: the screen's, times the interface size (`InterfaceScale`).
+            layer.rasterizationScale = view.pixelScale
+            layer.shouldRasterize = true
+            rasterized.append(view)
+        }
+    }
+
+    /// Whether any layer under `layer` (not `layer` itself, which a slide moves) has an animation that goes on for a
+    /// while (a loading ribbon's loop, anything repeating or longer than a slide): a short one (a hover's fade, the
+    /// scroller fading) only has the picture drawn again for its few frames.
+    private static func animates(inside layer: CALayer) -> Bool {
+        var stack = layer.sublayers ?? []
+        while let next = stack.popLast() {
+            for key in next.animationKeys() ?? [] {
+                guard let animation = next.animation(forKey: key) else { continue }
+                if animation.repeatCount > 1 || animation.repeatDuration > 0 || animation.duration > 1 {
+                    #if DEBUG
+                    debugLog("rasterize skipped: \(type(of: next)) \(key) repeat=\(animation.repeatCount) duration=\(animation.duration)")
+                    #endif
+                    return true
+                }
+            }
+            stack += next.sublayers ?? []
+        }
+        return false
+    }
+
+    private func endRasterizing() {
+        for view in rasterized { view.layer?.shouldRasterize = false }
+        rasterized = []
+    }
+
+    /// The docked sidebar fading as the page slides over it or off it (`BrowserRootView.setSidebarVisible`): the list
+    /// on screen and its favorites drawn as pictures of themselves until `endFadeRasterizing`. Faded as they were,
+    /// with their bottom-fade masks, they had the window server draw every row again on every frame of the slide
+    /// (on the 5K, most of the slide's frames ran past their refresh).
+    func rasterizeWhileFading() { rasterizeForSlide([scrollView, favorites]) }
+
+    /// The fade is over. A switch under way keeps its own pictures until it lands (`endHandOff`).
+    func endFadeRasterizing() {
+        guard handOff == nil else { return }
+        endRasterizing()
+    }
+
     /// The swap: the list takes the space the pane brought in (or `showing`, when another switch is already on its
     /// way and the list has to stand in for the space on screen), in the same place and scrolled the same, and the pane
     /// goes.
@@ -2356,6 +2423,7 @@ final class SidebarView: NSView {
         guard let pending = handOff else { return }
         handOff = nil
         pending.work.cancel()
+        endRasterizing()
         defer { hitRoles() }
         let shown = pending.pane.scroll.contentView.bounds.origin.y
         scrollView.layer?.removeAnimation(forKey: "slide")
@@ -3347,6 +3415,8 @@ final class SidebarView: NSView {
         for (side, pane) in [(CGFloat(-1), panes.left), (1, panes.right)] where !pane.scroll.isHidden {
             views += [(pane.scroll, offset + side * bounds.width), (pane.favoritesHolder, offset + side * bounds.width)]
         }
+        // As pictures of themselves while the fingers move them, as in a switch (`rasterizeForSlide`).
+        rasterizeForSlide(views.map(\.0))
         for (view, offset) in views {
             guard let layer = view.layer else { continue }
             let hold = CABasicAnimation(keyPath: "transform.translation.x")
@@ -3362,6 +3432,7 @@ final class SidebarView: NSView {
     /// The lists drawn home again, with nothing holding them.
     private func releaseLists() {
         heldShift = 0
+        if handOff == nil { endRasterizing() }
         for view in [scrollView, favorites, panes.left.scroll, panes.left.favoritesHolder, panes.right.scroll, panes.right.favoritesHolder] as [NSView] {
             view.layer?.removeAnimation(forKey: "swipe")
         }
@@ -3402,6 +3473,7 @@ final class SidebarView: NSView {
 
     /// Letting go: lands on the next space or springs home, carrying on at the fingers' speed either way.
     private func finishSwipe(velocity: CGFloat, cancelled: Bool = false) {
+        perfMark("finishSwipe cancelled=\(cancelled)")
         swipeEndWork?.cancel()
         guard swipeState == .tracking else { return }
         swipeState = .finished
@@ -3641,7 +3713,7 @@ final class BadgeView: NSView {
         needsDisplay = true
     }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override func viewDidMoveToSuperview() {
@@ -3771,7 +3843,7 @@ private final class SpacePane {
 
 /// A view that's only seen: it takes no clicks, and VoiceOver doesn't read what's in it.
 private final class InertView: NSView {
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override func isAccessibilityElement() -> Bool { false }
     override func accessibilityChildren() -> [Any]? { [] }
@@ -3798,7 +3870,7 @@ private final class DotStrip: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { true }
     override func addSubview(_ view: NSView) { content.addSubview(view) }
 
@@ -3892,7 +3964,7 @@ class SidebarModeColumn: NSView {
 
     isolated deinit { scrollToken.map(NotificationCenter.default.removeObserver) }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { isLeaving ? nil : super.hitTest(point) }
 
     override func didAddSubview(_ subview: NSView) {
@@ -3952,7 +4024,7 @@ final class NowPlayingEdge: InteractiveView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     override func layout() {
         super.layout()

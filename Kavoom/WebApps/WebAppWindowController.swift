@@ -523,7 +523,7 @@ final class WebAppDragStrip: NSView {
     var lightsEnd: CGFloat = 70 { didSet { needsLayout = true } }
     var menuEntries: (() -> [MenuPanel.Entry])?
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { true }
 
     /// The parts of it that take the pointer, in its own coordinates.
@@ -584,7 +584,7 @@ final class WebAppStripView: NSView {
 
     isolated deinit { keyTokens.forEach(NotificationCenter.default.removeObserver) }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { true }
     override func mouseDown(with event: NSEvent) { window?.titleBarMouseDown(event) }
 

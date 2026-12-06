@@ -59,7 +59,7 @@ final class DeskHeaderView: InteractiveView {
         duplicatesButton.frame = NSRect(x: count.frame.maxX + Tokens.Space.x3, y: countTop + (ch - bh) / 2, width: bw, height: bh)
     }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     var fittingWidth: CGFloat {
         CardRow.inset * 2 - Label.inset + label.textWidth + Tokens.Space.x2 + count.textWidth
@@ -181,7 +181,7 @@ final class DeskFrameView: NSView {
 /// space, in sidebar order.
 final class DeskCanvasView: NSView {
     weak var desk: DeskController?
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     override func mouseDown(with event: NSEvent) { desk?.backgroundMouseDown(event) }
     override func keyDown(with event: NSEvent) { if desk?.keyDown(event) != true { super.keyDown(with: event) } }
@@ -211,7 +211,7 @@ final class DeskEmptySpaceView: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     override func layout() {
         super.layout()

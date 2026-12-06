@@ -30,6 +30,8 @@ enum LinkPreload {
         }
     }
     private static var slot: Slot?
+    /// The link a page loads ahead for once the spaces rest (`intended`).
+    private static var waiting: (url: URL, from: Tab?, work: DispatchWorkItem)?
     #if DEBUG
     /// When the last page loaded ahead was taken for a click, to time how soon it shows.
     static var debugTakenAt: CFTimeInterval = 0
@@ -38,6 +40,11 @@ enum LinkPreload {
     /// The pointer is on a link to `url` in `source`'s page (nil: on none). Back on the link of the page loaded
     /// ahead, it stays; anywhere else, it waits a moment for the click.
     static func hovered(_ url: URL?, from source: Tab) {
+        // Off the link a page waiting for the spaces to rest was for: it isn't loaded after all.
+        if let waiting, waiting.from === source, url.map({ !Tab.sameAddress(waiting.url, $0) }) ?? true {
+            waiting.work.cancel()
+            self.waiting = nil
+        }
         guard let slot, slot.from === source else { return }
         if let url, Tab.sameAddress(slot.requested, url) {
             slot.expiry?.cancel()
@@ -53,6 +60,21 @@ enum LinkPreload {
     static func intended(_ url: URL, target: String, rel: String = "", pressed: Bool = false, from source: Tab) {
         let info = ProcessInfo.processInfo
         guard pressed || !waitsForAPress(lowPower: info.isLowPowerModeEnabled, thermal: info.thermalState) else { return }
+        waiting?.work.cancel()
+        waiting = nil
+        // A page a switch has just brought, under a pointer that hasn't moved, finds it resting on a link: the page
+        // loaded ahead (a web view made and loading, some 50 ms of the main thread) waits for the switch to land and
+        // the spaces to rest, the pointer still on that link.
+        if !pressed, let controller = source.host as? BrowserWindowController, !controller.spacesRest {
+            let work = DispatchWorkItem { [weak source] in
+                waiting = nil
+                guard let source else { return }
+                intended(url, target: target, rel: rel, from: source)
+            }
+            waiting = (url, source, work)
+            controller.whenSpacesRest { [weak work] in if let work, !work.isCancelled { work.perform() } }
+            return
+        }
         if let slot, slot.from === source, Tab.sameAddress(slot.requested, url) {
             slot.expiry?.cancel()
             slot.expiry = nil
@@ -85,6 +107,10 @@ enum LinkPreload {
 
     /// Lets go of the page loaded ahead from `source` (any, when nil), and of one about to be.
     static func discard(from source: Tab? = nil) {
+        if let waiting, source == nil || waiting.from === source || waiting.from == nil {
+            waiting.work.cancel()
+            self.waiting = nil
+        }
         guard let current = slot, source == nil || current.from === source || current.from == nil else { return }
         slot = nil
         current.expiry?.cancel()

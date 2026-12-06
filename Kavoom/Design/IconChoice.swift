@@ -236,7 +236,7 @@ final class IconGrid: NSView, NSTextFieldDelegate {
     }
 
     required init?(coder: NSCoder) { fatalError() }
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     fileprivate func pick(_ icon: String?) {
         selected = icon

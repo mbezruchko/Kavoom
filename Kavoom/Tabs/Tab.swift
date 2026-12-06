@@ -2663,7 +2663,22 @@ extension Tab: WKNavigationDelegate {
             let article = await Reader.isArticle(webView)
             // The reading page's web process is made ready for the page you're looking at (once per profile), so
             // Reader comes up sooner. The article itself is read only when Reader is about to open (`Reader.prepare`).
-            if article, webView.isInSight { ReaderView.prewarm(for: webView.configuration.websiteDataStore) }
+            // Once the spaces rest: making the web view holds the main thread some 20 ms, and a page often finishes
+            // loading as a switch lands.
+            if article, webView.isInSight {
+                let store = webView.configuration.websiteDataStore
+                if let controller = self?.host as? BrowserWindowController {
+                    // A moment after the rest, too: not in the same turn as the mini player starting or the pages
+                    // either side being drawn ahead, which wait for it as well.
+                    controller.whenSpacesRest { [weak controller] in
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                            controller?.whenSpacesRest { ReaderView.prewarm(for: store) }
+                        }
+                    }
+                } else {
+                    ReaderView.prewarm(for: store)
+                }
+            }
             guard let self, self.webView === webView, article != self.isArticle else { return }
             self.isArticle = article
             self.changed.send(.reader)

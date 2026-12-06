@@ -35,7 +35,11 @@ final class BrowserWindow: NSWindow {
         autorecalculatesKeyViewLoop = true
         // AppKit resets the buttons on every title bar layout; move them back.
         TrafficLightKeeper.install(in: self) { [weak self] in self?.layoutTrafficLights() }
+        // The accent color (Graphite greys the buttons) isn't in the picture's key: a change draws it again.
+        NotificationCenter.default.addObserver(self, selector: #selector(systemColorsChanged), name: NSColor.systemColorsDidChangeNotification, object: nil)
     }
+
+    @objc private func systemColorsChanged() { lightsPicture = nil }
 
     private var buttonSpacing: CGFloat?
 
@@ -417,13 +421,24 @@ final class BrowserWindow: NSWindow {
         return nil
     }
 
+    /// The three buttons, found once: `standardWindowButton` searches the frame's views every time it's asked, and
+    /// the lights are placed on every layout and at both ends of every slide of the sidebar.
+    private var foundButtons: [NSButton] = []
     private var buttons: [NSButton] {
-        [.closeButton, .miniaturizeButton, .zoomButton].compactMap { standardWindowButton($0) }
+        if foundButtons.count == 3, foundButtons.allSatisfy({ $0.window === self }) { return foundButtons }
+        foundButtons = [.closeButton, .miniaturizeButton, .zoomButton].compactMap { standardWindowButton($0) }
+        return foundButtons
     }
 
     /// Hidden while the sidebar is collapsed or sliding; shown in full screen only when AppKit wants them.
+    /// Only a button whose state changes is touched: AppKit lays the whole title bar out again and redraws it for
+    /// every one shown or hidden, the same state or not, and this is set on every layout of the lights (at both ends
+    /// of a slide of the sidebar it cost 5-12 ms).
     var trafficLightsHidden = false {
-        didSet { buttons.forEach { $0.isHidden = trafficLightsHidden && !styleMask.contains(.fullScreen) } }
+        didSet {
+            let hide = trafficLightsHidden && !styleMask.contains(.fullScreen)
+            for button in buttons where button.isHidden != hide { button.isHidden = hide }
+        }
     }
 
 
@@ -438,7 +453,7 @@ final class BrowserWindow: NSWindow {
             buttons.forEach { if $0.isHidden { $0.isHidden = false } }
             return
         }
-        buttonSpacing = placeTrafficLights(at: trafficLightWindowOrigin(origin), spacing: buttonSpacing)
+        buttonSpacing = placeTrafficLights(at: trafficLightWindowOrigin(origin), spacing: buttonSpacing, buttons: buttons)
     }
 
     /// `origin` in the content's points as the window's, on a whole pixel: at an interface size that isn't a whole
@@ -462,31 +477,59 @@ final class BrowserWindow: NSWindow {
 
     /// A picture of the three buttons, so they can travel with the sidebar while it slides: as large in the content's
     /// points as the buttons are on screen.
+    /// Kept as long as the buttons would look the same: drawn again only once the window's activity, appearance,
+    /// scale, the buttons' size or what's enabled changes. Drawing it took 1-3 ms, and it's asked for on every layout
+    /// of the lights and at every slide of the sidebar.
     func trafficLightsImage() -> NSImage? {
-        guard let close = standardWindowButton(.closeButton), let zoom = standardWindowButton(.zoomButton),
+        let buttons = buttons
+        guard buttons.count == 3, let close = buttons.first, let zoom = buttons.last,
               let titlebar = close.superview, !close.isHidden else { return nil }
         let rect = NSRect(x: close.frame.minX, y: close.frame.minY, width: zoom.frame.maxX - close.frame.minX, height: close.frame.height)
+        let look = LightsLook(fullScreen: styleMask.contains(.fullScreen), active: isKeyWindow || isMainWindow, appActive: NSApp.isActive, appearance: effectiveAppearance.name,
+                              contrast: NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast, pixels: backingScaleFactor,
+                              scale: contentScale, size: rect.size, enabled: buttons.map(\.isEnabled))
+        // Under the pointer they show their symbols: such a picture is drawn for this slide and not kept.
+        let hovered = titlebar.convert(rect, to: nil).insetBy(dx: -4, dy: -4).contains(mouseLocationOutsideOfEventStream)
+        // Full screen, its opaque title bar, or the buttons still in AppKit's full-screen title bar window (mid-way in
+        // or out, where the hover test above can't see the pointer): drawn for this call, never kept nor reused.
+        let passing = hovered || styleMask.contains(.fullScreen) || !titlebarAppearsTransparent || close.window !== self
+        if !passing, let lightsPicture, lightsPicture.look == look { return lightsPicture.image }
         guard let rep = titlebar.bitmapImageRepForCachingDisplay(in: rect) else { return nil }
         titlebar.cacheDisplay(in: rect, to: rep)
         let scale = contentScale
         let image = NSImage(size: NSSize(width: rect.width / scale, height: rect.height / scale))
         rep.size = image.size
         image.addRepresentation(rep)
+        lightsPicture = passing ? nil : (look, image)
         return image
     }
+
+    /// What the buttons' picture depends on.
+    private struct LightsLook: Equatable {
+        let fullScreen: Bool
+        let active: Bool, appActive: Bool
+        let appearance: NSAppearance.Name
+        let contrast: Bool
+        let pixels: CGFloat, scale: CGFloat
+        let size: NSSize
+        let enabled: [Bool]
+    }
+
+    private var lightsPicture: (look: LightsLook, image: NSImage)?
 
     /// Width the traffic lights take up, including their trailing gap, in the content's points. From their spacing
     /// once it's measured: read mid-move (AppKit putting them back at the window's left while they sit by a sidebar on
     /// the right), the buttons' own frames can come out bunched up or reversed.
     var trafficLightsWidth: CGFloat {
-        guard let close = standardWindowButton(.closeButton), let zoom = standardWindowButton(.zoomButton) else { return 60 }
+        let buttons = buttons
+        guard buttons.count == 3, let close = buttons.first, let zoom = buttons.last else { return 60 }
         if let buttonSpacing { return (buttonSpacing * 2 + close.frame.width) / contentScale }
         let measured = zoom.frame.maxX - close.frame.minX
         return (measured > close.frame.width ? measured : 60) / contentScale
     }
 
     /// The buttons' height, in the content's points.
-    var trafficLightHeight: CGFloat { (standardWindowButton(.closeButton)?.frame.height ?? 14) / contentScale }
+    var trafficLightHeight: CGFloat { (buttons.first?.frame.height ?? 14) / contentScale }
 }
 
 /// Keeps traffic lights where Kavoom places them. AppKit resets them on every title bar layout (title, key window,
@@ -548,12 +591,14 @@ extension NSWindow {
     /// `spacing` is measured once from AppKit's layout and kept by the caller: read mid-move it can be wrong. Moving
     /// can re-enter, so it's not inout.
     @discardableResult
-    func placeTrafficLights(at origin: NSPoint, spacing known: CGFloat?) -> CGFloat? {
-        guard let close = standardWindowButton(.closeButton), let titlebar = close.superview else { return known }
-        let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { standardWindowButton($0) }
+    func placeTrafficLights(at origin: NSPoint, spacing known: CGFloat?, buttons given: [NSButton]? = nil) -> CGFloat? {
+        // `given`: close, minimize and zoom, as the window found them once.
+        let given = given?.count == 3 ? given : nil
+        guard let close = given?[0] ?? standardWindowButton(.closeButton), let titlebar = close.superview else { return known }
+        let buttons = given ?? [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { standardWindowButton($0) }
         let height = close.frame.height
         var spacing = known
-        if spacing == nil, let mini = standardWindowButton(.miniaturizeButton), mini.frame.minX > close.frame.minX {
+        if spacing == nil, let mini = given?[1] ?? standardWindowButton(.miniaturizeButton), mini.frame.minX > close.frame.minX {
             spacing = mini.frame.minX - close.frame.minX
         }
         // Grow the title bar so the buttons sit lower than AppKit's default. Pin its top every time: a programmatic

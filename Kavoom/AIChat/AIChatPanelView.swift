@@ -203,7 +203,7 @@ final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
     }
 
     required init?(coder: NSCoder) { fatalError() }
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     // MARK: The tab
 
@@ -909,7 +909,7 @@ private final class ChatRow: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     func update(_ entry: AIConversation.Entry, accent: NSColor, given: Set<String>? = nil, force: Bool = false) {
         // A picture the model found since is drawn as one: the reply is drawn again.
@@ -1200,7 +1200,7 @@ private final class PendingPicturesView: NSView {
     var onRemove: ((UUID) -> Void)?
     private var tiles: [PendingPictureTile] = []
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     func show(_ pictures: [AIAttachedPicture]) {
         guard pictures.map(\.id) != tiles.map(\.id) else { return }

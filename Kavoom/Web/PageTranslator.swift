@@ -193,7 +193,12 @@ enum PageTranslator {
     static func pageLanguage(of webView: WKWebView) async -> Locale.Language? {
         guard let json = try? await webView.runOwnScript(script("sample()")) as? String,
               let sample = try? JSONDecoder().decode(Sample.self, from: Data(json.utf8)) else { return nil }
-        return pageLanguage(blocks: sample.blocks, declared: sample.lang) ?? dominantLanguage(of: sample.all)
+        // Told off the main thread: the recognizer runs a neural model for every block, 20-30 ms for a long page,
+        // and this comes as a page finishes loading, often while a switch between spaces is still landing.
+        let blocks = sample.blocks, declared = sample.lang, all = sample.all
+        return await Task.detached(priority: .utility) {
+            pageLanguage(blocks: blocks, declared: declared) ?? dominantLanguage(of: all)
+        }.value
     }
 
     private struct Sample: Decodable {

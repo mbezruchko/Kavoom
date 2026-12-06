@@ -543,7 +543,7 @@ final class ReaderView: NSView, CardOverlay {
     }
 
     required init?(coder: NSCoder) { fatalError() }
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     /// ⌘+ and ⌘−: the text a step bigger or smaller (0 back to the usual), kept for every article. Returns the new
     /// choices.
@@ -673,7 +673,7 @@ final class ReaderControls: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     override func layout() {
         super.layout()
@@ -856,7 +856,7 @@ private final class ReaderSizeButtons: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     private func setEnabled(_ button: InteractiveView, _ enabled: Bool) {
         button.isEnabled = enabled
