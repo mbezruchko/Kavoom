@@ -127,6 +127,28 @@ struct LayoutFixTests {
 
     /// Not a word either way: still a guess, for what you have (History, a site) to decide, but not one that
     /// reads fine on its own.
+    /// Short words typed with the wrong layout on are offered as the phrase they read as together, though each is too
+    /// short to tell by, or a word elsewhere ("еру" is one in Ukrainian). Phrases typed as meant aren't.
+    @Test func shortWordsAreOfferedAsAPhrase() {
+        let ids = [Self.abc, Self.russian, Self.ukrainian]
+        #expect(guesses("Ш пщ ещ еру", ids).first == LayoutFix.Guess(text: "I go to the", readsFine: true))
+        #expect(guesses("z yt pyf.", ids).first == LayoutFix.Guess(text: "я не знаю", readsFine: true))
+        for typed in ["я не знаю", "он и она", "I go to the", "it is on the way", "plan A vs B"] {
+            #expect(guesses(typed, ids).allSatisfy { !$0.readsFine }, "\(typed)")
+        }
+    }
+
+    /// A word split by ABC's punctuation keys, which are Russian letters, is offered when it reads as one whole word,
+    /// though a short piece of it reads as an abbreviation ("uhf"); punctuation that's meant isn't.
+    @Test func aWordSplitByPunctuationKeysIsOffered() {
+        #expect(guesses("uhf;lfyt").first == LayoutFix.Guess(text: "граждане", readsFine: true))
+        #expect(guesses("k.,db").first == LayoutFix.Guess(text: "любви", readsFine: true))
+        #expect(guesses("fh[bd", partial: true).first == LayoutFix.Guess(text: "архив", readsFine: true))
+        for typed in ["e.g.", "hello,", "foo.bar", "don't", "self.view", "hello, world", "uhf;lfyt hello"] {
+            #expect(guesses(typed).isEmpty, "\(typed)")
+        }
+    }
+
     @Test func garbageEitherWayIsOnlyAGuess() {
         #expect(guesses("xjqz").allSatisfy { !$0.readsFine })
         #expect(guesses("еифтл").first == LayoutFix.Guess(text: "tbank", readsFine: false))

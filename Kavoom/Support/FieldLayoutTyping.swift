@@ -1,9 +1,9 @@
 import AppKit
 
-/// Fixing the keyboard layout as you type in Kavoom's own fields, the command bar and Find (`LayoutAutoFix`): the
-/// word before a space just typed, fixed in the field's editor once that keystroke is done. The fix is a step of its
-/// own in the field's Undo, so ⌘Z takes it back as Delete right after does; either way the layout switches back and
-/// the word stays as typed from then on.
+/// Fixing the keyboard layout as you type in Kavoom's own fields, the command bar, Find and the chat's (`LayoutAutoFix`):
+/// the word before a space just typed, fixed in the field's editor once that keystroke is done, and lit as it goes in
+/// where the editor draws that (`light`). The fix is a step of its own in the field's Undo, so ⌘Z takes it back as
+/// Delete right after does; either way the layout switches back and the word stays as typed from then on.
 @MainActor
 final class FieldLayoutTyping: NSObject {
     /// Switches the Mac's layout, and says which one is on: the Mac's own, replaced in tests, which must never switch it.
@@ -66,12 +66,47 @@ final class FieldLayoutTyping: NSObject {
     }
 
     /// The edit for `word`, ending `text` but for `gap` after it (`LayoutAutoFix.plan`): it fixed, with the short words
-    /// before it.
-    func plan(for word: String, in text: String, gap: String = "") -> LayoutAutoFix.Plan? {
+    /// before it. `partial`: the word may not be finished (no space after it yet, typing only paused).
+    func plan(for word: String, in text: String, gap: String = "", partial: Bool? = nil) -> LayoutAutoFix.Plan? {
         let available = layouts(), taken = exceptions
         return LayoutAutoFix.plan(preceding: String(text.dropLast(word.count + gap.count)), word: word, gap: gap,
-                                  fix: LayoutFix.autoFix(word, layouts: available, exceptions: taken, partial: gap.isEmpty),
+                                  fix: LayoutFix.autoFix(word, layouts: available, exceptions: taken, partial: partial ?? gap.isEmpty),
                                   layouts: available, exceptions: taken)
+    }
+
+    /// Whether a space typed now, at the caret, would end a word this fixes: asked before the space goes in.
+    func willFix(in editor: NSTextView) -> Bool {
+        let caret = editor.selectedRange()
+        guard isOn(), caret.length == 0, !editor.hasMarkedText(), editor.isEditable else { return false }
+        let text = String((editor.string as NSString).substring(to: caret.location).suffix(80))
+        let word = String(text.reversed().prefix { !$0.isWhitespace }.reversed())
+        return !word.isEmpty && plan(for: word, in: text, partial: false) != nil
+    }
+
+    /// Puts in what's typed (`insert`, the editor's own `insertText`). A space ending a word this is about to fix to
+    /// another layout goes in with the Mac's own correction (autocorrection, text replacement) held back: the word is
+    /// the layout's to fix, and a guess at an English word put in its place would leave nothing to fix.
+    func inserting(_ string: String?, in editor: NSTextView, _ insert: () -> Void) {
+        guard string == " ", editor.isAutomaticSpellingCorrectionEnabled || editor.isAutomaticTextReplacementEnabled,
+              willFix(in: editor) else { return insert() }
+        let correcting = editor.isAutomaticSpellingCorrectionEnabled, replacing = editor.isAutomaticTextReplacementEnabled
+        editor.isAutomaticSpellingCorrectionEnabled = false
+        editor.isAutomaticTextReplacementEnabled = false
+        defer {
+            editor.isAutomaticSpellingCorrectionEnabled = correcting
+            editor.isAutomaticTextReplacementEnabled = replacing
+        }
+        insert()
+    }
+
+    /// Of the Mac's corrections for `editor` (spelling, text replacement), those it may still make: none to the words
+    /// just fixed, whose check began before the fix.
+    func corrections(_ results: [NSTextCheckingResult], in editor: NSTextView) -> [NSTextCheckingResult] {
+        guard let fix = lastFix, fix.editor === editor else { return results }
+        let fixed = NSRange(location: fix.location, length: (fix.fixed as NSString).length)
+        return results.filter { result in
+            ![.correction, .replacement, .spelling].contains(result.resultType) || NSIntersectionRange(result.range, fixed).length == 0
+        }
     }
 
     /// Makes the edit a plan says (`fix(_:to:words:with:in:)`).
@@ -87,7 +122,7 @@ final class FieldLayoutTyping: NSObject {
     func fix(_ typed: String, to fixed: String, words: [String]? = nil, with conversion: KeyboardLayout.Conversion, in editor: NSTextView) -> Bool {
         guard !editor.hasMarkedText() else { return false }
         let previous = currentLayout()
-        guard let location = replace(typed, with: fixed, in: editor) else { return false }
+        guard let location = replace(typed, with: fixed, in: editor, lights: true) else { return false }
         if previous != conversion.to.id { switchLayout(conversion.to.id) }
         lastFix = Fix(editor: editor, location: location, fixed: fixed, typed: typed, words: words ?? [typed],
                       previousLayout: previous ?? conversion.from.id)
@@ -109,8 +144,9 @@ final class FieldLayoutTyping: NSObject {
     }
 
     /// Replaces `expected`, right before the caret, as an edit of its own in the field's Undo, the caret after it.
-    /// Where it starts; nil if the text before the caret isn't that any more.
-    private func replace(_ expected: String, with replacement: String, in editor: NSTextView) -> Int? {
+    /// Where it starts; nil if the text before the caret isn't that any more. `lights`: what goes in comes in lit, as
+    /// a word put right does (`light`); a fix taken back doesn't.
+    private func replace(_ expected: String, with replacement: String, in editor: NSTextView, lights: Bool = false) -> Int? {
         let caret = editor.selectedRange()
         let length = (expected as NSString).length
         guard caret.length == 0, caret.location >= length else { return nil }
@@ -130,7 +166,23 @@ final class FieldLayoutTyping: NSObject {
         editor.didChangeText()
         editor.breakUndoCoalescing()
         editor.setSelectedRange(NSRange(location: range.location + (replacement as NSString).length, length: 0))
+        if lights { Self.light(NSRange(location: range.location, length: (replacement as NSString).length), in: editor) }
         return range.location
+    }
+
+    /// The characters in `range`, but for spaces at its ends, come in lit one after another, as a word put right does
+    /// (`GlowingTextLayout`), in an editor that draws them so: a field's own (`GlowingFieldEditor`), the chat's. Not
+    /// more than a correction puts in (`GlowingTextLayout.mostCorrected`): a text replacement can be a paragraph.
+    static func light(_ range: NSRange, in editor: NSTextView) {
+        // Asked for its layout manager, a TextKit 2 view would turn into a TextKit 1 one: only a TextKit 1 view is.
+        guard range.length <= GlowingTextLayout.mostCorrected, editor.textLayoutManager == nil, let glow = editor.layoutManager as? GlowingTextLayout,
+              NSMaxRange(range) <= (editor.string as NSString).length else { return }
+        let text = (editor.string as NSString).substring(with: range) as NSString
+        let letters = CharacterSet.whitespacesAndNewlines.inverted
+        let first = text.rangeOfCharacter(from: letters), last = text.rangeOfCharacter(from: letters, options: .backwards)
+        guard first.location != NSNotFound else { return }
+        glow.light(NSRange(location: range.location + first.location, length: NSMaxRange(last) - first.location),
+                   over: GlowingTextLayout.correctionSpread)
     }
 
     @objc private func undoWillChange(_ note: Notification) {

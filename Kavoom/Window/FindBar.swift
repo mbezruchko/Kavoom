@@ -17,6 +17,18 @@ final class PlainTextField: NSTextField {
     var fixesLayoutAsYouType = false
     private(set) lazy var layoutTyping = FieldLayoutTyping()
 
+    /// The field's own editor while it fixes the layout as you type, so a word put right comes in lit; other fields
+    /// edit in the window's (`PaddedTextFieldCell.fieldEditor`).
+    var glowingEditor: GlowingFieldEditor? {
+        guard fixesLayoutAsYouType else { return nil }
+        if let ownEditor { return ownEditor }
+        let editor = GlowingFieldEditor.make()
+        editor.layoutTyping = layoutTyping
+        ownEditor = editor
+        return editor
+    }
+    private var ownEditor: GlowingFieldEditor?
+
     override func textDidChange(_ notification: Notification) {
         super.textDidChange(notification)
         if fixesLayoutAsYouType, let editor = currentEditor() as? NSTextView { layoutTyping.textDidChange(in: editor) }
@@ -84,6 +96,80 @@ private final class PaddedTextFieldCell: NSTextFieldCell {
         super.select(withFrame: textRect(in: rect), in: controlView, editor: editor, delegate: delegate, start: start, length: length)
     }
 
+    /// The field's own editor when it has one (`PlainTextField.glowingEditor`), the window's otherwise.
+    override func fieldEditor(for controlView: NSView) -> NSTextView? {
+        (controlView as? PlainTextField)?.glowingEditor ?? super.fieldEditor(for: controlView)
+    }
+}
+
+/// The editor of a field that fixes the keyboard layout as you type (`PlainTextField.fixesLayoutAsYouType`), its own
+/// rather than the window's: a word put right comes in lit (`GlowingTextLayout`), whether the layout fix put it right
+/// (`FieldLayoutTyping`) or the Mac's autocorrection, which gives way to the layout fix on a word that's the layout's.
+/// TextKit 1, which the light is drawn in; otherwise set up as the window's own editor is.
+final class GlowingFieldEditor: NSTextView {
+    /// The field's fixing as you type.
+    weak var layoutTyping: FieldLayoutTyping?
+
+    var glow: GlowingTextLayout? { layoutManager as? GlowingTextLayout }
+
+    static func make() -> GlowingFieldEditor {
+        let editor = GlowingFieldEditor(usingTextLayoutManager: false)
+        let layout = GlowingTextLayout()
+        editor.textContainer?.replaceLayoutManager(layout)
+        editor.textStorage?.delegate = layout
+        layout.isOn = true
+        editor.isFieldEditor = true
+        editor.isRichText = false
+        editor.importsGraphics = false
+        editor.allowsUndo = true
+        editor.drawsBackground = false
+        editor.writingToolsBehavior = .limited
+        // As the window's own editor is: one line, scrolled sideways by the field, as long as its text.
+        editor.isHorizontallyResizable = true
+        editor.isVerticallyResizable = true
+        editor.maxSize = NSSize(width: 40000, height: 40000)
+        editor.textContainerInset = .zero
+        if let container = editor.textContainer {
+            container.widthTracksTextView = false
+            container.heightTracksTextView = false
+            container.size = NSSize(width: 40000, height: 10_000_000)
+            container.lineFragmentPadding = 2
+        }
+        return editor
+    }
+
+    /// What's typed goes in here, and a correction waiting for the word to end (the Mac's autocorrection) is made as
+    /// the space after it goes in: it comes in lit. A space ending a word the layout fix is about to fix holds the
+    /// Mac's correction back (`FieldLayoutTyping.inserting`).
+    override func insertText(_ string: Any, replacementRange: NSRange) {
+        let text = (string as? NSAttributedString)?.string ?? string as? String
+        glow?.typing = text
+        defer { glow?.typing = nil }
+        guard let layoutTyping else { return super.insertText(string, replacementRange: replacementRange) }
+        layoutTyping.inserting(text, in: self) { super.insertText(string, replacementRange: replacementRange) }
+    }
+
+    /// Spelling put right and text replaced can come through here too, after typing: what they put in comes in lit.
+    /// Only their own words: the command bar fills in a completion as the text changes, which isn't one.
+    override func handleTextCheckingResults(_ results: [NSTextCheckingResult], forRange range: NSRange, types checkingTypes: NSTextCheckingTypes,
+                                            options: [NSSpellChecker.OptionKey: Any] = [:], orthography: NSOrthography, wordCount: Int) {
+        let kept = layoutTyping?.corrections(results, in: self) ?? results
+        let before = string as NSString
+        super.handleTextCheckingResults(kept, forRange: range, types: checkingTypes, options: options, orthography: orthography, wordCount: wordCount)
+        // Typing's own corrections are lit as they're made (`GlowingTextLayout.typing`).
+        guard glow?.typing == nil, string != before as String else { return }
+        let now = string as NSString
+        var shift = 0
+        for result in kept.sorted(by: { $0.range.location < $1.range.location })
+        where [.correction, .replacement].contains(result.resultType) {
+            guard let replacement = result.replacementString, NSMaxRange(result.range) <= before.length,
+                  before.substring(with: result.range) != replacement else { continue }
+            let put = NSRange(location: result.range.location + shift, length: (replacement as NSString).length)
+            guard NSMaxRange(put) <= now.length, now.substring(with: put) == replacement else { continue }
+            FieldLayoutTyping.light(put, in: self)
+            shift += put.length - result.range.length
+        }
+    }
 }
 
 /// A window the find bar can search: a browser window or Kavoom Mini (#246).

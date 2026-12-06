@@ -9,6 +9,10 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 - The AI chat's replies come in as if typed: each character lights up and settles into the text, and the chat follows
   a long reply down smoothly. Its field glows round the edge for a moment as you click into it, checks and corrects
   spelling as other text fields do, and ↑ and ↓ bring back the questions you asked in that chat.
+- Words fixed for the keyboard layout, and words macOS corrects as you type, light up as they're replaced: in the
+  command bar, Find, the chat and the fields of web pages. The chat's field fixes the layout as you type too. More is
+  fixed now: words with letters on punctuation keys (“uhf;lfyt” for “граждане”), words the Mac's Russian dictionary
+  lacks (“ujnjdrf” for “готовка”), and runs of short words (“Ш пщ ещ еру school” for “I go to the school”).
 - Switches look like the Mac's own on macOS 26: a pill of a knob that turns to glass while held and can be dragged
   across, the trackpad tapping as it crosses the middle.
 

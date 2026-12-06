@@ -249,6 +249,33 @@ struct FindOtherLayoutTests {
         bar.hide()
     }
 
+    /// Short words typed with Russian on, found nothing as typed, are fixed to the phrase they read as, which the page has.
+    @Test func shortWordsAreFoundAsAPhrase() async {
+        let (bar, host, switches) = await bar(on: "I go to the school every day.")
+        defer { host.window?.close() }
+        switches.current = Self.russian
+        await press("I go to the", on: bar, switches)
+        // Fixed as soon as what's typed reads as words the page has ("Ш пщ", I go), and typed on in English from there.
+        await settle { bar.debugShown.query == "I go to the" }
+        #expect(bar.debugShown.query == "I go to the")
+        #expect(bar.debugShown.count == "1 match")
+        #expect(switches.made == [Self.abc])
+        bar.hide()
+    }
+
+    /// A word split by ABC's punctuation keys ("fh[bd", архив: "[" is "х") is fixed in Find as any other is.
+    @Test func aWordSplitByPunctuationKeysIsFound() async {
+        let (bar, host, switches) = await bar(on: "Старый архив города.")
+        defer { host.window?.close() }
+        await press("fh[bd", on: bar, switches)
+        await settle { bar.debugShown.query == "архив" }
+        #expect(bar.debugShown.query == "архив")
+        #expect(bar.debugShown.fixedFrom == "fh[bd")
+        #expect(bar.debugShown.count == "1 match")
+        #expect(switches.made == [Self.russian])
+        bar.hide()
+    }
+
     @Test func undoTakesTheFixBack() async {
         let (bar, host, switches) = await bar(on: "Привет, мир! Как дела?")
         defer { host.window?.close() }

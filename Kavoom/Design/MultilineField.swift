@@ -26,10 +26,18 @@ final class MultilineField: NSView, NSTextViewDelegate {
     private static let glowOutTyping: TimeInterval = 0.3
 
     /// Prose rather than code (the chat's field): spelling checked and corrected, text replaced, and quotes and dashes
-    /// made smart, each as the Mac's settings have it (Keyboard › Text Input). Off by default, for arguments and JSON.
+    /// made smart, each as the Mac's settings have it (Keyboard › Text Input), and a word typed with the wrong keyboard
+    /// layout on fixed once a space follows it (`layoutTyping`). Off by default, for arguments and JSON.
     var isProse = false {
-        didSet { applyTextChecking() }
+        didSet {
+            applyTextChecking()
+            textView.layoutTyping = isProse ? layoutTyping : nil
+        }
     }
+
+    /// Fixing the keyboard layout as you type, in prose (`FieldLayoutTyping`): Delete or ⌘Z right after takes a fix
+    /// back. Its switching of the Mac's layout and the words you took a fix back on, replaced in tests.
+    private(set) lazy var layoutTyping = FieldLayoutTyping()
 
     /// A word put right as you type (autocorrection, a text replacement) comes in lit, as the AI's reply does
     /// (`GlowingTextLayout`).
@@ -166,10 +174,13 @@ final class MultilineField: NSView, NSTextViewDelegate {
         if edgeGlow?.isGlowing == true { endFlash(animated: true, fadeOut: Self.glowOutTyping) }
         needsLayout = true
         placeholderLabel.isHidden = placeholder.isEmpty || !textView.string.isEmpty
+        if isProse { layoutTyping.textDidChange(in: textView) }
         onChange?(textView.string)
     }
 
     func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        // Delete right after a word was fixed as you typed puts it back as typed.
+        if selector == #selector(NSResponder.deleteBackward(_:)), isProse, layoutTyping.deleteBackward(in: textView) { return true }
         if selector == #selector(NSResponder.insertNewline(_:)),
            let flags = NSApp.currentEvent?.modifierFlags, flags.contains(.shift) || flags.contains(.option) {
             textView.insertNewlineIgnoringFieldEditor(nil)
@@ -391,21 +402,29 @@ private final class FieldTextView: NSTextView {
         super.paste(sender)
     }
 
+    /// The field's fixing of the keyboard layout as you type, in prose (`MultilineField.layoutTyping`).
+    weak var layoutTyping: FieldLayoutTyping?
+
     /// What's typed goes in here; a correction waiting for the word to end (the Mac's autocorrection) is made here too,
-    /// as the space or stop after it goes in: it lights up (`MultilineField.lightsCorrections`).
+    /// as the space or stop after it goes in: it lights up (`MultilineField.lightsCorrections`). A space ending a word
+    /// the layout fix is about to fix holds the Mac's correction back (`FieldLayoutTyping.inserting`).
     override func insertText(_ string: Any, replacementRange: NSRange) {
         let glow = layoutManager as? GlowingTextLayout
-        glow?.typing = (string as? NSAttributedString)?.string ?? string as? String
+        let text = (string as? NSAttributedString)?.string ?? string as? String
+        glow?.typing = text
         defer { glow?.typing = nil }
-        super.insertText(string, replacementRange: replacementRange)
+        guard let layoutTyping else { return super.insertText(string, replacementRange: replacementRange) }
+        layoutTyping.inserting(text, in: self) { super.insertText(string, replacementRange: replacementRange) }
     }
 
-    /// Spelling put right and text replaced as you type can come through here too: what they put in lights up.
+    /// Spelling put right and text replaced as you type can come through here too: what they put in lights up. Never
+    /// a word the layout fix just put right, whose check began before it.
     override func handleTextCheckingResults(_ results: [NSTextCheckingResult], forRange range: NSRange, types checkingTypes: NSTextCheckingTypes,
                                             options: [NSSpellChecker.OptionKey: Any] = [:], orthography: NSOrthography, wordCount: Int) {
         let glow = layoutManager as? GlowingTextLayout
         glow?.lightsEdits = true
         defer { glow?.lightsEdits = false }
-        super.handleTextCheckingResults(results, forRange: range, types: checkingTypes, options: options, orthography: orthography, wordCount: wordCount)
+        let kept = layoutTyping?.corrections(results, in: self) ?? results
+        super.handleTextCheckingResults(kept, forRange: range, types: checkingTypes, options: options, orthography: orthography, wordCount: wordCount)
     }
 }

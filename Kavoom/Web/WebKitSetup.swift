@@ -106,6 +106,8 @@ enum WebKitSetup {
             configuration.userContentController.add(PageVideos.shared, contentWorld: .defaultClient, name: PageVideos.messageName)
             configuration.userContentController.addUserScript(SwipeAnswers.script)
             configuration.userContentController.addUserScript(PageState.script)
+            // A word WebKit's autocorrection puts right in a page's field comes in lit, as a layout fix does there.
+            configuration.userContentController.addUserScript(PageLayoutTyping.correctionScript)
             configuration.userContentController.add(SwipeAnswers.shared, contentWorld: .defaultClient, name: SwipeAnswers.messageName)
             ContentBlocker.attach(to: configuration)
             // Cookie consent pop-ups answered with no (#175), in Kavoom's own world, apart from ad blocking.
