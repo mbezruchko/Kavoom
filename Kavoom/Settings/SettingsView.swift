@@ -1264,6 +1264,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private let leavePipToggle = Toggle()
     private let fullScreenFill = DropdownButton()
     private let upscaleToggle = Toggle()
+    private let smoothToggle = Toggle()
     // AI Features › Chat about pages: the switch, then the connection, shown while it's on.
     private let chatToggle = Toggle()
     private let chatProvider = DropdownButton()
@@ -1940,7 +1941,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
                                 detail: String(localized: "What you type in the address bar is sent to your search engine for suggestions.", comment: "Explanation under “Search suggestions” in Settings › Search."),
                                 control: suggestionsToggle))
 
-        // AI Features: searching history by meaning, then upscaling videos.
+        // AI Features: searching history by meaning, then upscaling and smoothing videos.
         meaningToggle.onChange = { on in MeaningSearch.isOn = on }
         let meaningRow = FormRow(title: String(localized: "Search history by meaning", comment: "A setting in Settings › AI Features: the address bar finds pages you visited by what they were about, not only by words in their title or address."),
                                  detail: Self.meaningDetail, control: meaningToggle)
@@ -1956,6 +1957,13 @@ final class SettingsView: NSView, NSTextFieldDelegate {
                                  control: upscaleToggle)
         upscaleRow.keywords = String(localized: "upscale upscaling super resolution fsr sharpen sharper crisp video quality youtube enhance resolution", comment: "Words that find the Upscale videos setting with Find a setting in Settings. Not shown.")
         aiFeaturesGroup.add(upscaleRow)
+        smoothToggle.onChange = { on in VideoUpscale.smoothsVideos = on }
+        let smoothRow = FormRow(title: String(localized: "Smooth video", comment: "A setting in Settings › AI Features: frames are made between a video’s own, so motion plays smoothly."),
+                                detail: String(localized: "Frames are made between a video’s own, so videos at 24 or 30 fps move as smoothly as ones at 60. Uses more graphics power while it plays.",
+                                               comment: "Explanation under “Smooth video” in Settings › AI Features. fps: frames per second."),
+                                control: smoothToggle)
+        smoothRow.keywords = String(localized: "smooth smoothness motion interpolation frame rate fps 60fps judder stutter choppy jerky video youtube movie", comment: "Words that find the Smooth video setting with Find a setting in Settings. Not shown.")
+        aiFeaturesGroup.add(smoothRow)
         buildAIChatRows()
 
         // Kavoom Mini: what it is and how to open it, then where links from other apps go.
@@ -4287,6 +4295,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         pipToggle.isOn = PictureInPicture.followsTabs
         leavePipToggle.isOn = AutoPictureInPicture.isOn
         upscaleToggle.isOn = VideoUpscale.isOn
+        smoothToggle.isOn = VideoUpscale.smoothsVideos
         refreshAIChat()
         fullScreenFill.selectedIndex = PageFullScreen.Fill.allCases.firstIndex(of: PageFullScreen.fill) ?? 0
         suggestionsToggle.isOn = SuggestionFetcher.isOn

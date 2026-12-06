@@ -19756,6 +19756,100 @@
         }
       }
     },
+    "Smooth video" : {
+      "comment" : "A setting in Settings › AI Features: frames are made between a video’s own, so motion plays smoothly.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flüssiges Video"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vídeo fluido"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vidéo fluide"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vídeo fluido"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Плавное видео"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Плавне відео"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "流畅视频"
+          }
+        }
+      }
+    },
+    "Frames are made between a video’s own, so videos at 24 or 30 fps move as smoothly as ones at 60. Uses more graphics power while it plays." : {
+      "comment" : "Explanation under “Smooth video” in Settings › AI Features. fps: frames per second.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zwischen den Bildern eines Videos werden neue berechnet, sodass Videos mit 24 oder 30 fps so flüssig laufen wie mit 60. Braucht mehr Grafikleistung, solange es läuft."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se crean fotogramas entre los del propio vídeo, así que los vídeos a 24 o 30 fps se mueven con la fluidez de los de 60. Usa más potencia gráfica mientras se reproduce."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Des images sont créées entre celles de la vidéo : les vidéos à 24 ou 30 i/s deviennent aussi fluides qu’à 60. Sollicite davantage la carte graphique pendant la lecture."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quadros são criados entre os do próprio vídeo, para que vídeos de 24 ou 30 fps fiquem tão fluidos quanto os de 60. Usa mais recursos gráficos durante a reprodução."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Между кадрами видео строятся новые, и ролики в 24 или 30 кадров/с идут так же плавно, как в 60. Пока видео играет, расходуется больше графических ресурсов."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Між кадрами відео будуються нові, тож ролики з 24 або 30 кадрами/с ідуть так само плавно, як із 60. Поки відео грає, витрачається більше графічних ресурсів."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在视频原有的帧之间生成新帧，让 24 或 30 fps 的视频像 60 fps 一样流畅。播放时会占用更多图形性能。"
+          }
+        }
+      }
+    },
     "control tab switcher recent tabs space row ctrl" : {
       "comment" : "Words that find the Control+Tab stays in the space setting with Find a setting in Settings. Not shown.",
       "localizations" : {
@@ -25608,6 +25702,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你的标签页、空间、收藏、历史记录和设置，以及网站保存的内容（如登录状态和 Cookie）会移到废纸篓。Kavoom 会像第一次打开时那样重新启动，可从其他浏览器导入内容。密码会保留。"
+          }
+        }
+      }
+    },
+    "smooth smoothness motion interpolation frame rate fps 60fps judder stutter choppy jerky video youtube movie" : {
+      "comment" : "Words that find the Smooth video setting with Find a setting in Settings. Not shown.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "flüssig ruckeln Bewegung Zwischenbilder Interpolation Bildrate fps Video YouTube Film"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "fluido fluidez movimiento interpolación fotogramas fps tirones vídeo youtube película"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "fluide fluidité mouvement interpolation images fps saccades vidéo youtube film"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "fluido fluidez movimento interpolação quadros fps travando vídeo youtube filme"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "плавность плавно движение интерполяция кадры fps частота рывки дёргается фризы видео youtube фильм"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "плавність плавно рух інтерполяція кадри fps частота ривки смикається відео youtube фільм"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "流畅 平滑 运动 插帧 帧率 fps 卡顿 视频 youtube 电影"
           }
         }
       }

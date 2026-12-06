@@ -1,9 +1,12 @@
 /* mn video upscale */
-// Sharper video: a page's <video>, shown larger than it was encoded, is drawn again over itself through AMD FidelityFX
-// Super Resolution 1 (EASU to scale, RCAS to sharpen) in WebGPU, on a canvas laid exactly over the picture. The frame
-// is read where WebKit decoded it (an external texture, no copy through the page), and the video stays underneath, so
-// taking the canvas away is always the fallback. Pictures the page can't read (DRM, another site's video without
-// CORS), HDR and videos with the browser's own controls are left alone.
+// Sharper and smoother video: a page's <video> drawn again over itself in WebGPU, on a canvas laid exactly over the
+// picture. Sharper (Upscale videos): a video shown larger than it was encoded goes through AMD FidelityFX Super
+// Resolution 1 (EASU to scale, RCAS to sharpen). Smoother (Smooth video): for every refresh the page draws, the moment
+// the playback clock is at is made from the two frames around it by the motion engine (video-motion.js), one frame's
+// interval behind so that both are there. The frame is read where WebKit decoded it (an external texture, no copy
+// through the page), and the video stays underneath, so taking the canvas away is always the fallback. Pictures the
+// page can't read (DRM, another site's video without CORS), HDR and videos with the browser's own controls are left
+// alone.
 //
 // FSR 1 shaders adapted from ffx_fsr1.h, FidelityFX Super Resolution 1.0:
 // Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved.
@@ -19,7 +22,10 @@
 (() => {
   if (window.__mnUpscale || !navigator.gpu || typeof VideoFrame !== 'function') return;
   const config = window.__mnUpscaleConfig || {on: true};
-  let on = !!config.on;
+  let sharpOn = !!config.on;
+  let smoothOn = !!config.smooth;
+  // The motion engine, from video-motion.js, run ahead of this script in the same world.
+  const Motion = window.MNSmoothEngine;
 
   // Below this much larger than the source, scaling adds little the compositor doesn't.
   const minGain = 1.15;
@@ -38,6 +44,31 @@
   const steady = 100;
   // A video just starting (its first frames, still settling) isn't judged for this long.
   const settle = 1000;
+
+  // Smoothing. A video with frames coming at more than this share of the page's refresh rate is smooth already.
+  const fastShare = 0.9;
+  // Frames further apart than this many of the video's frame intervals aren't made a pair (a seek, a stall); closer, the
+  // frames the video skipped are made too.
+  const maxGap = 3.5;
+  // How far behind the playback clock, past one frame interval, the drawing keeps (seconds): the frame after the one
+  // shown reaches the page late by up to about this. Follows the lateness measured.
+  const startMargin = 0.02;
+  const minMargin = 0.008;
+  const maxMargin = 0.05;
+  // More stalls than this (two refreshes or more missed at once) within `missWindow`, `smoothSettle` ms after smoothing
+  // starts, and the video is left to its own picture for `roughRest` ms: a drawing that stutters is worse than one that
+  // doesn't move as smoothly. A refresh missed now and then is everyday on a busy page (YouTube), and barely shows.
+  const maxRough = 5;
+  const smoothSettle = 3000;
+  const roughRest = 15000;
+  // Smoothing alone draws the frame's own pixels, but no more than this many to a pixel on screen.
+  const maxShrink = 1.5;
+  // How far past the last frame, in its pair's intervals, the motion is carried on while the next frame is late.
+  const maxCarry = 0.35;
+  // How much of the way between frames is drawn at most (a TV's de-judder level: 1 all of it), and how fast a pair's
+  // own strength (less where it can't be followed) is approached, per frame of the video.
+  const smoothPower = 1;
+  const powerStep = 0.1;
 
   const shaders = `
 // origin and span: the part of the frame shown, in its pixels (all of it, but for object-fit: cover).
@@ -155,6 +186,12 @@ fn encode(l: vec3f) -> vec3f { return select(1.055 * pow(l, vec3f(1.0 / 2.4)) - 
   const failed = new WeakSet();
   // Videos it couldn't keep up with (`follow`): their own picture from then on.
   const slow = new WeakSet();
+  // Videos whose page was too busy to draw its refreshes, or that the motion engine failed on, and until when (ms on
+  // performance.now()) they're left to their own picture.
+  const roughUntil = new WeakMap();
+  // A video's frame interval as last measured, under its source and size: one already as fast as the page draws isn't
+  // smoothed.
+  const intervals = new WeakMap();
   let active = null;
   // Why the last video was left alone, for stats().
   let problem = null;
@@ -200,6 +237,7 @@ fn encode(l: vec3f) -> vec3f { return select(1.055 * pow(l, vec3f(1.0 / 2.4)) - 
   }
   const isHDR = (video) => ['pq', 'hlg', 'smpte2084', 'arib-std-b67'].includes(transfer(video));
   const takesVideoGamma = (video) => ['bt709', 'smpte170m', 'bt470bg', 'bt2020-10', 'bt2020-12'].includes(transfer(video));
+  const sourceKey = (video) => video.currentSrc + ' ' + video.videoWidth + 'x' + video.videoHeight;
 
   // Where the picture shows inside the element, in its offset parent's terms (the video's letterboxing left out), and
   // the part of the frame shown there, in the frame's pixels (cropped by object-fit: cover).
@@ -223,26 +261,49 @@ fn encode(l: vec3f) -> vec3f { return select(1.055 * pow(l, vec3f(1.0 / 2.4)) - 
     return {x: video.offsetLeft + video.clientLeft + padX + (boxW - w) / 2, y: video.offsetTop + video.clientTop + padY + (boxH - h) / 2, w, h, crop};
   }
 
-  // Whether this video is one to draw now: shown inline, in the page's reach, and shown larger than encoded.
-  function wanted(video) {
-    if (!on || failed.has(video) || slow.has(video) || !video.isConnected || video.hasAttribute('controls')) return false;
-    if (video.mediaKeys || video.webkitKeys) return false;
-    if (video.webkitPresentationMode && video.webkitPresentationMode !== 'inline') return false;
-    if (document.pictureInPictureElement === video) return false;
-    if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth || !video.videoHeight || !video.offsetParent) return false;
-    if (isHDR(video)) return false;
+  // The video's computed style if it can be drawn over at all now: shown inline, in the page's reach, readable, SDR,
+  // without captions the browser draws into it. Null if not.
+  function drawable(video) {
+    if (failed.has(video) || !video.isConnected || video.hasAttribute('controls')) return null;
+    if (video.mediaKeys || video.webkitKeys) return null;
+    if (video.webkitPresentationMode && video.webkitPresentationMode !== 'inline') return null;
+    if (document.pictureInPictureElement === video) return null;
+    if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth || !video.videoHeight || !video.offsetParent) return null;
+    if (isHDR(video)) return null;
     // The browser draws a track's captions inside the video, where the canvas would hide them.
-    if ([...(video.textTracks ?? [])].some((track) => track.mode === 'showing')) return false;
+    if ([...(video.textTracks ?? [])].some((track) => track.mode === 'showing')) return null;
     const style = getComputedStyle(video);
-    if (style.visibility === 'hidden' || (style.transform && style.transform !== 'none')) return false;
-    if (!['contain', 'fill', 'cover'].includes(style.objectFit)) return false;
+    if (style.visibility === 'hidden' || (style.transform && style.transform !== 'none')) return null;
+    if (!['contain', 'fill', 'cover'].includes(style.objectFit)) return null;
+    return style;
+  }
+
+  // Shown larger than encoded: worth sharpening.
+  function sharpens(video, style) {
+    if (!sharpOn || slow.has(video)) return false;
     const box = pictureBox(video, style);
     const ratio = window.devicePixelRatio || 1;
     return box.w * ratio > box.crop.w * minGain || box.h * ratio > box.crop.h * minGain;
   }
 
-  // One video drawn over itself until it's let go.
-  class Upscaler {
+  // Playing at its own speed, slower than the page draws, on a page that keeps up: worth smoothing.
+  function smooths(video, refresh = 1000 / 60) {
+    if (!smoothOn || !Motion || video.paused || video.playbackRate !== 1) return false;
+    if ((roughUntil.get(video) ?? 0) > performance.now()) return false;
+    const known = intervals.get(video);
+    return !(known && known.key === sourceKey(video) && known.interval * 1000 < refresh / fastShare);
+  }
+
+  function wanted(video) {
+    const style = drawable(video);
+    return !!style && (sharpens(video, style) || smooths(video));
+  }
+
+  const median = (values) => { const sorted = [...values].sort((a, b) => a - b); return sorted[sorted.length >> 1]; };
+  const quantile = (values, q) => { const sorted = [...values].sort((a, b) => a - b); return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))]; };
+
+  // One video drawn over itself until it's let go: sharpened, smoothed, or both.
+  class Drawing {
     constructor(video, gpu) {
       this.video = video;
       this.gpu = gpu;
@@ -261,33 +322,73 @@ fn encode(l: vec3f) -> vec3f { return select(1.055 * pow(l, vec3f(1.0 / 2.4)) - 
       this.box = null;
       this.stale = true;
       this.misses = [];
+      this.sharp = false;
+      this.smooth = false;
+      // Smoothing: the motion engine, the frames it holds (oldest first), the playback clock against the page's
+      // refreshes, and how late frames reach the page.
+      this.engine = null;
+      this.shots = [];
+      this.pending = null;
+      this.gaps = [];
+      this.interval = null;
+      this.offset = null;
+      this.phase = null;
+      this.refreshes = [];
+      this.lags = [];
+      this.margin = startMargin;
+      this.roughs = [];
+      this.holds = 0;
+      this.carried = 0;
+      // How much of the way between frames is drawn, following each pair's strength by at most `powerStep` a frame.
+      this.power = 1;
+      this.trace = null;
       video.after(this.canvas);
-      this.resize = new ResizeObserver(() => { this.stale = true; if (active === this) this.frame(); });
+      this.resize = new ResizeObserver(() => { this.stale = true; if (active === this && !this.smooth) this.frame(); });
       this.resize.observe(video);
+      // The page's styles and layout read again now and then, in a task of its own: inside a refresh's callbacks the
+      // read forces the page to lay itself out there and then, and on a heavy page that refresh comes late.
+      this.rechecker = setInterval(() => {
+        if (active !== this) return;
+        if (!this.place()) release();
+      }, recheck);
     }
 
-    // Draws the frame showing now, the canvas laid over the picture again first when something may have moved it; false
-    // once it no longer should draw. The page's styles and layout are read only then (a resize, the page's own events,
-    // and every `recheck`): read every frame, a busy page (YouTube) styled itself again for them, and frames went missing.
+    // Draws, or for smoothing makes sure the drawing goes on, the canvas laid over the picture again first when
+    // something may have moved it; false once it no longer should draw. The page's styles and layout are read only then
+    // (a resize, the page's own events, and every `recheck`): read every frame, a busy page (YouTube) styled itself
+    // again for them, and frames went missing.
     frame() {
       const video = this.video;
-      if (this.stale || performance.now() - this.placed > recheck) {
+      if (this.stale) {
         if (!this.place()) { release(); return false; }
       } else if (!video.isConnected || this.canvas.previousElementSibling !== video || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
         release();
         return false;
       }
+      if (this.smooth) { this.loop(); return true; }
       return this.draw(this.out.w, this.out.h, this.out.crop);
     }
 
-    // Lays the canvas over the picture; false once it no longer should draw.
+    // Lays the canvas over the picture and settles what it draws; false once it no longer should draw.
     place() {
       const video = this.video;
-      if (!wanted(video) || this.canvas.previousElementSibling !== video) return false;
-      const style = getComputedStyle(video);
+      const style = drawable(video);
+      if (!style || this.canvas.previousElementSibling !== video) return false;
+      this.sharp = sharpens(video, style);
+      this.smooth = smooths(video, this.refresh());
+      if (!this.sharp && !this.smooth) return false;
       const box = pictureBox(video, style);
       const ratio = window.devicePixelRatio || 1;
-      let outW = Math.max(1, Math.round(box.w * ratio)), outH = Math.max(1, Math.round(box.h * ratio));
+      let outW, outH;
+      if (this.sharp) {
+        outW = Math.max(1, Math.round(box.w * ratio));
+        outH = Math.max(1, Math.round(box.h * ratio));
+      } else {
+        // Smoothing alone draws the frame's own pixels, fewer where the picture is shown much smaller than them.
+        const shrink = Math.min(1, Math.max(box.w * ratio * maxShrink / box.crop.w, box.h * ratio * maxShrink / box.crop.h));
+        outW = Math.max(1, Math.round(video.videoWidth * shrink));
+        outH = Math.max(1, Math.round(video.videoHeight * shrink));
+      }
       if (outW * outH > maxPixels) {
         const fit = Math.sqrt(maxPixels / (outW * outH));
         outW = Math.round(outW * fit);
@@ -299,10 +400,14 @@ fn encode(l: vec3f) -> vec3f { return select(1.055 * pow(l, vec3f(1.0 / 2.4)) - 
           zIndex: style.zIndex === 'auto' ? '' : style.zIndex, borderRadius: style.borderRadius});
         this.box = box;
       }
-      if (canvas.width !== outW || canvas.height !== outH) { canvas.width = outW; canvas.height = outH; }
+      // Smoothing alone with object-fit: cover shows a part of the frame: drawn whole, the canvas's own fit crops it.
+      canvas.style.objectFit = !this.sharp && style.objectFit === 'cover' ? 'cover' : '';
+      canvas.style.objectPosition = canvas.style.objectFit ? style.objectPosition : '';
+      if (canvas.width !== outW || canvas.height !== outH) { canvas.width = outW; canvas.height = outH; this.drawn = null; }
       this.out = {w: outW, h: outH, crop: box.crop};
       this.placed = performance.now();
       this.stale = false;
+      if (!this.smooth) this.dropMotion();
       return true;
     }
 
@@ -316,25 +421,38 @@ fn encode(l: vec3f) -> vec3f { return select(1.055 * pow(l, vec3f(1.0 / 2.4)) - 
       return this[key];
     }
 
-    draw(outW, outH, crop) {
-      const {device, convert, easu, rcas} = this.gpu, video = this.video;
-      const srcW = video.videoWidth, srcH = video.videoHeight;
+    pass(encoder, view, pipeline, group) {
+      const render = encoder.beginRenderPass({colorAttachments: [{view, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1]}]});
+      render.setPipeline(pipeline);
+      render.setBindGroup(0, group);
+      render.draw(3);
+      render.end();
+    }
+
+    // The frame showing now as a VideoFrame and an external texture, or null (and the video given up on if it can
+    // never be read).
+    grab() {
+      const {device} = this.gpu, video = this.video;
       // Through a VideoFrame: WebKit imports a Media Source video's own frames as black.
-      let frame, external;
+      let frame;
       try {
         frame = new VideoFrame(video);
-        external = device.importExternalTexture({source: frame});
+        return {frame, external: device.importExternalTexture({source: frame})};
       } catch (error) {
         problem = String(error);
         frame?.close();
         // Another site's picture without its permission: never readable, so never tried again. Anything else (no
         // frame yet) waits for the next one.
-        if (error?.name !== 'SecurityError') return true;
-        failed.add(video);
-        release();
-        return false;
+        if (error?.name === 'SecurityError') { failed.add(video); release(); }
+        return null;
       }
-      const source = this.texture('source', srcW, srcH), middle = this.texture('middle', outW, outH);
+    }
+
+    // Upscales `source` (the frame's size) onto the canvas: EASU, then RCAS.
+    sharpen(encoder, source, outW, outH, crop) {
+      const {device, easu, rcas} = this.gpu, video = this.video;
+      const srcW = source.width, srcH = source.height;
+      const middle = this.texture('middle', outW, outH);
       // What stays from frame to frame is made once: the sizes, and what each pass reads.
       const gamma = takesVideoGamma(video) ? 1 : 0;
       const sizes = [srcW, srcH, outW, outH, crop.x, crop.y, crop.w, crop.h, gamma].join();
@@ -344,29 +462,31 @@ fn encode(l: vec3f) -> vec3f { return select(1.055 * pow(l, vec3f(1.0 / 2.4)) - 
         this.sizes = sizes;
       }
       if (this.reads?.source !== source || this.reads?.middle !== middle) {
-        this.reads = {source, middle, sourceView: source.createView(), middleView: middle.createView(),
+        this.reads = {source, middle, middleView: middle.createView(),
           easu: device.createBindGroup({layout: easu.getBindGroupLayout(0), entries: [{binding: 0, resource: {buffer: this.params}}, {binding: 2, resource: source.createView()}]}),
           rcas: device.createBindGroup({layout: rcas.getBindGroupLayout(0), entries: [{binding: 0, resource: {buffer: this.params}}, {binding: 3, resource: middle.createView()}]})};
       }
-      const reads = this.reads;
+      this.pass(encoder, this.reads.middleView, easu, this.reads.easu);
+      this.pass(encoder, this.context.getCurrentTexture().createView(), rcas, this.reads.rcas);
+    }
+
+    // Sharpening alone: the frame showing now, upscaled.
+    draw(outW, outH, crop) {
+      const {device, convert} = this.gpu, video = this.video;
+      const grabbed = this.grab();
+      if (!grabbed) return active === this;
+      const source = this.texture('source', video.videoWidth, video.videoHeight);
       const encoder = device.createCommandEncoder();
-      const pass = (view, pipeline, group) => {
-        const render = encoder.beginRenderPass({colorAttachments: [{view, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1]}]});
-        render.setPipeline(pipeline);
-        render.setBindGroup(0, group);
-        render.draw(3);
-        render.end();
-      };
-      pass(reads.sourceView, convert, device.createBindGroup({layout: convert.getBindGroupLayout(0), entries: [{binding: 1, resource: external}]}));
-      pass(reads.middleView, easu, reads.easu);
-      pass(this.context.getCurrentTexture().createView(), rcas, reads.rcas);
+      this.pass(encoder, source.createView(), convert, device.createBindGroup({layout: convert.getBindGroupLayout(0), entries: [{binding: 1, resource: grabbed.external}]}));
+      this.sharpen(encoder, source, outW, outH, crop);
       device.queue.submit([encoder.finish()]);
-      frame.close();
+      grabbed.frame.close();
       this.frames += 1;
       return true;
     }
 
-    // Every frame the video presents, drawn as it's presented.
+    // Every frame the video presents: drawn as it's presented when sharpening alone; taken in for the motion engine
+    // when smoothing.
     follow() {
       if (this.following || !this.video.requestVideoFrameCallback) return;
       this.following = true;
@@ -374,6 +494,15 @@ fn encode(l: vec3f) -> vec3f { return select(1.055 * pow(l, vec3f(1.0 / 2.4)) - 
       const next = () => {
         this.callback = this.video.requestVideoFrameCallback((now, meta) => {
           if (active !== this) return;
+          if (this.smooth) {
+            this.presented = meta.presentedFrames;
+            this.last = now;
+            const began = performance.now();
+            const going = this.take(now, meta);
+            this.spent(began);
+            if (going) next();
+            return;
+          }
           // A frame the video showed that this didn't draw over: its last one stood there twice, a stutter. Several in
           // a short while and it steps aside, the video's own picture smooth rather than a sharper one that stutters.
           if (this.presented != null && meta.presentedFrames - this.presented > 1 && now - this.last < steady
@@ -386,13 +515,255 @@ fn encode(l: vec3f) -> vec3f { return select(1.055 * pow(l, vec3f(1.0 / 2.4)) - 
         });
       };
       next();
+      if (this.smooth) this.loop();
+    }
+
+    // Smoothing: a frame the video just presented, copied for the motion engine. Its search runs after this refresh's
+    // drawing (`flush`), so the drawing isn't queued behind it.
+    take(now, meta) {
+      const video = this.video;
+      if (this.stale) {
+        if (!this.place()) { release(); return false; }
+        if (!this.smooth) return this.frame();
+      }
+      const W = video.videoWidth, H = video.videoHeight;
+      const grabbed = this.grab();
+      if (!grabbed) return active === this;
+      const {device, convert} = this.gpu;
+      if (!this.engine || this.engine.W !== W || this.engine.H !== H) {
+        this.dropMotion();
+        try {
+          this.engine = Motion.create(device, W, H);
+        } catch (error) {
+          problem = String(error);
+          grabbed.frame.close();
+          roughUntil.set(video, Infinity);
+          this.stale = true;
+          return this.frame();
+        }
+      }
+      this.flush();
+      // The frame's own presentation time when WebKit gives one (Media Source); the callback's otherwise.
+      const own = grabbed.frame.timestamp;
+      const time = own > 0 ? own / 1e6 : meta.mediaTime;
+      const last = this.shots[this.shots.length - 1];
+      if (last && time > last.time && time - last.time < 0.25) {
+        this.gaps.push(time - last.time);
+        if (this.gaps.length > 15) this.gaps.shift();
+        this.interval = median(this.gaps);
+        intervals.set(video, {key: sourceKey(video), interval: this.interval});
+      }
+      // Frames further apart than a few intervals (a seek, frames the video skipped, the tab out of sight) aren't a pair.
+      const contiguous = !!last && time > last.time && this.interval != null && time - last.time < this.interval * maxGap;
+      if (!contiguous) this.shots = [];
+      const slot = this.engine.nextFrame();
+      const encoder = device.createCommandEncoder();
+      this.pass(encoder, slot.rgb.createView(), convert, device.createBindGroup({layout: convert.getBindGroupLayout(0), entries: [{binding: 1, resource: grabbed.external}]}));
+      device.queue.submit([encoder.finish()]);
+      grabbed.frame.close();
+      // How far the playback clock had gone past this frame when the page got it: the margin drawing keeps behind.
+      if (contiguous && this.offset != null) {
+        this.lags.push(this.offset + now / 1000 * video.playbackRate - time);
+        if (this.lags.length > 48) this.lags.shift();
+      }
+      this.pending = {slot, time, contiguous};
+      if (!this.looping) this.flush();
+      return true;
+    }
+
+    // The frame taken last handed to the motion engine, which searches its pair with the one before.
+    flush() {
+      const pending = this.pending;
+      if (!pending || !this.engine) return;
+      this.pending = null;
+      const pair = this.engine.push(pending.slot, pending.time, pending.contiguous);
+      this.shots.push({slot: pending.slot, serial: pending.slot.serial, time: pending.time, pair, pairSerial: pair?.serial});
+      // Only what the engine still holds.
+      this.shots = this.shots.filter((shot) => shot.slot.serial === shot.serial).slice(-4);
+      // The newest pair whose strength is known (it's read back a moment after its search), approached gradually.
+      const known = [...this.shots].reverse().find((shot) => shot.pair && shot.pair.serial === shot.pairSerial && shot.pair.strength != null);
+      if (known) this.power += Math.max(-powerStep, Math.min(powerStep, known.pair.strength - this.power));
+    }
+
+    // The longest a callback of this drawing took lately, in milliseconds, for stats().
+    spent(began) {
+      const took = performance.now() - began;
+      this.longest = Math.max(took, (this.longest ?? 0) * 0.995);
+    }
+
+    // The page's refresh interval, in milliseconds, from the drawing's own callbacks.
+    refresh() {
+      if (this.refreshes.length < 10) return 1000 / 60;
+      const measured = median(this.refreshes);
+      for (const hz of [60, 120, 90, 48, 30]) if (Math.abs(measured - 1000 / hz) < 1000 / hz * 0.05) return 1000 / hz;
+      return measured;
+    }
+
+    // A refresh's time, on the grid of refreshes: its timestamps are whole milliseconds, and late ones still mean their
+    // refresh.
+    snap(time) {
+      const step = this.refresh();
+      if (this.phase == null) this.phase = time;
+      const count = Math.round((time - this.phase) / step);
+      const error = time - (this.phase + count * step);
+      if (Math.abs(error) > step * 0.3) { this.phase = time; return time; }
+      this.phase += error * 0.1;
+      return this.phase + count * step;
+    }
+
+    loop() {
+      if (this.looping) return;
+      this.looping = true;
+      this.ticked = null;
+      this.looped = performance.now();
+      // One chain of callbacks at a time: one that was stopped and started again leaves the old to end.
+      const chain = this.chain = {};
+      const step = (time) => {
+        if (chain !== this.chain) return;
+        if (active !== this || !this.smooth || this.video.paused) {
+          this.looping = false;
+          this.chain = null;
+          this.flush();
+          // Paused, or no longer smoothing: placed again, to draw sharpened alone or let the video show.
+          if (active === this) { this.stale = true; this.frame(); }
+          return;
+        }
+        const began = performance.now();
+        this.tick(time);
+        this.spent(began);
+        if (this.looping && chain === this.chain) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }
+
+    // One refresh: the moment the playback clock is at, less the interval of one frame and the margin frames arrive
+    // late by, drawn from the pair of frames around it.
+    tick(time) {
+      const video = this.video;
+      const step = this.refresh();
+      if (this.ticked != null) {
+        const gap = time - this.ticked;
+        if (gap > 0 && gap < 40) { this.refreshes.push(gap); if (this.refreshes.length > 30) this.refreshes.shift(); }
+        // Refreshes the page missed: the drawing stood still. A page that stalls too often is left to the video.
+        if (gap > step * 2.5 && gap < steady && performance.now() - this.looped > smoothSettle) this.roughs.push(time);
+      }
+      this.ticked = time;
+      this.roughs = this.roughs.filter((at) => time - at < missWindow);
+      if (this.roughs.length > maxRough) {
+        roughUntil.set(video, performance.now() + roughRest);
+        setTimeout(() => consider(video), roughRest + 50);
+        problem = 'page too busy';
+        this.looping = false;
+        this.chain = null;
+        this.stale = true;
+        this.frame();
+        return;
+      }
+      // A video as fast as the page draws: nothing to make between its frames.
+      if (this.interval != null && this.gaps.length >= 8 && this.interval * 1000 < step / fastShare) {
+        this.looping = false;
+        this.chain = null;
+        this.stale = true;
+        this.frame();
+        return;
+      }
+      if (this.stale) {
+        if (!this.place()) { release(); return; }
+        if (!this.smooth) { this.looping = false; this.chain = null; this.frame(); return; }
+      }
+      const at = this.snap(time);
+      const rate = video.playbackRate;
+      const offset = video.currentTime - at / 1000 * rate;
+      // The clock follows currentTime slowly; a jump (a seek, a stall) is taken at once.
+      if (this.offset == null || Math.abs(offset - this.offset) > 0.04) this.offset = offset;
+      else this.offset += (offset - this.offset) * 0.05;
+      if (this.lags.length >= 12) {
+        const target = Math.min(maxMargin, Math.max(minMargin, quantile(this.lags, 0.95) + 0.003));
+        this.margin += (target - this.margin) * 0.02;
+      }
+      let pick = null;
+      if (this.shots.length && this.interval != null) {
+        const moment = this.offset + at / 1000 * rate - (this.interval + this.margin);
+        // Past the last frame held: the one taken this refresh is needed now, its search ahead of this drawing.
+        if (this.pending && moment >= this.shots[this.shots.length - 1].time) this.flush();
+        const shots = this.shots;
+        for (let i = shots.length - 1; i >= 1; i--) {
+          const b = shots[i], a = shots[i - 1];
+          if (b.pair && b.pair.serial === b.pairSerial && a.time <= moment && moment < b.time) {
+            pick = {pair: b.pair, t: (moment - a.time) / (b.time - a.time), key: b.pair.serial + ':' + ((moment - a.time) / (b.time - a.time)).toFixed(4)};
+            break;
+          }
+        }
+        if (!pick && shots.length >= 2) {
+          // Past the last frame held, its next one late: the motion carried on along the last pair a little, rather
+          // than standing still and then jumping.
+          const b = shots[shots.length - 1], a = shots[shots.length - 2];
+          const span = b.time - a.time;
+          if (b.pair && b.pair.serial === b.pairSerial && moment >= b.time) {
+            // Late past the carry too: held where the carry got to, never pulled back (a step back, then forward).
+            const t = Math.min((moment - a.time) / span, 1 + maxCarry);
+            if (t >= 1 + maxCarry) this.holds += 1; else this.carried += 1;
+            pick = {pair: b.pair, t, key: b.pair.serial + ':' + t.toFixed(4)};
+          }
+        }
+        if (!pick) {
+          // Before the first frame held, or past the last too long: the nearest as it is.
+          const shot = moment < shots[0].time ? shots[0] : shots[shots.length - 1];
+          if (shot === shots[shots.length - 1] && moment >= shot.time) this.holds += 1;
+          pick = {shot, key: 'f' + shot.serial};
+        }
+        if (this.trace) {
+          this.trace.push([Math.round(at * 10) / 10, +(moment * 1000).toFixed(1), pick.t == null ? -1 : +pick.t.toFixed(3)]);
+          if (this.trace.length >= this.traceLimit) { window.__mnUpscaleTrace = this.trace; this.trace = null; }
+        }
+      } else if (this.shots.length) {
+        const shot = this.shots[this.shots.length - 1];
+        pick = {shot, key: 'f' + shot.serial};
+      }
+      if (pick && pick.key !== this.drawn) {
+        this.render(pick);
+        this.drawn = pick.key;
+        this.frames += 1;
+      }
+      this.flush();
+    }
+
+    // Draws a moment between two frames, or one frame as it is, onto the canvas: through the upscaler when sharpening.
+    render(pick) {
+      const {device, format} = this.gpu, engine = this.engine;
+      const encoder = device.createCommandEncoder();
+      const out = this.out;
+      if (this.sharp) {
+        const source = this.texture('source', engine.W, engine.H);
+        if (pick.pair) engine.render(encoder, source.createView(), 'rgba8unorm', pick.pair, pick.t, false, false, engine.W, engine.H, this.power * smoothPower);
+        else engine.renderFrame(encoder, source.createView(), 'rgba8unorm', pick.shot.slot);
+        this.sharpen(encoder, source, out.w, out.h, out.crop);
+      } else {
+        const gamma = takesVideoGamma(this.video);
+        const view = this.context.getCurrentTexture().createView();
+        if (pick.pair) engine.render(encoder, view, format, pick.pair, pick.t, gamma, false, out.w, out.h, this.power * smoothPower);
+        else engine.renderFrame(encoder, view, format, pick.shot.slot, gamma, out.w, out.h);
+      }
+      device.queue.submit([encoder.finish()]);
+    }
+
+    dropMotion() {
+      this.engine?.destroy();
+      this.engine = null;
+      this.shots = [];
+      this.pending = null;
+      this.drawn = null;
     }
 
     stop() {
+      clearInterval(this.rechecker);
       if (this.callback != null) this.video.cancelVideoFrameCallback?.(this.callback);
+      this.looping = false;
+      this.chain = null;
       this.resize.disconnect();
       this.canvas.remove();
       this.context.unconfigure?.();
+      this.dropMotion();
       this.source?.destroy();
       this.middle?.destroy();
       this.params.destroy();
@@ -428,7 +799,7 @@ fn encode(l: vec3f) -> vec3f { return select(1.055 * pow(l, vec3f(1.0 / 2.4)) - 
       if (!wanted(video) || active?.video === video) return;
       release();
       try {
-        active = new Upscaler(video, ready);
+        active = new Drawing(video, ready);
         if (active.frame()) active.follow();
       } catch (error) {
         problem = String(error);
@@ -441,7 +812,7 @@ fn encode(l: vec3f) -> vec3f { return select(1.055 * pow(l, vec3f(1.0 / 2.4)) - 
     });
   }
 
-  for (const type of ['playing', 'loadeddata', 'resize', 'seeked']) {
+  for (const type of ['playing', 'loadeddata', 'resize', 'seeked', 'pause', 'ratechange']) {
     document.addEventListener(type, (event) => consider(event.target), true);
   }
   for (const type of ['webkitpresentationmodechanged', 'enterpictureinpicture', 'leavepictureinpicture', 'emptied']) {
@@ -464,18 +835,37 @@ fn encode(l: vec3f) -> vec3f { return select(1.055 * pow(l, vec3f(1.0 / 2.4)) - 
   }
 
   window.__mnUpscale = {
-    set(value) {
-      on = !!value;
-      if (on) scan(); else { pending = null; release(); }
+    // Sharpening (Upscale videos) and smoothing (Smooth video) on or off.
+    set(sharp, smooth = smoothOn) {
+      sharpOn = !!sharp;
+      smoothOn = !!smooth;
+      if (sharpOn || smoothOn) {
+        if (active) { active.stale = true; if (active.frame()) active.follow(); }
+        scan();
+      } else {
+        pending = null;
+        release();
+      }
     },
     stats() {
       if (!active) return {active: false, problem};
       const video = active.video;
-      return {active: true, source: [video.videoWidth, video.videoHeight], output: [active.canvas.width, active.canvas.height],
-        frames: active.frames, transfer: transfer(video)};
+      return {active: true, sharp: active.sharp, smooth: active.smooth, source: [video.videoWidth, video.videoHeight],
+        output: [active.canvas.width, active.canvas.height], frames: active.frames, transfer: transfer(video), problem,
+        fps: active.interval ? +(1 / active.interval).toFixed(2) : null, refresh: +active.refresh().toFixed(2),
+        marginMs: +(active.margin * 1000).toFixed(1), holds: active.holds, carried: active.carried, power: +active.power.toFixed(2), rough: active.roughs.length,
+        longestMs: +(active.longest ?? 0).toFixed(1)};
+    },
+    // The next n refreshes' [time, moment drawn (ms), t] (-1: a frame as it is), in window.__mnUpscaleTrace.
+    trace(n = 120) {
+      if (!active) return false;
+      window.__mnUpscaleTrace = null;
+      active.traceLimit = n;
+      active.trace = [];
+      return true;
     },
   };
-  if (on) {
+  if (sharpOn || smoothOn) {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', scan, {once: true});
     else scan();
   }

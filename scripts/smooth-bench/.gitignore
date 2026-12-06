@@ -1,0 +1,8 @@
+# Clips and frames are regenerated (see README), results are local.
+media/
+frames/
+out/
+work/
+post
+vtprobe
+*.json

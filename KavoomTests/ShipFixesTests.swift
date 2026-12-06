@@ -1145,13 +1145,17 @@ struct ControlMenuTests {
 
 @MainActor
 struct VideoUpscaleTests {
-    /// The page script comes with the setting as it is, reaches every frame, and is told from a web view's others.
+    /// The page script comes with the settings as they are, the motion engine ahead of the drawing, reaches every
+    /// frame, and is told from a web view's others.
     @Test func scriptCarriesTheSetting() throws {
-        let on = try #require(VideoUpscale.script(on: true))
-        let off = try #require(VideoUpscale.script(on: false))
-        #expect(VideoUpscale.isOurs(on) && VideoUpscale.isOurs(off))
-        #expect(on.source.contains("window.__mnUpscaleConfig = {on: true}"))
-        #expect(off.source.contains("window.__mnUpscaleConfig = {on: false}"))
+        let on = try #require(VideoUpscale.script(sharp: true, smooth: false))
+        let smooth = try #require(VideoUpscale.script(sharp: false, smooth: true))
+        #expect(VideoUpscale.isOurs(on) && VideoUpscale.isOurs(smooth))
+        #expect(on.source.contains("window.__mnUpscaleConfig = {on: true, smooth: false}"))
+        #expect(smooth.source.contains("window.__mnUpscaleConfig = {on: false, smooth: true}"))
+        let engine = try #require(smooth.source.range(of: "globalThis.MNSmoothEngine ="))
+        let drawing = try #require(smooth.source.range(of: "window.__mnUpscale = {"))
+        #expect(engine.lowerBound < drawing.lowerBound)
         #expect(!on.isForMainFrameOnly)
         #expect(on.injectionTime == .atDocumentStart)
     }
@@ -1172,15 +1176,24 @@ struct VideoUpscaleTests {
         VideoUpscale.isOn = true
         #expect(controller.userScripts.filter(VideoUpscale.isOurs).count == 1)
         // A page opened while it was off gets the whole script at once.
-        #expect(VideoUpscale.change(on: true).contains("window.__mnUpscaleConfig = {on: true}"))
+        #expect(VideoUpscale.change(sharp: true, smooth: false).contains("window.__mnUpscaleConfig = {on: true, smooth: false}"))
         VideoUpscale.isOn = false
         #expect(!controller.userScripts.contains(where: VideoUpscale.isOurs))
-        #expect(VideoUpscale.change(on: false) == "window.__mnUpscale?.set(false)")
+        #expect(VideoUpscale.change(sharp: false, smooth: false) == "window.__mnUpscale?.set(false, false)")
+        // Smooth video alone brings the script too, with one copy whichever settings are on.
+        VideoUpscale.smoothsVideos = true
+        #expect(controller.userScripts.filter(VideoUpscale.isOurs).count == 1)
+        #expect(controller.userScripts.first(where: VideoUpscale.isOurs)?.source.contains("smooth: true") == true)
+        VideoUpscale.isOn = true
+        #expect(controller.userScripts.filter(VideoUpscale.isOurs).count == 1)
+        VideoUpscale.isOn = false
+        VideoUpscale.smoothsVideos = false
+        #expect(!controller.userScripts.contains(where: VideoUpscale.isOurs))
     }
 
     /// The script parses, and leaves a page alone where WebGPU or WebCodecs aren't there to draw with.
     @Test func scriptParsesAndStaysOutWithoutWebGPU() throws {
-        let script = try #require(VideoUpscale.script(on: true))
+        let script = try #require(VideoUpscale.script(sharp: true, smooth: true))
         let context = try #require(JSContext())
         context.evaluateScript("var window = this; var navigator = {};")
         context.evaluateScript(script.source)
@@ -1189,7 +1202,7 @@ struct VideoUpscaleTests {
     }
 }
 
-/// Settings › AI Features: searching history by meaning and upscaling videos are both off until you turn them on.
+/// Settings › AI Features: searching history by meaning, upscaling videos and smoothing them are off until you turn them on.
 @MainActor
 struct AIFeaturesDefaultTests {
     @Test func offUntilTurnedOn() throws {
@@ -1201,11 +1214,14 @@ struct AIFeaturesDefaultTests {
         VideoUpscale.defaults = fresh
         MeaningSearch.defaults = fresh
         #expect(!VideoUpscale.isOn)
+        #expect(!VideoUpscale.smoothsVideos)
         #expect(!MeaningSearch.isOn)
         // Turned on, they stay on.
         fresh.set(true, forKey: "UpscalesVideos")
+        fresh.set(true, forKey: "SmoothsVideos")
         fresh.set(true, forKey: "MeaningSearch")
         #expect(VideoUpscale.isOn)
+        #expect(VideoUpscale.smoothsVideos)
         #expect(MeaningSearch.isOn)
     }
 }
