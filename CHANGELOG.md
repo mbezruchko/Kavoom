@@ -4,6 +4,11 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+### New
+
+- Control+Tab stays in the space you're in unless you turn off Settings › Tabs › Control+Tab stays in the space,
+  which shows every space's pages, a row each.
+
 ## [0.9.10] - 2026-12-06
 
 Switching spaces, swiping between them and sliding the sidebar out stay smooth, on large displays and over a playing

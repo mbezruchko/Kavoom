@@ -428,10 +428,10 @@ final class TabThumbnailView: InteractiveView {
 /// Control+Tab: big thumbnails of recent tabs, like Command+Tab for apps.
 /// Hold Control, press Tab to step through, let go to switch.
 ///
-/// With tabs from several spaces, each space is a row of its own, named, in the sidebar's order of spaces, each row
-/// most recent first. Tab still goes by how recently you were on each page,
-/// row to row, so a quick Control+Tab is the page you were just on wherever it is; held, ← and → go along a row and ↑
-/// and ↓ from space to space. Settings › Tabs can keep it to the space you're in (`staysInSpace`).
+/// It keeps to the space you're in unless Settings › Tabs turns that off (`staysInSpace`). Then, with tabs from several
+/// spaces, each space is a row of its own, named, in the sidebar's order of spaces, each row most recent first. Tab
+/// still goes by how recently you were on each page, row to row, so a quick Control+Tab is the page you were just on
+/// wherever it is; held, ← and → go along a row and ↑ and ↓ from space to space.
 final class TabSwitcher {
     private weak var controller: BrowserWindowController?
     private let panel = FloatingPanelView()
@@ -449,9 +449,10 @@ final class TabSwitcher {
     /// The rows' names.
     private var labels: [NSView] = []
 
-    /// Control+Tab only among the space you're in (Settings › Tabs). Off, every space's pages, a row each.
+    /// Control+Tab only among the space you're in (Settings › Tabs), on unless turned off. Off, every space's pages,
+    /// a row each.
     static var staysInSpace: Bool {
-        get { UserDefaults.standard.bool(forKey: staysKey) }
+        get { UserDefaults.standard.object(forKey: staysKey) as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: staysKey) }
     }
     private static let staysKey = "TabSwitcherStaysInSpace"
