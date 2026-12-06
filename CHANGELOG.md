@@ -4,6 +4,10 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+## [0.9.11] - 2026-12-06
+
+Control+Tab keeps to the space you're in, and translation can use any of the AI service's models.
+
 ### New
 
 - Control+Tab stays in the space you're in unless you turn off Settings › Tabs › Control+Tab stays in the space,
