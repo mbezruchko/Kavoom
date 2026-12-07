@@ -4,6 +4,11 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+## [0.9.12] - 2026-12-07
+
+A calmer bar above the page, with the site's name in its middle and its buttons always at hand; a page's load is a
+quiet beam under the name, and with the sidebar hidden, downloads show in the page's corner.
+
 ### New
 
 - The welcome window's import step always offers Import from a file…, under the browsers: a password manager's
