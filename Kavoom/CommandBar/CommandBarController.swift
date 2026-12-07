@@ -115,6 +115,9 @@ protocol CommandBarHost: AnyObject {
     /// Over a small field in a slim strip (Kavoom Mini's), the bar opens at that field's own size, inside the strip,
     /// rather than at the sidebar address's height, which would hang below the strip and cover what sits beside it.
     var commandBarFitsAnchor: Bool { get }
+    /// The address the bar opens over is the field of the bar above the page (`TopBarView.pill`), Safari's way: the bar
+    /// opens in it at its size, for ⌘T as for ⌘L or a click, its suggestions hanging below in the larger rows.
+    var commandBarAnchorsInBar: Bool { get }
     /// The browser window's tabs, for open tabs among the results and for completing what you type; nil if there's none.
     var commandBarTabs: TabManager? { get }
     /// Browser windows: the bar can be dragged and keeps its place.
@@ -143,6 +146,7 @@ protocol CommandBarHost: AnyObject {
 
 extension CommandBarHost {
     var commandBarFitsAnchor: Bool { false }
+    var commandBarAnchorsInBar: Bool { false }
     var commandBarIsMovable: Bool { false }
     func commandBarOpen(_ kind: CommandResult.Kind, modifiers: NSEvent.ModifierFlags, editing: Bool) -> Bool { false }
     func commandBarDidHide() {}
@@ -366,7 +370,8 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         // From the address: the sidebar's own size, so the text doesn't change as you click in; the centered bar for
         // a new tab is large. Regular weight both ways: what you type reads as text, not a heading.
         // Light type, the space name's voice: the sidebar's size over the address, large and airy for a new tab.
-        let font = Tokens.Font.voice(isAnchored ? Tokens.Font.sidebarAddress().pointSize : 22)
+        // In the bar's field, a size up from the address's own, so what you type reads easily.
+        let font = Tokens.Font.voice(inBar ? Self.inBarTextSize : isAnchored ? Tokens.Font.sidebarAddress().pointSize : 22)
         field.font = font
         let placeholder = mode == .history ? String(localized: "Search history", comment: "Placeholder of the command bar's field while it searches history.") : String(localized: "Search or enter address", comment: "Placeholder of the command bar's field.")
         field.placeholderAttributedString = NSAttributedString(string: placeholder,
@@ -381,6 +386,7 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         }
         unsent = nil
         typed = field.stringValue
+        refreshFieldIcon()
         // A site search hint from the last time the bar was open never carries over.
         refreshHint()
         completion = nil
@@ -451,10 +457,39 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
     }
 
     /// Editing the address you're on opens right where it is: over the address field in the sidebar, reaching
-    /// into the page, like a dropdown. New tabs and history keep the bar centered over the page.
+    /// into the page, like a dropdown. New tabs and history keep the bar centered over the page, but for the field of
+    /// the bar above the page (`commandBarAnchorsInBar`), where ⌘T opens too.
     private var isAnchored: Bool {
-        guard let host, mode == .editCurrent else { return false }
+        guard let host, mode == .editCurrent || mode == .newTab && host.commandBarAnchorsInBar else { return false }
         return host.commandBarAnchor(asked: anchor.flatMap { $0.window != nil ? $0 : nil }) != nil
+    }
+
+    /// What you type in the bar's field: larger than the sidebar address's.
+    static let inBarTextSize: CGFloat = 16
+
+    /// Opened in the field of the bar above the page (`commandBarAnchorsInBar`): the command bar there, its icon before
+    /// the text and the text where the rows' titles start.
+    private var inBar: Bool { isAnchored && host?.commandBarAnchorsInBar == true }
+
+    /// In the bar's field, editing the page's address as it is: the page's own icon before it; typing something else,
+    /// or a new tab's search, the glass.
+    private var showsPageIcon: Bool {
+        guard inBar, mode == .editCurrent, let url = host?.commandBarTab?.url else { return false }
+        return field.stringValue == url.absoluteString
+    }
+
+    /// The glass, or the page's icon (`showsPageIcon`).
+    private func refreshFieldIcon() {
+        if showsPageIcon {
+            fieldIcon.image = host?.commandBarTab?.favicon ?? MenuPanel.placeholder
+            fieldIcon.imageScaling = .scaleProportionallyUpOrDown
+            fieldIcon.contentTintColor = host?.commandBarTab?.favicon == nil ? Tokens.Color.icon : nil
+        } else {
+            // In the bar's field, the rows' glass, at their icons' size; the centered bar's, large.
+            fieldIcon.image = Tokens.Symbol.image("magnifyingglass", size: inBar ? Tokens.TypeSize.body : Tokens.TypeSize.title)
+            fieldIcon.imageScaling = .scaleNone
+            fieldIcon.contentTintColor = Tokens.Color.textTertiary
+        }
     }
 
     /// The address the bar opens over, in the overlay's coordinates.
@@ -646,7 +681,7 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
 
     private var fieldHeight: CGFloat {
         guard isAnchored else { return Tokens.Metric.commandBarFieldHeight }
-        if let host, host.commandBarFitsAnchor {
+        if let host, host.commandBarFitsAnchor || host.commandBarAnchorsInBar {
             let height = anchorFrame(in: host).height
             if height > 0 { return height }
         }
@@ -655,7 +690,8 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
 
     /// Hanging from the sidebar's address, the suggestions are the sidebar's own rows in size; over the page, the
     /// larger rows of the new tab bar.
-    private var rowHeight: CGFloat { isAnchored ? Tokens.Sidebar.rowHeight : Tokens.Metric.commandBarRowHeight }
+    /// Under the bar's own field, the larger rows still: it's the command bar there, only opened where you look.
+    private var rowHeight: CGFloat { isAnchored && host?.commandBarAnchorsInBar != true ? Tokens.Sidebar.rowHeight : Tokens.Metric.commandBarRowHeight }
 
     /// Rows sit this far in from the panel's edges, so their corners run with the panel's.
     private static let listInset = Tokens.Space.x1
@@ -667,15 +703,17 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         let fieldHeight = self.fieldHeight
         let inset = Self.listInset
         // The glass lines up with the rows under it: its middle over their icons, the text where their titles start.
-        let iconSize = Tokens.Space.x6
+        // The page's own icon at the rows' icons' size; the glass in a box of its own.
+        let iconSize = showsPageIcon ? Tokens.Metric.favicon : Tokens.Space.x6
         let iconMid = inset + CardRow.inset + Tokens.Metric.favicon / 2
         fieldIcon.frame = NSRect(x: iconMid - iconSize / 2, y: (fieldHeight - iconSize) / 2, width: iconSize, height: iconSize)
-        // Anchored there's no icon: the text starts exactly where the address's own text was.
-        fieldIcon.isHidden = isAnchored
+        // Anchored there's no icon: the text starts exactly where the address's own text was. In the bar's field, the
+        // command bar's own: its icon, the text where the rows' titles start.
+        fieldIcon.isHidden = isAnchored && !inBar
         let textHeight = ceil(field.intrinsicContentSize.height)
         // Anchored, the text's first letter lands exactly where the resting address's does (12pt in), so nothing moves
         // as you click in; the field's own text inset and its editor's padding make up the rest.
-        var fieldX = isAnchored ? Tokens.Space.x3 - 4 : inset + CommandRowView.titleX
+        var fieldX = isAnchored && !inBar ? Tokens.Space.x3 - 4 : inset + CommandRowView.titleX
         if scope != nil {
             // The site's name in the field's own type, so it reads as the start of the line, then a hairline.
             let font = field.font ?? Tokens.Font.voice(22)
@@ -1092,6 +1130,10 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         let allowed = InlineCompletion.allowed(text, shown: shown, typed: typed, deleting: deleting,
                                                caretAtEnd: caretAtEnd, hasMarkedText: editor.hasMarkedText())
         typed = text
+        // The page's icon goes once you type something else: what you'll open is no longer this page.
+        let wasPageIcon = fieldIcon.imageScaling == .scaleProportionallyUpOrDown
+        refreshFieldIcon()
+        if wasPageIcon != showsPageIcon { panel.needsLayout = true }
         completion = nil
         completionAsked = nil
         // Not in a site search or history, and never while an input method is still composing.

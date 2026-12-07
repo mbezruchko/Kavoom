@@ -1195,7 +1195,7 @@ final class MiniStripView: NSView {
     /// The page's address, as the bar above a browser window's page shows it.
     let address: PaneAddressView = {
         let address = PaneAddressView()
-        address.isPlain = true
+        address.isCapsule = true
         address.hasSiteControls = false
         // On the page's color: the neutral fills, which show on any color.
         address.leadingMark.isOnPage = true
@@ -1232,7 +1232,8 @@ final class MiniStripView: NSView {
         super.init(frame: frame)
         anchor.isHidden = true
         // In the order they're seen, left to right, which is VoiceOver's; the address's guard, under it, is none.
-        [anchor, backButton, forwardButton, reloadButton, addressGuard, address.leadingMark, address, siteButton, pinButton, openButton].forEach(addSubview)
+        // The link and Site Controls over the address's field, inside its ends.
+        [anchor, backButton, forwardButton, reloadButton, addressGuard, address, address.leadingMark, siteButton, pinButton, openButton].forEach(addSubview)
         setAccessibilityElement(false)
         // The address takes most of the window's only title bar: a press on it that moves off as a drag moves the
         // window, as the rest of the strip does, rather than editing the address once the window has moved. Its Site
@@ -1316,21 +1317,27 @@ final class MiniStripView: NSView {
         openButton.frame = NSRect(x: right - openWidth, y: y, width: openWidth, height: h)
         // Copy Link has no button: the link before the address says what it is, and ⇧⌘C and the Edit menu copy it.
         pinButton.frame = NSRect(x: openButton.frame.minX - Tokens.Space.x1 - b, y: round(mid - b / 2), width: b, height: b)
-        siteButton.frame = NSRect(x: pinButton.frame.minX - b, y: round(mid - b / 2), width: b, height: b)
-        siteButton.isHidden = false
-        // The link and the address in the middle of the window, the address as wide as the site, kept between reload
-        // and Site Controls; the link before it, outside its field.
-        let end = siteButton.frame.minX - Tokens.Space.x2
+        // The address as the bar above a browser window's page has it: a field over the window's middle, as wide as
+        // reload and Keep on Top leave it up to the bar's most, the site in its middle, the link inside its start and
+        // Site Controls inside its end.
+        let end = pinButton.frame.minX - Tokens.Space.x2
         let fieldRoom = NSRect(x: start, y: y, width: max(0, end - start), height: h)
-        let lead = PaneAddressView.leadingRoom
-        let group = min(address.fittingWidth + lead, fieldRoom.width)
-        let gx = min(max(fieldRoom.minX, round(bounds.midX - group / 2)), fieldRoom.maxX - group)
-        let field = NSRect(x: gx + lead, y: round(mid - TopBarView.plainHeight / 2), width: max(0, group - lead), height: TopBarView.plainHeight)
+        // As tall as Open in beside it, so the row's two fields line up.
+        let fh = h, inset = (fh - b) / 2
+        let width = min(fieldRoom.width, TopBarView.capsuleMaxWidth)
+        let fx = min(max(fieldRoom.minX, round(bounds.midX - width / 2)), fieldRoom.maxX - width)
+        let field = NSRect(x: fx, y: round(mid - fh / 2), width: max(0, width), height: fh)
         let fits = PaneHeaderView.pillFits(field)
         address.frame = fits ? field : NSRect(x: field.minX, y: field.minY, width: 0, height: field.height)
         address.isHidden = !fits || isAddressCovered
-        address.leadingMark.frame = NSRect(x: gx, y: round(mid - b / 2), width: b, height: b)
+        address.leadingMark.frame = NSRect(x: field.minX + inset, y: round(mid - b / 2), width: b, height: b)
         address.leadingMark.isHidden = address.isHidden || address.text.isEmpty
+        // Inside the field's end; with no room for the field, before Keep on Top, as it was, so it's always at hand.
+        siteButton.frame = fits ? NSRect(x: field.maxX - inset - b, y: round(mid - b / 2), width: b, height: b)
+                                : NSRect(x: pinButton.frame.minX - b, y: round(mid - b / 2), width: b, height: b)
+        siteButton.isHidden = isAddressCovered
+        address.leadingReserve = address.leadingMark.frame.maxX - field.minX
+        address.trailingReserve = field.maxX - siteButton.frame.minX
         addressGuard.frame = address.frame
         addressGuard.isHidden = address.isHidden
         // Editing the address opens in place, a field across its room; a narrow window leaves too little room there,

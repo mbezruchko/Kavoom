@@ -664,7 +664,21 @@ final class IconButton: InteractiveView {
     /// How big a full-color image is drawn; a site's icon by default.
     var imageSide = Tokens.Metric.favicon { didSet { needsLayout = true } }
     var tint: NSColor = Tokens.Color.icon { didSet { stateDidChange(animated: false) } }
-    var radius: CGFloat = Tokens.Radius.control { didSet { layer?.cornerRadius = radius } }
+    /// Round, as every button standing on its own is: its hover and press fill a circle (a capsule when it's wider
+    /// than tall). A button inside something with corners of its own (a field, a panel's corner, a row) sets its
+    /// `radius` instead, to sit concentric in it.
+    var isRound = true { didSet { applyShape() } }
+    /// The corners' radius when it isn't round (`isRound`); setting it makes it so.
+    var radius: CGFloat = Tokens.Radius.control {
+        didSet {
+            isRound = false
+            applyShape()
+        }
+    }
+
+    private func applyShape() {
+        layer?.cornerRadius = isRound && !selectsAsCard ? min(bounds.width, bounds.height) / 2 : radius
+    }
     var showsFillAtRest = false { didSet { stateDidChange(animated: false) } }
     /// The symbol's size; a button that lives on through a change of the sidebar's size takes the new one.
     var symbolSize: CGFloat {
@@ -694,7 +708,7 @@ final class IconButton: InteractiveView {
         self.symbolSize = symbolSize
         super.init(frame: NSRect(x: 0, y: 0, width: size, height: size))
         pressScales = true
-        layer?.cornerRadius = radius
+        applyShape()
         layer?.cornerCurve = .continuous
         imageView.image = Tokens.Symbol.image(symbol, size: symbolSize)
         imageView.imageScaling = .scaleNone
@@ -722,6 +736,7 @@ final class IconButton: InteractiveView {
 
     override func layout() {
         super.layout()
+        applyShape()
         if image != nil {
             let side = imageSide
             imageView.frame = NSRect(x: (bounds.width - side) / 2, y: (bounds.height - side) / 2, width: side, height: side)
@@ -742,7 +757,12 @@ final class IconButton: InteractiveView {
 
     /// Chosen, it's the soft card (`applyRowStyle`) rather than the hover fill: a choice among many, like an icon
     /// in a grid.
-    var selectsAsCard = false { didSet { stateDidChange(animated: false) } }
+    var selectsAsCard = false {
+        didSet {
+            applyShape()
+            stateDidChange(animated: false)
+        }
+    }
 
     /// The window's own toolbar and bottom bar: a step crisper glyph (`Color.chromeIcon`); the usual quiet hover
     /// and press fills.
@@ -1991,8 +2011,11 @@ final class MenuPanel: FloatingPanelView {
     @discardableResult
     /// `appearance`: the menu's light or dark, when it differs from the window's. `workedByGesture`: opened by a
     /// gesture still under way, which works it (`isWorkedByGesture`).
+    /// `instantly`: there at once, without coming: a page of a menu taking the place of the one before (`BrowserMenu`).
+    /// `maxWidth`: no wider than this, long names ending in "…" (a page's title in History).
     static func show(_ entries: [Entry], from anchor: NSView, placement: Placement = .below, minWidth: CGFloat = 0,
-                     appearance: NSAppearance? = nil, workedByGesture: Bool = false, closed: (() -> Void)? = nil) -> MenuPanel? {
+                     maxWidth: CGFloat = .greatestFiniteMagnitude, appearance: NSAppearance? = nil, workedByGesture: Bool = false,
+                     instantly: Bool = false, closed: (() -> Void)? = nil) -> MenuPanel? {
         current?.close(animated: false)
         guard let window = anchor.window, let host = window.contentView else { closed?(); return nil }
         let menu = MenuPanel(entries: entries)
@@ -2002,7 +2025,7 @@ final class MenuPanel: FloatingPanelView {
         menu.isWorkedByGesture = workedByGesture
         menu.pointerAtOpen = NSEvent.mouseLocation
 
-        let width = ceil(max(menu.fittingWidth, minWidth + Self.pad * 2))
+        let width = ceil(min(max(menu.fittingWidth, minWidth + Self.pad * 2), maxWidth))
         // Placed in the window's terms (y up), in the menu's own points: the interface size (`InterfaceScale`) makes
         // a window's points more or fewer than the content's, and the menu is as large as the views it opens from.
         let k = host.pointScale
@@ -2079,7 +2102,7 @@ final class MenuPanel: FloatingPanelView {
         if case .over(let index, _) = placement, menu.rows.indices.contains(index), menu.rows[index].item.isEnabled {
             menu.highlighted = index
         }
-        menu.arrive()
+        if instantly { menu.present(arrival: .instant) } else { menu.arrive() }
         current = menu
         menu.watch(window)
         NSAccessibility.post(element: menu, notification: .created)
@@ -2318,6 +2341,7 @@ final class MenuPanel: FloatingPanelView {
             self.reservesIcon = reservesIcon
             label = Label(item.title, font: Tokens.Font.body(), color: item.isDestructive ? Tokens.Color.destructive : Tokens.Color.textPrimary)
             // The shortcut in quiet type at the trailing end, as the Mac's menus set it.
+            label.lineBreakMode = .byTruncatingTail
             keys = Label(item.shortcut, font: Tokens.Font.body(), color: Tokens.Color.textTertiary)
             keys.alignment = .right
             keys.isHidden = item.shortcut.isEmpty

@@ -133,6 +133,30 @@ struct TabGroupRulesTests {
         }
     }
 
+    /// A page you open yourself (typed, or from the command bar) is no page's link: on a grouped tab, it goes after the
+    /// group, in no group.
+    @Test func aPageYouOpenYourselfStaysOutOfTheGroup() throws {
+        let place = TabManager.newTabPlace, links = UserDefaults.standard.object(forKey: "OpenedLinks")
+        defer {
+            TabManager.newTabPlace = place
+            UserDefaults.standard.set(links, forKey: "OpenedLinks")
+        }
+        TabManager.newTabPlace = .next
+        TabManager.openedLinks = .beside
+        try window { manager, t in
+            let id = try #require(manager.makeGroup(with: [t[0], t[1]], name: "G"))
+            manager.select(t[0])
+            let yours = manager.newTab(url: URL(string: "https://www.google.com/search?q=awdaw"), spaceID: space, select: false, by: .you)
+            #expect(yours.groupID == nil)
+            #expect(manager.tabs(inGroup: id).map(\.id) == [t[0].id, t[1].id])
+            // After the group's tabs, not among them.
+            #expect(order(manager)[2] == yours.id)
+            // A page's own new tab, opened the same way from it, still joins (`aTabOpenedFromTheGroupsLastTabIsInIt`).
+            let link = manager.newTab(url: nil, spaceID: space, select: false, opener: t[1])
+            #expect(link.groupID == id)
+        }
+    }
+
     /// Links opened in new tabs, as Dia groups them (Settings › Tabs › ⌘-clicked links open › In a Group with Their Page).
     private func groupingLinks(_ body: () throws -> Void) rethrows {
         let links = UserDefaults.standard.object(forKey: "OpenedLinks")

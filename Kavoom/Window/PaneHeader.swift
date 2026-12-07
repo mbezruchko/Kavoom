@@ -96,10 +96,11 @@ final class PaneHeaderView: NSView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        [windowGuard, back, forward, reload, address.leadingMark, address, zoom, swap, orientation, close, more, closeTab, line].forEach { addSubview($0) }
+        // The link over the address's field, inside its start.
+        [windowGuard, back, forward, reload, address, address.leadingMark, zoom, swap, orientation, close, more, closeTab, line].forEach { addSubview($0) }
         // As the bar's own over a single page: the site in the pane's middle after a link that copies it, a field only
         // under the pointer, with Site Controls at its end then.
-        address.isPlain = true
+        address.isCapsule = true
         address.siteControlsOnHover = true
         address.linkToolTip = String(localized: "Copy Link", comment: "Edit menu item.")
         // Another site's name: laid out again for its width.
@@ -332,18 +333,19 @@ final class PaneHeaderView: NSView {
             button.frame = NSRect(x: trailing - b, y: y, width: b, height: b)
             trailing -= b
         }
-        buttons.forEach { $0.radius = Tokens.Radius.control }
-        // As the bar's own over a single page: the link and the site centered over the pane together, the site as wide
-        // as it is, kept between the buttons; the link before it, outside its field. On a card in a window without the
-        // bar, a pane's height.
-        let h = barSized ? TopBarView.plainHeight : Tokens.Pane.addressHeight
-        let lead = PaneAddressView.leadingRoom, room = (x + Tokens.Space.x1)...max(x + Tokens.Space.x1, trailing - Tokens.Space.x1)
-        let group = PaneHeaderView.pillFrame(center: bounds.midX, room: room, fitting: address.fittingWidth + lead, overCard: false, midY: y + b / 2)
-        address.frame = NSRect(x: group.minX + lead, y: round(y + b / 2 - h / 2), width: max(0, group.width - lead), height: h)
+        buttons.forEach { $0.isRound = true }
+        // As the bar's own over a single page: a field over the pane's middle, as wide as the buttons leave it up to
+        // `addressMaxWidth`, the site in its middle, the link inside its start and Site Controls inside its end. On a
+        // card in a window without the bar, a pane's height.
+        let h = barSized ? TopBarView.fieldHeight : Tokens.Pane.addressHeight
+        let room = (x + Tokens.Space.x1)...max(x + Tokens.Space.x1, trailing - Tokens.Space.x1)
+        let field = PaneHeaderView.pillFrame(center: bounds.midX, room: room, fitting: Self.addressMaxWidth, overCard: false, midY: y + b / 2)
+        address.frame = NSRect(x: field.minX, y: round(y + b / 2 - h / 2), width: field.width, height: h)
         address.isHidden = address.text.isEmpty || !Self.pillFits(address.frame)
-        let mark = min(b, Tokens.Sidebar.button)
-        address.leadingMark.frame = NSRect(x: group.minX, y: round(y + b / 2 - mark / 2), width: mark, height: mark)
+        let mark = min(b, h - 4)
+        address.leadingMark.frame = NSRect(x: address.frame.minX + (h - mark) / 2, y: round(y + b / 2 - mark / 2), width: mark, height: mark)
         address.leadingMark.isHidden = address.isHidden
+        address.leadingReserve = address.leadingMark.frame.maxX - address.frame.minX
         line.frame = NSRect(x: 0, y: bounds.height - Tokens.Metric.hairline, width: bounds.width, height: Tokens.Metric.hairline)
         windowGuard.frame = bounds
     }
@@ -439,6 +441,25 @@ final class PaneAddressView: InteractiveView {
         }
     }
 
+    /// The bar's own address (`TopBarView.pill`) as Safari's field: a field always, with the sidebar address's fill and
+    /// edge, as wide as the bar has room for up to `TopBarView.capsuleMaxWidth`, over the page's middle; the site in its
+    /// middle, the link inside it at its start (`leadingMark`, placed by the bar) and the address's buttons inside it at
+    /// its end. A click opens the command bar.
+    var isCapsule = false {
+        didSet {
+            guard isCapsule != oldValue else { return }
+            label.alignment = .center
+            // In a field, the site in the text's own ink, as Safari's and the sidebar's field have it.
+            label.textColor = isCapsule ? Tokens.Color.textPrimary : Tokens.Color.textSecondary
+            refreshMark()
+            stateDidChange(animated: false)
+            needsLayout = true
+        }
+    }
+    /// In a capsule, the room the link takes at its start, as `trailingReserve` is what the buttons take at its end:
+    /// the site stays in the middle between the two.
+    var leadingReserve: CGFloat = 0 { didSet { if leadingReserve != oldValue { needsLayout = true } } }
+
     /// The mark before the address: in the field, not secure; plain, outside it (`leadingMark`), a link or not secure.
     private func refreshMark() {
         mark.isHidden = !showsMark
@@ -448,7 +469,7 @@ final class PaneAddressView: InteractiveView {
     }
     private static let linkSymbol = "link"
     /// Whether the not-secure mark shows in the field, and takes its room before the address.
-    private var showsMark: Bool { notSecure && !isPlain }
+    private var showsMark: Bool { notSecure && !isPlain && !isCapsule }
 
     /// Plain, the link before the address, outside its field: a button of the bar's, lit under the pointer as they are,
     /// that copies the page's address (`onClick`, set by whoever holds the address). They put it beside the field
@@ -646,8 +667,32 @@ final class PaneAddressView: InteractiveView {
         super.layout()
         // The bar's address rounds as the sidebar's does, so the buttons at its end keep inside its corners; a pane's,
         // a control.
-        layer?.cornerRadius = spansRoom ? Tokens.Sidebar.addressRadius : isPlain ? Tokens.Radius.field : Tokens.Radius.control
+        layer?.cornerRadius = spansRoom || isCapsule ? Tokens.Sidebar.addressRadius : isPlain ? Tokens.Radius.field : Tokens.Radius.control
         let h = label.lineHeight
+        if isCapsule {
+            // Its own Site Controls inside its end (a pane's), as the bar's address buttons lie inside the bar's.
+            let button = hasSiteControls && !text.isEmpty
+            siteControls.isHidden = !button
+            let control = Self.buttonSide, inset = (bounds.height - control) / 2
+            siteControls.frame = NSRect(x: bounds.width - inset - control, y: inset, width: control, height: control)
+            let trailing = max(trailingReserve, button ? control + inset : 0)
+            // The site in the field's middle, as far from either end as the wider of what lies inside them.
+            let side = max(leadingReserve, trailing) + Tokens.Space.x2
+            label.frame = NSRect(x: side - Label.inset, y: label.centeredY(in: bounds.height),
+                                 width: max(0, bounds.width - side * 2 + Label.inset * 2), height: h)
+            let fits = label.frame.width - Label.inset * 2 >= fullTextWidth - 0.5
+            let host = text.split(separator: "/", maxSplits: 1).first.map(String.init) ?? text
+            let shown = fits || host == text ? text : host
+            if label.stringValue != shown { label.stringValue = shown }
+            label.lineBreakMode = shown == text && fits ? .byTruncatingMiddle : AddressView.lineBreak(forName: shown)
+            otherLabel.frame = label.frame
+            otherLabel.font = label.font
+            otherLabel.textColor = label.textColor
+            otherLabel.alignment = label.alignment
+            otherLabel.lineBreakMode = AddressView.lineBreak(forName: otherLabel.stringValue)
+            toolTip = shown == text && fits ? nil : text
+            return
+        }
         let button = hasSiteControls && Self.showsButton(width: bounds.width, fitting: fittingWidth, hasText: !text.isEmpty)
         siteControls.isHidden = !button
         let side = Self.buttonSide
@@ -685,7 +730,7 @@ final class PaneAddressView: InteractiveView {
 
     override func stateDidChange(animated: Bool) {
         refreshSiteControlsShown(animated: animated)
-        if spansRoom || isPlain {
+        if (spansRoom || isPlain) && !isCapsule {
             let fill: NSColor = isPressed ? Tokens.Color.pressedFill : isHovered && !hoverShowsGlass ? Tokens.Color.chromeHover : .clear
             layer?.set(backgroundColor: cgColor(fill), animated: animated && !isHovered)
             Tokens.Motion.withoutAnimation { layer?.borderWidth = 0 }

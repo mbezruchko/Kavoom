@@ -180,9 +180,15 @@ struct MiniWindowTests {
         let minimum = Tokens.Metric.miniWindowMinSize.width
         for width in stride(from: minimum, through: 1400, by: 20) {
             lay(strip, width: width)
-            let row = [strip.backButton, strip.forwardButton, strip.reloadButton, strip.address.leadingMark, strip.address,
-                       strip.siteButton, strip.pinButton, strip.openButton].filter { !$0.isHidden }.map(\.frame).filter { $0.width > 0 }
+            // The link and Site Controls lie inside the address's field; everything else stands apart.
+            let inField = !strip.address.isHidden && strip.address.frame.width > 0
+            let row = ([strip.backButton, strip.forwardButton, strip.reloadButton, strip.address] + (inField ? [] : [strip.siteButton])
+                       + [strip.pinButton, strip.openButton]).filter { !$0.isHidden }.map(\.frame).filter { $0.width > 0 }
             for (a, b) in zip(row, row.dropFirst()) { #expect(a.maxX <= b.minX + 0.5, "at \(width)") }
+            if inField {
+                #expect(strip.address.frame.contains(strip.address.leadingMark.frame), "at \(width)")
+                #expect(strip.address.frame.contains(strip.siteButton.frame), "at \(width)")
+            }
             #expect(strip.reloadButton.frame.minX > strip.trafficLightsWidth)
             #expect(strip.openButton.frame.maxX <= width)
         }
@@ -195,7 +201,9 @@ struct MiniWindowTests {
         let strip = strip()
         for width in [Tokens.Metric.miniWindowMinSize.width, Tokens.Metric.miniWindowSize.width] {
             lay(strip, width: width)
-            let shown = strip.subviews.filter { !$0.isHidden && $0 !== strip.addressGuard }.map(ObjectIdentifier.init)
+            // Seen left to right: the link inside the field's start, the site in its middle, Site Controls inside its end.
+            let shown = strip.subviews.filter { !$0.isHidden && $0 !== strip.addressGuard && $0 !== strip.anchor }
+                .sorted { $0.frame.midX < $1.frame.midX }.map(ObjectIdentifier.init)
             let order: [NSView] = [strip.backButton, strip.forwardButton, strip.reloadButton, strip.address.leadingMark, strip.address,
                                    strip.siteButton, strip.pinButton, strip.openButton]
             #expect(shown == order.filter { !$0.isHidden }.map(ObjectIdentifier.init), "at \(width)")
@@ -209,7 +217,7 @@ struct MiniWindowTests {
     @Test func theAddressIsTheBarAboveThePagesOwn() {
         let url = URL(string: "https://github.com/MehdiSekoba/Metaball")
         let strip = strip(showing: url!.absoluteString)
-        #expect(strip.address.isPlain && !strip.address.hasSiteControls)
+        #expect(strip.address.isCapsule && !strip.address.hasSiteControls)
         #expect(strip.address.text == TopBarView.addressText(for: url) && strip.address.text == "github.com")
         #expect(!strip.address.notSecure)
         let bar = TopBarView()
@@ -231,15 +239,21 @@ struct MiniWindowTests {
             lay(strip, width: width)
             let address = strip.address.frame, mark = strip.address.leadingMark.frame
             guard !strip.address.isHidden else { continue }
-            #expect(address.height == TopBarView.plainHeight && address.midY == strip.bounds.midY, "at \(width)")
-            #expect(mark.minX + PaneAddressView.leadingRoom == address.minX && mark.maxX < address.minX, "at \(width)")
-            #expect(mark.minX >= strip.reloadButton.frame.maxX && address.maxX <= strip.siteButton.frame.minX, "at \(width)")
+            #expect(address.height == MiniStripView.openHeight && address.midY == strip.bounds.midY, "at \(width)")
+            // A field, as the bar above a browser window's page has it: the link inside its start, Site Controls inside
+            // its end, between reload and Keep on Top.
+            #expect(address.contains(mark) && mark.minX - address.minX < Tokens.Space.x2, "at \(width)")
+            #expect(address.contains(strip.siteButton.frame) && address.maxX - strip.siteButton.frame.maxX < Tokens.Space.x2, "at \(width)")
+            #expect(address.minX >= strip.reloadButton.frame.maxX && address.maxX <= strip.pinButton.frame.minX, "at \(width)")
         }
         // At the size it opens at there's room for all of it, the link and a site centered on the window.
         let short = self.strip(showing: "https://github.com/MehdiSekoba/Metaball")
         lay(short, width: Tokens.Metric.miniWindowSize.width)
-        let group = short.address.leadingMark.frame.union(short.address.frame)
-        #expect(short.openButton.showsKeys && abs(group.midX - short.bounds.midX) <= 1)
+        // Over the window's middle at its widest; short of that, it fills the room between reload and Keep on Top.
+        #expect(short.openButton.showsKeys)
+        #expect(abs(short.address.frame.midX - short.bounds.midX) <= 1 || short.address.frame.width < TopBarView.capsuleMaxWidth)
+        lay(short, width: 1400)
+        #expect(short.address.frame.width == TopBarView.capsuleMaxWidth && abs(short.address.frame.midX - short.bounds.midX) <= 1)
         lay(strip, width: Tokens.Metric.miniWindowMinSize.width)
         #expect(!strip.openButton.showsKeys)
     }
@@ -252,7 +266,12 @@ struct MiniWindowTests {
         for width in stride(from: Tokens.Metric.miniWindowMinSize.width, through: 1400, by: 20) {
             lay(strip, width: width)
             #expect(!strip.siteButton.isHidden && strip.siteControlsButton === strip.siteButton, "at \(width)")
-            #expect(strip.siteButton.frame.maxX == strip.pinButton.frame.minX, "at \(width)")
+            // Inside the address's field's end, or with no room for the field, right before Keep on Top.
+            if strip.address.isHidden || strip.address.frame.width == 0 {
+                #expect(strip.siteButton.frame.maxX == strip.pinButton.frame.minX, "at \(width)")
+            } else {
+                #expect(strip.address.frame.contains(strip.siteButton.frame), "at \(width)")
+            }
             // Editing the address always opens a field wide enough to use, over the address.
             #expect(strip.anchor.frame.width >= MiniStripView.narrowestField, "at \(width)")
             if !strip.address.isHidden { #expect(strip.anchor.frame.contains(strip.address.frame), "at \(width)") }

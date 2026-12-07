@@ -623,7 +623,8 @@ final class AddressView: InteractiveView {
         if showingChanged { updatePinControls(Array(showing)) }
         for (index, entry) in showing.enumerated() {
             let button = entry.button
-            button.radius = Tokens.Radius.control
+            // Round in the bar, as every button standing on its own; inside the field, its own corners.
+            if buttonsOnly { button.isRound = true } else { button.radius = Tokens.Radius.control }
             // The row's height above and below it presses it too, and half the gap to a neighbor.
             button.pressOutset = NSEdgeInsets(top: end, left: 1, bottom: end, right: 1)
             place(button, at: NSRect(x: CGFloat(index) * Self.pinStep, y: inset, width: side, height: side), animated: animated)
@@ -634,7 +635,7 @@ final class AddressView: InteractiveView {
         for (index, button) in trailing.enumerated().reversed() {
             let frame = NSRect(x: right - side, y: inset, width: side, height: side)
             // Concentric with the field's corners; unframed, the button's own radius.
-            button.radius = buttonsOnly ? Tokens.Radius.control : Tokens.Sidebar.addressRadius - inset
+            if buttonsOnly { button.isRound = true } else { button.radius = Tokens.Sidebar.addressRadius - inset }
             // The field's rim around it presses it too: top to bottom, out to the field's end, half the gap to a
             // neighbor.
             button.pressOutset = NSEdgeInsets(top: end, left: 1, bottom: end, right: index == trailing.count - 1 ? end : 1)
@@ -785,7 +786,8 @@ final class SpaceDotView: InteractiveView {
         self.spaceID = spaceID
         super.init(frame: NSRect(x: 0, y: 0, width: Tokens.Sidebar.button, height: Tokens.Sidebar.button))
         pressSinks = true
-        layer?.cornerRadius = Tokens.Radius.control
+        // Round, as every button standing on its own.
+        layer?.cornerRadius = Tokens.Sidebar.button / 2
         layer?.addSublayer(dot)
         // Every icon fit to the same square and centered in it, whatever its drawing's own width (a book is wider
         // than a flame), so the row reads as evenly spaced marks.
@@ -913,6 +915,9 @@ final class SidebarView: NSView {
     let backButton = SidebarView.chromeButton("chevron.left", toolTip: String(localized: "Back", comment: "Tooltip of the sidebar's back button."))
     let forwardButton = SidebarView.chromeButton("chevron.right", toolTip: String(localized: "Forward", comment: "Tooltip of the sidebar's forward button."))
     let reloadButton = SidebarView.chromeButton("arrow.clockwise", toolTip: String(localized: "Reload", comment: "Tooltip of the sidebar's reload button."))
+    /// ⋯ at the top row's end, with the address in the sidebar: Kavoom's own menu (`BrowserMenu`), as the bar above the
+    /// page has it at its end (`TopBarView.menuButton`).
+    let menuButton = SidebarView.chromeButton("ellipsis", toolTip: String(localized: "More", comment: "Tooltip of the ⋯ at the end of the bar above the page: opens Kavoom's menu, with new tabs and windows, History, Downloads, Settings and Help."))
     /// Stand-in for the traffic lights while the sidebar slides.
     private let trafficLightsPicture = NSImageView()
     let sidebarButton = SidebarView.chromeButton(SidebarView.toggleSymbol(onRight: false), toolTip: String(localized: "Hide Sidebar", comment: "Tooltip of the sidebar button while the sidebar shows."))
@@ -1116,7 +1121,8 @@ final class SidebarView: NSView {
     var contentTop: CGFloat = TopBarView.height { didSet { if contentTop != oldValue { needsLayout = true } } }
     /// What moves to the bar above the page: the three buttons in order, then the address.
     var addressButtons: [IconButton] { [backButton, forwardButton, reloadButton] }
-    private var addressViews: [NSView] { addressButtons + [address, address.shelf] }
+    /// The address and what goes with it in the sidebar: its row's buttons and ⋯, the field and its pins.
+    private var addressViews: [NSView] { addressButtons + [menuButton, address, address.shelf] }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -1168,11 +1174,12 @@ final class SidebarView: NSView {
         bottomBar.addSubview(dotStrip)
         bottomBar.addSubview(settingsButton)
         bottomBar.addSubview(newSpaceButton)
+        addSubview(menuButton)
         addSubview(downloadsButton)
         settingsBackButton.alphaValue = 0
         settingsBackButton.isHidden = true
-        settingsBackButton.onClick = { [weak self] _ in self?.settingsSpotPressed() }
-        bottomBar.addSubview(settingsBackButton)
+        // It only ever closes them: a quick second press after it closed them (a double-click's) does nothing more.
+        settingsBackButton.onClick = { [weak self] _ in if self?.showsSettings == true { self?.onCloseSettings?() } }
         addSubview(bottomBar)
         settingsTitle.alphaValue = 0
         settingsTitle.isHidden = true
@@ -1180,6 +1187,8 @@ final class SidebarView: NSView {
         settingsTitle.setAccessibilityElement(false)
         settingsTitle.name = String(localized: "Settings", comment: "Over Settings' sections in the sidebar, where the space's name is.")
         addSubview(settingsTitle)
+        // Over the title, at the end of its line.
+        addSubview(settingsBackButton)
         // Settings › Appearance › Large space names, chosen with Settings in the sidebar: their title takes it too.
         nameStyleToken = NotificationCenter.default.addObserver(forName: SpaceHeaderView.styleChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -1297,7 +1306,9 @@ final class SidebarView: NSView {
     /// `mirrored` (on the right, with the bar above the page holding the address and the lights): the mirror image,
     /// the toggle at the sidebar's outer (right) end, where the bar keeps it while the sidebar is hidden, and back
     /// (when they're there) where reload is on the left, mirrored.
-    static func topRowFrames(width: CGFloat, trafficLightsWidth: CGFloat, onRight: Bool, mirrored: Bool = false) -> (toggle: NSRect, buttons: [NSRect]) {
+    /// `menu`: ⋯ after reload, where reload would be, the three a button further in (`menuButton`).
+    static func topRowFrames(width: CGFloat, trafficLightsWidth: CGFloat, onRight: Bool, mirrored: Bool = false,
+                             menu: Bool = false) -> (toggle: NSRect, buttons: [NSRect]) {
         let b = toolbarButton, pad = Tokens.Sidebar.edge
         func at(_ x: CGFloat) -> NSRect { NSRect(x: x, y: 0, width: b, height: b) }
         // Reload stands right over the last button at the address row's end, centered on it, as the lights stand over
@@ -1311,7 +1322,8 @@ final class SidebarView: NSView {
         }
         let glyph = Tokens.Symbol.inkSize(toggleSymbol(onRight: onRight), size: Tokens.Sidebar.glyph).width
         let lead = trafficLightsWidth > 0 ? round(trafficLightsX + trafficLightsWidth + Tokens.Sidebar.lightsGap - (b - glyph) / 2) : pad
-        return (at(lead), (0..<3).map { at(x - CGFloat(2 - $0) * b) })
+        let count = menu ? 4 : 3
+        return (at(lead), (0..<count).map { at(x - CGFloat(count - 1 - $0) * b) })
     }
 
     #if DEBUG
@@ -1337,9 +1349,11 @@ final class SidebarView: NSView {
         let rowCenter = trafficLightCenterY + lightsShift.dy
         placeTrafficLightsPicture()
         let button = Self.toolbarButton
-        let row = Self.topRowFrames(width: width, trafficLightsWidth: trafficLightsWidth, onRight: isOnRight, mirrored: isOnRight && !holdsAddress)
+        let row = Self.topRowFrames(width: width, trafficLightsWidth: trafficLightsWidth, onRight: isOnRight, mirrored: isOnRight && !holdsAddress,
+                                    menu: holdsAddress)
         func onLine(_ rect: NSRect) -> NSRect { NSRect(x: rect.minX, y: rowCenter - button / 2, width: button, height: button) }
-        for (b, rect) in zip([backButton, forwardButton, reloadButton], row.buttons) where holdsAddress { b.frame = onLine(rect) }
+        for (b, rect) in zip([backButton, forwardButton, reloadButton, menuButton], row.buttons) where holdsAddress { b.frame = onLine(rect) }
+        menuButton.isHidden = !holdsAddress
         // After the lights as far as they're shifted, so the gap between them stays.
         sidebarButton.frame = onLine(row.toggle).offsetBy(dx: trafficLightsWidth > 0 ? lightsShift.dx : 0, dy: 0)
         if list.headerInTopRow, let header = list.headerView { placeNameInTopRow(header) }
@@ -2204,10 +2218,10 @@ final class SidebarView: NSView {
     /// starts or ends; a check in the same circle for a moment when they're done.
     private let downloadsRing = CAShapeLayer()
     private var wasDownloading = false
-    private var shownMark = DownloadGlyph.Mark.arrow
     private var themeToken: SignalToken?
 
-    func updateDownloads(active: Int, hasAny: Bool, progress: Double = 1) {
+    /// `landed`: a download has just finished (not paused, cancelled or failed), which the button says.
+    func updateDownloads(active: Int, hasAny: Bool, progress: Double = 1, landed: Bool = false) {
         // Always there, in the same place at the end of the space's name; with nothing downloaded, its panel says so.
         downloadsButton.isHidden = false
         let downloading = active > 0
@@ -2267,17 +2281,9 @@ final class SidebarView: NSView {
                 layer.add(fade, forKey: "fade")
             }
         }
-        let mark: DownloadGlyph.Mark = wasDownloading && !downloading ? .check : .arrow
-        if shownMark != mark {
-            shownMark = mark
-            downloadsButton.glyph = DownloadGlyph.image(mark, glyph: DownloadGlyph.downloadsGlyph)
-        }
-        if wasDownloading, !downloading {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
-                guard let self, !self.wasDownloading else { return }
-                self.shownMark = .arrow
-                self.downloadsButton.glyph = DownloadGlyph.image(.arrow, glyph: DownloadGlyph.downloadsGlyph)
-            }
+        // Done: the button says so itself, the arrow dropping in and a check drawing in its place (`DownloadDone`).
+        if landed, window != nil {
+            DownloadDone.play(on: downloadsButton, glyph: DownloadGlyph.downloadsGlyph)
         }
         wasDownloading = downloading
     }
@@ -2855,9 +2861,10 @@ final class SidebarView: NSView {
     /// "Settings" or "History" over them, where the space's name is: on the top row's line, or in the address's place.
     private let settingsTitle = SpaceHeaderView()
     private var nameStyleToken: NSObjectProtocol?
-    /// Back to the tabs, in the gear's place, drawn as Downloads' circle is.
+    /// Back to the tabs, in Downloads' place at the end of the title's line: the same circle, its arrow turned back
+    /// (`turnDownloads`), so navigation sits with the title, as a window's back button does.
     let settingsBackButton: IconButton = {
-        let button = SidebarView.bottomButton("arrow.backward.circle", toolTip: String(localized: "Back to Tabs", comment: "Tooltip of the sidebar's button that closes Settings, in the place of the Settings button while Settings shows."))
+        let button = SidebarView.bottomButton("arrow.backward.circle", toolTip: String(localized: "Back to Tabs", comment: "Tooltip of the sidebar's button that closes Settings, in the place of the Downloads button while Settings shows."))
         button.glyph = DownloadGlyph.image(.back, glyph: Tokens.Sidebar.bottomGlyph)
         return button
     }()
@@ -2876,10 +2883,10 @@ final class SidebarView: NSView {
 
     /// What moves aside for Settings' sections: the space's pages.
     private var spaceContent: [NSView] { [favorites, scrollView, updateCard] + nowPlayingCards + nowPlayingEdges }
-    /// What fades for Settings' title and back arrow: the space's name and Downloads, the address, Settings, the spaces
-    /// and the +.
+    /// What fades for Settings' title and back arrow: the space's name and Downloads, the address, the spaces and the +.
+    /// The gear stays, selected, their toggle: pressed again, it closes them.
     private var spaceChrome: [NSView] {
-        var views: [NSView] = [dotStrip, downloadsButton, settingsButton, newSpaceButton, topSeparator]
+        var views: [NSView] = [dotStrip, downloadsButton, newSpaceButton, topSeparator]
         if holdsAddress { views += addressViews }
         // Mid-switch the space's name is the one coming in over the list's own (`showTitle`): that one gives way to
         // Settings' title and comes back for it, the list's own staying out of sight.
@@ -2928,6 +2935,7 @@ final class SidebarView: NSView {
         (old as? SidebarModeColumn)?.isLeaving = true
         settingsTitle.isHidden = false
         settingsBackButton.isHidden = false
+        settingsButton.isSelected = entering
         settingsTitle.refreshInk()
         settingsSettled = false
         Tokens.Motion.withoutAnimation {
@@ -2980,6 +2988,8 @@ final class SidebarView: NSView {
         }
         for view in chromeAway { fade(view, from: drawn(view), to: 0, share: reduce ? 1 : 0.6) }
         for view in chromeBack where view !== topSeparator { fade(view, from: drawn(view), to: 1, share: reduce ? 1 : 0.8) }
+        // Only between the space and Settings (or History): from one to the other the arrow is back already.
+        if !reduce, entering != (old != nil) { turnDownloads(toBack: entering, duration: duration, timing: curve.timing) }
         if reduce {
             // Nothing slides: the rows and the sections cross-fade where they stand.
             let going: [NSView] = entering ? spaceContent : [old].compactMap { $0 }
@@ -3047,7 +3057,48 @@ final class SidebarView: NSView {
         layer.add(slide, forKey: "settings.slide")
     }
 
-    /// Settings' title and sections where the space's name and rows are, and the back arrow in the gear's place.
+    /// Where the back arrow stands: in Downloads' place when that's on the title's line (the top row), else at the end
+    /// of the title's own line, where Downloads would be.
+    private var settingsBackFrame: NSRect {
+        let place = downloadsButton.frame
+        guard !list.headerInTopRow else { return place }
+        return NSRect(x: place.minX, y: round(settingsTitle.frame.midY - place.height / 2), width: place.width, height: place.height)
+    }
+
+    /// Downloads' circle and the back arrow's are one: coming to Settings, its arrow turns from down to back (a quarter
+    /// turn, clockwise) as the one fades into the other, and leaving, back to down. The circle stays put; only the arrow
+    /// seems to move.
+    private func turnDownloads(toBack: Bool, duration: TimeInterval, timing: CAMediaTimingFunction) {
+        let quarter = CGFloat.pi / 2
+        // Down to back, each drawn turned as the other is: Downloads ends a quarter turn on, the arrow starts a quarter
+        // turn short of back.
+        turn(downloadsButton, from: toBack ? 0 : quarter, to: toBack ? quarter : 0, duration: duration, timing: timing)
+        turn(settingsBackButton, from: toBack ? -quarter : 0, to: toBack ? 0 : -quarter, duration: duration, timing: timing)
+    }
+
+    /// Turns `view` about its middle from `from` to `to` (radians, clockwise on screen), from where it's drawn if it's
+    /// turning already, and leaves it unturned.
+    private func turn(_ view: NSView, from: CGFloat, to: CGFloat, duration: TimeInterval, timing: CAMediaTimingFunction) {
+        guard let layer = view.layer else { return }
+        let middle = CGPoint(x: (0.5 - layer.anchorPoint.x) * layer.bounds.width, y: (0.5 - layer.anchorPoint.y) * layer.bounds.height)
+        // Clockwise on screen: the layer's y runs up unless its geometry is flipped.
+        let sign: CGFloat = layer.contentsAreFlipped() ? 1 : -1
+        func turned(_ angle: CGFloat) -> CATransform3D {
+            CATransform3DConcat(CATransform3DConcat(CATransform3DMakeTranslation(-middle.x, -middle.y, 0),
+                                                    CATransform3DMakeRotation(sign * angle, 0, 0, 1)),
+                                CATransform3DMakeTranslation(middle.x, middle.y, 0))
+        }
+        let shown = layer.animation(forKey: "settings.turn") != nil ? layer.presentation()?.transform : nil
+        let animation = CABasicAnimation(keyPath: "transform")
+        animation.fromValue = NSValue(caTransform3D: shown ?? turned(from))
+        animation.toValue = NSValue(caTransform3D: turned(to))
+        animation.duration = duration
+        animation.timingFunction = timing
+        Tokens.Motion.withoutAnimation { layer.transform = CATransform3DIdentity }
+        layer.add(animation, forKey: "settings.turn")
+    }
+
+    /// Settings' title and sections where the space's name and rows are, and the back arrow in Downloads' place.
     private func layoutSettings() {
         guard let column = settingsColumn ?? (settingsTitle.isHidden ? nil : subviews.first { $0 is SidebarModeColumn }) else { return }
         let pad = Tokens.Sidebar.edge
@@ -3060,32 +3111,30 @@ final class SidebarView: NSView {
             let height = SpaceHeaderView.rowHeight
             settingsTitle.frame = NSRect(x: pad, y: Tokens.Sidebar.addressTop + Tokens.Sidebar.addressHeight - height,
                                          width: max(0, bounds.width - pad * 2), height: height)
+            // Its words stop short of the back arrow at the line's end.
+            settingsTitle.trailingRoom = max(0, settingsTitle.frame.maxX - downloadsButton.frame.minX)
             top = settingsTitle.frame.maxY + Tokens.Sidebar.sectionGap
         }
         let bottom = bottomBar.frame.minY - Tokens.Space.x1
         column.frame = NSRect(x: pad, y: top, width: max(0, bounds.width - pad * 2), height: max(0, bottom - top))
-        settingsBackButton.frame = settingsButton.frame
+        settingsBackButton.frame = settingsBackFrame
         if showsSettings { spaceChrome.forEach { $0.alphaValue = 0 } }
         if settingsSettled { spaceContent.forEach { $0.alphaValue = 0 } }
     }
 
-    /// The gear and the back arrow share one spot, and a press there does what the one showing offers: Settings (or
-    /// History) open close, and closed open. Either button may get the press meant for the other: the Mac hands a
-    /// quick second press with the pointer still (a double-click's second) to whatever took the first, not to what lies
-    /// there now, so the arrow coming in over the gear would never hear it.
+    /// The gear opens Settings, and while they (or History) show, it stays, selected, and closes them: their toggle,
+    /// in one spot. The back arrow, in Downloads' place, only closes them.
     private func settingsSpotPressed() {
         if showsSettings { onCloseSettings?() } else { onOpenSettings?() }
     }
 
-    /// While Settings shows, only its sections, the back arrow and the sidebar's own toggle take the pointer; anywhere
-    /// else in the sidebar moves the window, as its empty room does. The back arrow takes it from the moment it starts
-    /// to show; once they're going, the gear coming back under it does, however soon and however quick the press (one
-    /// the Mac counts as a double-click's second, the pointer not having moved), so they can be asked for again at once:
-    /// the arrow has nothing left to do.
+    /// While Settings shows, only its sections, the back arrow, the gear and the sidebar's own toggle take the pointer;
+    /// anywhere else in the sidebar moves the window, as its empty room does. The back arrow takes it from the moment it
+    /// starts to show.
     override func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
-        guard showsSettings, let hit else { return hit === settingsBackButton ? settingsButton : hit }
-        let live = [settingsColumn, settingsBackButton, sidebarButton].compactMap { $0 }
+        guard showsSettings, let hit else { return hit }
+        let live = [settingsColumn, settingsBackButton, settingsButton, sidebarButton].compactMap { $0 }
         return live.contains { hit === $0 || hit.isDescendant(of: $0) } ? hit : self
     }
 
@@ -3847,7 +3896,8 @@ final class BadgeView: NSView {
 /// The download button's picture, drawn to match the sidebar's 13pt symbols in size and weight: a circle, and an
 /// arrow or (for a moment, when downloads finish) a check in it.
 enum DownloadGlyph {
-    enum Mark { case arrow, check, back }
+    /// `empty`: the circle alone, while what's in it is drawn moving (`DownloadDone`).
+    enum Mark { case arrow, check, back, empty }
     /// Drawn to the size of the toolbar's symbols (`Sidebar.glyph`), Downloads standing among them at the end of the
     /// space's name: the circle's diameter through the middle of its line, and the line, as SF's arrow.down.circle has
     /// them. The arrow and the check were drawn for a 13.6pt circle; they grow with it.
@@ -3886,6 +3936,8 @@ enum DownloadGlyph {
                 path.move(to: p(-3.1, 0.2))
                 path.line(to: p(-0.9, 2.5))
                 path.line(to: p(3.3, -2.4))
+            case .empty:
+                break
             case .back:
                 // The arrow turned to point back, as the circle's arrow.backward.circle has it.
                 path.move(to: p(3.6, 0))

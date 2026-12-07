@@ -18629,7 +18629,7 @@
       }
     },
     "Back to Tabs" : {
-      "comment" : "Tooltip of the sidebar's button that closes Settings, in the place of the Settings button while Settings shows.",
+      "comment" : "Tooltip of the sidebar's button that closes Settings, in the place of the Downloads button while Settings shows.",
       "localizations" : {
         "de" : {
           "stringUnit" : {

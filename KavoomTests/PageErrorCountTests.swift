@@ -96,21 +96,25 @@ struct PageErrorCountTests {
         #expect(DeveloperTool.errorValue(3)?.contains("3") == true)
     }
 
-    @Test func theCountSitsOnMoreWhereTheConsoleIs() {
+    /// The console is under Developer in Kavoom's ⋯ at the bar's end, so the count is on that ⋯; gone from the bar,
+    /// ⋯ is itself again.
+    @Test func theCountSitsOnKavoomsMoreWhereTheConsoleIs() {
         withDefaults {
             let tab = Tab(url: URL(string: "http://localhost:3000/"), spaceID: UUID())
             let tools = DeveloperBarTools(frame: NSRect(x: 0, y: 0, width: 600, height: TopBarView.height))
+            let more = IconButton(symbol: "ellipsis", toolTip: "More")
+            tools.indicatorButton = more
             tools.show(tab, in: nil)
             tools.layoutSubtreeIfNeeded()
-            func badges() -> [BadgeView] { tools.subviews.flatMap { $0.subviews.compactMap { $0 as? BadgeView } } }
+            func badges() -> [BadgeView] { more.subviews.compactMap { $0 as? BadgeView } }
             #expect(badges().isEmpty)
             tab.countPageErrors(3)
             #expect(badges().map(\.text) == ["3"])
-            // The console is under ⋯, so the count is on ⋯, the one button the bar shows.
-            let shown = tools.subviews.compactMap { $0 as? IconButton }.filter { !$0.isHidden }
-            #expect(shown.count == 1 && badges().first?.superview === shown.first)
             tab.countPageErrors(200)
             #expect(badges().map(\.text) == ["99+"])
+            tools.show(nil, in: nil)
+            #expect(badges().isEmpty)
+            #expect(more.symbol == "ellipsis")
         }
     }
 

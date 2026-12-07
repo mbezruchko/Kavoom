@@ -80,11 +80,12 @@ final class DeveloperBarTools: NSView, TopBarAccessory {
         let b = Tokens.Sidebar.button, y = round((height - b) / 2)
         let sizeIndex = parts.firstIndex { $0.tools.contains(.sizeFill) }
         // The tools' width with `count` buttons and the size at `words` (0: not said).
+        // No ⋯ of its own: the rest of the tools are under Developer in Kavoom's ⋯ at the bar's end (`BrowserMenu`).
         func toolsWidth(_ count: Int, words: CGFloat) -> CGFloat {
-            var groups = parts.prefix(count).map(\.group) + [moreGroup]
+            var groups = parts.prefix(count).map(\.group)
             if address { groups.insert(addressGroup, at: 0) }
             let lines = zip(groups, groups.dropFirst()).filter { $0 != $1 }.count
-            return CGFloat(count + 1 + (address ? 1 : 0)) * b + CGFloat(lines) * lineRoom + words
+            return CGFloat(count + (address ? 1 : 0)) * b + CGFloat(lines) * lineRoom + words
         }
         let leading = address ? addressMinWidth + Tokens.Space.x1 : 0
         // The most buttons that fit, the size said in full, then without its name, then not at all.
@@ -101,7 +102,7 @@ final class DeveloperBarTools: NSView, TopBarAccessory {
         guard address || tools <= width else { return Layout(more: .zero, width: 0) }
         var layout = Layout(more: .zero, width: address ? width : tools)
         var x = width - tools
-        var group = address ? addressGroup : parts.first?.group ?? moreGroup
+        var group = address ? addressGroup : parts.first?.group ?? addressGroup
         func line(before next: Int) {
             guard next != group else { return }
             let h = Tokens.Space.x4
@@ -124,8 +125,6 @@ final class DeveloperBarTools: NSView, TopBarAccessory {
                 x += choice.words
             }
         }
-        line(before: moreGroup)
-        layout.more = NSRect(x: x, y: y, width: b, height: b)
         return layout
     }
 
@@ -138,6 +137,17 @@ final class DeveloperBarTools: NSView, TopBarAccessory {
     private let more = SidebarView.chromeButton("ellipsis", toolTip: String(localized: "More Developer Tools", comment: "Tooltip of the ⋯ button among the developer tools above a development site's page: opens a menu with the rest of the tools."))
     private(set) weak var tab: Tab?
     private weak var controller: BrowserWindowController?
+    /// Kavoom's ⋯ at the bar's end (`TopBarView.menuButton`), whose Developer page has the tools that aren't buttons
+    /// here: it carries what ⋯ here did, the page's error count and whether a choice under it is in effect.
+    weak var indicatorButton: IconButton? {
+        didSet {
+            guard indicatorButton !== oldValue else { return }
+            if let oldValue { Self.clearIndicator(on: oldValue) }
+            refreshMore()
+        }
+    }
+    /// Where the count and the state show: Kavoom's ⋯, or (in a test) the one of its own.
+    private var indicator: IconButton { indicatorButton ?? more }
     private var token: SignalToken?
     private var shortcutsToken: SignalToken?
     private(set) var shown = DeveloperBarTools.parts.count
@@ -153,7 +163,6 @@ final class DeveloperBarTools: NSView, TopBarAccessory {
         buttons = Self.parts.map { SidebarView.chromeButton($0.symbol, toolTip: "") }
         super.init(frame: frame)
         buttons.forEach(addSubview)
-        addSubview(more)
         address.onClick = { [weak self] _ in
             guard let self, let tab = self.tab else { return }
             self.controller?.editAddress(of: tab, from: self.address)
@@ -169,7 +178,6 @@ final class DeveloperBarTools: NSView, TopBarAccessory {
         for (i, button) in buttons.enumerated() {
             button.onClick = { [weak self] _ in self?.pressed(i) }
         }
-        more.onClick = { [weak self] _ in self?.showMore() }
         // Its shortcuts are said in its tooltips: they follow a change in Settings › Shortcuts.
         shortcutsToken = Shortcuts.changed.observe { [weak self] in self?.refreshTips() }
         setAccessibilityElement(true)
@@ -208,6 +216,19 @@ final class DeveloperBarTools: NSView, TopBarAccessory {
         address.show(tab?.url, notSecure: tab?.isNotSecure ?? false)
         refreshTips()
         refreshChoices()
+        // Gone from the bar: Kavoom's ⋯ is itself again.
+        if tab == nil, let indicatorButton {
+            errorBadge?.removeFromSuperview()
+            errorBadge = nil
+            Self.clearIndicator(on: indicatorButton)
+        }
+    }
+
+    /// `button` as it is with no developer tools behind it.
+    private static func clearIndicator(on button: IconButton) {
+        if button.symbol != "ellipsis" { button.symbol = "ellipsis" }
+        button.subviews.filter { $0 is BadgeView }.forEach { $0.removeFromSuperview() }
+        button.setAccessibilityValue(nil)
     }
 
     // MARK: Errors
@@ -221,7 +242,7 @@ final class DeveloperBarTools: NSView, TopBarAccessory {
         let count = tab?.pageErrorCount ?? 0
         let text = DeveloperTool.errorBadge(count)
         let console = Self.parts.firstIndex { $0.tools == [.console] }
-        let holder: IconButton = console.flatMap { shownParts.contains($0) ? buttons[$0] : nil } ?? more
+        let holder: IconButton = console.flatMap { shownParts.contains($0) ? buttons[$0] : nil } ?? indicator
         if text.isEmpty {
             errorBadge?.removeFromSuperview()
             errorBadge = nil
@@ -234,7 +255,7 @@ final class DeveloperBarTools: NSView, TopBarAccessory {
         // Said by the button that carries it; ⋯ otherwise says whether a choice under it is in effect.
         let errors = DeveloperTool.errorValue(count)
         if let console { buttons[console].setAccessibilityValue(holder === buttons[console] ? errors : nil) }
-        more.setAccessibilityValue(holder === more ? errors ?? hiddenChoiceValue : hiddenChoiceValue)
+        indicator.setAccessibilityValue(holder === indicator ? errors ?? hiddenChoiceValue : hiddenChoiceValue)
     }
 
     /// ⋯ shows when an option under it is on, overflowed buttons included, plus the console count.
@@ -243,7 +264,7 @@ final class DeveloperBarTools: NSView, TopBarAccessory {
         let overflow = Self.parts.indices.filter { !shownParts.contains($0) }.flatMap { Self.parts[$0].tools }
         let hidden = DeveloperTool.hasChoiceInEffect(among: overflow + Self.moreTools, in: state)
         let symbol = hidden ? "ellipsis.circle.fill" : "ellipsis"
-        if more.symbol != symbol { more.symbol = symbol }
+        if tab != nil, indicator.symbol != symbol { indicator.symbol = symbol }
         hiddenChoiceValue = hidden ? String(localized: "Choices in effect", comment: "Spoken by VoiceOver after More Developer Tools while something chosen in its menu is in effect, like JavaScript off, another user agent, or a look the page was asked for while its button is in the menu.") : nil
         refreshErrors()
     }
@@ -420,14 +441,6 @@ final class DeveloperBarTools: NSView, TopBarAccessory {
         }
     }
 
-    /// The buttons there's no room for, then the tools that are always under ⋯.
-    private func showMore() {
-        if let open = MenuPanel.current, open.anchor === more { open.close(); return }
-        let overflow = Self.parts.indices.filter { !shownParts.contains($0) }.map { Self.parts[$0] }
-        more.isSelected = true
-        MenuPanel.show(Self.moreEntries(overflow: overflow, tab: tab, controller: controller), from: more) { [weak self] in self?.more.isSelected = false }
-    }
-
     /// ⋯'s menu: `overflow`'s menus, then the tools that are always under it.
     static func moreEntries(overflow: [Part], tab: Tab?, controller: BrowserWindowController?) -> [MenuPanel.Entry] {
         var entries = overflow.map { part -> [MenuPanel.Entry] in
@@ -479,8 +492,7 @@ final class DeveloperBarTools: NSView, TopBarAccessory {
             line.isHidden = i >= layout.lines.count
             if i < layout.lines.count { line.frame = layout.lines[i] }
         }
-        more.frame = layout.more
-        more.isHidden = layout.width == 0 || devicePartsAbovePage
+        more.isHidden = true
         // Follow the count and ⋯ state to wherever they moved.
         refreshMore()
     }

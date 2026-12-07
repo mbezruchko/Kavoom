@@ -184,7 +184,7 @@ struct TopBarTests {
         topBar.slideControls(from: before, curve: Tokens.Motion.edgeSlide)
         // Each is in its new place at once, so layout and clicks see the truth, and is shown gliding there from
         // where it was: the address from its old width too.
-        let frames = TopBarView.frames(width: 1280, buttons: 3, sidebarButton: true, trafficLightsWidth: 52, trailingInset: Tokens.Sidebar.edge)
+        let frames = TopBarView.frames(width: 1280, buttons: 3, sidebarButton: true, trafficLightsWidth: 52, trailingInset: Tokens.Sidebar.edge, menu: true)
         #expect(buttons.map(\.frame) == frames.buttons && address.frame == frames.address)
         if !Tokens.Motion.reduceMotion {
             for view in buttons + [address] {
@@ -241,17 +241,19 @@ struct TopBarTests {
             root.layoutSubtreeIfNeeded()
             let bar = root.topBar, address = sidebar.address
             #expect(address.buttonsOnly && address.frame.width == address.buttonsWidth)
-            // The site in the middle of the page, as Safari's bar has it: plain, as wide as the site, the link before it
-            // outside its field, the two centered together.
-            #expect(!bar.pill.isHidden && bar.pill.isPlain && !bar.pill.spansRoom)
-            #expect(bar.pill.frame.height == TopBarView.plainHeight)
+            // The site in a field over the middle of the page, as Safari's bar has it: no wider than its most, the link
+            // inside its start and the address's buttons inside its end, always in view; Kavoom's ⋯ last of all.
+            #expect(!bar.pill.isHidden && bar.pill.isCapsule && !bar.pill.isPlain && !bar.pill.spansRoom)
+            #expect(bar.pill.frame.height == TopBarView.fieldHeight)
+            #expect(bar.pill.frame.width <= TopBarView.capsuleMaxWidth)
+            #expect(abs(bar.pill.frame.midX - (bar.addressCenter ?? bar.pill.frame.midX)) <= 1)
             let mark = bar.pill.leadingMark
-            #expect(mark.superview === bar && !mark.isHidden && mark.frame.maxX < bar.pill.frame.minX)
-            #expect(abs((mark.frame.minX + bar.pill.frame.maxX) / 2 - (bar.addressCenter ?? 0)) <= 1)
-            // The address's buttons stay at the bar's end after it, never over it, and always in view.
+            #expect(mark.superview === bar && !mark.isHidden && mark.frame.minX > bar.pill.frame.minX && mark.frame.maxX < bar.pill.frame.midX)
             #expect(address.siteControlsButton.superview === address && !address.siteControlsButton.isHidden)
-            #expect(address.frame.maxX == bar.bounds.width - bar.trailingInset)
-            #expect(bar.pill.frame.maxX < address.frame.minX && address.alphaValue == 1)
+            #expect(address.frame.maxX == bar.pill.frame.maxX - (TopBarView.fieldHeight - AddressView.buttonSide) / 2)
+            #expect(address.frame.minX > bar.pill.frame.midX && address.alphaValue == 1)
+            #expect(!bar.menuButton.isHidden && bar.menuButton.frame.maxX == bar.bounds.width - bar.trailingInset)
+            #expect(bar.pill.frame.maxX < bar.menuButton.frame.minX)
             #expect(address.siteControlsButton.frame.maxX == address.bounds.width)
             // Back in the sidebar: the field again.
             sidebar.holdsAddress = true
@@ -319,9 +321,10 @@ struct TopBarTests {
             let bar = root.topBar
             #expect(address.shelf.superview === bar)
             #expect(address.visiblePinIDs == ["a", "b"])
-            #expect(address.shelf.frame.maxX == bar.bounds.width - bar.trailingInset)
-            #expect(address.frame.maxX == address.shelf.frame.minX - TopBarView.pinsGap)
-            #expect(bar.pill.frame.maxX < address.frame.minX)
+            #expect(address.shelf.frame.maxX == bar.menuButton.frame.minX - TopBarView.menuGap)
+            // The address's buttons inside the field, the pins after it.
+            #expect(address.frame.maxX <= bar.pill.frame.maxX)
+            #expect(bar.pill.frame.maxX <= address.shelf.frame.minX - TopBarView.pinsGap)
 
             sidebar.holdsAddress = true
             root.showsTopBar = false
@@ -565,8 +568,14 @@ struct TopBarTests {
             let address = sidebar.address.convert(sidebar.address.bounds, to: root)
             let field = root.topBar.pill.convert(root.topBar.pill.bounds, to: root)
             let back = sidebar.backButton.convert(sidebar.backButton.bounds, to: root)
-            #expect(back.minX - root.cardFrame.minX == root.cardFrame.maxX - address.maxX)
-            #expect(address.maxX == root.bounds.maxX - max(Tokens.Sidebar.edge, root.bounds.maxX - root.cardFrame.maxX))
+            // Kavoom's ⋯ is last, after the address's buttons.
+            let menu = root.topBar.menuButton.convert(root.topBar.menuButton.bounds, to: root)
+            #expect(back.minX - root.cardFrame.minX == root.cardFrame.maxX - menu.maxX)
+            #expect(menu.maxX == root.bounds.maxX - max(Tokens.Sidebar.edge, root.bounds.maxX - root.cardFrame.maxX))
+            // No site yet (a new tab, whose page has its own field): no field in the bar, the address's buttons at its
+            // end before ⋯.
+            #expect(root.topBar.pill.isHidden)
+            #expect(address.maxX == menu.minX - TopBarView.menuGap)
             #expect(field.minX > back.maxX && field.maxX < address.minX)
             // All of the top row on one line, the bar's middle: the sidebar's toggle (and the lights) too.
             let line = root.topBar.frame.minY + Tokens.Sidebar.lightsCenter

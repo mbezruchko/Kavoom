@@ -4,6 +4,33 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+### New
+
+- The site's name sits in a field again, a rounded capsule in the bar's middle, in the manner of Safari: the link
+  button at its start, Translate, Reader and Site Controls inside its end. Clicking it, ⌘L and ⌘T open the command bar
+  right in the capsule, with the page's icon or a magnifier at its start and larger text; the suggestions hang below
+  it. Split view's panes and Kavoom Mini have the same capsule.
+- ⋯ at the bar's end is Kavoom's own menu, as Chrome has it: new tabs and windows, History, Downloads, Passwords,
+  Extensions, Print, Save Page As, Find, Settings, Developer and Help, with their shortcuts. It takes the place of the
+  developer tools' own ⋯ and shows their notices.
+- With the sidebar hidden, Downloads stands in the bar after Reload while a download is coming, its ring filling, and
+  goes quietly once it's done; the list and a finished download's row open under it.
+- A finished download is said by the Downloads button itself: the arrow drops into the circle and a green check
+  draws itself in its place.
+- In the chat beside the page, the microphone and send buttons sit inside the message field, which has more room, and
+  focusing it runs the same quiet beam as a page loading.
+- Settings and History close from Downloads' place, at the end of their title line.
+
+### Changed
+
+- Every button standing on its own lights up as a circle under the pointer, the space dots and pinned extensions too.
+- The bar's buttons stand an even way apart, and Reload's stop keeps its place while a page loads.
+- The thin line before the pinned extensions is gone, and a download's row can no longer be swiped away.
+
+### Fixed
+
+- A page you open yourself from the command bar no longer joins the link group of the tab it opens beside.
+
 ## [0.9.12] - 2026-12-07
 
 A calmer bar above the page, with the site's name in its middle and its buttons always at hand; a page's load is a

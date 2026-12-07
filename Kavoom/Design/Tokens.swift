@@ -1536,10 +1536,6 @@ enum Tokens {
         /// dark whatever the window's appearance: a separator's strength, a little more on dark, where a line reads less.
         static let barLineOnLight = hex(0x000000, alpha: 0.09)
         static let barLineOnDark = hex(0xFFFFFF, alpha: 0.11)
-        /// The short upright line in the bar between Kavoom's own buttons and the pinned extensions
-        /// (`TopBarView.pinsDivider`): a touch stronger than a separator, being short.
-        static let barDivider = dynamic(light: hex(0x000000, alpha: 0.14), dark: hex(0xFFFFFF, alpha: 0.16),
-            highLight: hex(0x000000, alpha: 0.4), highDark: hex(0xFFFFFF, alpha: 0.4))
         static let separator = dynamic(light: hex(0x000000, alpha: 0.08), dark: hex(0xFFFFFF, alpha: 0.08),
             highLight: hex(0x000000, alpha: 0.32), highDark: hex(0xFFFFFF, alpha: 0.30))
 

@@ -79,8 +79,10 @@ extension BrowserWindowController: NSMenuItemValidation {
         // left it.
         if !(root.sidebarVisible || root.isSidebarFloatingVisible) {
             if floatingDownloads.superview != nil { floatingDownloads.dismiss() }
-            placeDownloadsSpot()
-            DownloadsPanel.show(from: downloadsSpot, in: self)
+            // Under the bar's Downloads after reload (come in for it while the panel's open), or in the page's top
+            // corner with no bar for it.
+            if !DownloadsPanel.isOpen(in: window) { bringBarDownloads() }
+            DownloadsPanel.show(from: downloadsInSight, in: self)
             return
         }
         let anchor = sidebar.downloadsAnchor.isHidden ? sidebar.address : sidebar.downloadsAnchor

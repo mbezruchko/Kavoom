@@ -87,7 +87,8 @@ final class LoadingGlow {
     /// The page started loading, or goes on: the light comes in, from the start of its loop, or keeps running.
     /// `fadeIn`: how long it takes to come in, when not the load's. `sweep`: instead of the loop, the light runs once
     /// round the field in that many seconds (`GlowMotion.sweep`), for a moment's light rather than a wait's.
-    func start(fadeIn: TimeInterval? = nil, sweep: TimeInterval? = nil) {
+    /// `beamPass`: the beam's one pass takes this long rather than its own (`BeamMotion.pass`), for a moment's light.
+    func start(fadeIn: TimeInterval? = nil, sweep: TimeInterval? = nil, beamPass: TimeInterval? = nil) {
         guard let drawer, field != nil else { return }
         settling?.cancel()
         settling = nil
@@ -95,9 +96,10 @@ final class LoadingGlow {
         guard !isGlowing else { return }
         isGlowing = true
         watch()
+        let quicker = style == .beam ? beamPass.map { BeamMotion.pass / max($0, 0.1) } ?? 1 : 1
         drawer.run(from: startPoint, at: CACurrentMediaTime(), still: Tokens.Motion.reduceMotion,
-                   sweep: sweep.map { $0 * Tokens.Motion.debugSlowdown },
-                   pace: 1 / Tokens.Motion.debugSlowdown, keepsGoing: metal.presentation().map { $0.opacity > 0.01 } ?? false,
+                   sweep: style == .beam ? nil : sweep.map { $0 * Tokens.Motion.debugSlowdown },
+                   pace: quicker / Tokens.Motion.debugSlowdown, keepsGoing: metal.presentation().map { $0.opacity > 0.01 } ?? false,
                    style: style)
         fade(to: 1, duration: (fadeIn ?? Self.fadeIn) * Tokens.Motion.debugSlowdown)
     }

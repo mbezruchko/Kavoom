@@ -938,6 +938,9 @@ enum DebugBridge {
             case "insert":
                 // insert <text>: put into the chat's field as typing puts it.
                 controller.root.chatPanel.debugInsert(rest)
+            case "clear":
+                // clear: the chat's field emptied.
+                controller.root.chatPanel.debugClear()
             case "check":
                 // check: the chat's field checked for spelling, corrections made (they light up).
                 controller.root.chatPanel.debugCheck()

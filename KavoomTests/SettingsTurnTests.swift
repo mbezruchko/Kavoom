@@ -2,8 +2,8 @@ import AppKit
 import Testing
 @testable import Kavoom
 
-/// Settings turned mid-way (`SidebarView.showSettings`, `BrowserRootView.showSettings`): the back arrow takes a click
-/// from the moment it starts to show and the gear takes one again as they go, and closed before they're in (or opened
+/// Settings turned mid-way (`SidebarView.showSettings`, `BrowserRootView.showSettings`): the back arrow, in Downloads'
+/// place, takes a click from the moment it starts to show and the gear stays their toggle, and closed before they're in (or opened
 /// again as they go) everything carries on from where it's drawn, rather than first jumping to where it would have come
 /// to rest, Settings shown in full.
 @MainActor
@@ -65,32 +65,27 @@ struct SettingsTurnTests {
         ((view.layer?.animation(forKey: key) as? CABasicAnimation)?.fromValue as? NSNumber).map { CGFloat($0.doubleValue) }
     }
 
-    /// Pressed the moment the gear has brought Settings, the back arrow takes the press, with nothing to wait for; and
-    /// pressed again as they go, where the arrow still fades over the gear, the gear takes it, for Settings again, once
-    /// it shows as much as the arrow. Before that the arrow keeps it, a press on it doing nothing more.
-    @Test func theBackArrowTakesAPressAtOnceAndTheGearAgainAsTheyGo() throws {
+    /// While Settings show, the back arrow stands in Downloads' place, at the end of their title's line, and takes a
+    /// press at once; the gear stays, selected, and takes one too: their toggle. Closed, the gear is itself again.
+    @Test func theBackArrowIsInDownloadsPlaceAndTheGearStays() throws {
         let (window, _, sidebar) = scene()
         defer { window.orderOut(nil); window.close() }
         sidebar.showSettings(Sections(), animated: true)
+        sidebar.layoutSubtreeIfNeeded()
         #expect(press(sidebar, on: sidebar.settingsBackButton) === sidebar.settingsBackButton)
-        sidebar.showSettings(nil, animated: true)
-        try #require(!sidebar.settingsBackButton.isHidden)
-        // Only begun to go, the arrow still showing more than the gear: the press is the gear's already.
-        hold(sidebar.settingsBackButton, "opacity", from: 1, to: 0.6, key: "settings.opacity")
-        hold(sidebar.settingsButton, "opacity", from: 0, to: 0.4, key: "settings.opacity")
-        CATransaction.flush()
+        #expect(sidebar.settingsBackButton.frame.midX == sidebar.downloadsButton.frame.midX)
+        #expect(sidebar.settingsBackButton.frame.size == sidebar.downloadsButton.frame.size)
         #expect(press(sidebar, on: sidebar.settingsButton) === sidebar.settingsButton)
-        // Further on, the gear shows more.
-        hold(sidebar.settingsBackButton, "opacity", from: 0.4, to: 0, key: "settings.opacity")
-        hold(sidebar.settingsButton, "opacity", from: 0.6, to: 1, key: "settings.opacity")
-        CATransaction.flush()
+        #expect(sidebar.settingsButton.isSelected)
+        #expect(sidebar.settingsButton.alphaValue == 1)
+        sidebar.showSettings(nil, animated: true)
+        #expect(!sidebar.settingsButton.isSelected)
         #expect(press(sidebar, on: sidebar.settingsButton) === sidebar.settingsButton)
     }
 
-    /// The Mac hands a quick second press with the pointer still (a double-click's second) to whatever took the first,
-    /// not to what lies there now: the gear's press as the arrow comes in over it closes Settings, and the arrow's as
-    /// they go opens them again. Each does what the one showing offers.
-    @Test func eitherButtonDoesWhatTheOneShowingOffers() throws {
+    /// The gear opens Settings and, while they show, closes them; the back arrow only closes them, so a double-click's
+    /// second press on it, after it closed them, does nothing more.
+    @Test func theGearTogglesAndTheArrowOnlyCloses() throws {
         let (window, _, sidebar) = scene()
         defer { window.orderOut(nil); window.close() }
         var asked: [String] = []
@@ -106,7 +101,7 @@ struct SettingsTurnTests {
         #expect(asked == ["open", "close", "close"])
         sidebar.showSettings(nil, animated: true)
         sidebar.settingsBackButton.onClick?(press)
-        #expect(asked == ["open", "close", "close", "open"])
+        #expect(asked == ["open", "close", "close"])
     }
 
     /// A double-click's second press goes where the first did; when what took the first has gone from sight, it's

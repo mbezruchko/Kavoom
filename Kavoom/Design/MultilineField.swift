@@ -18,8 +18,18 @@ final class MultilineField: NSView, NSTextViewDelegate {
     /// ring at once. Only in the window in front, and with Metal.
     var glowsOnFocus = false
 
-    /// The light comes in, runs from the field's left end along its top, and fades into the ring: 1.5 s in all, and
-    /// quicker as typing starts.
+    /// The text's room from the field's edges (the text container's inset): the chat's gives its words more air.
+    var textInsets: NSSize {
+        get { textView.textContainerInset }
+        set { textView.textContainerInset = newValue; needsLayout = true }
+    }
+
+    /// Room kept at its trailing end for buttons lying inside it (the chat's microphone and send): the text wraps
+    /// before them.
+    var trailingReserve: CGFloat = 0 { didSet { if trailingReserve != oldValue { needsLayout = true } } }
+
+    /// The light comes in, passes along its foot as the address field's beam does while a page loads, and fades into
+    /// the ring: 1.5 s in all, and quicker as typing starts.
     private static let glowIn: TimeInterval = 0.35
     private static let glowRuns: TimeInterval = 0.6
     private static let glowOut: TimeInterval = 0.55
@@ -259,9 +269,14 @@ final class MultilineField: NSView, NSTextViewDelegate {
 
     /// Typing came to it: the light runs a moment, then fades into the ring.
     private func flash() {
-        if edgeGlow == nil { edgeGlow = LoadingGlow.on(self) }
-        // Once round, in from the left end, over the whole of its time: it fades as it comes back to where it began.
-        edgeGlow?.start(fadeIn: Self.glowIn, sweep: Self.glowIn + Self.glowRuns + Self.glowOut)
+        if edgeGlow == nil {
+            edgeGlow = LoadingGlow.on(self)
+            // The address field's beam (`BeamMotion`), as the user asked: one pass along its foot.
+            edgeGlow?.style = .beam
+        }
+        // One pass from its leading end to its trailing one over the whole of its time, fading as it ends.
+        edgeGlow?.start(fadeIn: Self.glowIn, sweep: Self.glowIn + Self.glowRuns + Self.glowOut,
+                        beamPass: Self.glowIn + Self.glowRuns + Self.glowOut)
         glowEnd?.cancel()
         let end = DispatchWorkItem { [weak self] in self?.endFlash(animated: true, fadeOut: Self.glowOut) }
         glowEnd = end
@@ -295,7 +310,9 @@ final class MultilineField: NSView, NSTextViewDelegate {
 
     override func layout() {
         super.layout()
-        scroll.frame = bounds.insetBy(dx: 1.5, dy: 1.5)
+        var text = bounds.insetBy(dx: 1.5, dy: 1.5)
+        text.size.width = max(0, text.width - trailingReserve)
+        scroll.frame = text
         let used = textView.textContainer.flatMap { textView.layoutManager?.usedRect(for: $0).height } ?? 0
         textView.frame = NSRect(origin: .zero, size: NSSize(width: scroll.contentSize.width,
                                                            height: max(scroll.contentSize.height, ceil(used) + textView.textContainerInset.height * 2)))

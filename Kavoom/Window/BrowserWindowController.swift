@@ -200,6 +200,17 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         sidebar.forwardButton.onHold = { [weak self] in Self.showHistory(of: self?.selectedWebView, back: false, from: self?.sidebar.forwardButton) }
         sidebar.sidebarButton.onClick = { [weak self] _ in self?.toggleBrowserSidebar(nil) }
         root.topBar.sidebarButton.onClick = { [weak self] _ in self?.toggleBrowserSidebar(nil) }
+        root.topBar.menuButton.onClick = { [weak self] _ in
+            guard let self else { return }
+            BrowserMenu.toggle(from: self.root.topBar.menuButton, in: self)
+        }
+        root.topBar.downloadsButton.onClick = { [weak self] _ in self?.showDownloads(nil) }
+        // Its check over, the bar's Downloads goes if nothing else keeps it.
+        root.topBar.downloadsRing.onSettled = { [weak self] in self?.refreshBarDownloads() }
+        sidebar.menuButton.onClick = { [weak self] _ in
+            guard let self else { return }
+            BrowserMenu.toggle(from: self.sidebar.menuButton, in: self)
+        }
         setUpAIChat()
         sidebar.forwardButton.onClick = { [weak self] _ in self?.goForward(nil) }
         sidebar.address.onRightClick = { [weak self] _ in
@@ -1549,6 +1560,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     /// The developer tools' buttons (#141), in the bar above the page of a development tab shown on its own.
     private lazy var developerBarTools: DeveloperBarTools = {
         let tools = DeveloperBarTools()
+        // Its error count and the choices in effect show on Kavoom's ⋯, whose Developer page has the rest of its tools.
+        tools.indicatorButton = root.topBar.menuButton
         // It says the size the page really is, which the card knows.
         root.card.onPageArea = { [weak tools, weak card = root.card] area in
             tools?.pageScale = card?.pageScale ?? 1
@@ -1571,6 +1584,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         let had = root.topBar.accessory != nil
         guard shows || had else { return }
         root.topBar.accessory = shows ? developerBarTools : nil
+        // Its count and state on the ⋯ in sight: the bar's with the address in it, else the sidebar's.
+        developerBarTools.indicatorButton = root.topBar.holdsAddress ? root.topBar.menuButton : sidebar.menuButton
         developerBarTools.show(shows ? tab : nil, in: self)
         if shows != had { showTopBar() }
     }
@@ -1826,19 +1841,29 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         if downloadsSpot.superview !== root.overlay { root.overlay.addSubview(downloadsSpot) }
     }
 
+    /// Downloads where it's in sight: the sidebar's; with the sidebar hidden, the bar's after reload
+    /// (`TopBarView.downloadsButton`); with no bar for it (the address in the sidebar), the page's top corner
+    /// (`downloadsSpot`).
+    var downloadsInSight: NSView {
+        if root.sidebarVisible || root.isSidebarFloatingVisible { return sidebar.downloadsAnchor }
+        let bar = root.topBar.downloadsButton
+        if root.showsTopBar, !bar.isHidden, bar.window != nil { return bar }
+        placeDownloadsSpot()
+        return downloadsSpot
+    }
+
     /// A finished download said by its row coming out where Downloads opens, in place of a toast: the compact panel on
     /// just that download, "Just downloaded" and its check, tidying itself away a while after. False when it can't
     /// come now (another floating panel is open, so as not to close it): the toast says it then.
     func revealFinishedDownload(_ item: DownloadItem) -> Bool {
-        let sidebarShown = root.sidebarVisible || root.isSidebarFloatingVisible
         // Open already (folded to its button in the corner while another comes, say): it shows this one there.
         if DownloadsPanel.isOpen(in: window) {
-            DownloadsPanel.reveal(from: sidebarShown ? sidebar.downloadsAnchor : downloadsSpot, in: self, closingAfter: item)
+            DownloadsPanel.reveal(from: downloadsInSight, in: self, closingAfter: item)
             return true
         }
         guard !hasFloatingPanel else { return false }
-        if !sidebarShown { placeDownloadsSpot() }
-        let anchor = sidebarShown ? sidebar.downloadsAnchor : downloadsSpot
+        bringBarDownloads()
+        let anchor = downloadsInSight
         guard anchor.window != nil else { return false }
         // By itself, as a toast would: in the page's corner it comes in past the window's edge, as a notification does.
         DownloadsPanel.reveal(from: anchor, in: self, closingAfter: item, background: true)
@@ -1864,6 +1889,13 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     func downloadsToastFrame(size: NSSize) -> NSRect? {
         let overlay = root.overlay
         guard root.sidebarVisible || root.isSidebarFloatingVisible else {
+            // Under the bar's Downloads, as its panel opens.
+            let bar = root.topBar.downloadsButton
+            if root.showsTopBar, !bar.isHidden, bar.window != nil {
+                let button = bar.convert(bar.bounds, to: overlay)
+                let x = min(max(Tokens.Space.x2, button.minX), overlay.bounds.width - size.width - Tokens.Space.x2)
+                return NSRect(x: x, y: button.maxY + Tokens.Space.x2, width: size.width, height: size.height)
+            }
             let spot = floatingDownloadsFrame
             // Its edge in line with the corner's, as the panel's.
             let x = root.sidebarOnRight ? spot.maxX - size.width : spot.minX
@@ -2023,7 +2055,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     /// traffic lights. The sidebar's own address opens as a bar beside it instead (`commandBarAnchor`), so it stays.
     func tuckSidebar(offAddress asked: NSView?) {
         guard root.isSidebarFloatingVisible else { return }
-        // The bar's own address opens the command bar over the page (`commandBarAnchor`): out of its way.
+        // The bar's own field opens the command bar in it (`commandBarAnchor`): out of its way.
         if asked === root.topBar.pill || asked == nil && root.showsTopBar && root.topBar.holdsAddress && !root.stripsInBar {
             root.reveal(false)
             return
@@ -3006,7 +3038,31 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         let mine = manager.items(isPrivate: tabManager.isPrivate)
         let active = mine.filter { $0.state == .downloading }
         let progress = active.isEmpty ? 1 : active.map(\.fractionCompleted).reduce(0, +) / Double(active.count)
-        sidebar.updateDownloads(active: active.count, hasAny: !mine.isEmpty, progress: progress)
+        // A file that was coming and has landed: the buttons say so. Paused, cancelled or failed, they don't.
+        let landed = mine.contains { $0.state == .finished && comingDownloads.contains($0.id) }
+        comingDownloads = Set(active.map(\.id))
+        sidebar.updateDownloads(active: active.count, hasAny: !mine.isEmpty, progress: progress, landed: landed)
+        root.topBar.downloadsRing.update(active: active.count, progress: progress, landed: landed)
+        refreshBarDownloads()
+    }
+
+    /// The downloads coming as the list last changed, to tell one that has landed from one stopped.
+    private var comingDownloads: Set<UUID> = []
+
+    /// The bar's Downloads (`TopBarView.downloadsButton`) is there while it has something to say: downloads coming, one
+    /// just done (its check), or its panel or a download's row open under it; then it goes, softly.
+    func refreshBarDownloads() {
+        let bar = root.topBar
+        // A paused download is still to come, and keeps it.
+        let unfinished = DownloadManager.shared.items(isPrivate: tabManager.isPrivate).contains { $0.state == .downloading || $0.state == .paused }
+        bar.downloadsWanted = unfinished || bar.downloadsRing.isCelebrating || DownloadsPanel.isOpen(from: bar.downloadsButton)
+    }
+
+    /// The bar's Downloads brought in for a moment (⌘J, a download's row), where the sidebar's is out of sight.
+    func bringBarDownloads() {
+        guard !(root.sidebarVisible || root.isSidebarFloatingVisible), root.showsTopBar, root.topBar.holdsAddress else { return }
+        root.topBar.downloadsWanted = true
+        root.topBar.layoutSubtreeIfNeeded()
     }
 
     /// The file's own icon lifts off where you clicked and arcs into the Downloads button, which answers with a
@@ -3027,12 +3083,10 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         sidebar.layoutSubtreeIfNeeded()
         let overlay = root.overlay
         guard let host = overlay.layer, let window else { return }
-        let anchor = sidebar.downloadsAnchor
-        let sidebarShown = root.sidebarVisible || root.isSidebarFloatingVisible
-        // Sidebar hidden: the download flies to the page's top corner on the sidebar's side, where Downloads stands in
-        // the sidebar, and its panel opens there, in place of a button.
-        if !sidebarShown { placeDownloadsSpot() }
-        let target = sidebarShown ? anchor : downloadsSpot
+        // Into the sidebar's Downloads; with the sidebar hidden, the bar's after reload (come in for it), or with no
+        // bar for it, the page's top corner, where its panel opens in place of a button.
+        if refresh { root.topBar.layoutSubtreeIfNeeded() } else { bringBarDownloads() }
+        let target = downloadsInSight
         // The landing is one moment: the file goes into the button and the panel opens out of it, showing the file
         // come in, and tidies itself away a while after it's done. The ring on the button says the rest.
         let land = { [weak self] in
@@ -3252,6 +3306,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         // With the bar above the page, the sidebar's toggle is the bar's, at its leading end whether the sidebar shows
         // or not, as Dia has it; the sidebar's own is for a window without the bar.
         root.topBar.showsSidebarButton = root.showsTopBar
+        // The sidebar's Downloads out of sight: the bar's, after reload.
+        root.topBar.showsDownloads = root.showsTopBar && root.topBar.holdsAddress && !root.sidebarVisible
         root.topBar.sidebarOnRight = onRight
         sidebar.isOnRight = onRight
         root.topBar.heldSidebarButtonOrigin = nil
@@ -3276,6 +3332,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         sidebar.forwardButton.toolTip = Shortcuts.tooltip(String(localized: "Forward", comment: "Tooltip of the sidebar's forward button."), for: #selector(goForward(_:)))
         sidebar.reloadButton.toolTip = SidebarView.reloadTip(loading: selectedTab?.isLoading ?? false)
         sidebar.downloadsButton.toolTip = Shortcuts.tooltip(String(localized: "Downloads", comment: "Tooltip of the sidebar's downloads button."), for: #selector(showDownloads(_:)))
+        root.topBar.downloadsButton.toolTip = sidebar.downloadsButton.toolTip
     }
 
     /// What the traffic lights' layout last made the toolbar tooltips for.
@@ -4627,15 +4684,22 @@ extension BrowserWindowController: CommandBarHost {
     /// page is none: small in the bar's middle, it opens the command bar itself over the page, where ⌘T's opens, the
     /// address in it to change, as Safari's opens its field.
     func commandBarAnchor(asked: NSView?) -> NSView? {
-        if let asked { return asked === root.topBar.pill ? nil : asked }
+        if let asked { return asked }
         // In split view under the bar, the bar's address steps aside: the address of the pane you're in, as ⌘L edits
         // that pane's page.
         if root.stripsInBar { return focusedPaneAddress.isHidden ? nil : focusedPaneAddress }
-        if root.showsTopBar, root.topBar.holdsAddress { return nil }
+        // The bar's own field, Safari's way, when it shows a site; with none (too narrow, a page with no address), the
+        // bar centered over the page.
+        if root.showsTopBar, root.topBar.holdsAddress { return root.topBar.pill.isHidden ? nil : root.topBar.pill }
         if root.showsTopBar { return sidebar.address }
         return root.sidebarVisible && !root.isSidebarFloatingVisible ? sidebar.address : nil
     }
     var commandBarTabs: TabManager? { tabManager }
+    var commandBarAnchorsInBar: Bool {
+        root.showsTopBar && root.topBar.holdsAddress && !root.stripsInBar && !root.topBar.pill.isHidden
+    }
+    /// A pane's field up in the bar: the bar opens at that field's own size, as over Kavoom Mini's.
+    var commandBarFitsAnchor: Bool { root.showsTopBar && root.stripsInBar }
     var commandBarIsMovable: Bool { true }
     var commandBarProfile: Profile { tabManager.profile }
     var commandBarTab: Tab? { tabManager.selectedTab }

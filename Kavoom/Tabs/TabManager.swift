@@ -465,6 +465,16 @@ final class TabManager {
         return (index, TabTree.parent(at: index, preferring: opener.parentID, in: nodes))
     }
 
+    /// A page you opened yourself where a group's tabs are (below one of them, or after its last): after the group's
+    /// tabs instead, outside it, so it's in no group.
+    private func outsideGroups(_ place: (index: Int, parent: UUID?), in space: UUID) -> (index: Int, parent: UUID?) {
+        let list = tabsBySpace[space] ?? []
+        guard place.index > 0, place.index <= list.count, let group = list[place.index - 1].groupID else { return place }
+        var index = place.index
+        while index < list.count, list[index].groupID == group { index += 1 }
+        return (index, TabTree.parent(at: index, preferring: nil, in: treeNodes(in: space)))
+    }
+
     /// What a group made from a page's links is called: that page's site, as briefly as it reads (github.com,
     /// docs.google.com); the page's title where it has no site.
     nonisolated static func linkGroupName(for url: URL?, title: String) -> String {
@@ -531,7 +541,11 @@ final class TabManager {
         // Placed once, as Settings says; the list never reorders itself after that.
         // `site`: the page a tab made empty is about to load, for Next to Tabs from the Same Site.
         let grouping = groupsLink(from: opener, in: space)
-        let place = grouping ? groupedLinkPlacement(in: space, opener: opener!) : newTabPlacement(in: space, opener: opener, select: select, site: url ?? site)
+        // A page you opened yourself (typed, or chosen from the command bar) is no page's link: it never joins a group,
+        // even opened from a tab in one, or beside a group's tab of its site.
+        let yours = sender == .you && opener == nil
+        var place = grouping ? groupedLinkPlacement(in: space, opener: opener!) : newTabPlacement(in: space, opener: opener, select: select, site: url ?? site)
+        if yours { place = outsideGroups(place, in: space) }
         tab.parentID = place.parent
         tabsBySpace[space, default: []].insert(tab, at: place.index)
         if grouping, let opener {
@@ -548,7 +562,7 @@ final class TabManager {
                 for member in [opener] + partners(of: opener) where member.bookmarkID == nil { member.groupID = group.id }
                 tab.groupID = group.id
             }
-        } else {
+        } else if !yours {
             // Opened from a grouped tab right after the group's last tab: join the group. Inside the group it joins anyway.
             let anchor = opener ?? (space == currentSpaceID ? selectedTab : nil)
             if let group = anchor?.groupID, anchor?.spaceID == space, place.index > 0, tabs(in: space)[place.index - 1].groupID == group {

@@ -15,24 +15,25 @@ struct DeveloperBarToolsTests {
         #expect(!DeveloperBarTools.shows(isDevelopment: true, showsInBar: true, inSplit: true))
     }
 
-    /// With the address in the bar: the tools alone, as wide as they need, groups a line apart.
+    /// With the address in the bar: the tools alone, as wide as they need, groups a line apart. No ⋯ of their own:
+    /// the rest are under Developer in Kavoom's ⋯ (`BrowserMenu`).
     private var all: CGFloat {
         let b = Tokens.Sidebar.button
-        // Console, Inspect | Appearance, Size | Reload, ⋯
-        return CGFloat(DeveloperBarTools.parts.count + 1) * b + 2 * DeveloperBarTools.lineRoom
+        // Console, Inspect | Appearance, Size | Reload
+        return CGFloat(DeveloperBarTools.parts.count) * b + 2 * DeveloperBarTools.lineRoom
     }
 
-    @Test func theButtonsGiveWayOneAtATimeAndMoreAlwaysShows() {
+    @Test func theButtonsGiveWayOneAtATime() {
         let b = Tokens.Sidebar.button
         let count = DeveloperBarTools.parts.count
         let full = DeveloperBarTools.layout(width: 1200, address: false)
         #expect(full.shown == count && full.width == all)
         #expect(full.lines.count == 2)
         #expect(DeveloperBarTools.layout(width: all, address: false).shown == count)
-        // A point less, and the last gives way, its group's line staying before ⋯.
+        // A point less, and the last gives way.
         #expect(DeveloperBarTools.layout(width: all - 1, address: false).shown == count - 1)
-        // Room for ⋯ alone: none of them, never fewer.
-        #expect(DeveloperBarTools.layout(width: b, address: false).shown == 0)
+        // Room for none: nothing, taking no room.
+        #expect(DeveloperBarTools.layout(width: b - 1, address: false).shown == 0)
         #expect(DeveloperBarTools.layout(width: b - 1, address: false).width == 0)
     }
 
@@ -47,7 +48,7 @@ struct DeveloperBarToolsTests {
         #expect(layout.copy.map { $0.minX > address.maxX } == true)
         #expect(layout.shown == DeveloperBarTools.parts.count)
         #expect(layout.lines.count == 3)
-        #expect(layout.more.maxX == 900)
+        #expect(layout.buttons.last?.maxX == 900)
         #expect(address.width == 900 - all - b - DeveloperBarTools.lineRoom - Tokens.Space.x1)
         // Narrow: the address keeps its least, and the buttons give way.
         let narrow = DeveloperBarTools.layout(width: DeveloperBarTools.addressMinWidth + 4 * b, address: true)
@@ -77,20 +78,16 @@ struct DeveloperBarToolsTests {
 
     @Test func theyAskForTheRoomTheyNeedAndNoMore() {
         let tools = DeveloperBarTools()
-        // Not in a bar: as with the address in it, ⋯ alone, every tool under it.
-        #expect(tools.width(fitting: 2000) == Tokens.Sidebar.button)
-        #expect(tools.width(fitting: Tokens.Sidebar.button - 1) == 0)
+        // Not in a bar: as with the address in it, nothing of their own, every tool under Kavoom's ⋯.
+        #expect(tools.width(fitting: 2000) == 0)
     }
 
     @Test func theySitAtTheTrailingEndOfTheRoomTheyAreGiven() {
         let tools = DeveloperBarTools(frame: NSRect(x: 0, y: 0, width: 400, height: TopBarView.height))
         tools.layoutSubtreeIfNeeded()
-        // ⋯ alone, ending where the room does, on the bar's middle line; every part is under it.
+        // With the address in the bar, no button of their own: every part is under Kavoom's ⋯.
         #expect(tools.shown == 0)
-        let buttons = tools.subviews.compactMap { $0 as? IconButton }.filter { !$0.isHidden }
-        #expect(buttons.count == 1)
-        #expect(buttons.first?.frame.maxX == 400)
-        #expect(buttons.first?.frame.midY == TopBarView.height / 2)
+        #expect(tools.subviews.compactMap { $0 as? IconButton }.filter { !$0.isHidden }.isEmpty)
     }
 
     @Test func everyToolIsReachable() {
@@ -129,17 +126,17 @@ struct DeveloperBarToolsTests {
         // Too narrow for every button beside the address: the address keeps its least, the buttons give way.
         #expect(address.frame.width >= TopBarView.addressMinWidth)
         #expect(tools.shown == 0)
-        #expect(tools.frame.minX >= address.frame.maxX)
-        // Wider: still ⋯ alone, the address taking the rest.
+        #expect(tools.isHidden)
+        // Wider: still nothing of their own, the address taking the rest.
         bar.frame.size.width = 1200
         bar.needsLayout = true
         bar.layoutSubtreeIfNeeded()
         #expect(tools.shown == 0)
-        #expect(tools.frame.width == Tokens.Sidebar.button)
+        #expect(tools.isHidden)
         // Taken away, the address has the bar to itself again.
         bar.accessory = nil
         bar.layoutSubtreeIfNeeded()
         #expect(tools.superview == nil)
-        #expect(address.frame.maxX == TopBarView.frames(width: 1200, buttons: 3, trafficLightsWidth: 0, trailingInset: Tokens.Sidebar.edge).address.maxX)
+        #expect(address.frame.maxX == TopBarView.frames(width: 1200, buttons: 3, trafficLightsWidth: 0, trailingInset: Tokens.Sidebar.edge, menu: true).address.maxX)
     }
 }

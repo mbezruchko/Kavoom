@@ -175,8 +175,9 @@ struct AccessibilityTests {
         tools.frame = NSRect(x: 0, y: 0, width: 900, height: TopBarView.height)
         tools.layoutSubtreeIfNeeded()
         #expect(problems(under: tools) == [])
-        // ⋯, with every tool under it.
-        #expect(controls(under: tools).count >= 1)
+        // Kavoom's ⋯ at the bar's end, with every tool under it, is named.
+        #expect(!root.topBar.menuButton.isHidden)
+        #expect(root.topBar.menuButton.accessibilityLabel()?.isEmpty == false || root.topBar.menuButton.toolTip?.isEmpty == false)
     }
 
     @Test func thePaneStripsControlsAreNamed() {

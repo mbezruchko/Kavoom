@@ -596,6 +596,10 @@ final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
 
     var debugFieldState: String { field.debugGlowState }
     func debugInsert(_ text: String) { field.debugInsert(text) }
+    func debugClear() {
+        field.text = ""
+        needsLayout = true
+    }
     func debugArrow(up: Bool) { field.debugCommand(up ? #selector(NSResponder.moveUp(_:)) : #selector(NSResponder.moveDown(_:))) }
     func debugCheck() { field.debugCheck() }
 
@@ -663,9 +667,12 @@ final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
     }
 
     /// The field's height: one line to start, growing with what's typed to `chatFieldMaxLines`, then it scrolls.
+    /// The field's least height: one line with air above and below, and room for the buttons inside it.
+    private static let fieldLeast = Tokens.Page.controlHeight + Space.x3
+
     private var fieldHeight: CGFloat {
         let line = field.lineHeight
-        let least = Tokens.Page.controlHeight + Space.x1
+        let least = Self.fieldLeast
         let most = line * Tokens.Metric.chatFieldMaxLines + Space.x4
         return min(most, max(least, field.contentHeight))
     }
@@ -690,15 +697,20 @@ final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
         // The composer, from the bottom up.
         var y = bounds.height - pad
         if AIChat.isReady {
-            let buttonSide = Tokens.Page.controlHeight
             let fieldHeight = fieldHeight
-            // The field, then the microphone and send, level with the field's last line.
-            field.frame = NSRect(x: pad, y: y - fieldHeight, width: max(0, bounds.width - pad * 2 - Space.x2 * 2 - buttonSide * 2), height: fieldHeight)
-            let least = Tokens.Page.controlHeight + Space.x1
-            let buttonY = field.frame.maxY - buttonSide - (least - buttonSide) / 2
-            micButton.frame = NSRect(x: field.frame.maxX + Space.x2, y: buttonY, width: buttonSide, height: buttonSide)
-            sendButton.frame = NSRect(x: micButton.frame.maxX + Space.x2, y: buttonY, width: buttonSide, height: buttonSide)
+            // The field across the chat, the microphone and send inside its end, level with its last line, as the
+            // address field above the page has its buttons inside it; the text wraps before them.
+            field.frame = NSRect(x: pad, y: y - fieldHeight, width: max(0, bounds.width - pad * 2), height: fieldHeight)
+            let least = Self.fieldLeast
+            let buttonSide = Tokens.Page.controlHeight, inset = (least - buttonSide) / 2
+            let buttonY = field.frame.maxY - inset - buttonSide
+            sendButton.frame = NSRect(x: field.frame.maxX - inset - buttonSide, y: buttonY, width: buttonSide, height: buttonSide)
+            micButton.frame = NSRect(x: sendButton.frame.minX - Space.x1 - buttonSide, y: buttonY, width: buttonSide, height: buttonSide)
             stopButton.frame = sendButton.frame
+            field.trailingReserve = field.frame.maxX - micButton.frame.minX + Space.x2
+            // One line sits in the middle of the field, its words a comfortable way in from the edge.
+            let vertical = floor((least - field.lineHeight) / 2)
+            if field.textInsets != NSSize(width: Space.x2, height: vertical) { field.textInsets = NSSize(width: Space.x2, height: vertical) }
             y = field.frame.minY - Space.x2
             if !pendingPictures.isHidden {
                 let side = PendingPicturesView.height

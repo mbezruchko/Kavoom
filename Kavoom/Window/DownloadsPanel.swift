@@ -19,18 +19,6 @@ final class DownloadRowView: InteractiveView, NSDraggingSource {
     /// The newest download, finished in the last few minutes: the one you're looking for. Its status says so, in
     /// the space's accent; nothing else about the row changes.
     var isNewest = false
-    /// After "Just downloaded": a green disc with a white check, the system's success green, drawn at the status
-    /// line's size, so done reads at a glance.
-    private let doneMark: NSImageView = {
-        let mark = NSImageView()
-        mark.imageScaling = .scaleNone
-        let config = NSImage.SymbolConfiguration(pointSize: Tokens.TypeSize.small + 1, weight: .semibold)
-            .applying(.init(paletteColors: [.white, Tokens.Color.success]))
-        mark.image = NSImage(systemSymbolName: "checkmark.circle.fill", accessibilityDescription: nil)?.withSymbolConfiguration(config)
-        mark.isHidden = true
-        mark.setAccessibilityElement(false)
-        return mark
-    }()
     /// In the note on a download just done (`DownloadsPanelView.isCompact`): "Just downloaded" however long it took
     /// to come, and whichever finished last.
     var isJustDone = false
@@ -57,7 +45,7 @@ final class DownloadRowView: InteractiveView, NSDraggingSource {
         fill.layer?.cornerRadius = Self.barHeight / 2
         bar.addSubview(fill)
         content.wantsLayer = true
-        [icon, name, status, doneMark, bar, actionButton, pauseButton].forEach { content.addSubview($0) }
+        [icon, name, status, bar, actionButton, pauseButton].forEach { content.addSubview($0) }
         deleteButton.isHidden = true
         deleteButton.onClick = { [weak self] _ in self?.remove() }
         addSubview(deleteButton)
@@ -212,7 +200,6 @@ final class DownloadRowView: InteractiveView, NSDraggingSource {
         let missing = item.fileIsMissing
         // Something that needs you reads in the caution color; what's simply gone is quieter.
         status.textColor = item.state == .failed ? Tokens.Color.caution : isFresh ? Brand.Theme.for(self).accent : Tokens.Color.textSecondary
-        doneMark.isHidden = !isFresh
         alphaValue = (item.state == .cancelled || missing) ? 0.6 : 1
         setAccessibilityRole(.button)
         setAccessibilityLabel(String(localized: "\(item.filename), \(status.stringValue)", comment: "VoiceOver name of a download in the downloads panel: the file's name, then what's under it."))
@@ -382,12 +369,6 @@ final class DownloadRowView: InteractiveView, NSDraggingSource {
         let top = (bounds.height - nameH - statusH - 2) / 2
         name.frame = NSRect(x: x, y: top, width: width, height: nameH)
         status.frame = NSRect(x: x, y: name.frame.maxY + 2, width: width, height: statusH)
-        // Right after the status's last letter, on its line.
-        if !doneMark.isHidden, let image = doneMark.image {
-            let side = image.size
-            let end = min(status.frame.maxX - Label.inset, status.frame.minX + Label.inset + status.inkWidth)
-            doneMark.frame = NSRect(x: round(end + Tokens.Space.x1), y: round(status.frame.midY - side.height / 2), width: side.width, height: side.height)
-        }
         // Tooltip with the full name when truncated.
         toolTip = name.inkWidth > width - Label.inset * 2 ? name.stringValue : nil
         if !bar.isHidden {
@@ -464,6 +445,8 @@ enum DownloadsPanel {
     static var isOpen: Bool { current?.superview != nil }
     static func isOpen(in window: NSWindow?) -> Bool { isOpen && current?.window === window }
     static func closeCurrent() { current?.close() }
+    /// Open (or still showing a download's row) under `anchor`: the bar's Downloads stays while it is.
+    static func isOpen(from anchor: NSView) -> Bool { isOpen && current?.anchoredTo === anchor && current?.dismissing != true }
     /// Open as a panel you're using, not the page corner's note on a download coming or just done
     /// (`DownloadsPanelView.isCornerNote`), which other panels leave be.
     static func isPanelOpen(in window: NSWindow?) -> Bool { isOpen(in: window) && current?.isCornerNote != true }
@@ -568,6 +551,8 @@ final class DownloadsPanelView: FloatingPanelView {
     private var token: SignalToken?
     private var monitor: Any?
     private weak var anchor: NSView?
+    /// What it opened under.
+    fileprivate var anchoredTo: NSView? { anchor }
     private let rowHeight = Tokens.Space.x12 + Tokens.Space.x2
     private let rowGap = Tokens.Metric.rowGap
     /// The title's strip, the rows inset `Space.x1` from the panel's sides so their corners run with its corners.
@@ -811,7 +796,7 @@ final class DownloadsPanelView: FloatingPanelView {
         foldWork?.cancel()
         guard canFold, !isFolded else { return }
         let work = DispatchWorkItem { [weak self] in
-            guard let self, self.canFold, !self.isFolded, !self.isPointerInside, self.awaySwipe == nil else { return }
+            guard let self, self.canFold, !self.isFolded, !self.isPointerInside else { return }
             self.setFolded(true)
         }
         foldWork = work
@@ -881,132 +866,6 @@ final class DownloadsPanelView: FloatingPanelView {
         scheduleFold(after: Self.refoldDelay)
     }
 
-    // MARK: Swiped away
-
-    /// Compact (a download that just landed), two fingers to the side send it off as a notification goes: it follows
-    /// them toward the window's edge on the sidebar's side, fading as it goes, and let go far enough or quickly it slides
-    /// out and closes; otherwise it springs back. Up and down stays a scroll.
-    private var awaySwipe: (sum: CGVector, tracking: Bool)?
-    private var awayX: CGFloat = 0
-    private var awaySamples: [(time: TimeInterval, x: CGFloat)] = []
-    /// The momentum after a swipe belongs to it, so nothing else scrolls with it.
-    private var ownsAwayMomentum = false
-    /// Which way it goes off: to the left, or to the right beside a sidebar on the right.
-    private var awayDirection: CGFloat { controller?.root.sidebarOnRight == true ? 1 : -1 }
-
-    override func scrollWheel(with event: NSEvent) {
-        guard isCompact, event.hasPreciseScrollingDeltas else { super.scrollWheel(with: event); return }
-        if event.momentumPhase != [] {
-            if !ownsAwayMomentum { super.scrollWheel(with: event) }
-            return
-        }
-        switch event.phase {
-        case .began, .mayBegin:
-            awaySwipe = (.zero, false)
-            awaySamples = []
-            ownsAwayMomentum = false
-        case .changed:
-            guard var swipe = awaySwipe else { super.scrollWheel(with: event); return }
-            if swipe.tracking {
-                moveAway(to: awayX + event.scrollingDeltaX / pointScale)
-            } else {
-                swipe.sum.dx += event.scrollingDeltaX
-                swipe.sum.dy += event.scrollingDeltaY
-                // Up or down first: a scroll, not a swipe.
-                if abs(swipe.sum.dy) >= Self.axisLock, abs(swipe.sum.dy) > abs(swipe.sum.dx) {
-                    awaySwipe = nil
-                    super.scrollWheel(with: event)
-                    return
-                }
-                guard abs(swipe.sum.dx) >= Self.axisLock, abs(swipe.sum.dx) > abs(swipe.sum.dy) else { awaySwipe = swipe; return }
-                swipe.tracking = true
-                // In hand: it doesn't tidy itself away under the fingers.
-                touched = true
-                moveAway(to: awayX + swipe.sum.dx / pointScale)
-            }
-            awaySwipe = swipe
-            awaySamples = (awaySamples + [(event.timestamp, awayX)]).filter { event.timestamp - $0.time <= SpaceSwipe.velocityWindow }
-        case .ended, .cancelled:
-            guard let swipe = awaySwipe, swipe.tracking else { awaySwipe = nil; super.scrollWheel(with: event); return }
-            awaySwipe = nil
-            ownsAwayMomentum = true
-            var speed: CGFloat = 0
-            if let first = awaySamples.first, let last = awaySamples.last, last.time > first.time { speed = (last.x - first.x) / (last.time - first.time) }
-            awaySamples = []
-            let away = awayX * awayDirection
-            if away > bounds.width * Self.awayShare || speed * awayDirection >= SpaceSwipe.flickSpeed {
-                slideAway()
-            } else {
-                settleBack()
-            }
-        default:
-            super.scrollWheel(with: event)
-        }
-    }
-
-    /// Sideways this far before it's a swipe rather than a scroll, as a row's.
-    private static let axisLock: CGFloat = 6
-    /// Past this much of its width, letting go sends it off.
-    private static let awayShare: CGFloat = 0.3
-
-    /// Under the fingers: toward its edge freely, the other way only a little, held back.
-    private func moveAway(to x: CGFloat) {
-        let toward = x * awayDirection
-        awayX = toward >= 0 ? x : awayDirection * -min(Tokens.Space.x3, -toward * 0.25)
-        let share = max(0, awayX * awayDirection) / max(bounds.width, 1)
-        Tokens.Motion.withoutAnimation {
-            layer?.transform = CATransform3DMakeTranslation(awayX, 0, 0)
-            layer?.opacity = Float(1 - min(0.6, share * 0.8))
-        }
-    }
-
-    /// Off past its edge, fading, then gone.
-    private func slideAway() {
-        guard let layer else { closeNow(); return }
-        let target = awayDirection * (bounds.width + Tokens.Space.x8)
-        let curve = Tokens.Motion.edgeTuck
-        let move = CABasicAnimation(keyPath: "transform.translation.x")
-        move.fromValue = awayX
-        move.toValue = target
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = layer.presentation()?.opacity ?? layer.opacity
-        fade.toValue = 0
-        let group = CAAnimationGroup()
-        group.animations = [move, fade]
-        group.duration = Tokens.Motion.reduceMotion ? 0 : curve.duration * Tokens.Motion.debugSlowdown
-        group.timingFunction = curve.timing
-        Tokens.Motion.withoutAnimation {
-            layer.transform = CATransform3DMakeTranslation(target, 0, 0)
-            layer.opacity = 0
-        }
-        CATransaction.begin()
-        CATransaction.setCompletionBlock { [weak self] in self?.closeNow() }
-        layer.add(group, forKey: "away")
-        CATransaction.commit()
-    }
-
-    /// Back where it was, as a let-go swipe springs back.
-    private func settleBack() {
-        guard let layer else { return }
-        let curve = Tokens.Motion.swipeSettle
-        let move = CABasicAnimation(keyPath: "transform.translation.x")
-        move.fromValue = awayX
-        move.toValue = 0
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = layer.opacity
-        fade.toValue = 1
-        let group = CAAnimationGroup()
-        group.animations = [move, fade]
-        group.duration = curve.duration * Tokens.Motion.debugSlowdown
-        group.timingFunction = Tokens.Motion.easeOut
-        awayX = 0
-        Tokens.Motion.withoutAnimation {
-            layer.transform = CATransform3DIdentity
-            layer.opacity = 1
-        }
-        layer.add(group, forKey: "away")
-    }
-
     /// Gone at once, already off past its edge.
     fileprivate func closeNow() {
         if let monitor { NSEvent.removeMonitor(monitor) }
@@ -1017,7 +876,6 @@ final class DownloadsPanelView: FloatingPanelView {
             layer?.transform = CATransform3DIdentity
             layer?.opacity = 1
         }
-        awayX = 0
     }
 
     func close() {
@@ -1028,8 +886,12 @@ final class DownloadsPanelView: FloatingPanelView {
         // came or as a notification goes.
         if isCompact, atSpot, let controller { slidesFromSide = controller.root.sidebarOnRight ? .maxX : .minX }
         dismiss()
-        // With the sidebar hidden, the Downloads button that stood in for it goes with the panel.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak controller] in controller?.hideFloatingDownloads() }
+        // With the sidebar hidden, the Downloads button that stood in for it goes with the panel, and the bar's once
+        // nothing else keeps it.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak controller] in
+            controller?.hideFloatingDownloads()
+            controller?.refreshBarDownloads()
+        }
     }
 
     fileprivate func reload() {
@@ -1126,9 +988,12 @@ final class DownloadsPanelView: FloatingPanelView {
             let button = anchor.convert(anchor.bounds, to: controller.root.overlay)
             let width = cornerWidth
             // Its edge in line with the button's outer edge: the left one, or the right one for a sidebar on the right.
-            let x = controller.root.sidebarOnRight ? button.maxX - width : button.minX
+            // Under the bar's Downloads it opens from the button's left edge, kept inside the window.
+            let fromBar = anchor === controller.root.topBar.downloadsButton
+            let x = controller.root.sidebarOnRight && !fromBar ? button.maxX - width : button.minX
             let y = anchor === controller.downloadsSpot ? button.minY : button.maxY + Tokens.Space.x2
-            return NSRect(x: x, y: y, width: width, height: height)
+            let overlay = controller.root.overlay.bounds
+            return NSRect(x: min(max(Tokens.Space.x2, x), overlay.width - width - Tokens.Space.x2), y: y, width: width, height: height)
         }
         // Beside the sidebar, over the page, as a space's editor opens: right of it, or left of a sidebar on the right,
         // so it covers none of the tabs. Out of Downloads at the sidebar's foot it rises, its foot by the button's and
