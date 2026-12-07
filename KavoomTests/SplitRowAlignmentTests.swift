@@ -26,7 +26,7 @@ import Testing
         row.fixedTitle = "Page"
         row.configure(tab: nil)
         if parts > 1 { row.configure(pinnedPartner: "Second", icon: nil, unloaded: true) }
-        row.configure(pinnedExtras: (2..<max(parts, 2)).map { ("Page \($0)", nil, nil) })
+        row.configure(pinnedExtras: (2..<max(parts, 2)).map { ("Page \($0)", nil, nil, false) })
         row.layoutSubtreeIfNeeded()
         return row
     }

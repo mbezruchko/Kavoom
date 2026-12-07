@@ -219,7 +219,6 @@ enum SidebarMenus {
         // Copy Link right after Rename and the icon, as in a tab's and a favorite's menus.
         menu.addItem(Item(String(localized: "Copy Link", comment: "Item in a pinned tab's context menu in the sidebar.")) { controller.copyLink(bookmark.url, title: bookmark.title) })
         if let live, let url = live.url, TabManager.normalize(url) != TabManager.normalize(bookmark.url) {
-            menu.addItem(Item(String(localized: "Back to Pinned Page", comment: "Item in a pinned tab's context menu in the sidebar. Goes back to the page the tab was pinned with.")) { manager.resetBookmarkTab(bookmark.id) })
             menu.addItem(Item(String(localized: "Separate from Pinned Tab", comment: "Item in a pinned tab's context menu in the sidebar. The page wandered off; this opens it as a tab of its own.")) { manager.separateBookmarkTab(bookmark.id) })
             // A private window never writes where it's been into your pins.
             if !manager.isPrivate {
@@ -309,18 +308,20 @@ enum SidebarMenus {
 
     /// The dots that color a folder's or a group's area, at the top of its menu: the plain area first, then each
     /// color, and last a color of your own (`custom` shows the wheel for it), the one it has ringed, drawn as the space
-    /// editor's (`RoundSwatch`). A pick shows at once and closes the menu.
-    static func colorPalette(selected: String?, _ pick: @escaping (FolderColor?) -> Void, custom: @escaping () -> Void) -> NSMenuItem {
+    /// editor's (`RoundSwatch`). A pick shows at once and closes the menu. A folder's starts with its icon, set off by
+    /// a hairline, as the space editor's name starts with the space's (`chooseIcon` opens the icon choices).
+    static func colorPalette(selected: String?, icon: String? = nil, chooseIcon: (() -> Void)? = nil, _ pick: @escaping (FolderColor?) -> Void,
+                             custom: @escaping () -> Void) -> NSMenuItem {
         let item = NSMenuItem(title: FolderColorRow.title, action: nil, keyEquivalent: "")
-        item.view = FolderColorRow(selected: FolderColor(id: selected), pick: pick, custom: custom)
+        item.view = FolderColorRow(selected: FolderColor(id: selected), icon: icon, chooseIcon: chooseIcon, pick: pick, custom: custom)
         return item
     }
 
     static func folderMenu(for folder: BookmarkFolder, controller: BrowserWindowController) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        menu.addItem(colorPalette(selected: folder.color, { controller.setColor($0, forFolder: folder.id) },
-                                  custom: { controller.chooseCustomColor(forFolder: folder.id) }))
+        menu.addItem(colorPalette(selected: folder.color, icon: folder.icon, chooseIcon: { controller.chooseFolderIcon(folder.id) },
+                                  { controller.setColor($0, forFolder: folder.id) }, custom: { controller.chooseCustomColor(forFolder: folder.id) }))
         menu.addItem(.separator())
         menu.addItem(Item(String(localized: "Rename", comment: "Item in a folder's context menu in the sidebar.")) { controller.sidebar.list.renameFolder(folder.id) })
         menu.addItem(Item(changeIconTitle) { controller.chooseFolderIcon(folder.id) })
@@ -410,7 +411,6 @@ enum SidebarMenus {
         }
         menu.addItem(Item(String(localized: "Copy Link", comment: "Item in a favorite's context menu.")) { controller.copyLink(favorite.url, title: favorite.title) })
         if let live, let url = live.url, TabManager.normalize(url) != TabManager.normalize(favorite.url) {
-            menu.addItem(Item(String(localized: "Back to Favorite’s Page", comment: "Item in a favorite's context menu. Goes back to the page the favorite was saved with.")) { manager.resetBookmarkTab(favorite.id) })
             menu.addItem(Item(String(localized: "Separate from Favorite", comment: "Item in a favorite's context menu. The page wandered off; this opens it as a tab of its own.")) { manager.separateBookmarkTab(favorite.id) })
             // A private window never writes where it's been into your favorites.
             if !manager.isPrivate {
@@ -423,11 +423,6 @@ enum SidebarMenus {
         }
         // A split favorite: its two pages go and come as one, and can be parted into two favorites.
         if let pair = Library.shared.pinnedSplit(containing: favorite.id) {
-            // An away page goes back, like a single-page favorite.
-            let away = pair.ids.filter(manager.isAway)
-            if !away.isEmpty {
-                menu.addItem(Item(String(localized: "Back to Favorite’s Page", comment: "Item in a favorite's context menu. Goes back to the page the favorite was saved with.")) { away.forEach(manager.resetBookmarkTab) })
-            }
             menu.addItem(Item(String(localized: "Separate Tabs", comment: "Item in a favorite's context menu. Parts a split favorite into two favorites.")) { controller.separateFavoriteSplitWithUndo(favorite.id) })
             if !manager.isPrivate { menu.addItem(Item(String(localized: "Move to Tabs", comment: "Item in a favorite's context menu. Turns the favorite back into a pinned tab.")) { controller.unfavoriteWithUndo(favorite.id, to: 0) }) }
             menu.addItem(.separator())
@@ -865,6 +860,11 @@ final class FolderColorRow: NSView {
     private let dots: [RoundSwatch]
     private let pick: (FolderColor?) -> Void
     private let custom: () -> Void
+    /// A folder's icon, first, as the space editor's: the icon it shows in the sidebar, its stack until it has one of
+    /// its own; a hairline after it.
+    private let iconButton: IconButton?
+    private let divider = ColorView(color: Tokens.Color.separator)
+    private let chooseIcon: (() -> Void)?
 
     /// The plain area's dot: a pale gray, as Dia has it, so it reads as no color rather than one more.
     private static let none = Tokens.Color.dynamic(light: Tokens.Color.hex(0xDADADF), dark: Tokens.Color.hex(0x5C5C62))
@@ -873,9 +873,19 @@ final class FolderColorRow: NSView {
     /// From the menu's edge to its items' titles.
     private static let edge: CGFloat = 14
 
-    init(selected: FolderColor?, pick: @escaping (FolderColor?) -> Void, custom: @escaping () -> Void) {
+    init(selected: FolderColor?, icon: String? = nil, chooseIcon: (() -> Void)? = nil, pick: @escaping (FolderColor?) -> Void,
+         custom: @escaping () -> Void) {
         self.pick = pick
         self.custom = custom
+        self.chooseIcon = chooseIcon
+        iconButton = chooseIcon.map { _ in
+            let button = IconButton(symbol: IconChoice.stackSymbol, size: .compact, toolTip: SidebarMenus.changeIconTitle)
+            let picture = IconChoice.folder(icon, size: Tokens.Sidebar.favicon)
+            if picture.isTemplate { button.glyph = picture } else { button.image = picture }
+            // The menu keeps the keyboard: no focus ring on it.
+            button.refusesKeyboardFocus = true
+            return button
+        }
         dots = choices.map { choice in
             switch choice {
             case .color(let color):
@@ -886,14 +896,24 @@ final class FolderColorRow: NSView {
                 LookSwatch(look: nil, name: FolderColor.customTitle)
             }
         }
-        let width = Self.edge * 2 + CGFloat(choices.count) * Self.side + CGFloat(choices.count - 1) * Self.gap
+        let lead = iconButton == nil ? 0 : Self.side + Self.dividerRoom
+        let width = Self.edge * 2 + lead + CGFloat(choices.count) * Self.side + CGFloat(choices.count - 1) * Self.gap
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: Self.side + Tokens.Space.x2))
+        if let iconButton {
+            iconButton.frame = NSRect(x: Self.edge, y: Tokens.Space.x1, width: Self.side, height: Self.side)
+            // VoiceOver's press; the pointer's comes to the row.
+            iconButton.onClick = { [weak self] _ in self?.chooseIconNow() }
+            addSubview(iconButton)
+            let h = Self.side - Tokens.Space.x2
+            divider.frame = NSRect(x: Self.edge + Self.side + Self.dividerRoom / 2, y: Tokens.Space.x1 + (Self.side - h) / 2, width: Tokens.Metric.hairline, height: h)
+            addSubview(divider)
+        }
         for (i, dot) in dots.enumerated() {
             switch choices[i] {
             case .color(let color): dot.isSelected = color == selected && selected?.isCustom != true
             case .custom: dot.isSelected = selected?.isCustom == true
             }
-            dot.frame = NSRect(x: Self.edge + CGFloat(i) * (Self.side + Self.gap), y: Tokens.Space.x1, width: Self.side, height: Self.side)
+            dot.frame = NSRect(x: Self.edge + lead + CGFloat(i) * (Self.side + Self.gap), y: Tokens.Space.x1, width: Self.side, height: Self.side)
             // VoiceOver's press; the pointer's comes to the row. The menu keeps the keyboard: no focus ring on a dot.
             dot.onClick = { [weak self] _ in self?.choose(i) }
             dot.takesKeyboardFocus = false
@@ -914,14 +934,30 @@ final class FolderColorRow: NSView {
         return dots.firstIndex { $0.frame.contains(point) }
     }
 
+    /// From the icon to the first dot: room for the hairline between them.
+    private static let dividerRoom: CGFloat = Tokens.Space.x4
+
+    private func onIcon(_ event: NSEvent) -> Bool {
+        iconButton.map { $0.frame.contains(convert(event.locationInWindow, from: nil)) } ?? false
+    }
+
     override func mouseDown(with event: NSEvent) {
         let at = dot(at: event)
         for (i, dot) in dots.enumerated() { dot.isPressed = i == at }
+        iconButton?.isPressed = onIcon(event)
     }
 
     override func mouseUp(with event: NSEvent) {
         dots.forEach { $0.isPressed = false }
+        iconButton?.isPressed = false
+        if onIcon(event) { chooseIconNow(); return }
         if let i = dot(at: event) { choose(i) }
+    }
+
+    /// The icon choices beside the folder, once the menu has closed.
+    private func chooseIconNow() {
+        enclosingMenuItem?.menu?.cancelTracking()
+        DispatchQueue.main.async { [chooseIcon] in chooseIcon?() }
     }
 
     private func choose(_ index: Int) {

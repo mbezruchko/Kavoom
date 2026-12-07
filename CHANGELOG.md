@@ -8,11 +8,36 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 - The welcome window's import step always offers Import from a file…, under the browsers: a password manager's
   export, a bookmarks file, or Safari's or Dia's export come over from there.
+- The bar above the page is calmer, in Safari's manner: the site's name sits in its middle, with a link button before
+  it that copies the page's address (⇧⌘C), and clicking the name opens the command bar. Translate, Reader, Site
+  Controls and the extensions you pinned stay at the bar's end, always in sight, with a thin line between Kavoom's
+  buttons and the extensions, and a hairline runs along the bar's foot. Kavoom Mini and split view's panes match it,
+  and Settings and History cover the bar.
+- A page loading is a quiet beam of light running along the foot of the site's name, in the space's colors.
+- Translate is on every page; on a page already in your language it says so.
+- With the sidebar hidden, a download comes to the page's top corner and its row shows there. While it's coming it
+  folds to a small round button whose ring fills as it comes; point at it to see the row again. When it's done, the
+  row says Just downloaded with a green check and slides away, and a download done in the background shows the same
+  row instead of a notice. ⌘J opens the list in that corner.
+- Folders can have an icon of their own in place of the stack, chosen first in their color row. Space and folder
+  colors are a step brighter.
+- Pointing at a space's dot at the sidebar's foot shows its name. Downloads sits by the space's name, + at the end of
+  the sidebar's foot, which is a little larger, and the + menu opens above it.
+- Pinned tabs are simpler: − puts an open one to sleep, × unpins one that isn't open, no outline marks a loaded one,
+  and there's no button or menu item to go back to the page a tab was pinned with.
+- An extension you install is pinned to the bar while there's room. In Site Controls the page's actions are a row of
+  tiles, and the Extensions section starts folded.
+- The icon picker has its search on top, a switch between Icons and Emoji, and buttons for a picture from a file or a
+  link.
+- Reader's button is off at first: Settings › Appearance › Reader button brings it back. Spelling isn't corrected as
+  you type unless you turn on Settings › General › Correct spelling automatically.
 
 ### Fixed
 
 - YouTube's Loop stays on. It went off whenever the page loaded the video again: when an ad blocker's fix for a
   stalled stream reloaded it, or when the tab came back from sleep, so the video ended and the next one played.
+- A scroll over a panel (Downloads, Site Controls, a menu) no longer scrolls the page under it.
+- A pinned tab always shows its page's title, never its address.
 
 ## [0.9.11] - 2026-12-06
 

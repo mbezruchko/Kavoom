@@ -218,6 +218,15 @@ struct TopBarTests {
         let nudged = try #require(TopBarView.frames(width: 1000, buttons: 3, trafficLightsWidth: 0, trailingInset: inset,
                                                     addressWidth: 54, pill: 300, pillCenter: 900).pill)
         #expect(nudged.width == 300 && nudged.maxX == frames.address.minX - Tokens.Space.x2)
+        // Plain, as the bar's own is: as wide as the site on the card too, a toolbar button's height, the link and the
+        // site's field centered over the page together, the link before the field, outside it.
+        let plain = TopBarView.frames(width: 1000, buttons: 3, trafficLightsWidth: 0, trailingInset: inset,
+                                      addressWidth: 54, pill: 120, pillCenter: 480, onCard: true, plainPill: true)
+        let field = try #require(plain.pill), mark = try #require(plain.mark)
+        #expect(field.width == 120 && field.height == TopBarView.plainHeight && field.midY == Tokens.Sidebar.lightsCenter)
+        #expect(mark.minX + PaneAddressView.leadingRoom == field.minX && mark.maxX < field.minX)
+        #expect((mark.minX + field.maxX) / 2 == 480)
+        #expect(frames.mark == nil)
     }
 
     @Test func theBarKeepsTheAddressesButtonsAndTheSidebarGetsItsFieldBack() {
@@ -232,18 +241,18 @@ struct TopBarTests {
             root.layoutSubtreeIfNeeded()
             let bar = root.topBar, address = sidebar.address
             #expect(address.buttonsOnly && address.frame.width == address.buttonsWidth)
-            // The address spans the bar from its buttons to near its end, the address's buttons lying over its end.
-            #expect(!bar.pill.isHidden && bar.pill.spansRoom)
-            #expect(bar.pill.frame.minX < address.frame.minX && bar.pill.frame.maxX >= address.frame.maxX)
-            #expect(bar.pill.frame.height == TopBarView.fieldHeight)
-            // Site Controls is the address's own button, last, just inside the field's end at the page's right edge.
+            // The site in the middle of the page, as Safari's bar has it: plain, as wide as the site, the link before it
+            // outside its field, the two centered together.
+            #expect(!bar.pill.isHidden && bar.pill.isPlain && !bar.pill.spansRoom)
+            #expect(bar.pill.frame.height == TopBarView.plainHeight)
+            let mark = bar.pill.leadingMark
+            #expect(mark.superview === bar && !mark.isHidden && mark.frame.maxX < bar.pill.frame.minX)
+            #expect(abs((mark.frame.minX + bar.pill.frame.maxX) / 2 - (bar.addressCenter ?? 0)) <= 1)
+            // The address's buttons stay at the bar's end after it, never over it, and always in view.
             #expect(address.siteControlsButton.superview === address && !address.siteControlsButton.isHidden)
-            #expect(bar.pill.frame.maxX == bar.bounds.width - bar.trailingInset)
-            #expect(bar.pill.frame.maxX - address.frame.maxX == AddressView.buttonInset)
+            #expect(address.frame.maxX == bar.bounds.width - bar.trailingInset)
+            #expect(bar.pill.frame.maxX < address.frame.minX && address.alphaValue == 1)
             #expect(address.siteControlsButton.frame.maxX == address.bounds.width)
-            // Rounded as the sidebar's field, never a capsule: the buttons at its end keep inside its corners.
-            #expect(bar.pill.layer?.cornerRadius == Tokens.Sidebar.addressRadius)
-            #expect(address.siteControlsButton.radius + AddressView.buttonInset <= Tokens.Sidebar.addressRadius)
             // Back in the sidebar: the field again.
             sidebar.holdsAddress = true
             #expect(!address.buttonsOnly)
@@ -311,8 +320,8 @@ struct TopBarTests {
             #expect(address.shelf.superview === bar)
             #expect(address.visiblePinIDs == ["a", "b"])
             #expect(address.shelf.frame.maxX == bar.bounds.width - bar.trailingInset)
-            #expect(bar.pill.frame.maxX == address.shelf.frame.minX - TopBarView.pinsGap)
-            #expect(address.frame.maxX == bar.pill.frame.maxX - AddressView.buttonInset)
+            #expect(address.frame.maxX == address.shelf.frame.minX - TopBarView.pinsGap)
+            #expect(bar.pill.frame.maxX < address.frame.minX)
 
             sidebar.holdsAddress = true
             root.showsTopBar = false
@@ -551,14 +560,14 @@ struct TopBarTests {
             #expect(root.card.frame.minY == root.topBar.frame.maxY)
             // The favorites start where the page does: as far under the top row as the page.
             #expect(sidebar.favorites.frame.minY == root.card.frame.minY)
-            // The back button starts and the address field ends the same inset in from the page's edges, its buttons
-            // just inside its end.
+            // The back button starts and the address's buttons end the same inset in from the page's edges; the site sits
+            // over the page's middle between them.
             let address = sidebar.address.convert(sidebar.address.bounds, to: root)
             let field = root.topBar.pill.convert(root.topBar.pill.bounds, to: root)
             let back = sidebar.backButton.convert(sidebar.backButton.bounds, to: root)
-            #expect(back.minX - root.cardFrame.minX == root.cardFrame.maxX - field.maxX)
-            #expect(field.maxX == root.bounds.maxX - max(Tokens.Sidebar.edge, root.bounds.maxX - root.cardFrame.maxX))
-            #expect(field.maxX - address.maxX == AddressView.buttonInset)
+            #expect(back.minX - root.cardFrame.minX == root.cardFrame.maxX - address.maxX)
+            #expect(address.maxX == root.bounds.maxX - max(Tokens.Sidebar.edge, root.bounds.maxX - root.cardFrame.maxX))
+            #expect(field.minX > back.maxX && field.maxX < address.minX)
             // All of the top row on one line, the bar's middle: the sidebar's toggle (and the lights) too.
             let line = root.topBar.frame.minY + Tokens.Sidebar.lightsCenter
             let toggle = sidebar.sidebarButton.convert(sidebar.sidebarButton.bounds, to: root)

@@ -574,8 +574,7 @@ final class FavoriteTile: InteractiveView {
         1
     }
 
-    /// Whether the open page has left its saved URL (`TabManager.isAway`, as pinned rows): neither the saved URL nor where
-    /// it redirects.
+    /// Whether the open page has left its saved URL: neither the saved URL nor where it redirects.
     static func isAway(current: URL?, saved: URL, landing: URL?) -> Bool {
         guard let current else { return false }
         let here = TabManager.normalize(current)
@@ -865,8 +864,8 @@ final class FavoriteTile: InteractiveView {
     private func isAway(part: Int) -> Bool { awayParts.indices.contains(part) && awayParts[part] }
 
     /// An away page shows its current page's icon with the saved icon as a small corner badge, so the tile is still
-    /// recognizable. Tooltip names both; the menu goes back. Only once that icon is known (`awayIcon`); until then the
-    /// saved icon, no badge.
+    /// recognizable. Tooltip names both; Unload Page in the menu puts it away. Only once that icon is known
+    /// (`awayIcon`); until then the saved icon, no badge.
     private func refreshAwayIcons() {
         guard let bookmark else { return }
         let live = livePages

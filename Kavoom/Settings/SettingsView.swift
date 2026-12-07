@@ -1315,6 +1315,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private var meaningToken: SignalToken?
     private let borderlessToggle = Toggle()
     private let addressAboveToggle = Toggle()
+    private let readerButtonToggle = Toggle()
     private let sidebarRightToggle = Toggle()
     private let doubleClickTabToggle = Toggle()
     private var sideToken: NSObjectProtocol?
@@ -1322,6 +1323,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private let largeNamesToggle = Toggle()
     private let quitToggle = Toggle()
     private let layoutToggle = Toggle()
+    private let correctionToggle = Toggle()
     private let scriptJavaScriptToggle = Toggle()
     private let aiAppsToggle = Toggle()
     private var aiAppsToken: SignalToken?
@@ -1573,6 +1575,12 @@ final class SettingsView: NSView, NSTextFieldDelegate {
                                 control: layoutToggle)
         layoutRow.keywords = String(localized: "keyboard layout input source language switch typing wrong punto caramba", comment: "Words that find the Fix keyboard layout as you type setting with Find a setting in Settings. Not shown.")
         generalGroup.add(layoutRow)
+        correctionToggle.onChange = { on in PageTextChecking.correctsSpelling = on }
+        let correctionRow = FormRow(title: String(localized: "Correct spelling automatically", comment: "A setting in Settings › General: misspelled words are replaced as you type, on pages and in Kavoom's own fields. Off by default."),
+                                    detail: String(localized: "Misspelled words are replaced as you type, on pages and in Kavoom’s fields. Also in Edit › Spelling and Grammar.", comment: "Explanation under “Correct spelling automatically” in Settings › General. Edit › Spelling and Grammar is the menu where the same choice is."),
+                                    control: correctionToggle)
+        correctionRow.keywords = String(localized: "autocorrect autocorrection spelling spell check typo correct words", comment: "Words that find the Correct spelling automatically setting with Find a setting in Settings. Not shown.")
+        generalGroup.add(correctionRow)
         quitToggle.onChange = { on in AppDelegate.asksBeforeQuitting = on }
         let quitRow = FormRow(title: String(localized: "Ask before quitting", comment: "A setting in Settings › General."),
                               detail: String(localized: "So ⌘Q never closes everything by accident.", comment: "Explanation under “Ask before quitting” in Settings › General."),
@@ -1694,6 +1702,12 @@ final class SettingsView: NSView, NSTextFieldDelegate {
                                  control: addressAboveToggle)
         addressRow.keywords = String(localized: "toolbar top bar url location", comment: "Words that find the Address bar above the page setting with Find a setting in Settings. Not shown.")
         appearanceGroup.add(addressRow)
+        readerButtonToggle.onChange = { on in Reader.showsButton = on }
+        let readerRow = FormRow(title: String(localized: "Reader button", comment: "A setting in Settings › Appearance: shows Reader's button by the address on articles."),
+                                detail: String(localized: "Shows Reader’s button by the address on articles. Reader is always in the View menu.", comment: "Explanation under “Reader button” in Settings › Appearance."),
+                                control: readerButtonToggle)
+        readerRow.keywords = String(localized: "reader article read mode", comment: "Words that find the Reader button setting with Find a setting in Settings. Not shown.")
+        appearanceGroup.add(readerRow)
         sidebarRightToggle.onChange = { on in BrowserRootView.sidebarOnRight = on }
         let sideRow = FormRow(title: String(localized: "Sidebar on the right", comment: "A setting in Settings › Appearance: puts the sidebar along the window's right edge."),
                               detail: String(localized: "The sidebar sits along the window’s right edge, with the page on its left.", comment: "Explanation under “Sidebar on the right” in Settings › Appearance."),
@@ -4309,11 +4323,13 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         refreshMeaning()
         borderlessToggle.isOn = BrowserRootView.isBorderless
         addressAboveToggle.isOn = BrowserRootView.addressAbovePage
+        readerButtonToggle.isOn = Reader.showsButton
         sidebarRightToggle.isOn = BrowserRootView.sidebarOnRight
         doubleClickTabToggle.isOn = SidebarView.doubleClickOpensNewTab
         largeNamesToggle.isOn = SpaceHeaderView.isLarge
         quitToggle.isOn = AppDelegate.asksBeforeQuitting
         layoutToggle.isOn = LayoutAutoFix.isOn
+        correctionToggle.isOn = PageTextChecking.correctsSpelling
         scriptJavaScriptToggle.isOn = Scripting.allowsJavaScript
         aiAppsToggle.isOn = MCPService.isOn
         developerToolsToggle.isOn = DeveloperTools.isOn

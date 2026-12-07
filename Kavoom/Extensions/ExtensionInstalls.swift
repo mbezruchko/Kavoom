@@ -201,6 +201,13 @@ final class ExtensionInstalls {
 
     func unpin(_ id: String) { changePins(pins.unpinning(id)) }
 
+    /// A newly installed extension starts pinned to the address, where you look for it, while there's a free slot;
+    /// an update never pins one you took off. Called once it's loaded, so the slots count it among those that are on.
+    func pinNewlyInstalled(_ id: String) {
+        guard !pins.contains(id), canPin(id) else { return }
+        changePins(pins.pinning(id))
+    }
+
     private func changePins(_ new: ExtensionPins) {
         guard new != pins else { return }
         pins = new

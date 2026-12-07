@@ -483,11 +483,11 @@ final class BrowserRootView: SpaceFrameView {
         }
     }
     /// Settings or History, while the window shows them (`BrowserWindowController.showSettings`, `showHistory`): one
-    /// card over the whole page
-    /// area, whatever pages and panes are under it, joined to the bar above the page as a page's card is, the bar
-    /// naming them. In split view, whose panes have their strips up in the bar, it covers the bar too.
+    /// card over the whole page area, whatever pages and panes are under it, and over the bar above the page too, up to
+    /// its top: the bar's address and buttons are a page's, and no page shows. What's on it starts where the page would,
+    /// under the bar's height of its own ground (`band`), with no line at its foot.
     let settingsCard = PageCardView()
-    private var settingsCoversBar: Bool { showsTopBar && tiles != nil }
+    private var settingsCoversBar: Bool { showsTopBar }
     /// Counts the card's comings and goings, so one that ends late leaves a later one be.
     private var settingsShowing = 0
     /// Where it goes: the page area, up to the bar's top when there's a bar.
@@ -1174,6 +1174,7 @@ final class BrowserRootView: SpaceFrameView {
         }
         settingsCard.isHidden = true
         addSubview(settingsCard)
+        settingsCard.drawsBarLine = false
         topBar.isHidden = true
         addSubview(topBar)
 
@@ -1688,7 +1689,7 @@ final class BrowserRootView: SpaceFrameView {
             // Moving with the pages as the docked sidebar comes or goes, it's left to their slide (`setSidebarVisible`):
             // put in its place by a layout partway, as a tab opened or closed then brings, it jumped there.
             if cardTween?.target(of: settingsCard) == nil { settingsCard.frame = frame }
-            settingsCard.band = settingsCoversBar ? 0 : frame.height - pageAreaFrame.height
+            settingsCard.band = frame.height - pageAreaFrame.height
             let above = settingsCoversBar
             if let card = subviews.firstIndex(of: settingsCard), let bar = subviews.firstIndex(of: topBar), (card > bar) != above {
                 addSubview(settingsCard, positioned: above ? .above : .below, relativeTo: topBar)
@@ -1855,7 +1856,8 @@ final class BrowserRootView: SpaceFrameView {
     func setChatRevealed(_ show: Bool) {
         guard chatFloats, showsChatPanel, show != chatRevealed else { return }
         chatRevealed = show
-        let curve = show ? Tokens.Motion.edgeSlide : Tokens.Motion.edgeTuck
+        // Back past the edge as slowly as the slid-out sidebar goes (`floatingTuck`).
+        let curve = show ? Tokens.Motion.edgeSlide : Tokens.Motion.floatingTuck
         let settling = Tokens.Motion.reduceMotion ? 0 : curve.duration * Tokens.Motion.debugSlowdown
         chatEdgeReveal.shown(show, at: ProcessInfo.processInfo.systemUptime, settling: settling)
         watchChatPointer(show)
@@ -2751,7 +2753,7 @@ final class BrowserRootView: SpaceFrameView {
         sidebarRevealed = show
         // Its edge can be dragged out there too, as the docked one's: the handle comes out and goes with it.
         placeResizeHandle()
-        let curve = show ? Tokens.Motion.edgeSlide : Tokens.Motion.edgeTuck
+        let curve = show ? Tokens.Motion.edgeSlide : Tokens.Motion.floatingTuck
         // Out, it slides all the way before the pointer can send it back: one slide, never cut short and begun again.
         let slide = Tokens.Motion.reduceMotion ? Tokens.Motion.crossfade * Tokens.Motion.debugSlowdown : curve.duration
         edgeReveal.shown(show, at: ProcessInfo.processInfo.systemUptime, settling: slide)

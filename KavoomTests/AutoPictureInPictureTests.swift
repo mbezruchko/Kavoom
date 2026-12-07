@@ -137,9 +137,10 @@ import Testing
 
 /// Space icons in the bottom bar keep their size with many spaces (#238).
 struct SpaceIconSizeTests {
-    @Test func isAFavoritesIcon() {
-        #expect(Tokens.Sidebar.spaceIcon == 18)
-        #expect(Tokens.Sidebar.spaceIcon == Tokens.Sidebar.favoriteIcon)
+    /// A step larger than a favorite's icon, with the bottom bar's larger glyphs.
+    @Test func isAStepLargerThanAFavoritesIcon() {
+        #expect(Tokens.Sidebar.spaceIcon == 20)
+        #expect(Tokens.Sidebar.spaceIcon > Tokens.Sidebar.favoriteIcon)
     }
 
     @Test func iconFitsItsKey() {
@@ -150,9 +151,9 @@ struct SpaceIconSizeTests {
     @Test func manySpacesScrollBeforeIconsShrink() {
         let smallest: CGFloat = 16
         // Room for all: full width.
-        #expect(Tokens.Sidebar.spaceKeyWidth(available: 166, count: 4, hasIcons: true, smallest: smallest) == 26)
+        #expect(Tokens.Sidebar.spaceKeyWidth(available: 166, count: 4, hasIcons: true, smallest: smallest) == Tokens.Sidebar.spaceTarget)
         // Crowded: narrower, never below the icon plus padding.
-        #expect(Tokens.Sidebar.spaceKeyWidth(available: 166, count: 7, hasIcons: true, smallest: smallest) == 23)
+        #expect(Tokens.Sidebar.spaceKeyWidth(available: 166, count: 6, hasIcons: true, smallest: smallest) == 27)
         #expect(Tokens.Sidebar.spaceKeyWidth(available: 166, count: 12, hasIcons: true, smallest: smallest) == Tokens.Sidebar.spaceIcon + Tokens.Sidebar.spaceIconRoom)
         // Dots alone shrink to the smallest target.
         #expect(Tokens.Sidebar.spaceKeyWidth(available: 166, count: 12, hasIcons: false, smallest: smallest) == 16)

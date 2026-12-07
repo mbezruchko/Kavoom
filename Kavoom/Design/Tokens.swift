@@ -130,8 +130,11 @@ enum Tokens {
         static let miniWindowSize = NSSize(width: 900, height: 640)
         /// The smallest Kavoom Mini gets: its strip's lights, its space and its button, over a page you can read.
         static let miniWindowMinSize = NSSize(width: 360, height: 260)
-        /// Kavoom Mini's strip on top: as slim as a split view pane's, the traffic lights centered in it.
-        static let miniStripHeight: CGFloat = Pane.height
+        /// Kavoom Mini's strip on top: the bar above a browser window's page's height, the traffic lights centered in it
+        /// on the same line.
+        static let miniStripHeight: CGFloat = Sidebar.lightsCenter * 2
+        /// An installed app's strip on top: as slim as a split view pane's, the traffic lights centered in it.
+        static let webAppStripHeight: CGFloat = Pane.height
         /// The space's color around Kavoom Mini's page, on its sides and below: a thin, even frame.
         static let miniFrame: CGFloat = Space.x1 + 2
         static let windowDefaultSize = NSSize(width: 1280, height: 820)
@@ -284,12 +287,16 @@ enum Tokens {
         static let hoverPinGlyph: CGFloat = 9
         static let hoverPinInset: CGFloat = 2
 
-        /// The bottom bar: 26pt buttons, 4pt from its edges, a space key (`spaceKey`) for each space.
-        static let bottomBarHeight: CGFloat = 34
-        /// A space's icon in the bottom bar (#210, #238): a favorite's icon.
-        static let spaceIcon: CGFloat = favoriteIcon
-        /// Each space's target in the bottom bar: a toolbar button.
-        static let spaceTarget: CGFloat = button
+        /// The bottom bar: a step larger than the toolbar, its buttons 30pt with 16pt glyphs, 4pt from its edges, and
+        /// lifted `bottomLift` off the sidebar's foot; a space key (`spaceKey`) for each space.
+        static let bottomBarHeight: CGFloat = 38
+        static let bottomButton: CGFloat = 30
+        static let bottomGlyph: CGFloat = 16
+        static let bottomLift: CGFloat = 6
+        /// A space's icon in the bottom bar (#210, #238): a little larger than a favorite's, with the bar's glyphs.
+        static let spaceIcon: CGFloat = 20
+        /// Each space's target in the bottom bar: one of its buttons.
+        static let spaceTarget: CGFloat = bottomButton
         /// Padding around a space icon; the row scrolls before icons shrink (#238).
         static let spaceIconRoom: CGFloat = 4
         /// Each space target's width for `count` spaces: `spaceTarget` when they fit, narrower down to the icon (or
@@ -966,6 +973,10 @@ enum Tokens {
         /// The sidebar, docked or hidden, coming out, and going back (quicker, as leaving is).
         static let edgeSlide = Role.drawer.curve(entering: true)
         static let edgeTuck = Role.drawer.curve(entering: false)
+        /// The slid-out sidebar going back past the window's edge on its own, the pointer gone from it: a little
+        /// slower than it came out, so it eases away behind your back rather than snapping shut as you look elsewhere.
+        static let floatingTuck = Curve(duration: floatingTuckDuration, timing: drawer)
+        static let floatingTuckDuration: TimeInterval = large
         /// Finishing a swipe: the fingers already did most of the travel, so the rest is a state change.
         static let snap = Role.state.curve()
         /// Switching spaces: a large transition that shows which way you went, with no bounce.
@@ -1446,6 +1457,10 @@ enum Tokens {
             highLight: hex(0x000000, alpha: 0.72), highDark: hex(0xFFFFFF, alpha: 0.80))
         static let textTertiary = dynamic(light: hex(0x000000, alpha: 0.45), dark: hex(0xFFFFFF, alpha: 0.42),
             highLight: hex(0x000000, alpha: 0.64), highDark: hex(0xFFFFFF, alpha: 0.72))
+        /// A folder's stack in the sidebar: the secondary ink by night, a lighter gray by day, where the solid stack
+        /// read heavy beside the tabs' icons.
+        static let folderIcon = dynamic(light: hex(0x000000, alpha: 0.36), dark: hex(0xFFFFFF, alpha: 0.56),
+            highLight: hex(0x000000, alpha: 0.64), highDark: hex(0xFFFFFF, alpha: 0.80))
         /// Disabled quiet button text: the faintest text at full opacity, still 3:1.
         static let textDisabled = textTertiary
 
@@ -1517,6 +1532,14 @@ enum Tokens {
         /// `Metric.focusGap` outside the control.
         static let focusAlpha: CGFloat = 0.6
 
+        /// The hairline at the foot of the bar above the page (`PageCardView.barLine`), on the bar's own color, light or
+        /// dark whatever the window's appearance: a separator's strength, a little more on dark, where a line reads less.
+        static let barLineOnLight = hex(0x000000, alpha: 0.09)
+        static let barLineOnDark = hex(0xFFFFFF, alpha: 0.11)
+        /// The short upright line in the bar between Kavoom's own buttons and the pinned extensions
+        /// (`TopBarView.pinsDivider`): a touch stronger than a separator, being short.
+        static let barDivider = dynamic(light: hex(0x000000, alpha: 0.14), dark: hex(0xFFFFFF, alpha: 0.16),
+            highLight: hex(0x000000, alpha: 0.4), highDark: hex(0xFFFFFF, alpha: 0.4))
         static let separator = dynamic(light: hex(0x000000, alpha: 0.08), dark: hex(0xFFFFFF, alpha: 0.08),
             highLight: hex(0x000000, alpha: 0.32), highDark: hex(0xFFFFFF, alpha: 0.30))
 

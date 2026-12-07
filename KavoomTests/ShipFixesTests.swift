@@ -1061,20 +1061,22 @@ struct PageTextCheckingTests {
         return (UserDefaults(suiteName: name)!, name)
     }
 
-    @Test func correctingFollowsTheMacUntilYouChoose() {
-        // Registered defaults are app-wide, so only the system value is used here.
-        let mac = NSSpellChecker.isAutomaticSpellingCorrectionEnabled
+    /// Off until you turn it on, whatever the Mac's setting, in pages and in Kavoom's own fields alike.
+    @Test func correctingIsOffUntilYouChoose() {
         let registered = UserDefaults.standard.volatileDomain(forName: UserDefaults.registrationDomain)
-        #expect(registered[PageTextChecking.spellingCorrectionKey] as? Bool == mac)
+        #expect(registered[PageTextChecking.spellingCorrectionKey] as? Bool == false)
         let (defaults, name) = scratchDefaults()
         defer { defaults.removePersistentDomain(forName: name) }
-        let checking = PageTextChecking(defaults: defaults, center: NotificationCenter(), systemCorrects: { mac })
+        let checking = PageTextChecking(defaults: defaults, center: NotificationCenter(), systemCorrects: { true })
         checking.start()
-        #expect(defaults.bool(forKey: PageTextChecking.spellingCorrectionKey) == mac)
-        // A user choice overrides the system's.
-        defaults.set(!mac, forKey: PageTextChecking.spellingCorrectionKey)
+        #expect(!defaults.bool(forKey: PageTextChecking.spellingCorrectionKey))
+        #expect(defaults.object(forKey: PageTextChecking.appKitCorrectionKey) as? Bool == false)
+        // Your choice stands, and Kavoom's own fields follow it.
+        defaults.set(true, forKey: PageTextChecking.spellingCorrectionKey)
         checking.followSystem()
-        #expect(defaults.bool(forKey: PageTextChecking.spellingCorrectionKey) == !mac)
+        checking.mirror()
+        #expect(defaults.bool(forKey: PageTextChecking.spellingCorrectionKey))
+        #expect(defaults.object(forKey: PageTextChecking.appKitCorrectionKey) as? Bool == true)
     }
 
     @Test func aChangedChoiceIsSentToThePagesOnce() async throws {
@@ -1098,7 +1100,8 @@ struct PageTextCheckingTests {
         #expect(checking.sent == 1)
         defaults.set(false, forKey: "WebContinuousSpellCheckingEnabled")
         try await settle()
-        defaults.set(false, forKey: PageTextChecking.spellingCorrectionKey)
+        // Off until chosen: turning it on is a change.
+        defaults.set(true, forKey: PageTextChecking.spellingCorrectionKey)
         try await settle()
         #expect(checking.sent == 3)
         #expect(posted >= 3)

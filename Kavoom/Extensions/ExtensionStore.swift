@@ -401,6 +401,7 @@ enum ExtensionStore {
             let loaded = await other.extensions.load(id)
             if other === profile { context = loaded }
         }
+        if isNew { installs.pinNewlyInstalled(id) }
         return .success(context?.webExtension.displayName ?? prepared.extensionInfo.displayName ?? id)
     }
 
@@ -413,6 +414,7 @@ enum ExtensionStore {
         profile.installs.save(source.carried(enabled: true), for: id)
         profile.installs.newlyInstalled.insert(id)
         await profile.extensions.load(id)
+        profile.installs.pinNewlyInstalled(id)
         ExtensionCenter.noteChanged()
     }
 
@@ -459,12 +461,14 @@ enum ExtensionStore {
         guard #available(macOS 15.4, *),
               FileManager.default.fileExists(atPath: url.appendingPathComponent("manifest.json").path) else { return nil }
         let id = unpackedID(for: url)
-        if !profile.installs.hasRecord(id) { profile.installs.newlyInstalled.insert(id) }
+        let isNew = !profile.installs.hasRecord(id)
+        if isNew { profile.installs.newlyInstalled.insert(id) }
         save(Package(version: manifestVersion(in: url) ?? "0", unpackedPath: url.standardizedFileURL.path), for: id)
         // Loaded again from its folder, it starts as a new install would: on, with what it asks for approved afresh.
         profile.installs.save(ExtensionInstalls.State(), for: id)
         removedIDs.remove(id)
         let context = await profile.extensions.load(id)
+        if isNew { profile.installs.pinNewlyInstalled(id) }
         return context?.webExtension.displayName
     }
 

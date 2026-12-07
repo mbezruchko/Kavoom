@@ -51,6 +51,8 @@ final class PageBarView: ColorView {
     private let hairline = ColorView(color: Tokens.Color.separator)
     /// The ink the bar's controls take, to give them as their appearance.
     private(set) var inkAppearance: NSAppearance?
+    /// Kavoom Mini's, as the bar above a browser window's page: the hairline at its foot whatever the page's color.
+    var alwaysShowsHairline = false
 
     init() {
         super.init(color: Tokens.Color.cardBackground)
@@ -65,7 +67,12 @@ final class PageBarView: ColorView {
         inkAppearance = name.flatMap(NSAppearance.init(named:))
         appearance = inkAppearance
         setColor(bar ?? Tokens.Color.cardBackground, animated: animated, duration: Tokens.Motion.quick)
-        hairline.isHidden = !PageBar.needsHairline(bar: bar, page: page)
+        hairline.isHidden = !alwaysShowsHairline && !PageBar.needsHairline(bar: bar, page: page)
+        // On the bar's own color, light or dark, as the bar above a browser window's page draws its foot.
+        if alwaysShowsHairline {
+            let dark = bar.map(PageBar.isDark) ?? (effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
+            hairline.color = dark ? Tokens.Color.barLineOnDark : Tokens.Color.barLineOnLight
+        }
     }
 
     override func layout() {

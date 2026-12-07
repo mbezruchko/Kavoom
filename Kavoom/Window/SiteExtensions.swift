@@ -56,8 +56,9 @@ enum SiteExtensionsLayout {
     /// The most room between two rows of tiles: a grid that's wide apart across stays together down.
     static let maxRowGap = Tokens.Space.x2
 
-    /// Open until you choose: a few extensions are easy to show whole, many fold to their strip.
-    static func isOpen(count: Int, chosen: Bool?) -> Bool { chosen ?? (count <= 4) }
+    /// Folded until you open it: the strip in the header is the extensions at a glance, one click each; open, it
+    /// stays open as you left it.
+    static func isOpen(count: Int, chosen: Bool?) -> Bool { chosen ?? false }
 
     /// The strip in the folded header, given the room after the header's name: how many icons, and how many more the
     /// "+N" counts. All of them when they fit; otherwise one slot goes to the "+N".
@@ -402,7 +403,9 @@ final class SiteExtensionsSection: NSView {
             } else if let tile = entry.button as? PanelTile {
                 entry.pin.frame = SitePanel.pinFrame(on: tile.frame, left: !tile.badge.isEmpty)
             }
-            if entry.button.isHidden { entry.pin.isHidden = true }
+            // With its button: gone while the section is folded, back with it once it opens, if it's showing (a
+            // pinned one's always is).
+            entry.pin.isHidden = entry.button.isHidden || !entry.pin.isShowing
         }
     }
 

@@ -431,9 +431,11 @@ final class SitePanel: FloatingPanelView {
                 self.close()
             }))
         }
-        actionTiles = specs.map { symbol, caption, title, on, run in
-            // The panel's own short action words; the tooltip and VoiceOver keep the full name.
-            let tile = PanelTile(symbol: symbol, caption: caption)
+        actionTiles = specs.map { symbol, _, title, on, run in
+            // A compact row of boxed icons; the name is the tooltip's and VoiceOver's, in full.
+            let tile = PanelTile(symbol: symbol, caption: nil)
+            tile.isBoxed = true
+            tile.iconSide = Tokens.Space.x4 + 2
             tile.toolTip = title
             tile.setAccessibilityLabel(title)
             tile.isOn = on
@@ -1325,13 +1327,10 @@ final class SitePanel: FloatingPanelView {
         }
         end(Tokens.Space.x4)
 
-        // Actions are named tiles: one row, like the markings along a device's edge. In a narrow panel, where a name
-        // wouldn't show whole, they share even rows instead, never one left alone under the rest.
+        // Actions are boxed icons in one row across the panel, as compact as a toolbar: their names are in their
+        // tooltips.
         if !actionTiles.isEmpty {
-            let layout = Self.actionRows(count: actionTiles.count, width: inner,
-                                         comfortable: actionTiles.map(\.captionWidth).max() ?? 0,
-                                         tightest: actionTiles.map(\.captionTightWidth).max() ?? 0)
-            Self.grid(actionTiles, columns: layout.first ?? 1, gap: 0, centered: true, height: PanelTile.captionedHeight,
+            Self.grid(actionTiles, columns: actionTiles.count, gap: Tokens.Space.x2, centered: false, height: PanelTile.boxedHeight,
                       x: pad, inner: inner, y: &y, place: place)
             end(Tokens.Space.x4)
         }
@@ -1570,6 +1569,12 @@ final class PanelTile: GlassTile {
 
     /// A tile with a caption: the icon over its name.
     static let captionedHeight = Tokens.Space.x12 + Tokens.Space.x2
+    /// A boxed icon in the panel's row of actions (`isBoxed`).
+    static let boxedHeight = Tokens.Space.x10
+
+    /// An action in the panel's compact row: the icon alone on the tiles' soft field with its fine edge, as the
+    /// favorites' tiles are, rather than a marking on the panel.
+    var isBoxed = false { didSet { stateDidChange(animated: false) } }
 
     init(image: NSImage? = nil, symbol: String, caption text: String?) {
         caption = text.map { Label($0, font: .systemFont(ofSize: Tokens.TypeSize.small), color: Tokens.Color.textSecondary) }
@@ -1615,6 +1620,12 @@ final class PanelTile: GlassTile {
 
     override func stateDidChange(animated: Bool) {
         let accent = Brand.Theme.for(self).accent
+        if isBoxed {
+            super.stateDidChange(animated: animated)
+            iconView.alphaValue = isEnabled ? 1 : Tokens.Opacity.disabled
+            iconView.contentTintColor = isOn ? accent : Tokens.Color.icon
+            return
+        }
         // No box: a thin line glyph over its small name, like a marking on a device. Only the pointer or a press
         // shows a soft wash behind it.
         let wash: NSColor? = isPressed ? Tokens.Color.pressedFill : isHovered ? Tokens.Color.hoverFill : nil

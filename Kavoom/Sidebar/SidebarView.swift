@@ -3,7 +3,7 @@ import AppKit
 protocol SidebarDelegate: SidebarListDelegate {
     func sidebarOpenCommandBar()
     func sidebarSwitchSpace(_ id: UUID)
-    /// The + at the end of the space's name: what it can add.
+    /// The + at the end of the bar at the bottom: what it can add.
     func sidebarAddMenu() -> [MenuPanel.Entry]
     /// Right-click on the sidebar where there's no row or button of its own.
     func sidebarBlankMenu() -> [MenuPanel.Entry]
@@ -233,6 +233,9 @@ final class AddressView: InteractiveView {
         let from: Int
         let copy: CarriedCopy?
         var slot: Int?
+        /// Each place in the row as it was when the pin was picked up, left to right: where the pins make room within,
+        /// and the middles a gap is found between, so the row moving under the pointer never changes where it is.
+        let places: [NSRect]
     }
     private var pinDrag: PinDrag?
     private var pendingPins: (pins: [Pin], animated: Bool)?
@@ -274,7 +277,7 @@ final class AddressView: InteractiveView {
         button.isHovered = false
         button.alphaValue = CarriedCopy.faint
         copy?.lift()
-        pinDrag = PinDrag(entry: entry, order: order, from: from, copy: copy, slot: nil)
+        pinDrag = PinDrag(entry: entry, order: order, from: from, copy: copy, slot: nil, places: order.map(\.button.frame))
         return true
     }
 
@@ -286,14 +289,23 @@ final class AddressView: InteractiveView {
             .insetBy(dx: 0, dy: -Tokens.Space.x2).contains(shelf.convert(point, from: nil))
     }
 
-    /// The copy follows the pointer; nothing in the field moves, only the line shows where the pin would go.
+    /// The copy follows the pointer, and the other pins make room for it as it goes, as the favorites do: its own faint
+    /// place moves to where it would drop, the rest glide aside. Off the field, they're back where they were.
     func movePinDrag(to point: NSPoint) {
         guard var drag = pinDrag else { return }
         if let window { drag.copy?.follow(window.convertPoint(toScreen: point)) }
-        drag.slot = isOnField(point) ? SpaceReorder.slot(at: shelf.convert(point, from: nil).x, middles: drag.order.map(\.button.frame.midX)) : nil
+        drag.slot = isOnField(point) ? SpaceReorder.slot(at: shelf.convert(point, from: nil).x, middles: drag.places.map(\.midX)) : nil
+        let changed = drag.slot != pinDrag?.slot
         pinDrag = drag
-        let from = drag.from
-        placePinDropLine(drag.slot.flatMap { SpaceReorder.destination(slot: $0, from: from) == nil ? nil : $0 }, among: drag.order)
+        guard changed else { return }
+        var order = drag.order
+        if let to = pinDropDestination {
+            order.remove(at: drag.from)
+            order.insert(drag.entry, at: to)
+        }
+        for (entry, place) in zip(order, drag.places) where entry.button.frame != place {
+            Tokens.Motion.glide(entry.button, to: place)
+        }
     }
 
     /// Where the drag would drop the pin now; nil where it would stay.
@@ -832,8 +844,9 @@ final class SpaceDotView: InteractiveView {
         } else if icon == nil {
             iconView.image = nil
         }
-        let dotSide: CGFloat = icon == nil ? 6 : 2
-        let width = icon == nil ? dotSide + 10 * share : 0
+        // At the bottom bar's larger size: a 7pt dot, the one you're in a pill 12pt longer.
+        let dotSide: CGFloat = icon == nil ? 7 : 2
+        let width = icon == nil ? dotSide + 12 * share : 0
         let dotY = icon == nil ? bounds.midY - dotSide / 2
             : (isFlipped ? bounds.midY + iconSide / 2 + 3 : bounds.midY - iconSide / 2 - 3 - dotSide)
         let key = CGRect(x: bounds.midX - width / 2, y: dotY, width: width, height: dotSide)
@@ -866,8 +879,9 @@ final class SpaceDotView: InteractiveView {
         } else {
             Tokens.Motion.withoutAnimation(apply)
         }
-        // The key itself is what answers the pointer; a drop over it lights it as the drop target.
-        let fill: NSColor? = isDropTarget ? Tokens.Chrome.pressed : nil
+        // The key itself answers the pointer, a wash over its whole square under it, so you can see which space you're
+        // on before you click; a drop over it lights it as the drop target.
+        let fill: NSColor? = isDropTarget || isPressed ? Tokens.Chrome.pressed : isHovered ? Tokens.Chrome.hover : nil
         layer?.set(backgroundColor: fill.map { cgColor($0) }, animated: animated && !isHovered)
     }
 }
@@ -885,6 +899,13 @@ final class SidebarView: NSView {
 
     static func chromeButton(_ symbol: String, toolTip: String) -> IconButton {
         let button = IconButton(symbol: symbol, size: toolbarButton, symbolSize: Tokens.Sidebar.glyph, toolTip: toolTip)
+        button.isChrome = true
+        return button
+    }
+
+    /// The bottom bar's buttons, a step larger than the toolbar's (`Sidebar.bottomButton`).
+    static func bottomButton(_ symbol: String, toolTip: String) -> IconButton {
+        let button = IconButton(symbol: symbol, size: Tokens.Sidebar.bottomButton, symbolSize: Tokens.Sidebar.bottomGlyph, toolTip: toolTip)
         button.isChrome = true
         return button
     }
@@ -910,7 +931,7 @@ final class SidebarView: NSView {
     private func pane(_ side: CGFloat) -> SpacePane { side < 0 ? panes.left : panes.right }
 
     private let bottomBar = NSView()
-    /// The dots, between Settings and Downloads. Too many to fit at a size you can click, they scroll sideways, keeping
+    /// The dots, between Settings and the +. Too many to fit at a size you can click, they scroll sideways, keeping
     /// the space you're in in view, with their ends faded.
     private let dotStrip = DotStrip()
     /// Now Playing cards, newest first, one per background tab playing (`NowPlayingChoice`), including fading ones.
@@ -935,21 +956,24 @@ final class SidebarView: NSView {
     let updateCard = UpdateCard()
 
     /// Settings, at the start of the bar at the bottom; while Settings shows, its back arrow stands in the same place.
-    let settingsButton = SidebarView.chromeButton("gearshape", toolTip: String(localized: "Settings", comment: "Tooltip of the sidebar's Settings button."))
+    let settingsButton = SidebarView.bottomButton("gearshape", toolTip: String(localized: "Settings", comment: "Tooltip of the sidebar's Settings button."))
     var onOpenSettings: (() -> Void)?
     /// A circle with an arrow, drawn in code so the progress ring lies exactly on the circle: one center, one size.
-    /// It stands at the end of the bar at the bottom, Settings' mirror image (`layoutBottomBar`).
+    /// It stands at the end of the space name's line (`placePlus`).
     let downloadsButton: IconButton = {
-        let button = SidebarView.chromeButton("arrow.down.circle", toolTip: String(localized: "Downloads", comment: "Tooltip of the sidebar's downloads button."))
-        button.glyph = DownloadGlyph.image(.arrow)
+        // The bottom bar's size, as Settings' gear: the circle reads as large as the gear across the sidebar.
+        let button = SidebarView.bottomButton("arrow.down.circle", toolTip: String(localized: "Downloads", comment: "Tooltip of the sidebar's downloads button."))
+        button.glyph = DownloadGlyph.image(.arrow, glyph: DownloadGlyph.downloadsGlyph)
         return button
     }()
-    /// The +: a tab, a folder or a space. It stands at the end of the space name's line (`placePlus`).
+    /// The +: a tab, a folder or a space. It stands at the end of the bar at the bottom, Settings' mirror image
+    /// (`layoutBottomBar`).
     let newSpaceButton: IconButton = {
-        let button = SidebarView.chromeButton("plus", toolTip: SidebarView.addTip)
+        let button = SidebarView.bottomButton("plus", toolTip: SidebarView.addTip)
         // VoiceOver: a button that opens a menu.
         button.setAccessibilityRole(.menuButton)
-        button.glyph = LineGlyph.plus
+        // Grown with the bar's other glyphs, from the 16pt plus drawn beside 14pt ones.
+        button.glyph = LineGlyph.plus(side: (LineGlyph.side * Tokens.Sidebar.bottomGlyph / Tokens.Sidebar.glyph).rounded())
         return button
     }()
     private var dots: [SpaceDotView] = []
@@ -958,6 +982,7 @@ final class SidebarView: NSView {
     var showsSpaceNumbers = false { didSet { if oldValue != showsSpaceNumbers { refreshSpaceNumbers() } } }
     private var spaceHints: [NumberHintView] = []
     private func refreshSpaceNumbers() {
+        if showsSpaceNumbers { showSpaceName(over: nil) }
         let old = spaceHints
         spaceHints = []
         old.forEach { $0.show(false) }
@@ -983,6 +1008,69 @@ final class SidebarView: NSView {
                                 width: view.width, height: height).integral
         }
     }
+    // MARK: A space's name over its key
+
+    /// The name of the space under the pointer, just over its key, in place of a tooltip: you see which space each
+    /// key is as you move along them.
+    private let spaceNameBubble = SpaceNameBubble()
+    private var spaceNameWork: DispatchWorkItem?
+
+    /// The pointer came onto a key or left one. The first name comes after a moment, so a pointer passing over the bar
+    /// on its way elsewhere says nothing; once one shows, the next key's name takes its place at once, as the Dock's
+    /// do. Off the keys, it goes after a moment's grace, so crossing the gap between two keys keeps it.
+    private func spaceKeyHovered(_ dot: SpaceDotView, _ hovered: Bool) {
+        spaceNameWork?.cancel()
+        spaceNameWork = nil
+        if hovered, spaceNameBubble.isShown {
+            showSpaceName(over: dot)
+            return
+        }
+        let work = DispatchWorkItem { [weak self, weak dot] in
+            guard let self else { return }
+            self.spaceNameWork = nil
+            self.showSpaceName(over: hovered ? dot : self.dots.first { $0.isHovered })
+        }
+        spaceNameWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + (hovered ? Self.spaceNameDelay : Self.spaceNameGrace), execute: work)
+    }
+    private static let spaceNameDelay: TimeInterval = 0.25
+    private static let spaceNameGrace: TimeInterval = 0.1
+
+    /// Shows the name of `dot`'s space over it, or (nil) puts it away. Never while the ⌃ numbers, Settings, a swipe or
+    /// a drag have the keys, nor over one that's pressed or out of sight.
+    func showSpaceName(over dot: SpaceDotView?) {
+        if dot == nil { spaceNameWork?.cancel(); spaceNameWork = nil }
+        guard let dot, dot.isHovered || debugShowsSpaceName, dot.window != nil, !dot.isHiddenOrHasHiddenAncestor, !dot.isPressed,
+              !showsSpaceNumbers, !showsSettings, spaceDrag == nil, swipeOffset == 0, dot.swipeShare == nil,
+              let space = Library.shared.space(dot.spaceID), let index = dots.firstIndex(where: { $0 === dot }) else {
+            spaceNameBubble.show(false)
+            return
+        }
+        if spaceNameBubble.superview !== self || subviews.last !== spaceNameBubble { addSubview(spaceNameBubble) }
+        // The first nine have ⌃1 to ⌃9 (fixed keys, not in Settings › Shortcuts).
+        spaceNameBubble.set(name: space.name, shortcut: index < 9 ? "⌃\(index + 1)" : nil)
+        spaceNameSpace = space.id
+        let key = dot.convert(dot.bounds, to: self)
+        let size = spaceNameBubble.size
+        // Centered over the key, kept inside the sidebar: the end keys' names lean in rather than spill over its edge.
+        let edge = Tokens.Sidebar.edge
+        let x = min(max(edge, round(key.midX - size.width / 2)), bounds.width - edge - size.width)
+        let y = isFlipped ? key.minY - Self.spaceNameGap - size.height : key.maxY + Self.spaceNameGap
+        spaceNameBubble.place(NSRect(x: x, y: round(y), width: size.width, height: size.height))
+        spaceNameBubble.show(true)
+    }
+    private static let spaceNameGap: CGFloat = 2
+    /// The space whose name shows.
+    private var spaceNameSpace: UUID?
+    /// `spacename <index>|off` (debug): shows a key's name as the pointer would, the pointer elsewhere.
+    private(set) var debugShowsSpaceName = false
+
+    /// The pointer's own path: the key lit as under the pointer, its name coming after the usual moment.
+    func debugShowSpaceName(_ index: Int?) {
+        debugShowsSpaceName = index != nil
+        for (i, dot) in dots.enumerated() { dot.isHovered = i == index }
+    }
+
     /// Whether the space keys are there to show numbers on: more than one space, in a window that switches them.
     var hasSpaceKeys: Bool { !isPrivate && dots.count > 1 }
     /// A private window keeps to one space and makes none: no dots to switch, no button to add one.
@@ -1079,8 +1167,8 @@ final class SidebarView: NSView {
 
         bottomBar.addSubview(dotStrip)
         bottomBar.addSubview(settingsButton)
-        bottomBar.addSubview(downloadsButton)
-        addSubview(newSpaceButton)
+        bottomBar.addSubview(newSpaceButton)
+        addSubview(downloadsButton)
         settingsBackButton.alphaValue = 0
         settingsBackButton.isHidden = true
         settingsBackButton.onClick = { [weak self] _ in self?.settingsSpotPressed() }
@@ -1121,25 +1209,22 @@ final class SidebarView: NSView {
 
     /// What the + says it does, for its tooltip and VoiceOver.
     static var addTip: String {
-        String(localized: "New Tab, Folder or Space", comment: "Tooltip of the + button at the end of the space's name at the top of the sidebar: opens a menu to add a tab, a folder or a space.")
+        String(localized: "New Tab, Folder or Space", comment: "Tooltip of the + button at the end of the bar at the bottom of the sidebar: opens a menu to add a tab, a folder or a space.")
     }
 
-    /// Opens beside the sidebar, over the page, its top level with the +, as Downloads opens from its button: out of
-    /// the sidebar, so it covers none of the space's favorites and rows. Clicked again while it's open, the + closes it.
+    /// Opens over the + at the sidebar's foot, in the sidebar, its trailing edge at the button's, rising from it as a
+    /// menu from a bar at the bottom does. Clicked again while it's open, the + closes it.
     func showAddMenu() {
         if let open = MenuPanel.current, open.anchor === newSpaceButton { open.close(); return }
         guard let entries = delegate?.sidebarAddMenu(), !entries.isEmpty else { return }
         let button = newSpaceButton
         button.isSelected = true
-        let sidebar = convert(bounds, to: nil)
-        let edge = isOnRight ? sidebar.minX - Tokens.Space.x2 : sidebar.maxX + Tokens.Space.x2
-        MenuPanel.show(entries, from: button, placement: .outside(edge: edge, toLeft: isOnRight)) { [weak button] in button?.isSelected = false }
+        MenuPanel.show(entries, from: button, placement: .above) { [weak button] in button?.isSelected = false }
     }
 
     /// Right-click where no row or button has a menu of its own (below the tabs, between the favorites, the bar at
     /// the bottom): what you'd make here, in the same menu as the +. Not on the address or the buttons above it,
-    /// which belong to the page. On the + itself, its own menu, on the top row too, unless Settings have put it
-    /// away.
+    /// which belong to the page. On the + itself, its own menu, unless Settings have put it away.
     func showBlankMenu(for event: NSEvent) -> Bool {
         let point = convert(event.locationInWindow, from: nil)
         if !newSpaceButton.isHidden, !showsSettings, newSpaceButton.bounds.contains(newSpaceButton.convert(event.locationInWindow, from: nil)) {
@@ -1248,7 +1333,7 @@ final class SidebarView: NSView {
         let pad = Tokens.Sidebar.edge
         let width = bounds.width
         // On the window's lights, wherever they stand off the row's usual line (docked, as far in as on the floating
-        // sidebar), as the space's name and the + are.
+        // sidebar), as the space's name and Downloads are.
         let rowCenter = trafficLightCenterY + lightsShift.dy
         placeTrafficLightsPicture()
         let button = Self.toolbarButton
@@ -1265,9 +1350,10 @@ final class SidebarView: NSView {
         let topEdge = holdsAddress ? address.frame.maxY + Tokens.Space.x2 : contentTop
 
         let bottomHeight = Tokens.Sidebar.bottomBarHeight
-        // Its buttons sit as far from the bottom edge as from the side.
-        let buttonInset = (bottomHeight - Tokens.Sidebar.button) / 2
-        bottomBar.frame = NSRect(x: 0, y: bounds.height - bottomHeight + buttonInset - pad, width: width, height: bottomHeight)
+        // Its buttons sit as far from the bottom edge as from the side, and a little more (`bottomLift`), so the bar
+        // stands clear of the window's rounded foot.
+        let buttonInset = (bottomHeight - Tokens.Sidebar.bottomButton) / 2
+        bottomBar.frame = NSRect(x: 0, y: bounds.height - bottomHeight + buttonInset - pad - Tokens.Sidebar.bottomLift, width: width, height: bottomHeight)
         let favoritesHeight = favorites.preferredHeight(for: width - pad * 2)
         favorites.isHidden = favoritesHeight == 0 || settingsSettled
         favoritesTop = topEdge
@@ -1317,11 +1403,11 @@ final class SidebarView: NSView {
         pane.favorites.reload(favorites: shown.favorites, selectedID: shown.selectedID, tabs: shown.tabs, animated: false)
     }
 
-    /// Where the + stands: at the end of the space name's line, as far in from the sidebar's edge as Downloads is at
+    /// Where Downloads stands: at the end of the space name's line, as far in from the sidebar's edge as the + is at
     /// the bottom. On the top row beside the window's buttons (left of the sidebar's toggle, when that's at this end),
     /// or over the list's own name, pinned at its top, where the address holds the top row.
     private var plusX: CGFloat {
-        let button = Tokens.Sidebar.button
+        let button = Tokens.Sidebar.bottomButton
         let inset = round(Tokens.Sidebar.iconColumn + Tokens.Sidebar.favicon / 2 - button / 2)
         var x = bounds.width - inset - button
         if list.headerInTopRow, !sidebarButton.isHidden, sidebarButton.frame.maxX > x - Tokens.Space.x1 {
@@ -1330,11 +1416,11 @@ final class SidebarView: NSView {
         return x
     }
 
-    /// The room a space's name leaves at the end of its line for the +.
+    /// The room a space's name leaves at the end of its line for Downloads.
     private var plusRoom: CGFloat { bounds.width - plusX + Tokens.Space.x1 }
 
     private func placePlus() {
-        let button = Tokens.Sidebar.button
+        let button = Tokens.Sidebar.bottomButton
         let middle: CGFloat
         if list.headerInTopRow {
             middle = trafficLightCenterY + lightsShift.dy
@@ -1343,10 +1429,10 @@ final class SidebarView: NSView {
             middle = (handOff?.pane.scroll.frame.minY ?? scrollView.frame.minY) + list.headerHeight / 2
         }
         let frame = NSRect(x: plusX, y: round(middle - button / 2), width: button, height: button)
-        if handOff != nil, window != nil, abs(newSpaceButton.frame.minY - frame.minY) > 0.5, !Tokens.Motion.reduceMotion {
-            Tokens.Motion.glide(newSpaceButton, to: frame)
+        if handOff != nil, window != nil, abs(downloadsButton.frame.minY - frame.minY) > 0.5, !Tokens.Motion.reduceMotion {
+            Tokens.Motion.glide(downloadsButton, to: frame)
         } else {
-            newSpaceButton.frame = frame
+            downloadsButton.frame = frame
         }
         // A name in the list runs under it otherwise; one on the top row is set short of it (`topRowNameFrame`).
         let room = list.headerInTopRow ? 0 : max(0, plusRoom - (bounds.width - scrollView.frame.maxX))
@@ -1357,17 +1443,17 @@ final class SidebarView: NSView {
     /// The picture each space's name carries while the lists slide; made as they start.
     private var plusRidePicture: NSImage?
 
-    /// Over the list's own name, the + goes with the lists while they slide (a swipe, its settling, a switch coming
+    /// Over the list's own name, Downloads goes with the lists while they slide (a swipe, its settling, a switch coming
     /// in): each name carries a picture of it, and the button steps out until they're still again. Settings keep it
     /// put away while they show.
     private func updatePlusRide() {
-        let rides = !list.headerInTopRow && !newSpaceButton.isHidden
+        let rides = !list.headerInTopRow && !downloadsButton.isHidden
             && (swipeOffset != 0 || handOff != nil || !panes.left.scroll.isHidden || !panes.right.scroll.isHidden)
         if rides, plusRidePicture == nil { plusRidePicture = plusPicture() }
         if !rides { plusRidePicture = nil }
         let picture = plusRidePicture
-        Tokens.Motion.withoutAnimation { newSpaceButton.alphaValue = picture == nil && !showsSettings ? 1 : 0 }
-        let button = Tokens.Sidebar.button
+        Tokens.Motion.withoutAnimation { downloadsButton.alphaValue = picture == nil && !showsSettings ? 1 : 0 }
+        let button = Tokens.Sidebar.bottomButton
         for header in allLists.compactMap({ $0.headerView as? SpaceHeaderView }) {
             guard let picture, let scroll = header.enclosingScrollView, let holder = header.superview else {
                 header.showPlusMark(nil, at: .zero)
@@ -1379,17 +1465,17 @@ final class SidebarView: NSView {
         }
     }
 
-    /// The + as it looks now.
+    /// Downloads as it looks now, its ring too.
     private func plusPicture() -> NSImage? {
-        let bounds = newSpaceButton.bounds
-        let scale = newSpaceButton.pixelScale
-        guard bounds.width > 0, bounds.height > 0, let layer = newSpaceButton.layer,
+        let bounds = downloadsButton.bounds
+        let scale = downloadsButton.pixelScale
+        guard bounds.width > 0, bounds.height > 0, let layer = downloadsButton.layer,
               let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(bounds.width * scale), pixelsHigh: Int(bounds.height * scale),
                                          bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
                                          bytesPerRow: 0, bitsPerPixel: 0),
               let context = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
         context.cgContext.scaleBy(x: scale, y: scale)
-        if newSpaceButton.isFlipped {
+        if downloadsButton.isFlipped {
             context.cgContext.translateBy(x: 0, y: bounds.height)
             context.cgContext.scaleBy(x: 1, y: -1)
         }
@@ -1424,13 +1510,13 @@ final class SidebarView: NSView {
     }
 
     private func layoutBottomBar() {
-        let button = Tokens.Sidebar.button
+        let button = Tokens.Sidebar.bottomButton
         // Settings' glyph centered on the icon column, Downloads mirrored at the other end.
         let pad = round(Tokens.Sidebar.iconColumn + Tokens.Sidebar.favicon / 2 - button / 2)
         let h = bottomBar.bounds.height
         settingsButton.frame = NSRect(x: pad, y: (h - button) / 2, width: button, height: button)
-        downloadsButton.frame = NSRect(x: bottomBar.bounds.width - pad - button, y: (h - button) / 2, width: button, height: button)
-        let available = downloadsButton.frame.minX - settingsButton.frame.maxX - Tokens.Space.x2
+        newSpaceButton.frame = NSRect(x: bottomBar.bounds.width - pad - button, y: (h - button) / 2, width: button, height: button)
+        let available = newSpaceButton.frame.minX - settingsButton.frame.maxX - Tokens.Space.x2
         dotStrip.frame = NSRect(x: settingsButton.frame.maxX + Tokens.Space.x1, y: 0, width: max(0, available), height: h)
         // Never smaller than a comfortable target; past that, the row scrolls.
         let dotSize = Tokens.Sidebar.spaceKeyWidth(available: available, count: dots.count, hasIcons: dots.contains { $0.icon != nil },
@@ -1444,6 +1530,8 @@ final class SidebarView: NSView {
             x += dotSize
         }
         if let current = dots.first(where: \.isSelected) { dotStrip.reveal(current.frame) }
+        // A name showing stays over its key as the keys move, and goes once none is under the pointer.
+        if spaceNameBubble.isShown { showSpaceName(over: dots.first { $0.isHovered || debugShowsSpaceName && $0.spaceID == spaceNameSpace }) }
     }
 
     /// The space's name on the top row's line, after the window's buttons (or the sidebar's toggle, when it's here).
@@ -1471,7 +1559,7 @@ final class SidebarView: NSView {
         let height = SpaceHeaderView.rowHeight
         let center = trafficLightCenterY + lightsShift.dy
         let x = round(lead - inset)
-        // Short of the + at the line's end.
+        // Short of Downloads at the line's end.
         return NSRect(x: x, y: round(center - height / 2), width: max(0, plusX - Tokens.Space.x1 - x), height: height)
     }
 
@@ -1628,8 +1716,12 @@ final class SidebarView: NSView {
             dots = spaces.map { space in
                 if let dot = kept[space.id] { return dot }
                 let dot = SpaceDotView(spaceID: space.id)
+                dot.hoverChanged = { [weak self, weak dot] hovered in
+                    if let self, let dot { self.spaceKeyHovered(dot, hovered) }
+                }
                 dot.onClick = { [weak self, weak dot] _ in
                     guard let self, let dot else { return }
+                    self.showSpaceName(over: nil)
                     // Clicking the space you're in edits it; clicking another switches to it.
                     if dot.isSelected { self.onEditSpace?(space.id) } else { self.delegate?.sidebarSwitchSpace(space.id) }
                 }
@@ -1660,9 +1752,9 @@ final class SidebarView: NSView {
             dot.number = i + 1
             dot.color = space.swatch
             dot.icon = space.icon
-            // The first nine have ⌃1 to ⌃9 (fixed keys, not in Settings › Shortcuts), so the name says which.
-            let shortcut = "⌃\(i + 1)"
-            dot.toolTip = i < 9 ? String(localized: "\(space.name) (\(shortcut))", comment: "A button's tooltip: its name, then its keyboard shortcut in parentheses, like “Reload (⌘R)”.") : space.name
+            // Its name shows over it under the pointer (`showSpaceName`), with the ⌃ key the first nine have, in place
+            // of a tooltip, which would come late and twice.
+            dot.toolTip = nil
             dot.setAccessibilityLabel(String(localized: "Space \(space.name)", comment: "Accessibility label of a space's button at the bottom of the sidebar. The placeholder is the space's name."))
             // VoiceOver moves a space as a drag does, one place at a time.
             let id = space.id, count = dots.count
@@ -1728,6 +1820,7 @@ final class SidebarView: NSView {
 
     private func beginSpaceDrag(_ dot: SpaceDotView, at screenPoint: NSPoint) -> Bool {
         guard spaceDrag == nil, !isPrivate, dots.count > 1, let from = dots.firstIndex(where: { $0 === dot }) else { return false }
+        showSpaceName(over: nil)
         let copy = CarriedCopy(of: dot, picture: CarriedCopy.picture(of: dot), grabbedAt: screenPoint,
                                ground: Tokens.Color.panelBackground, radius: Tokens.Radius.control)
         dot.isHovered = false
@@ -2115,13 +2208,13 @@ final class SidebarView: NSView {
     private var themeToken: SignalToken?
 
     func updateDownloads(active: Int, hasAny: Bool, progress: Double = 1) {
-        // Always there, in the same place, so the space dots never shift; with nothing downloaded, its panel says so.
+        // Always there, in the same place at the end of the space's name; with nothing downloaded, its panel says so.
         downloadsButton.isHidden = false
         let downloading = active > 0
         if downloadsRing.superlayer == nil, let host = downloadsButton.layer {
             downloadsRing.fillColor = nil
             // A hair heavier than the glyph's line, so the accent covers it cleanly.
-            downloadsRing.lineWidth = DownloadGlyph.line + 0.3
+            downloadsRing.lineWidth = DownloadGlyph.line * DownloadGlyph.circle(glyph: DownloadGlyph.downloadsGlyph) / DownloadGlyph.circle + 0.3
             downloadsRing.lineCap = .round
             downloadsRing.strokeEnd = 0
             downloadsRing.opacity = 0
@@ -2129,7 +2222,7 @@ final class SidebarView: NSView {
         }
         let b = downloadsButton.bounds
         // The glyph's own circle: the button centers the glyph, so the ring is centered the same way, at its size.
-        let d = DownloadGlyph.circle
+        let d = DownloadGlyph.circle(glyph: DownloadGlyph.downloadsGlyph)
         let rect = CGRect(x: (b.width - d) / 2, y: (b.height - d) / 2, width: d, height: d)
         // Shape, place and color are set as they are: animating them on every progress tick restarted a fade a few
         // times a second, which is what made the ring jump.
@@ -2177,13 +2270,13 @@ final class SidebarView: NSView {
         let mark: DownloadGlyph.Mark = wasDownloading && !downloading ? .check : .arrow
         if shownMark != mark {
             shownMark = mark
-            downloadsButton.glyph = DownloadGlyph.image(mark)
+            downloadsButton.glyph = DownloadGlyph.image(mark, glyph: DownloadGlyph.downloadsGlyph)
         }
         if wasDownloading, !downloading {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
                 guard let self, !self.wasDownloading else { return }
                 self.shownMark = .arrow
-                self.downloadsButton.glyph = DownloadGlyph.image(.arrow)
+                self.downloadsButton.glyph = DownloadGlyph.image(.arrow, glyph: DownloadGlyph.downloadsGlyph)
             }
         }
         wasDownloading = downloading
@@ -2764,8 +2857,8 @@ final class SidebarView: NSView {
     private var nameStyleToken: NSObjectProtocol?
     /// Back to the tabs, in the gear's place, drawn as Downloads' circle is.
     let settingsBackButton: IconButton = {
-        let button = SidebarView.chromeButton("arrow.backward.circle", toolTip: String(localized: "Back to Tabs", comment: "Tooltip of the sidebar's button that closes Settings, in the place of the Settings button while Settings shows."))
-        button.glyph = DownloadGlyph.image(.back)
+        let button = SidebarView.bottomButton("arrow.backward.circle", toolTip: String(localized: "Back to Tabs", comment: "Tooltip of the sidebar's button that closes Settings, in the place of the Settings button while Settings shows."))
+        button.glyph = DownloadGlyph.image(.back, glyph: Tokens.Sidebar.bottomGlyph)
         return button
     }()
     /// The back arrow, Esc or a swipe back asks for the space's rows again.
@@ -2783,8 +2876,8 @@ final class SidebarView: NSView {
 
     /// What moves aside for Settings' sections: the space's pages.
     private var spaceContent: [NSView] { [favorites, scrollView, updateCard] + nowPlayingCards + nowPlayingEdges }
-    /// What fades for Settings' title and back arrow: the space's name and its +, the address, Settings, the spaces
-    /// and Downloads.
+    /// What fades for Settings' title and back arrow: the space's name and Downloads, the address, Settings, the spaces
+    /// and the +.
     private var spaceChrome: [NSView] {
         var views: [NSView] = [dotStrip, downloadsButton, settingsButton, newSpaceButton, topSeparator]
         if holdsAddress { views += addressViews }
@@ -3279,6 +3372,7 @@ final class SidebarView: NSView {
     private var swipeGeneration = 0
 
     private func beginSwipe() {
+        showSpaceName(over: nil)
         swipeGeneration += 1
         swipeState = .deciding
         undecided = SpaceSwipe.Undecided()
@@ -3754,15 +3848,21 @@ final class BadgeView: NSView {
 /// arrow or (for a moment, when downloads finish) a check in it.
 enum DownloadGlyph {
     enum Mark { case arrow, check, back }
-    /// Drawn to the size of the bottom bar's other symbols (`Sidebar.glyph`): the circle's diameter through the middle
-    /// of its line, and the line, as SF's arrow.down.circle has them.
-    static let circle: CGFloat = (Tokens.Sidebar.glyph * 1.046 * 10).rounded() / 10
+    /// Drawn to the size of the toolbar's symbols (`Sidebar.glyph`), Downloads standing among them at the end of the
+    /// space's name: the circle's diameter through the middle of its line, and the line, as SF's arrow.down.circle has
+    /// them. The arrow and the check were drawn for a 13.6pt circle; they grow with it.
+    static let circle: CGFloat = circle(glyph: Tokens.Sidebar.glyph)
     static let line: CGFloat = LineGlyph.stroke
-    /// The arrow and the check were drawn for a 13.6pt circle; they grow with it.
-    private static let k = circle / 13.6
+    /// The circle beside symbols `glyph` large.
+    static func circle(glyph: CGFloat) -> CGFloat { (glyph * 1.046 * 10).rounded() / 10 }
+    /// Downloads' own size, at the end of the space's name: the bottom bar's, as large as Settings' gear.
+    static let downloadsGlyph = Tokens.Sidebar.bottomGlyph
 
-    static func image(_ mark: Mark) -> NSImage {
-        let line = Self.line, k = Self.k
+    /// `glyph`: the size of the symbols beside it, the bottom bar's larger ones (`Sidebar.bottomGlyph`) for Settings'
+    /// back arrow.
+    static func image(_ mark: Mark, glyph: CGFloat = Tokens.Sidebar.glyph) -> NSImage {
+        let circle = Self.circle(glyph: glyph)
+        let line = Self.line * circle / Self.circle, k = circle / 13.6
         let side = circle + line
         let image = NSImage(size: NSSize(width: side, height: side), flipped: true) { rect in
             NSColor.black.setStroke()
@@ -4030,5 +4130,107 @@ final class NowPlayingEdge: InteractiveView {
         super.layout()
         // The card's whole height from the edge's top: only its top shows.
         card.frame = NSRect(x: 0, y: 0, width: bounds.width, height: Tokens.Sidebar.nowPlayingHeight)
+    }
+}
+
+/// A space's name over its key in the sidebar's bottom bar while the pointer is on it (`SidebarView.showSpaceName`): a
+/// small floating label, the panels' face, edge and shadow, the name in the row's ink and the ⌃ key after it quieter, as
+/// a menu writes a shortcut. Never takes clicks.
+final class SpaceNameBubble: NSView {
+    private let nameLabel = Label("", font: Tokens.Font.small(.medium), color: Tokens.Color.textPrimary)
+    private let keyLabel = Label("", font: Tokens.Font.figures(Tokens.TypeSize.small), color: Tokens.Color.textTertiary)
+    private(set) var isShown = false
+    static let height: CGFloat = 22
+    private static let pad = Tokens.Space.x2
+    private static let gap = Tokens.Space.x1 + 2
+
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = Tokens.Radius.control
+        layer?.cornerCurve = .continuous
+        layer?.borderWidth = Tokens.Metric.hairline
+        layer?.shadowOpacity = 1
+        layer?.shadowRadius = 6
+        nameLabel.lineBreakMode = .byTruncatingTail
+        [nameLabel, keyLabel].forEach(addSubview)
+        setAccessibilityElement(false)
+        alphaValue = 0
+        isHidden = true
+        refreshColors()
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+    nonisolated override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    func set(name: String, shortcut: String?) {
+        nameLabel.stringValue = name
+        keyLabel.stringValue = shortcut ?? ""
+        keyLabel.isHidden = shortcut == nil
+        needsLayout = true
+    }
+
+    /// As wide as the name and its key, never wider than a short name's worth.
+    var size: NSSize {
+        let name = min(ceil(nameLabel.inkWidth), Self.widest)
+        let key = keyLabel.isHidden ? 0 : Self.gap + ceil(keyLabel.inkWidth)
+        return NSSize(width: Self.pad * 2 + name + key, height: Self.height)
+    }
+    private static let widest: CGFloat = 180
+
+    /// `frame` in its superview; the shadow falls straight down from it.
+    func place(_ frame: NSRect) {
+        Tokens.Motion.withoutAnimation {
+            self.frame = frame
+            layer?.shadowPath = CGPath(roundedRect: bounds, cornerWidth: Tokens.Radius.control, cornerHeight: Tokens.Radius.control, transform: nil)
+        }
+        needsLayout = true
+    }
+
+    override func layout() {
+        super.layout()
+        let keyWidth = keyLabel.isHidden ? 0 : ceil(keyLabel.inkWidth)
+        let nameWidth = max(0, bounds.width - Self.pad * 2 - (keyLabel.isHidden ? 0 : Self.gap + keyWidth))
+        nameLabel.frame = NSRect(x: Self.pad - Label.inset, y: nameLabel.centeredY(in: bounds.height), width: nameWidth + Label.inset * 2, height: nameLabel.lineHeight)
+        keyLabel.frame = NSRect(x: bounds.width - Self.pad - keyWidth - Label.inset, y: keyLabel.centeredY(in: bounds.height),
+                                width: keyWidth + Label.inset * 2, height: keyLabel.lineHeight)
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refreshColors()
+    }
+
+    private func refreshColors() {
+        Tokens.Motion.withoutAnimation {
+            layer?.backgroundColor = cgColor(Tokens.Color.panelBackground)
+            layer?.borderColor = cgColor(Tokens.Color.panelEdge)
+            layer?.shadowColor = cgColor(Tokens.Color.panelShadow)
+            layer?.shadowOffset = CGSize(width: 0, height: isFlipped ? 2 : -2)
+        }
+    }
+
+    /// In with a quick fade, out quicker, as a panel shows and goes (`Motion.enter`, `exit`); at once with Reduce
+    /// Motion.
+    func show(_ shown: Bool) {
+        guard shown != isShown else { return }
+        isShown = shown
+        if shown { isHidden = false; refreshColors() }
+        guard !Tokens.Motion.reduceMotion, window != nil else {
+            alphaValue = shown ? 1 : 0
+            isHidden = !shown
+            return
+        }
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = shown ? Tokens.Motion.enter : Tokens.Motion.exit
+            context.timingFunction = Tokens.Motion.easeOut
+            animator().alphaValue = shown ? 1 : 0
+        }, completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, !self.isShown else { return }
+                self.isHidden = true
+            }
+        })
     }
 }

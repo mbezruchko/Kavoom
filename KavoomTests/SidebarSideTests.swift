@@ -256,8 +256,8 @@ struct SidebarSideTests {
     }
 }
 
-/// The + stands at the end of the space name's line and Downloads at the end of the bar at the bottom, Settings'
-/// mirror image, as far in from the sidebar's edge as each other: the same with the sidebar on either side, and with
+/// Downloads stands at the end of the space name's line and the + at the end of the bar at the bottom, Settings'
+/// mirror image, as far in from the sidebar's edge as each other and as large as Settings' gear: the same with the sidebar on either side, and with
 /// the address in the sidebar or above the page.
 @MainActor
 struct SidebarPlusAndDownloadsTests {
@@ -274,43 +274,44 @@ struct SidebarPlusAndDownloadsTests {
 
     private func frame(_ view: NSView, in sidebar: SidebarView) -> NSRect { view.convert(view.bounds, to: sidebar) }
 
-    @Test func downloadsEndsTheBarAtTheBottomThatSettingsStarts() {
+    @Test func thePlusEndsTheBarAtTheBottomThatSettingsStarts() {
         for onRight in [false, true] {
             for holdsAddress in [true, false] {
                 let sidebar = sidebar(onRight: onRight, holdsAddress: holdsAddress)
-                let downloads = frame(sidebar.downloadsButton, in: sidebar), settings = frame(sidebar.settingsButton, in: sidebar)
-                #expect(downloads.size == settings.size && downloads.minY == settings.minY)
-                #expect(sidebar.bounds.width - downloads.maxX == settings.minX)
-                // As far from the bottom edge as from the side.
-                #expect(downloads.maxY == sidebar.bounds.height - Tokens.Sidebar.edge)
+                let plus = frame(sidebar.newSpaceButton, in: sidebar), settings = frame(sidebar.settingsButton, in: sidebar)
+                #expect(plus.size == settings.size && plus.minY == settings.minY)
+                #expect(sidebar.bounds.width - plus.maxX == settings.minX)
+                // As far from the bottom edge as from the side, and lifted a little more off the window's foot.
+                #expect(plus.maxY == sidebar.bounds.height - Tokens.Sidebar.edge - Tokens.Sidebar.bottomLift)
+                #expect(plus.width == Tokens.Sidebar.bottomButton)
             }
         }
     }
 
-    @Test func thePlusEndsTheSpaceNamesLineOverTheList() {
+    @Test func downloadsEndsTheSpaceNamesLineOverTheList() {
         for onRight in [false, true] {
             let sidebar = sidebar(onRight: onRight)
-            let plus = frame(sidebar.newSpaceButton, in: sidebar), downloads = frame(sidebar.downloadsButton, in: sidebar)
-            // As far in from the sidebar's edge as Downloads is below.
-            #expect(plus.size == downloads.size && plus.maxX == downloads.maxX)
+            let downloads = frame(sidebar.downloadsButton, in: sidebar), plus = frame(sidebar.newSpaceButton, in: sidebar)
+            // As far in from the sidebar's edge as the + is below, and as large as Settings' gear.
+            #expect(downloads.size == plus.size && downloads.maxX == plus.maxX)
             // On the line of the space's name, pinned at the top of the list, under the address.
             let nameMiddle = sidebar.scrollView.frame.minY + sidebar.list.headerHeight / 2
-            #expect(abs(plus.midY - nameMiddle) <= 0.5)
-            #expect(plus.minY > sidebar.address.frame.maxY)
+            #expect(abs(downloads.midY - nameMiddle) <= 0.5)
+            #expect(downloads.minY > sidebar.address.frame.maxY)
         }
     }
 
-    @Test func withTheAddressAboveThePageThePlusIsOnTheTopRow() {
+    @Test func withTheAddressAboveThePageDownloadsIsOnTheTopRow() {
         for onRight in [false, true] {
             let sidebar = sidebar(onRight: onRight, holdsAddress: false)
-            let plus = frame(sidebar.newSpaceButton, in: sidebar), downloads = frame(sidebar.downloadsButton, in: sidebar)
-            #expect(plus.maxX == downloads.maxX)
+            let downloads = frame(sidebar.downloadsButton, in: sidebar), plus = frame(sidebar.newSpaceButton, in: sidebar)
+            #expect(downloads.maxX == plus.maxX)
             // On the window's buttons' line, and down with it where the bar above the page starts lower.
-            #expect(abs(plus.midY - sidebar.trafficLightCenterY) <= 0.5)
+            #expect(abs(downloads.midY - sidebar.trafficLightCenterY) <= 0.5)
             sidebar.topRowDrop = 10
             sidebar.layoutSubtreeIfNeeded()
-            #expect(abs(frame(sidebar.newSpaceButton, in: sidebar).midY - (Tokens.Sidebar.lightsCenter + 10)) <= 0.5)
-            #expect(frame(sidebar.downloadsButton, in: sidebar) == downloads)
+            #expect(abs(frame(sidebar.downloadsButton, in: sidebar).midY - (Tokens.Sidebar.lightsCenter + 10)) <= 0.5)
+            #expect(frame(sidebar.newSpaceButton, in: sidebar) == plus)
         }
     }
 
@@ -339,15 +340,11 @@ struct PinnedSpaceNameTests {
 
 /// Row titles never shift or truncate when the hover button appears; the button covers the faded end.
 @MainActor struct RowHoverTests {
-    private func row(pinned: Bool, away: Bool) -> (TabRowView, Tab) {
+    private func row(pinned: Bool) -> (TabRowView, Tab) {
         let tab = Tab(url: URL(string: "https://video.example.com/watch")!, title: "A very long page title that runs past the row's end", spaceID: UUID())
         let row = TabRowView(frame: NSRect(x: 0, y: 0, width: 220, height: Tokens.Sidebar.rowHeight))
         row.isBookmark = pinned
         row.configure(tab: tab)
-        if away {
-            row.pinName = "A pinned page with a long name of its own"
-            row.isAway = true
-        }
         return (row, tab)
     }
 
@@ -356,12 +353,11 @@ struct PinnedSpaceNameTests {
         return row.subviews.compactMap { $0 as? Label }.filter { !$0.isHidden }.map(\.frame)
     }
 
-    @Test func aMovedOnPinnedRowShowsItsOwnIconUntilThePagesIsKnown() {
+    @Test func aPinnedRowShowsItsOwnIconUntilThePagesIsKnown() {
         let tab = Tab(url: URL(string: "https://no-icon-yet.example.com/watch")!, title: "Video", spaceID: UUID())
         let row = TabRowView(frame: NSRect(x: 0, y: 0, width: 220, height: Tokens.Sidebar.rowHeight))
         row.isBookmark = true
         row.bookmarkIcon = IconChoice.pageIcon("star")
-        row.isAway = true
         row.configure(tab: tab)
         // The page has no icon yet: the pinned page's, never the globe.
         #expect(row.icon.image === row.bookmarkIcon)
@@ -369,7 +365,7 @@ struct PinnedSpaceNameTests {
     }
 
     @Test func aTabsTitleStaysPutUnderThePointer() {
-        let (row, tab) = row(pinned: false, away: false)
+        let (row, tab) = row(pinned: false)
         let rest = frames(row)
         row.isHovered = true
         #expect(!row.closeButton.isHidden)
@@ -377,16 +373,29 @@ struct PinnedSpaceNameTests {
         _ = tab
     }
 
-    @Test func aMovedOnPinnedRowStaysPutUnderThePointer() {
-        let (row, tab) = row(pinned: true, away: true)
+    /// A pinned row is named by its page alone, wherever the page has gone: no pin's name before it, nor a way back
+    /// to the pinned page; it stays put under the pointer.
+    @Test func aPinnedRowShowsItsPageAndStaysPutUnderThePointer() {
+        let (row, tab) = row(pinned: true)
         let rest = frames(row)
+        #expect(rest.count == 1)
         row.isHovered = true
         #expect(frames(row) == rest)
+        #expect(row.closeButton.symbol != "arrow.uturn.backward")
         _ = tab
     }
 
+    /// × closes a tab, and takes a pinned page that isn't open off the pins; − only puts an open pinned page away.
+    @Test func aPinnedPageThatIsNotOpenHasTheCloseMark() {
+        let (pinned, page) = row(pinned: true)
+        #expect(pinned.closeButton.symbol == "xmark" && pinned.closeButton.toolTip == String(localized: "Remove from Pinned", comment: "Tooltip of a button on a pinned tab's row in the sidebar, while its page isn't open: takes it off the pinned tabs."))
+        let (plain, tab) = row(pinned: false)
+        #expect(plain.closeButton.symbol == "xmark")
+        _ = (page, tab)
+    }
+
     @Test func theTabYouAreOnKeepsRoomForItsCloseButton() {
-        let (row, tab) = row(pinned: false, away: false)
+        let (row, tab) = row(pinned: false)
         row.isSelected = true
         #expect(!row.closeButton.isHidden)
         // The title ends before the always-visible close button.

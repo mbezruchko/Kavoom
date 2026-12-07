@@ -3,8 +3,10 @@ import AppKit
 /// Makes spelling, grammar and substitution choices app-wide, as in Safari (#296). WebKit saves the choice in its
 /// `Web…Enabled` user defaults but only applies it to the page it was made in; other pages and the prewarmed process
 /// keep the old value until quit. Any of the Mac's substitution notifications makes WebKit resend all its state to
-/// every page, so each change to those defaults posts one. Until you choose, Correct Spelling Automatically follows
-/// System Settings › Keyboard › Text Input as in Safari; WebKit alone would follow Text Replacement instead.
+/// every page, so each change to those defaults posts one. Correct Spelling Automatically is off until you turn it on
+/// (Settings › General, or Edit › Spelling and Grammar), whatever System Settings › Keyboard › Text Input says: words
+/// changed as you type them surprised more than they helped. The choice reaches Kavoom's own fields too, through
+/// AppKit's own default for this app (`mirror`).
 @MainActor
 final class PageTextChecking {
     static let shared = PageTextChecking()
@@ -14,6 +16,17 @@ final class PageTextChecking {
                        "WebAutomaticQuoteSubstitutionEnabled", "WebAutomaticDashSubstitutionEnabled", "WebAutomaticLinkDetectionEnabled",
                        "WebAutomaticTextReplacementEnabled", "WebSmartListsEnabled"]
     static let spellingCorrectionKey = "WebAutomaticSpellingCorrectionEnabled"
+    /// AppKit's, which every text view in the app starts from: written in this app's own defaults, over the Mac's.
+    static let appKitCorrectionKey = "NSAutomaticSpellingCorrectionEnabled"
+
+    /// Correct Spelling Automatically, in pages and in Kavoom's own fields. Off until you turn it on.
+    static var correctsSpelling: Bool {
+        get { UserDefaults.standard.bool(forKey: spellingCorrectionKey) }
+        set {
+            UserDefaults.standard.set(newValue, forKey: spellingCorrectionKey)
+            shared.mirror()
+        }
+    }
 
     private let defaults: UserDefaults
     private let center: NotificationCenter
@@ -33,14 +46,10 @@ final class PageTextChecking {
     func start() {
         guard observers.isEmpty else { return }
         followSystem()
+        mirror()
         last = current()
         observers.append(center.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: nil) { [weak self] _ in
             Self.onMain { self?.defaultsChanged() }
-        })
-        // System Settings changes apply unless you've chosen here. Registered before WebKit's own observer (created
-        // with its first page) so WebKit reads the new value.
-        observers.append(center.addObserver(forName: NSSpellChecker.didChangeAutomaticSpellingCorrectionNotification, object: nil, queue: nil) { [weak self] _ in
-            Self.onMain { self?.followSystem() }
         })
     }
 
@@ -49,9 +58,17 @@ final class PageTextChecking {
         if Thread.isMainThread { MainActor.assumeIsolated(work) } else { DispatchQueue.main.async { MainActor.assumeIsolated(work) } }
     }
 
-    /// Registers the Mac's setting as the default, below any choice you made.
+    /// Registers off as the default, below any choice you made. (`systemCorrects` is kept for tests that read the
+    /// Mac's own setting; it no longer decides.)
     func followSystem() {
-        defaults.register(defaults: [Self.spellingCorrectionKey: systemCorrects()])
+        defaults.register(defaults: [Self.spellingCorrectionKey: false])
+    }
+
+    /// AppKit's own default for this app follows the choice, so Kavoom's fields (the command bar, the chat) correct
+    /// words exactly when pages do, whatever the Mac's setting is.
+    func mirror() {
+        let on = defaults.bool(forKey: Self.spellingCorrectionKey)
+        if defaults.object(forKey: Self.appKitCorrectionKey) as? Bool != on { defaults.set(on, forKey: Self.appKitCorrectionKey) }
     }
 
     func current() -> [String: Bool] {
@@ -63,6 +80,8 @@ final class PageTextChecking {
 
     private func defaultsChanged() {
         guard !sending else { return }
+        // A change made from the Edit menu in a page reaches Kavoom's own fields too.
+        mirror()
         let now = current()
         guard now != last else { return }
         last = now

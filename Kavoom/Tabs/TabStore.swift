@@ -69,7 +69,10 @@ final class TabStore {
         tab.privateStore = privateStore
         tab.store = self
         var lastTitleSave = Date.distantPast
-        tabTokens[tab.id] = tab.changed.observe { [weak self] change in
+        tabTokens[tab.id] = tab.changed.observe { [weak self, weak tab] change in
+            // A pin named only by its address takes its page's title (`TabManager.learnedPinTitle`); a private window
+            // never writes into your pins.
+            if change == .title, let tab, let id = tab.bookmarkID, !tab.isPrivate { Self.learnPinTitle(id, from: tab) }
             switch change {
             case .url, .audio, .renamed:
                 self?.contentChanged()
@@ -83,6 +86,13 @@ final class TabStore {
     }
 
     func unwatch(_ id: UUID) { tabTokens[id] = nil }
+
+    private static func learnPinTitle(_ id: UUID, from tab: Tab) {
+        guard let pin = Library.shared.bookmark(id),
+              let title = TabManager.learnedPinTitle(saved: pin.title, pinURL: pin.url, named: pin.named == true, pageTitle: tab.title,
+                                                     pageURL: tab.url, landing: tab.pinnedLanding) else { return }
+        Library.shared.updateBookmark(id, title: title)
+    }
 
     private func contentChanged() {
         for manager in managers { manager.changed.send(.content) }

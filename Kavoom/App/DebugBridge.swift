@@ -1367,6 +1367,8 @@ enum DebugBridge {
         case "iconresults": debugLog("iconresults \(IconPickerPanel.current?.grid.debugResults ?? "no grid")")
         // iconclose: closes the icon grid.
         case "iconclose": IconPickerPanel.current?.close()
+        // iconkind icons|emoji: the switch at the grid's top turned.
+        case "iconkind": IconPickerPanel.current?.choose(emoji: arg == "emoji")
         // pageicon <index> <icon|none>: gives the tab at that sidebar position an icon of its own, as Change Icon… does.
         case "pageicon":
             let f = arg.split(separator: " ", maxSplits: 1).map(String.init)
@@ -1580,6 +1582,9 @@ enum DebugBridge {
         case "pageshot": if let webView = controller.selectedWebView { PageScreenshot.debugCapture(webView, to: URL(fileURLWithPath: arg)) }
         case "reader": controller.toggleReader()
         case "translate": controller.translatePage()
+        // translatebutton: a click on the address's Translate button.
+        case "translatebutton":
+            controller.sidebar.address.translateButton.onClick?(NSEvent.mouseEvent(with: .leftMouseUp, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 0)!)
         // panefocus: in a split, makes the other pane the one you're in, as the pointer coming to rest in it does, and
         // logs how long that took and when the next frame was committed after it.
         case "panefocus":
@@ -2281,6 +2286,17 @@ enum DebugBridge {
             // long each took goes to the debug log (#170). minisidebutton and webapp sidebutton do the same there.
             if let window = controller.window { sendSideButton(arg, to: window) }
         case "downloads": controller.showDownloads(nil)
+        case "downloadsfold":
+            // downloadsfold [on|off]: folds the compact downloads panel to its corner button or opens it, as the pointer
+            // and its timer do; logs whether it's folded.
+            if arg == "on" || arg == "off" { DownloadsPanel.debugFold(arg == "on") }
+            debugLog("downloadsfold folded=\(DownloadsPanel.debugIsFolded)")
+        case "dlremove":
+            // dlremove <part of a name>: takes the downloads whose file name has it off the list; the files stay.
+            guard !arg.isEmpty else { break }
+            let gone = DownloadManager.shared.items.filter { $0.filename.contains(arg) }
+            gone.forEach { DownloadManager.shared.remove($0) }
+            debugLog("dlremove => \(gone.count)")
         case "dl":
             // dl pause|resume|state: acts on the newest download.
             guard let item = DownloadManager.shared.items.first else { debugLog("dl => none"); break }
@@ -2340,7 +2356,7 @@ enum DebugBridge {
             // colorrow [color id]: a folder menu's color dots, that one ringed, on a panel's ground over the window's top
             // left for three seconds, to capture with the window (a menu can't be).
             guard let content = controller.window?.contentView else { break }
-            let row = FolderColorRow(selected: FolderColor(id: arg.isEmpty ? nil : arg), pick: { _ in }, custom: {})
+            let row = FolderColorRow(selected: FolderColor(id: arg.isEmpty ? nil : arg), chooseIcon: {}, pick: { _ in }, custom: {})
             let ground = NSView(frame: NSRect(x: 300, y: content.bounds.height - 140, width: row.frame.width, height: row.frame.height + 16))
             ground.wantsLayer = true
             ground.layer?.backgroundColor = ground.cgColor(Tokens.Color.panelBackground)
@@ -2498,6 +2514,7 @@ enum DebugBridge {
             // or let go; state logs it (`LoadingGlow.debugState`).
             guard let field = controller.root.card.loadingField?() else { debugLog("glow no field"); break }
             let glow = LoadingGlow.on(field)
+            glow.style = .beam
             if arg == "on" { glow.start() } else if arg == "off" { glow.stop(animated: true) }
             debugLog("glow field=\(type(of: field)) shows=\(LoadingGlow.shows(on: field)) \(glow.debugState)")
         case "webstate":
@@ -3182,6 +3199,11 @@ enum DebugBridge {
             DownloadManager.shared.debugAdd(DownloadItem.debugFinished(name, at: URL(fileURLWithPath: "/nonexistent/\(UUID().uuidString)/\(name)"),
                                                                        from: URL(string: "https://example.com/\(name)")))
         case "spacehold": controller.sidebar.debugHoldSwipe(arg)
+        // pillhover on|off: the address above the page as under the pointer, its field showing.
+        case "pillhover": controller.root.topBar.pill.isHovered = arg != "off"
+        case "closesettings": controller.closeSettings(animated: false)
+        // spacename <index>|off: a space key's name over it, as under the pointer.
+        case "spacename": controller.sidebar.debugShowSpaceName(Int(arg))
         case "spacebench":
             // spacebench <a> <b> <rounds> <path> [rest s]: to space a, then b, and again: for each, the switch's own work
             // on the main thread (ms), the window laid out after it, and the longest the main thread was held over the

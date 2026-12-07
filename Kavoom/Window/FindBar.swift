@@ -1205,6 +1205,10 @@ class FloatingPanelView: NSView {
     /// Dismissing: ignores clicks so they reach what's below (`MenuPanel` sets it).
     var dismissing = false
     override func hitTest(_ point: NSPoint) -> NSView? { dismissing ? nil : super.hitTest(point) }
+
+    /// A scroll over the panel stays the panel's: what in it scrolls (a list) has had it first, and what's left
+    /// goes no further, or the page lying under it would scroll as though the panel weren't there.
+    override func scrollWheel(with event: NSEvent) {}
     /// Counts the times it's been sent off, so only the latest going takes it away.
     private var exits = 0
 

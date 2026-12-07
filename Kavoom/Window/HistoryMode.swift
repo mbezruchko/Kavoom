@@ -111,7 +111,7 @@ extension BrowserWindowController {
             sidebar.showSettings(nil, animated: animated)
             return
         }
-        let tuck = Tokens.Motion.reduceMotion ? Tokens.Motion.crossfade : Tokens.Motion.edgeTuck.duration
+        let tuck = Tokens.Motion.reduceMotion ? Tokens.Motion.crossfade : Tokens.Motion.floatingTuck.duration
         DispatchQueue.main.asyncAfter(deadline: .now() + tuck * Tokens.Motion.debugSlowdown + 0.05) { [weak self] in
             // Opened again meanwhile: what's in it is theirs.
             guard let self, !self.showsCover else { return }

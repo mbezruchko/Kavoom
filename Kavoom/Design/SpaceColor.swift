@@ -282,10 +282,12 @@ struct FolderColor: Hashable {
         let h = hue, k = amount
         func tone(_ l: Double, _ c: Double, _ alpha: CGFloat = 1) -> NSColor { SpaceColor.tone(hue: h, lightness: l, chroma: c * k).withAlphaComponent(alpha) }
         func shade(_ y: Double, _ c: Double) -> NSColor { SpaceColor.shade(hue: h, luminance: y, chroma: c * k) }
-        let made = Made(swatch: Tokens.Color.dynamic(light: tone(0.68, 0.15), dark: tone(0.72, 0.14)),
-                        fill: Tokens.Color.dynamic(light: tone(0.8, 0.08, 0.45), dark: tone(0.5, 0.07, 0.4)),
-                        edge: Tokens.Color.dynamic(light: tone(0.62, 0.08, 0.24), dark: tone(0.68, 0.06, 0.22), highLight: tone(0.55, 0.1), highDark: tone(0.72, 0.08)),
-                        ink: Tokens.Color.dynamic(light: shade(0.15, 0.13), dark: shade(0.38, 0.1), highLight: shade(0.08, 0.12), highDark: shade(0.55, 0.09)))
+        // The dots, the area and its name all a step brighter and more colorful than they were, together, so the area
+        // reads as the dot it was picked with, without shouting.
+        let made = Made(swatch: Tokens.Color.dynamic(light: tone(0.7, 0.18), dark: tone(0.75, 0.17)),
+                        fill: Tokens.Color.dynamic(light: tone(0.8, 0.1, 0.45), dark: tone(0.55, 0.09, 0.42)),
+                        edge: Tokens.Color.dynamic(light: tone(0.62, 0.1, 0.26), dark: tone(0.7, 0.075, 0.24), highLight: tone(0.55, 0.1), highDark: tone(0.72, 0.08)),
+                        ink: Tokens.Color.dynamic(light: shade(0.15, 0.16), dark: shade(0.45, 0.13), highLight: shade(0.08, 0.12), highDark: shade(0.55, 0.09)))
         if Self.made.count > 64 { Self.made = [:] }
         Self.made[self] = made
         return made

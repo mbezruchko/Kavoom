@@ -435,6 +435,24 @@ enum LineGlyph {
         path.move(to: NSPoint(x: 8, y: 3.5)); path.line(to: NSPoint(x: 8, y: 12.5))
         path.move(to: NSPoint(x: 3.5, y: 8)); path.line(to: NSPoint(x: 12.5, y: 8))
     }
+
+    /// The plus drawn `side` square rather than `side`'s 16pt, its arms and line grown with it: beside larger glyphs
+    /// (the sidebar's bottom bar, `Sidebar.bottomGlyph`).
+    static func plus(side: CGFloat) -> NSImage {
+        let k = side / Self.side
+        let image = NSImage(size: NSSize(width: side, height: side), flipped: true) { _ in
+            NSColor.black.setStroke()
+            let path = NSBezierPath()
+            path.lineWidth = stroke * k
+            path.lineCapStyle = .round
+            path.move(to: NSPoint(x: 8 * k, y: 3.5 * k)); path.line(to: NSPoint(x: 8 * k, y: 12.5 * k))
+            path.move(to: NSPoint(x: 3.5 * k, y: 8 * k)); path.line(to: NSPoint(x: 12.5 * k, y: 8 * k))
+            path.stroke()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
 }
 
 // MARK: - Panel material

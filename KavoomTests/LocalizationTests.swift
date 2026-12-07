@@ -17,7 +17,7 @@ struct LocalizationTests {
     @Test func englishIsUnchanged() {
         #expect(Self.english("New Tab") == "New Tab")
         #expect(Self.english("Import from Another Browser…") == "Import from Another Browser…")
-        #expect(Self.english("Back to Pinned Page") == "Back to Pinned Page")
+        #expect(Self.english("Pin This Page Instead") == "Pin This Page Instead")
         #expect(Self.english("key.space-bar", "Space") == "Space")
         #expect(String(format: Self.english("%@ (%@)"), "Reload", "⌘R") == "Reload (⌘R)")
         #expect(SaveFailure.message("Couldn’t save the page", CocoaError(.fileWriteOutOfSpace))

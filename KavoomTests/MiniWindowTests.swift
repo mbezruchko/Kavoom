@@ -180,8 +180,8 @@ struct MiniWindowTests {
         let minimum = Tokens.Metric.miniWindowMinSize.width
         for width in stride(from: minimum, through: 1400, by: 20) {
             lay(strip, width: width)
-            let row = [strip.backButton, strip.forwardButton, strip.reloadButton, strip.address,
-                       strip.siteButton, strip.pinButton, strip.copyButton, strip.openButton].filter { !$0.isHidden }.map(\.frame).filter { $0.width > 0 }
+            let row = [strip.backButton, strip.forwardButton, strip.reloadButton, strip.address.leadingMark, strip.address,
+                       strip.siteButton, strip.pinButton, strip.openButton].filter { !$0.isHidden }.map(\.frame).filter { $0.width > 0 }
             for (a, b) in zip(row, row.dropFirst()) { #expect(a.maxX <= b.minX + 0.5, "at \(width)") }
             #expect(strip.reloadButton.frame.minX > strip.trafficLightsWidth)
             #expect(strip.openButton.frame.maxX <= width)
@@ -189,76 +189,73 @@ struct MiniWindowTests {
     }
 
     /// Open in alone names the space: the strip has no chip of its own for it, and VoiceOver goes through what's left
-    /// in the order it's seen, left to right, Site Controls in the address's place where it stands on its own. The
-    /// guard under the address is no element.
+    /// in the order it's seen, left to right. The guard under the address is no element, and there's no Copy Link
+    /// button beside a second link: the one before the address says what it is, and ⇧⌘C copies it.
     @Test func theStripReadsLeftToRightWithoutASpaceChip() {
         let strip = strip()
         for width in [Tokens.Metric.miniWindowMinSize.width, Tokens.Metric.miniWindowSize.width] {
             lay(strip, width: width)
             let shown = strip.subviews.filter { !$0.isHidden && $0 !== strip.addressGuard }.map(ObjectIdentifier.init)
-            let order: [NSView] = [strip.backButton, strip.forwardButton, strip.reloadButton, strip.address,
-                                   strip.siteButton, strip.pinButton, strip.copyButton, strip.openButton]
+            let order: [NSView] = [strip.backButton, strip.forwardButton, strip.reloadButton, strip.address.leadingMark, strip.address,
+                                   strip.siteButton, strip.pinButton, strip.openButton]
             #expect(shown == order.filter { !$0.isHidden }.map(ObjectIdentifier.init), "at \(width)")
         }
+        // One link: the address's, which copies it.
+        #expect(strip.subviews.filter { ($0 as? IconButton)?.symbol == "link" }.map(ObjectIdentifier.init) == [ObjectIdentifier(strip.address.leadingMark)])
     }
 
-    /// The address is the one above a browser window's page: the same view, spanning its room with the site at its
-    /// leading end, named as that bar names it (the site alone, never the path), in the same type and padding.
+    /// The address is the one above a browser window's page: the same plain view, named as that bar names it (the
+    /// site alone, never the path), in the same type and padding, with the link before it outside its field.
     @Test func theAddressIsTheBarAboveThePagesOwn() {
         let url = URL(string: "https://github.com/MehdiSekoba/Metaball")
         let strip = strip(showing: url!.absoluteString)
-        #expect(strip.address.spansRoom && strip.address.siteControlsOnHover)
+        #expect(strip.address.isPlain && !strip.address.hasSiteControls)
         #expect(strip.address.text == TopBarView.addressText(for: url) && strip.address.text == "github.com")
         #expect(!strip.address.notSecure)
-        // As wide as the bar's own address for the same site, so the same type, padding and room for Site Controls.
         let bar = TopBarView()
         bar.pill.text = strip.address.text
-        #expect(bar.pill.fittingWidth + PaneAddressView.buttonRoom == strip.address.fittingWidth)
+        #expect(bar.pill.fittingWidth == strip.address.fittingWidth)
         // A plain http page says so before its site, as the bar does.
         strip.show(Tab(url: URL(string: "http://example.com/a"), spaceID: UUID()))
         #expect(strip.address.notSecure && strip.address.text == "example.com")
     }
 
-    /// The address spans from reload to Keep on Top, as far from both as the bar's address keeps from its buttons, at
-    /// every width; narrow, Open in's shortcut gives way first, then Site Controls steps out of the address to a
-    /// button of its own, then the address steps aside.
-    @Test func theAddressSpansTheStripAndTheShortcutGoesFirst() {
+    /// The strip is the bar above a browser window's page at its size: its buttons and the address's height, the
+    /// link and the address in the window's middle between reload and Site Controls, the link outside the address's
+    /// field. Narrow, Open in's shortcut gives way first, then the address steps aside.
+    @Test func theAddressSitsInTheMiddleAndTheShortcutGoesFirst() {
         let strip = strip()
-        let inset = TopBarView.fieldInset
+        #expect(Tokens.Metric.miniStripHeight == TopBarView.height)
+        #expect(strip.backButton.frame.size == NSSize(width: Tokens.Sidebar.button, height: Tokens.Sidebar.button))
         for width in stride(from: Tokens.Metric.miniWindowMinSize.width, through: 1400, by: 10) {
             lay(strip, width: width)
-            let address = strip.address.frame
-            let end = strip.siteButton.isHidden ? strip.pinButton.frame.minX : strip.siteButton.frame.minX
-            if !strip.address.isHidden {
-                #expect(address.minX == strip.reloadButton.frame.maxX + inset, "at \(width)")
-                #expect(address.maxX == end - inset, "at \(width)")
-                #expect(address.height == Tokens.Pane.addressHeight && address.midY == strip.bounds.midY, "at \(width)")
-            }
-            // With the shortcut showing, the address always has Site Controls at its end.
-            if strip.openButton.showsKeys { #expect(strip.siteButton.isHidden && strip.address.showsSiteControls, "at \(width)") }
+            let address = strip.address.frame, mark = strip.address.leadingMark.frame
+            guard !strip.address.isHidden else { continue }
+            #expect(address.height == TopBarView.plainHeight && address.midY == strip.bounds.midY, "at \(width)")
+            #expect(mark.minX + PaneAddressView.leadingRoom == address.minX && mark.maxX < address.minX, "at \(width)")
+            #expect(mark.minX >= strip.reloadButton.frame.maxX && address.maxX <= strip.siteButton.frame.minX, "at \(width)")
         }
-        // At the size it opens at there's room for all of it; at its narrowest the shortcut has gone and Site Controls
-        // is a button of its own.
-        lay(strip, width: Tokens.Metric.miniWindowSize.width)
-        #expect(strip.openButton.showsKeys && strip.address.showsSiteControls && strip.siteButton.isHidden)
+        // At the size it opens at there's room for all of it, the link and a site centered on the window.
+        let short = self.strip(showing: "https://github.com/MehdiSekoba/Metaball")
+        lay(short, width: Tokens.Metric.miniWindowSize.width)
+        let group = short.address.leadingMark.frame.union(short.address.frame)
+        #expect(short.openButton.showsKeys && abs(group.midX - short.bounds.midX) <= 1)
         lay(strip, width: Tokens.Metric.miniWindowMinSize.width)
-        #expect(!strip.openButton.showsKeys && !strip.siteButton.isHidden)
+        #expect(!strip.openButton.showsKeys)
     }
 
-    /// Site Controls (#225) is there at every width: at the address's end while it has the room, as it ends the
-    /// address above a browser window's page, else right before Keep on Top. Editing the address opens over it in
-    /// place, and Open in stays as far in from the right edge as from the top, concentric with the window's corner.
+    /// Site Controls (#225) is there at every width, right before Keep on Top, as it ends the bar above a browser
+    /// window's page. Editing the address opens over its room in place, and Open in stays as far in from the right edge
+    /// as from the top, concentric with the window's corner.
     @Test func siteControlsAreThereAtAnyWidth() {
         let strip = strip()
         for width in stride(from: Tokens.Metric.miniWindowMinSize.width, through: 1400, by: 20) {
             lay(strip, width: width)
-            let own = !strip.siteButton.isHidden
-            #expect(own != strip.address.showsSiteControls, "at \(width)")
-            #expect(strip.siteControlsButton === (own ? strip.siteButton : strip.address.siteControls), "at \(width)")
-            if own { #expect(strip.siteButton.frame.maxX == strip.pinButton.frame.minX, "at \(width)") }
-            // Editing the address always opens a field wide enough to use; where the address is that wide, over it.
+            #expect(!strip.siteButton.isHidden && strip.siteControlsButton === strip.siteButton, "at \(width)")
+            #expect(strip.siteButton.frame.maxX == strip.pinButton.frame.minX, "at \(width)")
+            // Editing the address always opens a field wide enough to use, over the address.
             #expect(strip.anchor.frame.width >= MiniStripView.narrowestField, "at \(width)")
-            if strip.address.frame.width >= MiniStripView.narrowestField { #expect(strip.anchor.frame == strip.address.frame, "at \(width)") }
+            if !strip.address.isHidden { #expect(strip.anchor.frame.contains(strip.address.frame), "at \(width)") }
             // Concentric with the window's corner: as far in from the right as from the top.
             #expect(strip.openButton.frame.maxX == width - strip.openButton.frame.minY, "at \(width)")
         }
@@ -272,8 +269,8 @@ struct MiniWindowTests {
         strip.isAddressCovered = true
         lay(strip, width: Tokens.Metric.miniWindowSize.width)
         #expect(strip.address.isHidden)
-        // The bar still opens where the address is.
-        #expect(strip.anchor.frame == strip.address.frame)
+        // The bar still opens over the address.
+        #expect(strip.anchor.frame.contains(strip.address.frame))
         strip.isAddressCovered = false
         lay(strip, width: Tokens.Metric.miniWindowSize.width)
         #expect(!strip.address.isHidden)

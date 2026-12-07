@@ -1379,12 +1379,10 @@ final class SidebarListView: NSView {
                     self.delegate?.listClose(tab)
                 }
             }
-            // Away from its page, the button says "Back to Pinned Page", and does that; a middle-click still unloads.
-            // Not open, it has nothing to unload: the button (a minus then) takes it off the pins.
+            // Open, the button (−) unloads it, wherever its page has gone; not open, it has nothing to unload, and the
+            // button (× then) takes it off the pins.
             row.onClose = { [weak self, weak row] in
-                if let manager = self?.manager, manager.isAway(id) { manager.resetBookmarkTab(id) }
-                else if row?.isUnloaded == true { self?.delegate?.listRemove([item]) }
-                else { unload() }
+                if row?.isUnloaded == true { self?.delegate?.listRemove([item]) } else { unload() }
             }
             row.onMiddleClick = unload
             row.onRightClick = { [weak self] _ in self?.menu(for: item) }
@@ -1472,11 +1470,9 @@ final class SidebarListView: NSView {
             let tab = manager.bookmarkTab(for: id)
             row.bookmarkIcon = bookmark.displayIcon
             if row.bookmarkIcon == nil { FaviconStore.shared.prefetch(for: bookmark.url) }
-            // Moved on from its pinned page: the row shows where it is now, and its button goes back.
-            let away = manager.isAway(id)
-            row.isAway = away
-            row.fixedTitle = away ? nil : bookmark.title
-            row.pinName = away ? bookmark.title : nil
+            // Open, the row is named as any tab is, by its page's own title, wherever the page has gone, never the
+            // pin's name beside it; a name you gave the pin stays. Not open, the pin's name.
+            row.fixedTitle = tab == nil || bookmark.named == true ? bookmark.title : nil
             row.configure(tab: tab)
             // A pinned split or group shows all its pages, open or not, the way a split among tabs does.
             let riders = Library.shared.pinnedSplit(containing: id).flatMap { $0.left == id ? $0.riders.compactMap(Library.shared.bookmark) : nil } ?? []
@@ -1484,11 +1480,11 @@ final class SidebarListView: NSView {
             let pinned = riders.first
             let partner = pinned.flatMap { manager.bookmarkTab(for: $0.id) }
             if let pinned {
-                row.configure(pinnedPartner: pinned.title, icon: pinned.displayIcon, unloaded: partner == nil)
+                row.configure(pinnedPartner: pinned.title, icon: pinned.displayIcon, unloaded: partner == nil, followsPage: pinned.named != true)
             } else {
                 row.configure(pinnedPartner: nil, icon: nil, unloaded: false)
             }
-            row.configure(pinnedExtras: riders.dropFirst().map { ($0.title, $0.displayIcon, manager.bookmarkTab(for: $0.id)) })
+            row.configure(pinnedExtras: riders.dropFirst().map { ($0.title, $0.displayIcon, manager.bookmarkTab(for: $0.id), $0.named != true) })
             let extraPages = row.extraPages
             // Split beside a tab, it carries that tab too: the page shows once, in its own place.
             let beside = pinned == nil ? tab.flatMap(manager.partner(of:)) : nil

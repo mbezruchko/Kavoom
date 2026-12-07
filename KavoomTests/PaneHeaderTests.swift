@@ -79,8 +79,8 @@ import Testing
     }
 
     /// Every strip looks as the bar does over a single page, on its card as up in the bar: the bar's glyphs in its
-    /// ink, and the page's site as plain text at the leading end across the room between the buttons, Site Controls
-    /// only under the pointer. Up in the bar its buttons and field are the bar's size; on a card, a pane's.
+    /// ink, and the page's site as plain text in the pane's middle after a link outside its field, Site Controls only
+    /// under the pointer. Up in the bar its buttons and field are the bar's size; on a card, a pane's.
     @Test func everyStripLooksAsTheBarOverASinglePage() throws {
         let url = try #require(URL(string: "https://en.wikipedia.org/wiki/Test_cricket"))
         let tab = Tab(url: url, spaceID: UUID())
@@ -89,19 +89,21 @@ import Testing
         header.layoutSubtreeIfNeeded()
         func looksAsTheBar(button side: CGFloat, field height: CGFloat) {
             #expect(header.address.text == TopBarView.addressText(for: url) && header.address.text == "en.wikipedia.org")
-            #expect(header.address.spansRoom && header.address.siteControls.alphaValue == 0)
+            #expect(header.address.isPlain && !header.address.spansRoom && header.address.siteControls.alphaValue == 0)
             for button in [header.back, header.reload, header.closeTab] {
                 #expect(button.frame.width == side && button.symbolSize == Tokens.Sidebar.glyph && button.isChrome)
             }
             #expect(header.address.frame.height == height)
-            #expect(header.address.frame.minX == header.reload.frame.maxX + TopBarView.fieldInset)
-            #expect(header.address.frame.maxX == header.zoom.frame.minX - TopBarView.fieldInset)
+            let mark = header.address.leadingMark.frame
+            #expect(!header.address.leadingMark.isHidden && mark.minX + PaneAddressView.leadingRoom == header.address.frame.minX)
+            #expect(abs((mark.minX + header.address.frame.maxX) / 2 - header.bounds.midX) <= 1)
+            #expect(mark.minX > header.reload.frame.maxX && header.address.frame.maxX < header.zoom.frame.minX)
         }
         looksAsTheBar(button: Tokens.Pane.button, field: Tokens.Pane.addressHeight)
         header.isInBar = true
         header.frame.size.height = TopBarView.height
         header.layoutSubtreeIfNeeded()
-        looksAsTheBar(button: Tokens.Sidebar.button, field: TopBarView.fieldHeight)
+        looksAsTheBar(button: Tokens.Sidebar.button, field: TopBarView.plainHeight)
     }
 
     /// Up in the bar on the window's frame the strip keeps the bar's ink; over its card's top, its page's.

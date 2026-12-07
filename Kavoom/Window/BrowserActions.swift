@@ -74,12 +74,13 @@ extension BrowserWindowController: NSMenuItemValidation {
     }
 
     @objc func showDownloads(_ sender: Any?) {
-        // From the sidebar's Downloads button; with the sidebar hidden, from its stand-in in the same corner, and the
-        // sidebar stays hidden, as you left it.
+        // From the sidebar's Downloads button; with the sidebar hidden, in the page's top corner on its side, where a
+        // landing download's panel opens, with no button standing in there, and the sidebar stays hidden, as you
+        // left it.
         if !(root.sidebarVisible || root.isSidebarFloatingVisible) {
-            showFloatingDownloads()
-            floatingDownloads.layoutSubtreeIfNeeded()
-            DownloadsPanel.show(from: floatingDownloadsButton, in: self)
+            if floatingDownloads.superview != nil { floatingDownloads.dismiss() }
+            placeDownloadsSpot()
+            DownloadsPanel.show(from: downloadsSpot, in: self)
             return
         }
         let anchor = sidebar.downloadsAnchor.isHidden ? sidebar.address : sidebar.downloadsAnchor

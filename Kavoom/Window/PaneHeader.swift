@@ -60,6 +60,8 @@ final class PaneHeaderView: NSView {
     static let siteControlsTitle = String(localized: "Site Controls", comment: "Name of the button by the address that opens the site panel: its tooltip and VoiceOver name.")
     /// Clicked the address: edit this pane's page's address (the window focuses the pane first).
     var onEditAddress: ((Tab) -> Void)?
+    /// The link before the address clicked: copy this pane's page's address.
+    var onCopyLink: ((Tab) -> Void)?
     /// Site Controls asked for, from the button at the address's end or ⋯: for this pane's page, under this view (#160).
     var onSiteControls: ((Tab, NSView) -> Void)?
     /// A split of two has swap and the layout; a tile group's pages keep the places they were dropped in (#160).
@@ -94,9 +96,18 @@ final class PaneHeaderView: NSView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        [windowGuard, back, forward, reload, address, zoom, swap, orientation, close, more, closeTab, line].forEach { addSubview($0) }
-        address.spansRoom = true
+        [windowGuard, back, forward, reload, address.leadingMark, address, zoom, swap, orientation, close, more, closeTab, line].forEach { addSubview($0) }
+        // As the bar's own over a single page: the site in the pane's middle after a link that copies it, a field only
+        // under the pointer, with Site Controls at its end then.
+        address.isPlain = true
         address.siteControlsOnHover = true
+        address.linkToolTip = String(localized: "Copy Link", comment: "Edit menu item.")
+        // Another site's name: laid out again for its width.
+        address.onFittingChange = { [weak self] in self?.needsLayout = true }
+        address.leadingMark.onClick = { [weak self] _ in
+            guard let self, let tab = self.tab else { return }
+            self.onCopyLink?(tab)
+        }
         more.onClick = { [weak self] _ in self?.showMore() }
         back.onClick = { [weak self] _ in self?.tab?.goBack() }
         forward.onClick = { [weak self] _ in self?.tab?.goForward() }
@@ -171,7 +182,7 @@ final class PaneHeaderView: NSView {
         // On its card the washes under the pointer are a page's, whatever its color: the frame's white ones are for
         // the window's frame.
         let onPage = overCard
-        (buttons + [address.siteControls]).forEach { $0.isOnPage = onPage }
+        (buttons + [address.siteControls, address.leadingMark]).forEach { $0.isOnPage = onPage }
     }
 
     func setVertical(_ vertical: Bool) {
@@ -299,7 +310,8 @@ final class PaneHeaderView: NSView {
         // the other: every pane's strip in a window alike.
         let edge = self.edge
         let y = isInBar ? round((bounds.height - b) / 2) : floor((bounds.height - Tokens.Metric.hairline - b) / 2)
-        let fit = Self.fit(width: bounds.width, edge: edge, address: address.text.isEmpty ? 0 : address.fittingWidth, splitButtons: arrangesSplit, button: b)
+        let fit = Self.fit(width: bounds.width, edge: edge, address: address.text.isEmpty ? 0 : address.fittingWidth + PaneAddressView.leadingRoom,
+                           splitButtons: arrangesSplit, button: b)
         currentFit = fit
         forward.isHidden = !fit.showsForward
         reload.isHidden = !fit.showsReload
@@ -321,12 +333,17 @@ final class PaneHeaderView: NSView {
             trailing -= b
         }
         buttons.forEach { $0.radius = Tokens.Radius.control }
-        // As the bar's own field over a single page: the whole room between the buttons, as far from them at both ends
-        // as the bar's is from its last button (`TopBarView.fieldInset`), its text at the leading end. On a card in a
-        // window without the bar, a pane's height.
-        let h = barSized ? TopBarView.fieldHeight : Tokens.Pane.addressHeight, inset = TopBarView.fieldInset
-        address.frame = NSRect(x: x + inset, y: round(y + b / 2 - h / 2), width: max(0, trailing - inset - x - inset), height: h)
+        // As the bar's own over a single page: the link and the site centered over the pane together, the site as wide
+        // as it is, kept between the buttons; the link before it, outside its field. On a card in a window without the
+        // bar, a pane's height.
+        let h = barSized ? TopBarView.plainHeight : Tokens.Pane.addressHeight
+        let lead = PaneAddressView.leadingRoom, room = (x + Tokens.Space.x1)...max(x + Tokens.Space.x1, trailing - Tokens.Space.x1)
+        let group = PaneHeaderView.pillFrame(center: bounds.midX, room: room, fitting: address.fittingWidth + lead, overCard: false, midY: y + b / 2)
+        address.frame = NSRect(x: group.minX + lead, y: round(y + b / 2 - h / 2), width: max(0, group.width - lead), height: h)
         address.isHidden = address.text.isEmpty || !Self.pillFits(address.frame)
+        let mark = min(b, Tokens.Sidebar.button)
+        address.leadingMark.frame = NSRect(x: group.minX, y: round(y + b / 2 - mark / 2), width: mark, height: mark)
+        address.leadingMark.isHidden = address.isHidden
         line.frame = NSRect(x: 0, y: bounds.height - Tokens.Metric.hairline, width: bounds.width, height: Tokens.Metric.hairline)
         windowGuard.frame = bounds
     }
@@ -404,12 +421,46 @@ final class PaneAddressView: InteractiveView {
     var notSecure = false {
         didSet {
             guard notSecure != oldValue else { return }
-            mark.isHidden = !notSecure
-            mark.toolTip = notSecure ? SitePanel.notSecure : nil
+            refreshMark()
             refreshAccessibilityLabel()
             needsLayout = true
         }
     }
+
+    /// The bar's own address (`TopBarView.pill`), as Safari's: the site in the middle of the bar, plain text on the bar
+    /// that becomes a field only under the pointer, as wide as the site; a click opens the command bar. A link stands
+    /// before it, outside the field (`leadingMark`), the not-secure mark in its place when that's due.
+    var isPlain = false {
+        didSet {
+            guard isPlain != oldValue else { return }
+            refreshMark()
+            stateDidChange(animated: false)
+            needsLayout = true
+        }
+    }
+
+    /// The mark before the address: in the field, not secure; plain, outside it (`leadingMark`), a link or not secure.
+    private func refreshMark() {
+        mark.isHidden = !showsMark
+        mark.toolTip = notSecure ? SitePanel.notSecure : nil
+        leadingMark.symbol = notSecure ? SitePanel.notSecureSymbol : Self.linkSymbol
+        leadingMark.toolTip = notSecure ? SitePanel.notSecure : linkToolTip
+    }
+    private static let linkSymbol = "link"
+    /// Whether the not-secure mark shows in the field, and takes its room before the address.
+    private var showsMark: Bool { notSecure && !isPlain }
+
+    /// Plain, the link before the address, outside its field: a button of the bar's, lit under the pointer as they are,
+    /// that copies the page's address (`onClick`, set by whoever holds the address). They put it beside the field
+    /// (`TopBarView`, `MiniStripView`), `leadingRoom` before it, and show it while the address has a site.
+    let leadingMark: IconButton = {
+        let button = SidebarView.chromeButton("link", toolTip: "")
+        return button
+    }()
+    /// What the link says it does: Copy Link, with its shortcut.
+    var linkToolTip: String? { didSet { refreshMark() } }
+    /// The link's width and its gap to the field.
+    static let leadingRoom: CGFloat = Tokens.Sidebar.button + 2
     private let mark = NSImageView()
     /// Width of the mark plus its gap.
     private static var markRoom: CGFloat { Tokens.Space.x3 + Tokens.Space.x1 }
@@ -419,7 +470,18 @@ final class PaneAddressView: InteractiveView {
             label.stringValue = text
             refreshAccessibilityLabel()
             needsLayout = true
+            if text != oldValue { onFittingChange?() }
         }
+    }
+
+    /// Its width to fit changed (a new site, or another one crossing over it): whoever places it lays it out again.
+    var onFittingChange: (() -> Void)?
+
+    /// Shows or hides the other address crossing over this one, saying so when that changes the width it fits.
+    private func showOther(_ shown: Bool) {
+        guard otherLabel.isHidden == shown else { return }
+        otherLabel.isHidden = !shown
+        onFittingChange?()
     }
 
     // MARK: Another page's address coming in
@@ -441,8 +503,10 @@ final class PaneAddressView: InteractiveView {
         guard let incoming, share > 0 else { endIncoming(animated: true); return }
         crossing = .looking
         if otherLabel.stringValue != incoming || otherLabel.isHidden {
+            let widens = otherLabel.stringValue != incoming
             otherLabel.stringValue = incoming
-            otherLabel.isHidden = false
+            showOther(true)
+            if widens { onFittingChange?() }
             needsLayout = true
         }
         let share = min(share, 1)
@@ -461,8 +525,8 @@ final class PaneAddressView: InteractiveView {
         Tokens.Motion.withoutAnimation {
             for view in [label, mark] as [NSView] { view.alphaValue = 1 }
             otherLabel.alphaValue = 0
-            otherLabel.isHidden = true
         }
+        showOther(false)
         guard animated, shown > 0 else { return }
         let length = Tokens.Motion.swipeSettle.duration * Tokens.Motion.debugSlowdown
         for view in [label, mark] as [NSView] { Self.fade(view, from: 1 - shown, length: length, timing: Tokens.Motion.swipeSettle.timing) }
@@ -477,20 +541,20 @@ final class PaneAddressView: InteractiveView {
         crossing = .changing(mine)
         let share = min(max(share, 0), 1)
         otherLabel.stringValue = old
-        otherLabel.isHidden = old.isEmpty || old == newText
+        showOther(!(old.isEmpty || old == newText))
         text = newText
         layoutSubtreeIfNeeded()
         Tokens.Motion.withoutAnimation {
             for view in [label, mark] as [NSView] { view.alphaValue = 1 }
             otherLabel.alphaValue = 0
         }
-        guard !otherLabel.isHidden, duration > 0 else { otherLabel.isHidden = true; crossing = .none; return }
+        guard !otherLabel.isHidden, duration > 0 else { showOther(false); crossing = .none; return }
         for view in [label, mark] as [NSView] { Self.fade(view, from: share, length: duration, timing: timing) }
         Self.fade(otherLabel, from: 1 - share, length: duration, timing: timing)
         DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self] in
             guard let self, case .changing(let now) = self.crossing, now == mine else { return }
             self.crossing = .none
-            self.otherLabel.isHidden = true
+            self.showOther(false)
         }
     }
 
@@ -511,8 +575,18 @@ final class PaneAddressView: InteractiveView {
 
     /// As wide as the whole address and the padding, with the few points a middle-truncating field keeps in hand
     /// before it cuts (centered, so they never show).
+    /// While another address crosses over it (a switch between spaces, or a swipe toward one), as wide as the wider
+    /// of the two, so neither is cut as they cross.
     var fittingWidth: CGFloat {
-        return fullTextWidth + Self.padding * 2 + Self.slack + (hasSiteControls ? Self.buttonRoom : 0) + (notSecure ? Self.markRoom : 0)
+        let other = otherLabel.isHidden ? 0 : Self.textWidth(otherLabel.stringValue, font: label.font)
+        return max(fullTextWidth, other) + Self.padding * 2 + Self.slack + (hasSiteControls ? Self.buttonRoom : 0) + (showsMark ? Self.markRoom : 0)
+    }
+
+    private static func textWidth(_ text: String, font: NSFont?) -> CGFloat {
+        let cell = NSTextFieldCell(textCell: text)
+        cell.font = font
+        let ink = ceil((text as NSString).size(withAttributes: [.font: font ?? Tokens.Font.body()]).width)
+        return max(ceil(cell.cellSize.width) - Label.inset * 2, ink)
     }
     private static let slack: CGFloat = Tokens.Space.x2
     /// The whole address's width, measured as the field draws it, whatever it shows now.
@@ -572,13 +646,13 @@ final class PaneAddressView: InteractiveView {
         super.layout()
         // The bar's address rounds as the sidebar's does, so the buttons at its end keep inside its corners; a pane's,
         // a control.
-        layer?.cornerRadius = spansRoom ? Tokens.Sidebar.addressRadius : Tokens.Radius.control
+        layer?.cornerRadius = spansRoom ? Tokens.Sidebar.addressRadius : isPlain ? Tokens.Radius.field : Tokens.Radius.control
         let h = label.lineHeight
         let button = hasSiteControls && Self.showsButton(width: bounds.width, fitting: fittingWidth, hasText: !text.isEmpty)
         siteControls.isHidden = !button
         let side = Self.buttonSide
         siteControls.frame = NSRect(x: bounds.width - Self.buttonInset - side, y: (bounds.height - side) / 2, width: side, height: side)
-        let markRoom = notSecure ? Self.markRoom : 0
+        let markRoom = showsMark ? Self.markRoom : 0
         // Across the bar, as far in as the address buttons' ink lying over its other end, as in the sidebar's field.
         let lead = spansRoom ? floor(AddressView.contentInset(height: bounds.height)) : Self.padding
         label.frame = NSRect(x: lead + markRoom - Label.inset, y: label.centeredY(in: bounds.height),
@@ -597,7 +671,7 @@ final class PaneAddressView: InteractiveView {
         otherLabel.alignment = label.alignment
         otherLabel.lineBreakMode = AddressView.lineBreak(forName: otherLabel.stringValue)
         toolTip = shown == text && fits ? nil : text
-        guard notSecure else { return }
+        guard showsMark else { return }
         if spansRoom {
             mark.frame = NSRect(x: label.frame.minX + Label.inset - markRoom, y: 0, width: Tokens.Space.x3, height: bounds.height)
             return
@@ -611,7 +685,7 @@ final class PaneAddressView: InteractiveView {
 
     override func stateDidChange(animated: Bool) {
         refreshSiteControlsShown(animated: animated)
-        if spansRoom {
+        if spansRoom || isPlain {
             let fill: NSColor = isPressed ? Tokens.Color.pressedFill : isHovered && !hoverShowsGlass ? Tokens.Color.chromeHover : .clear
             layer?.set(backgroundColor: cgColor(fill), animated: animated && !isHovered)
             Tokens.Motion.withoutAnimation { layer?.borderWidth = 0 }

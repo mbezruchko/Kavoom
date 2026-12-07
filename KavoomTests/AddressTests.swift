@@ -199,17 +199,20 @@ struct AddressTests {
         #expect(end > Tokens.Space.x2 - 1 && end < Tokens.Space.x2 + 1)
     }
 
-    @Test func aCarriedPinStaysFaintInItsPlaceAndNothingElseMoves() {
+    /// The others make room as it's carried, as the favorites do: its faint place goes where it would drop, they glide
+    /// aside; called off, all go back.
+    @Test func aCarriedPinsNeighborsMakeRoomForIt() {
         let address = field()
         address.setPins([pin("a"), pin("b"), pin("c")], animated: false)
         let frames = ["a", "b", "c"].map { address.pinButton(for: $0)?.frame }
         #expect(address.beginPinDrag("a", at: at(153)))
         address.movePinDrag(to: at(215))
-        #expect(["a", "b", "c"].map { address.pinButton(for: $0)?.frame } == frames)
+        #expect(address.pinDropDestination == 2)
+        #expect(["b", "c", "a"].map { address.pinButton(for: $0)?.frame } == frames)
         #expect(address.pinButton(for: "a")?.alphaValue == CarriedCopy.faint)
         #expect(address.pinButton(for: "b")?.alphaValue == 1)
-        #expect(address.pinDropDestination == 2)
         address.endPinDrag(drop: false)
+        #expect(["a", "b", "c"].map { address.pinButton(for: $0)?.frame } == frames)
         #expect(address.pinButton(for: "a")?.alphaValue == 1)
     }
 

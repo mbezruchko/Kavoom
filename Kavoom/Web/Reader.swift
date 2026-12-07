@@ -6,6 +6,17 @@ import WebKit
 /// or interfere with it. The result is shown in a separate web view with JavaScript off, over the page,
 /// which stays loaded underneath.
 enum Reader {
+    /// Reader's button by the address on articles (Settings › Appearance). Off unless turned on: Reader is still in
+    /// the View menu and on its shortcut, and the button shows while Reader is open, so there's a way back out.
+    static var showsButton: Bool {
+        get { UserDefaults.standard.bool(forKey: "ShowReaderButton") }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "ShowReaderButton")
+            buttonChanged.send()
+        }
+    }
+    static let buttonChanged = Signal<Void>()
+
     /// Where a link clicked in Reader or a PDF goes. Only web pages open in Kavoom; another app's link asks first, as
     /// on a page; anything else (a file on your Mac, a script) goes nowhere, since these views read local files.
     enum LinkRoute: Equatable {

@@ -1458,13 +1458,6 @@ final class TabManager {
         return pages.first { $0.id == bookmarkID }?.tab
     }
 
-    /// True when a pinned tab has moved on from its pinned page.
-    func isAway(_ bookmarkID: UUID) -> Bool {
-        guard let tab = bookmarkTabs[bookmarkID], let url = tab.url, let bookmark = Library.shared.bookmark(bookmarkID) else { return false }
-        let here = TabManager.normalize(url)
-        return here != TabManager.normalize(bookmark.url) && here != tab.pinnedLanding.map(TabManager.normalize)
-    }
-
     /// Turns the page a pinned tab moved on to into a tab of its own; the pinned item stays as it was, unloaded.
     func separateBookmarkTab(_ bookmarkID: UUID) {
         guard let tab = bookmarkTabs[bookmarkID] else { return }
@@ -1478,15 +1471,6 @@ final class TabManager {
         tabsBySpace[currentSpaceID, default: []].insert(tab, at: 0)
         structureChanged()
         select(tab)
-    }
-
-    /// Sends a bookmark's page back to the bookmarked address.
-    func resetBookmarkTab(_ bookmarkID: UUID) {
-        guard let tab = bookmarkTabs[bookmarkID], let bookmark = Library.shared.bookmark(bookmarkID) else { return }
-        // Already where it lands on its own: nothing to go back to.
-        if let landing = tab.pinnedLanding, let url = tab.url, TabManager.normalize(url) == TabManager.normalize(landing) { return }
-        tab.landingUntil = Date().addingTimeInterval(8)
-        tab.load(bookmark.url)
     }
 
     /// A site's home page is named for the site ("Inbox (3) - Gmail" is kept as "Gmail"): the page title there says
@@ -1513,6 +1497,32 @@ final class TabManager {
     /// if you'd renamed the tab.
     static func pin(of tab: Tab, at url: URL) -> Bookmark {
         Bookmark(url: url, title: bookmarkTitle(tab.displayTitle, url: url), icon: tab.customIcon, named: tab.isRenamed ? true : nil)
+    }
+
+    /// What a pin named only by its address ("www.example.com": saved before its page had a title, or brought in that
+    /// way from another browser) is called once its page shows a title of its own on the pinned address: that title,
+    /// as pinning names a page. Put away, its row then still reads as the page, never as a bare address. Nil: it keeps
+    /// its name (one you gave it, or one that's already a page's).
+    static func learnedPinTitle(saved: String, pinURL: URL, named: Bool, pageTitle: String, pageURL: URL?, landing: URL?) -> String? {
+        guard !named, let pageURL, isBareAddress(saved, of: pinURL) else { return nil }
+        let here = normalize(pageURL)
+        guard here == normalize(pinURL) || here == landing.map(normalize) else { return nil }
+        let title = pageTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty, !isBareAddress(title, of: pinURL), !isBareAddress(title, of: pageURL) else { return nil }
+        let learned = bookmarkTitle(title, url: pinURL)
+        return learned == saved ? nil : learned
+    }
+
+    /// Whether `name` is no more than `url` written out: empty, its host with or without "www.", or the address itself
+    /// with or without its scheme.
+    static func isBareAddress(_ name: String, of url: URL) -> Bool {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !name.isEmpty else { return true }
+        let address = url.absoluteString.lowercased()
+        let schemeless = address.replacingOccurrences(of: #"^[a-z][a-z0-9+.-]*://"#, with: "", options: .regularExpression)
+        var forms = [address, schemeless].flatMap { [$0, $0.trimmingCharacters(in: CharacterSet(charactersIn: "/"))] }
+        if let host = url.host(percentEncoded: false)?.lowercased() { forms += [host, host.withoutWWW] }
+        return forms.contains(name) || forms.contains(name.withoutWWW)
     }
 
     /// A pinned page you named, back among the tabs (or opened as a tab from it): the tab keeps your name.

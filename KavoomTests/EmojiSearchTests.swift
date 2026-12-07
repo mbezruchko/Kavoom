@@ -106,14 +106,20 @@ struct EmojiSearchTests {
 
     @Test @MainActor func aSearchShowsMatchesAndEscGoesBack() async throws {
         let grid = IconGrid(noneSymbol: "circle.dashed", selected: "🍕")
+        // An emoji chosen opens among the emoji.
+        #expect(grid.kind == .emoji)
+        grid.kind = .icons
         var picked: [String?] = []
         grid.onPick = { picked.append($0) }
         _ = await withCheckedContinuation { done in EmojiSearch.index { done.resume(returning: $0) } }
         grid.type("🍕rocket")
         #expect(grid.query == "rocket")
-        // The icon that matches first, then the emoji.
+        // Among the icons, the icons that match; among the emoji, the emoji.
         #expect(grid.results.first?.emoji == "ph.rocket")
-        #expect(grid.results.contains { $0.emoji == "🚀" })
+        #expect(grid.results.allSatisfy { PhosphorIcons.isIcon($0.emoji) })
+        grid.kind = .emoji
+        #expect(grid.results.contains { $0.emoji == "🚀" } && !grid.results.contains { PhosphorIcons.isIcon($0.emoji) })
+        grid.kind = .icons
         // Searching changes nothing yet.
         #expect(grid.selected == "🍕")
         #expect(picked.isEmpty)

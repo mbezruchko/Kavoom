@@ -54,13 +54,13 @@ final class TopBarView: NSView {
             // mid-swipe the color changes on every step.
             let ink = PageBar.inkAppearance(on: pageColor)
             if appearance?.name != ink { appearance = ink.flatMap(NSAppearance.init(named:)) }
-            if (pageColor == nil) != (oldValue == nil) { refreshOnPage() }
+            if (pageColor == nil) != (oldValue == nil) { refreshOnPage(); needsLayout = true }
         }
     }
 
     private func refreshOnPage() {
         let onPage = pageColor != nil
-        for case let button as IconButton in [sidebarButton] + buttons { button.isOnPage = onPage }
+        for case let button as IconButton in [sidebarButton, pill.leadingMark] + buttons { button.isOnPage = onPage }
         if toggleGround != nil { sidebarButton.isOnPage = true }
         (address as? AddressView)?.isOnPage = onPage
         accessory?.isOnPage = onPage
@@ -88,16 +88,28 @@ final class TopBarView: NSView {
     /// The address is here (Settings › Appearance › Address bar above the page), not in the sidebar.
     var holdsAddress: Bool { address?.superview === self }
 
-    /// The site pill, as in split pane strips (#275): centered over the page, as wide as the site. Click or ⌘L opens
-    /// the command bar over it. The address buttons (`AddressView.buttonsOnly`) stay at the trailing end, so no Site
-    /// Controls.
+    /// The site, as Safari's bar has it: a link and the site's name in the middle of the bar over the page, as wide as
+    /// the site, plain text that turns a field under the pointer (`PaneAddressView.isPlain`). Click or ⌘L opens the
+    /// command bar over it. The address buttons (`AddressView.buttonsOnly`) and pinned extensions stay at the bar's
+    /// trailing end, always in view, so it has no Site Controls of its own.
     let pill: PaneAddressView = {
         let pill = PaneAddressView()
         pill.hasSiteControls = false
-        pill.spansRoom = true
+        pill.isPlain = true
         pill.isHidden = true
         return pill
     }()
+    /// The address's width to fit changed since it was last laid out: it glides to the new one (`layout`).
+    private var glidesAddress = false
+    /// The plain address's height: a toolbar button's, so its field under the pointer lines up with theirs.
+    static let plainHeight: CGFloat = Tokens.Sidebar.button
+
+    /// The hairline at the bar's foot while it's on the window's frame, not the top of the page's card (which draws its
+    /// own, `PageCardView.barLine`): the bar's edge, as Safari draws one under its toolbar.
+    private let footLine = ColorView(color: Tokens.Color.separator)
+    /// Between the address's buttons and its pinned extensions, in the middle of the gap (`pinsGap`): Kavoom's own
+    /// and the extensions as two groups, as a toolbar's are.
+    let pinsDivider = ColorView(color: Tokens.Color.barDivider)
     /// Pill center from the bar's leading edge (the page's middle); nil centers it in its room.
     var addressCenter: CGFloat? { didSet { if addressCenter != oldValue { needsLayout = true } } }
 
@@ -218,7 +230,7 @@ final class TopBarView: NSView {
         if !pill.isHidden, holdsAddress {
             placedCapsules.insert(ObjectIdentifier(address))
             address.frame = pill.frame
-            if #available(macOS 26.0, *) { (address as? NSGlassEffectView)?.cornerRadius = Tokens.Sidebar.addressRadius }
+            if #available(macOS 26.0, *) { (address as? NSGlassEffectView)?.cornerRadius = pill.layer?.cornerRadius ?? Tokens.Sidebar.addressRadius }
             if let index = subviews.firstIndex(of: pill), subviews.firstIndex(of: address).map({ $0 > index }) ?? false {
                 addSubview(address, positioned: .below, relativeTo: pill)
             }
@@ -243,6 +255,17 @@ final class TopBarView: NSView {
         sidebarButton.isHidden = true
         addSubview(sidebarButton)
         addSubview(pill)
+        addSubview(pill.leadingMark)
+        footLine.isHidden = true
+        addSubview(footLine)
+        pinsDivider.isHidden = true
+        addSubview(pinsDivider)
+        // Another site's name (a new page, or one crossing over in a switch between spaces): the address and its link
+        // glide to their new width rather than jump.
+        pill.onFittingChange = { [weak self] in
+            self?.glidesAddress = true
+            self?.needsLayout = true
+        }
         pill.hoverChanged = { [weak self] _ in
             guard let self else { return }
             self.refreshAddressButtons()
@@ -274,14 +297,25 @@ final class TopBarView: NSView {
         var address: NSRect
         /// The site pill, centered over the page in the room before the address buttons.
         var pill: NSRect?
+        /// Plain, the link before it, outside its field (`PaneAddressView.leadingMark`).
+        var mark: NSRect?
         /// The page's tools, when they take any room: the bar's whole height, ending where the address would.
         var accessory: NSRect?
         /// The address's pinned extensions, at the trailing end after it (`AddressView.shelf`).
         var pins: NSRect?
     }
 
-    /// From the address field's end to its first pinned extension, as in the sidebar.
-    static let pinsGap = AddressView.shelfGap
+    /// From the address's buttons to its first pinned extension: a little more than between two buttons, so Kavoom's
+    /// own and the extensions read as two groups, with `pinsDivider` in its middle.
+    static let pinsGap = Tokens.Space.x3
+    /// The divider's height, centered on the buttons' line.
+    static let pinsDividerHeight: CGFloat = 16
+
+    /// The divider before pinned extensions at `pins`: in the middle of the gap, one hairline wide.
+    static func pinsDividerFrame(pins: NSRect) -> NSRect {
+        let line = Tokens.Metric.hairline, h = pinsDividerHeight
+        return NSRect(x: round(pins.minX - pinsGap / 2 - line / 2), y: round(height / 2 - h / 2), width: line, height: h)
+    }
 
     /// The sidebar toggle when here, then the buttons a button apart, then the address to the trailing inset, all
     /// centered on the lights' line. After the traffic lights the first glyph sits `Sidebar.lightsGap` after them, as
@@ -294,7 +328,7 @@ final class TopBarView: NSView {
     static func frames(width: CGFloat, buttons: Int, sidebarButton: Bool = false, onRight: Bool = false, trafficLightsWidth: CGFloat,
                        leadingInset: CGFloat = Tokens.Sidebar.edge, trailingInset: CGFloat, accessory: CGFloat = 0,
                        addressWidth: CGFloat? = nil, pill: CGFloat? = nil, pillCenter: CGFloat? = nil, onCard: Bool = false,
-                       pillSpans: Bool = false, capsulePad: CGFloat = 0, pins: CGFloat = 0) -> Frames {
+                       pillSpans: Bool = false, plainPill: Bool = false, capsulePad: CGFloat = 0, pins: CGFloat = 0) -> Frames {
         let mid = height / 2, b = Tokens.Sidebar.button
         let leads = sidebarButton && !onRight
         // Glass capsules around the buttons (`capsules`) keep their own edges where the buttons' would be, and apart.
@@ -331,9 +365,17 @@ final class TopBarView: NSView {
                 let left = start - Tokens.Space.x2 + fieldInset, right = fieldEnd + Tokens.Sidebar.edge - fieldInset
                 return NSRect(x: left, y: round((height - fieldHeight) / 2), width: max(0, right - left), height: fieldHeight)
             }
-            return PaneHeaderView.pillFrame(center: pillCenter ?? (start + hi) / 2, room: start...hi, fitting: fitting, overCard: onCard, midY: mid)
+            guard plainPill else {
+                return PaneHeaderView.pillFrame(center: pillCenter ?? (start + hi) / 2, room: start...hi, fitting: fitting, overCard: onCard, midY: mid)
+            }
+            // Plain, the link and the site's field together centered, as wide as the site whatever is under it, a
+            // toolbar button's height; the field after the link.
+            let lead = PaneAddressView.leadingRoom
+            let group = PaneHeaderView.pillFrame(center: pillCenter ?? (start + hi) / 2, room: start...hi, fitting: fitting + lead, overCard: false, midY: mid)
+            return NSRect(x: group.minX + lead, y: round(mid - plainHeight / 2), width: max(0, group.width - lead), height: plainHeight)
         }
-        return Frames(sidebarButton: first ?? last, buttons: rects, address: address, pill: pillFrame, accessory: tools, pins: pinsFrame)
+        let markFrame = plainPill ? pillFrame.map { NSRect(x: $0.minX - PaneAddressView.leadingRoom, y: mid - b / 2, width: b, height: b) } : nil
+        return Frames(sidebarButton: first ?? last, buttons: rects, address: address, pill: pillFrame, mark: markFrame, accessory: tools, pins: pinsFrame)
     }
 
     /// How far the spanning address keeps from the buttons before it and from the card's edge: as far as the first
@@ -352,7 +394,7 @@ final class TopBarView: NSView {
     }
 
     /// Where the first control goes: its glyph `Sidebar.lightsGap` after the traffic lights, or `leadingInset` in.
-    private static func leadX(sidebarButton: Bool, trafficLightsWidth: CGFloat, leadingInset: CGFloat) -> CGFloat {
+    static func leadX(sidebarButton: Bool, trafficLightsWidth: CGFloat, leadingInset: CGFloat) -> CGFloat {
         let b = Tokens.Sidebar.button
         let glyph = Tokens.Symbol.inkSize(sidebarButton ? SidebarView.toggleSymbol(onRight: false) : "chevron.left", size: Tokens.Sidebar.glyph).width
         return trafficLightsWidth > 0 ? round(Tokens.Sidebar.lightsX + trafficLightsWidth + Tokens.Sidebar.lightsGap - (b - glyph) / 2) : leadingInset
@@ -413,7 +455,7 @@ final class TopBarView: NSView {
     }
 
     /// The bar's own back, forward, reload and address, which step aside for the panes' strips.
-    var ownControls: [NSView] { buttons + [address, shelf].compactMap { $0 } + (holdsAddress ? [pill] : []) }
+    var ownControls: [NSView] { buttons + [address, shelf].compactMap { $0 } + (holdsAddress ? [pill, pill.leadingMark] : []) }
 
     struct Strip: Equatable {
         var frame: NSRect
@@ -449,7 +491,7 @@ final class TopBarView: NSView {
                         trafficLightsWidth: trafficLightsWidth, leadingInset: leadingInset, trailingInset: trailingInset, accessory: accessory,
                         addressWidth: alone ? nil : (address as? AddressView)?.buttonsWidth,
                         pill: holdsAddress && !alone ? pill.fittingWidth : nil, pillCenter: addressCenter, onCard: pageColor != nil,
-                        pillSpans: pill.spansRoom, capsulePad: capsules == nil ? 0 : Self.capsulePad,
+                        pillSpans: pill.spansRoom, plainPill: pill.isPlain, capsulePad: capsules == nil ? 0 : Self.capsulePad,
                         pins: holdsAddress ? (address as? AddressView)?.shelfWidth ?? 0 : 0)
         }
         // The page's tools take what they ask for of the room the address has, less what the address keeps while
@@ -467,7 +509,9 @@ final class TopBarView: NSView {
         if let address, address.superview === self { places.append((address, frames.address)) }
         if let shelf, shelf.superview === self {
             places.append((shelf, frames.pins ?? NSRect(x: frames.address.maxX, y: frames.address.minY, width: 0, height: frames.address.height)))
+            if let pins = frames.pins, pins.width > 0 { places.append((pinsDivider, Self.pinsDividerFrame(pins: pins))) }
         }
+        if let rect = frames.mark { places.append((pill.leadingMark, rect)) }
         if let rect = frames.pill {
             places.append((pill, rect))
             // Spanning, its text stops before the buttons lying over its end.
@@ -492,7 +536,21 @@ final class TopBarView: NSView {
     override func layout() {
         super.layout()
         let places = self.places
-        for place in places { place.view.frame = place.frame }
+        let glides = glidesAddress && window != nil && !Tokens.Motion.reduceMotion
+        glidesAddress = false
+        for place in places {
+            let address = place.view === pill || place.view === pill.leadingMark
+            if glides, address, place.view.frame.width > 0, place.view.frame != place.frame, !place.view.isHidden {
+                Tokens.Motion.glide(place.view, to: place.frame, resizes: true)
+            } else {
+                place.view.frame = place.frame
+            }
+        }
+        // On the frame, under the address: its own foot line, across the whole bar.
+        let line = 1 / pixelScale
+        footLine.isHidden = pageColor != nil || !holdsAddress || !strips.isEmpty
+        pinsDivider.isHidden = !places.contains { $0.view === pinsDivider }
+        footLine.frame = NSRect(x: 0, y: bounds.height - line, width: bounds.width, height: line)
         // The spanning address under its buttons, so they take their clicks.
         if pill.spansRoom, let index = subviews.firstIndex(of: pill), index > 0 { addSubview(pill, positioned: .below, relativeTo: subviews.first) }
         refreshPill()
@@ -620,7 +678,7 @@ final class TopBarView: NSView {
     override func willRemoveSubview(_ subview: NSView) {
         super.willRemoveSubview(subview)
         // The sidebar took the address back: hide the pill.
-        if subview === address { pill.isHidden = true }
+        if subview === address { pill.isHidden = true; pill.leadingMark.isHidden = true }
     }
 
     /// Over the spanning address, its buttons and the page's tools show only while the pointer is on the address, or
@@ -645,11 +703,13 @@ final class TopBarView: NSView {
 
     private func refreshPill() {
         if !holdsAddress { pill.isHidden = true } else if strips.isEmpty { pill.isHidden = !PaneHeaderView.pillFits(pill.frame) }
+        // The link goes with the address, and only while it names a site (a new tab's page has its own field).
+        pill.leadingMark.isHidden = pill.isHidden || pill.text.isEmpty
     }
 
     /// Where each control showing is now, in the superview's terms: taken before the sidebar comes or goes.
     var controlPositions: [ObjectIdentifier: NSRect] {
-        Dictionary(uniqueKeysWithValues: ([sidebarButton, pill] + buttons + [address, shelf, accessory].compactMap { $0 } + (strips as [NSView]))
+        Dictionary(uniqueKeysWithValues: ([sidebarButton, pill, pill.leadingMark] + buttons + [address, shelf, accessory].compactMap { $0 } + (strips as [NSView]))
             .filter { $0.superview === self && !$0.isHidden }
             .map { (ObjectIdentifier($0), $0.frame.offsetBy(dx: frame.minX, dy: frame.minY)) })
     }

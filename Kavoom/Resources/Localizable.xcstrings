@@ -18534,53 +18534,6 @@
         }
       }
     },
-    "Back to Favorite’s Page" : {
-      "comment" : "Item in a favorite's context menu. Goes back to the page the favorite was saved with.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zurück zur Seite des Favoriten"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Volver a la página del favorito"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Revenir à la page du favori"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Voltar à Página do Favorito"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вернуться к избранной странице"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Назад до улюбленої сторінки"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "回到收藏的页面"
-          }
-        }
-      }
-    },
     "Back to Page" : {
       "comment" : "Tooltip of the Float action in the site panel, while the video floats: puts it back in its page.",
       "localizations" : {
@@ -18624,53 +18577,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "放回页面"
-          }
-        }
-      }
-    },
-    "Back to Pinned Page" : {
-      "comment" : "Item in a pinned tab's context menu in the sidebar. Goes back to the page the tab was pinned with.\nTooltip of a button on a tab's row in the sidebar. The pinned tab wandered off; this goes back to its page.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zurück zur fixierten Seite"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Volver a la página fijada"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Revenir à la page épinglée"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Voltar à Página Fixada"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вернуться к закрепленной странице"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Назад до закріпленої сторінки"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "回到固定的页面"
           }
         }
       }
@@ -19752,6 +19658,382 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "清除“%@”"
+          }
+        }
+      }
+    },
+    "Correct spelling automatically" : {
+      "comment" : "A setting in Settings › General: misspelled words are replaced as you type, on pages and in Kavoom's own fields. Off by default.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechtschreibung automatisch korrigieren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Corregir la ortografía automáticamente"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Corriger l’orthographe automatiquement"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Corrigir a ortografia automaticamente"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматически исправлять ошибки"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматично виправляти правопис"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动纠正拼写"
+          }
+        }
+      }
+    },
+    "Emoji" : {
+      "comment" : "Choice under the icon choices of a space, a folder or a page: shows every emoji to pick from.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emoji"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emoji"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Émojis"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emoji"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Эмодзи"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Емодзі"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "表情符号"
+          }
+        }
+      }
+    },
+    "Icons" : {
+      "comment" : "Choice under the icon choices of a space, a folder or a page: shows the icons to pick from.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Symbole"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iconos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icônes"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ícones"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Значки"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Значки"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "图标"
+          }
+        }
+      }
+    },
+    "Misspelled words are replaced as you type, on pages and in Kavoom’s fields. Also in Edit › Spelling and Grammar." : {
+      "comment" : "Explanation under “Correct spelling automatically” in Settings › General. Edit › Spelling and Grammar is the menu where the same choice is.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Falsch geschriebene Wörter werden beim Tippen ersetzt, auf Seiten und in Kavooms Feldern. Auch unter „Bearbeiten“ › „Rechtschreibung und Grammatik“."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las palabras mal escritas se sustituyen al escribir, en las páginas y en los campos de Kavoom. También en Edición › Ortografía y gramática."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les mots mal orthographiés sont remplacés pendant la saisie, sur les pages et dans les champs de Kavoom. Aussi dans Édition › Orthographe et grammaire."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Palavras com erro são substituídas enquanto você digita, nas páginas e nos campos do Kavoom. Também em Editar › Ortografia e Gramática."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Слова с ошибками исправляются при наборе — на страницах и в полях Kavoom. То же есть в меню «Правка» › «Правописание и грамматика»."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Слова з помилками виправляються під час набору — на сторінках і в полях Kavoom. Те саме є в меню «Редагування» › «Правопис і граматика»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "输入时替换拼错的单词，适用于网页和 Kavoom 自己的输入框。也可在“编辑”›“拼写和语法”中设置。"
+          }
+        }
+      }
+    },
+    "Reader button" : {
+      "comment" : "A setting in Settings › Appearance: shows Reader's button by the address on articles.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reader-Taste"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Botón de Lector"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bouton du lecteur"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Botão do Leitor"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кнопка режима чтения"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кнопка Зручного читання"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "阅读器按钮"
+          }
+        }
+      }
+    },
+    "Shows Reader’s button by the address on articles. Reader is always in the View menu." : {
+      "comment" : "Explanation under “Reader button” in Settings › Appearance.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeigt bei Artikeln die Reader-Taste neben der Adresse. Reader ist immer im Menü „Darstellung“."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muestra el botón de Lector junto a la dirección en los artículos. Lector siempre está en el menú Visualización."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Affiche le bouton du lecteur à côté de l’adresse sur les articles. Le lecteur est toujours dans le menu Présentation."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra o botão do Leitor ao lado do endereço em artigos. O Leitor está sempre no menu Visualizar."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывает кнопку режима чтения у адреса на статьях. Режим чтения всегда есть в меню «Вид»."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показує кнопку Зручного читання біля адреси на статтях. Зручне читання завжди є в меню «Перегляд»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在文章页面的地址旁显示阅读器按钮。阅读器始终在“显示”菜单中。"
+          }
+        }
+      }
+    },
+    "This page is already in %@" : {
+      "comment" : "Toast when Translate is clicked on a page that's already in the language you read: nothing on it needs translating. The language is its name, like English.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Seite ist bereits auf %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta página ya está en %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette page est déjà en %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta página já está em %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Страница уже на языке: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сторінка вже цією мовою: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个网页已经是%@"
+          }
+        }
+      }
+    },
+    "autocorrect autocorrection spelling spell check typo correct words" : {
+      "comment" : "Words that find the Correct spelling automatically setting with Find a setting in Settings. Not shown.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "autokorrektur rechtschreibung korrektur tippfehler wörter autocorrect"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "autocorrección ortografía corrector errata corregir palabras autocorrect"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "correction automatique orthographe correcteur faute frappe mots autocorrect"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "correção automática ortografia corretor erro digitação palavras autocorrect"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "autocorrect автозамена автокоррекция орфография правописание опечатки исправление слов"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "autocorrect автозаміна автокорекція правопис орфографія помилки виправлення слів"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动更正 自动纠正 拼写 拼写检查 错别字 autocorrect"
           }
         }
       }
@@ -24202,6 +24484,53 @@
         }
       }
     },
+    "reader article read mode" : {
+      "comment" : "Words that find the Reader button setting with Find a setting in Settings. Not shown.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "reader artikel lesemodus lesen taste"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "lector artículo modo lectura leer botón"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "lecteur article mode lecture lire bouton"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "leitor artigo modo leitura ler botão"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "reader article read mode чтение режим чтения статья кнопка"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "reader article read mode читання зручне читання стаття кнопка"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "阅读器 文章 阅读模式 按钮 reader"
+          }
+        }
+      }
+    },
     "reset erase factory fresh onboarding welcome clear everything" : {
       "comment" : "Words that find the Start over row with Find a setting in Settings. Not shown.",
       "localizations" : {
@@ -24297,7 +24626,7 @@
       }
     },
     "Search icons or type an emoji" : {
-      "comment" : "Placeholder of the field under the icon choices (a space's, a folder's or a page's icon): type an icon's or an emoji's name to find it, or the emoji itself.",
+      "comment" : "Placeholder of the field above the icon choices (a space's, a folder's or a page's icon): type an icon's or an emoji's name to find it, or the emoji itself.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -60939,7 +61268,7 @@
       }
     },
     "New Tab, Folder or Space" : {
-      "comment" : "Tooltip of the + button at the end of the space's name at the top of the sidebar: opens a menu to add a tab, a folder or a space.",
+      "comment" : "Tooltip of the + button at the end of the bar at the bottom of the sidebar: opens a menu to add a tab, a folder or a space.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -63660,53 +63989,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "没有新内容：都已在这里"
-          }
-        }
-      }
-    },
-    "Nothing on this page needed translating" : {
-      "comment" : "Toast when Translate finds no text on the page that isn't already in the person's language.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Auf dieser Seite gab es nichts zu übersetzen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No había nada que traducir en esta página"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rien à traduire sur cette page"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nada nesta página precisava de tradução"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "На этой странице нечего переводить"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "На цій сторінці немає нічого для перекладу"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此页面上没有需要翻译的内容"
           }
         }
       }

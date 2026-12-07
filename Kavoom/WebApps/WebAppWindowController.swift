@@ -132,7 +132,7 @@ final class WebAppWindowController: NSWindowController, NSWindowDelegate {
         root.showsToolbar = shows
         // Centered in the toolbar; without it, where a window's title bar would hold them. Not rounded here: the window
         // puts them on a whole pixel itself, which at another interface size isn't a whole point.
-        let top = shows ? Tokens.Metric.miniStripHeight : Tokens.Metric.webAppTitleBarHeight
+        let top = shows ? Tokens.Metric.webAppStripHeight : Tokens.Metric.webAppTitleBarHeight
         window.trafficLightOrigin = NSPoint(x: Tokens.Sidebar.lightsX, y: (top - window.trafficLightHeight) / 2)
         root.dragStrip.lightsEnd = Tokens.Sidebar.lightsX + window.trafficLightsWidth
         strip.trafficLightsWidth = window.trafficLightsWidth
@@ -500,7 +500,7 @@ final class WebAppRootView: ColorView, InterfaceScaled {
 
     override func layout() {
         super.layout()
-        let top = showsToolbar ? Tokens.Metric.miniStripHeight : 0
+        let top = showsToolbar ? Tokens.Metric.webAppStripHeight : 0
         bar.frame = NSRect(x: 0, y: 0, width: bounds.width, height: top)
         strip.frame = bar.frame
         let cardFrame = NSRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top))

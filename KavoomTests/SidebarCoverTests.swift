@@ -95,9 +95,10 @@ struct SidebarCoverTests {
 
     // MARK: The bar above the page
 
-    /// A window with the bar above the page holding the address, and the sidebar hidden, ready to slide out over it.
+    /// A window with the bar above the page holding the address, and the sidebar hidden, ready to slide out over it:
+    /// narrow, and a site with a long name, so the address in the bar's middle reaches in under where it slides out.
     private func barScene() -> (window: BrowserWindow, root: BrowserRootView) {
-        let window = BrowserWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 800))
+        let window = BrowserWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 800))
         let sidebar = SidebarView()
         let root = BrowserRootView(sidebar: sidebar)
         window.contentView = root
@@ -105,7 +106,7 @@ struct SidebarCoverTests {
         root.topBar.hold(buttons: sidebar.addressButtons, address: sidebar.address)
         root.showsTopBar = true
         root.topBar.showsSidebarButton = true
-        root.topBar.showPage(url: URL(string: "https://fontsinuse.com"), notSecure: false)
+        root.topBar.showPage(url: URL(string: "https://www.a-site-with-a-rather-long-name-for-its-host.example/page"), notSecure: false)
         root.setSidebarVisible(false, animated: false)
         root.layoutSubtreeIfNeeded()
         return (window, root)

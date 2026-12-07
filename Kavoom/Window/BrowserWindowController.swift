@@ -122,6 +122,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             if self.floatingDownloads.superview != nil {
                 if self.root.sidebarVisible { self.hideFloatingDownloads() } else { self.showFloatingDownloads() }
             }
+            DownloadsPanel.followSidebar(in: self.window)
             self.placeFloatingUpdate()
         }
         root.onSidebarWidthChange = { [weak self] _ in
@@ -137,6 +138,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             self.newTabNote.reposition()
             AgentControl.shared.reposition(in: self)
             self.placeFloatingUpdate()
+            // The download note in the page's corner steps out of the way of the sidebar sliding out over it.
+            DownloadsPanel.followSidebar(in: self.window, slide: duration)
         }
         // The chat docking beside the page, or leaving: Find, a toast (a translation offer) and a site's question over the
         // page go along with it, on the same curve.
@@ -150,7 +153,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         // A panel opened from the slid-out sidebar keeps it out until the panel closes, so it's never left floating alone.
         // So does the guide while it points at something in it.
         root.keepsRevealed = { [weak self] in
-            SitePanel.isOpen(in: self?.window) || DownloadsPanel.isOpen(in: self?.window) || IconPickerPanel.isOpen(in: self?.window)
+            SitePanel.isOpen(in: self?.window) || DownloadsPanel.isPanelOpen(in: self?.window) || IconPickerPanel.isOpen(in: self?.window)
                 || GuidedTour.holdsSidebar(in: self?.window)
                 || self?.popupHoldsSidebar == true
                 // A menu out of it (the +'s, opening beside it over the page; a right-click's): the pointer on the
@@ -165,7 +168,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         root.blocksEdgeReveal = { [weak self] in
             // Not the command bar: the sidebar comes out beside it as beside any page, to look along the tabs or go to
             // one while typing (a click there closes the bar, `commandBarLetsClickThrough`).
-            SitePanel.isOpen(in: self?.window) || DownloadsPanel.isOpen(in: self?.window)
+            SitePanel.isOpen(in: self?.window) || DownloadsPanel.isPanelOpen(in: self?.window)
         }
         // A click beside a zoomed pane puts it back, as one beside Peek puts it away.
         root.zoomScrim.onClick = { [weak self] in self?.unzoomPane() }
@@ -209,7 +212,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             guard over, let self, self.reader == nil, let tab = self.tabManager.selectedTab, tab.isArticle, let webView = tab.webView else { return }
             Reader.prepare(webView)
         }
-        sidebar.address.translateButton.onClick = { [weak self] _ in self?.translatePage() }
+        sidebar.address.translateButton.onClick = { [weak self] _ in self?.translateFromButton() }
         sidebar.address.mediaButton.onClick = { [weak self] _ in
             guard let self else { return }
             MediaPanel.toggle(in: self, from: self.sidebar.address.mediaButton)
@@ -229,6 +232,9 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             return nil
         }
         pill.onMiddleClick = { [weak self] in self?.closeTab(nil) }
+        // The link before the address copies it, as ⇧⌘C does.
+        pill.leadingMark.onClick = { [weak self] _ in self?.copyPageURL(nil) }
+        pill.linkToolTip = Shortcuts.tooltip(String(localized: "Copy Link", comment: "Edit menu item."), for: #selector(copyPageURL(_:)))
         pill.drop.onDrop = { [weak self] destination in
             self?.open(destination.url, disposition: .currentTab, httpFallback: destination.httpFallback)
             return self != nil
@@ -304,6 +310,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         tokens.append(Library.shared.changed.observe { [weak self] in self?.libraryChanged() })
         // Tools above the page turned on or off (Settings › Developer): the page you're on gains or loses them.
         tokens.append(DeveloperTools.changed.observe { [weak self] in self?.showDeveloperBarTools() })
+        // Reader's button turned on or off in Settings: an article you're on gains or loses it.
+        tokens.append(Reader.buttonChanged.observe { [weak self] in self?.updateReaderButton() })
         // Reduce Transparency turned on or off while Kavoom is open: the window follows at once.
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(displayOptionsChanged),
                                                           name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
@@ -1728,6 +1736,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
                     self.editAddress(of: tab, from: card.header.address)
                 }
                 card.header.onSiteControls = { [weak self] tab, anchor in self?.showSiteControls(for: tab, from: anchor) }
+                card.header.onCopyLink = { [weak self] tab in if let url = tab.url { self?.copyLink(url, title: tab.displayTitle) } }
             }
         } else {
             root.setZoomedPane(nil, animated: false)
@@ -1795,14 +1804,51 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     var floatingDownloadsButton: NSView { floatingDownloads.subviews.first ?? floatingDownloads }
 
+    /// Where the stand-in Downloads button goes with the sidebar hidden: the page's top corner on the sidebar's side,
+    /// under the bar, near where Downloads stands in the sidebar (at the end of the space's name).
+    private var floatingDownloadsFrame: NSRect {
+        let side = Tokens.Metric.floatingButton
+        let inset = Tokens.Metric.sidebarPadding
+        let x = root.sidebarOnRight ? root.overlay.bounds.width - side - inset : inset
+        return NSRect(x: x, y: root.cardFrame.minY + inset, width: side, height: side)
+    }
+
+    /// That corner with nothing showing in it: what a download that lands with the sidebar hidden flies to, and its
+    /// panel and toast open from, in its place, with no stand-in button over them.
+    private(set) lazy var downloadsSpot: NSView = {
+        let spot = NSView()
+        spot.isHidden = true
+        return spot
+    }()
+
+    func placeDownloadsSpot() {
+        downloadsSpot.frame = floatingDownloadsFrame
+        if downloadsSpot.superview !== root.overlay { root.overlay.addSubview(downloadsSpot) }
+    }
+
+    /// A finished download said by its row coming out where Downloads opens, in place of a toast: the compact panel on
+    /// just that download, "Just downloaded" and its check, tidying itself away a while after. False when it can't
+    /// come now (another floating panel is open, so as not to close it): the toast says it then.
+    func revealFinishedDownload(_ item: DownloadItem) -> Bool {
+        let sidebarShown = root.sidebarVisible || root.isSidebarFloatingVisible
+        // Open already (folded to its button in the corner while another comes, say): it shows this one there.
+        if DownloadsPanel.isOpen(in: window) {
+            DownloadsPanel.reveal(from: sidebarShown ? sidebar.downloadsAnchor : downloadsSpot, in: self, closingAfter: item)
+            return true
+        }
+        guard !hasFloatingPanel else { return false }
+        if !sidebarShown { placeDownloadsSpot() }
+        let anchor = sidebarShown ? sidebar.downloadsAnchor : downloadsSpot
+        guard anchor.window != nil else { return false }
+        // By itself, as a toast would: in the page's corner it comes in past the window's edge, as a notification does.
+        DownloadsPanel.reveal(from: anchor, in: self, closingAfter: item, background: true)
+        return true
+    }
+
     /// Shows the stand-in Downloads button where the sidebar's would be, if the sidebar is hidden.
     func showFloatingDownloads() {
         guard !(root.sidebarVisible || root.isSidebarFloatingVisible) else { return }
-        let side = Tokens.Metric.floatingButton
-        let inset = Tokens.Metric.sidebarPadding
-        // In the sidebar's bottom corner, the left or the right one.
-        let x = root.sidebarOnRight ? root.overlay.bounds.width - side - inset : inset
-        floatingDownloads.frame = NSRect(x: x, y: root.overlay.bounds.height - side - inset, width: side, height: side)
+        floatingDownloads.frame = floatingDownloadsFrame
         // With its shortcut, as the sidebar's Downloads button says it.
         (floatingDownloadsButton as? IconButton)?.toolTip = Shortcuts.tooltip(String(localized: "Downloads", comment: "Tooltip of the floating downloads button, shown while the sidebar is hidden."),
                                                                              for: #selector(showDownloads(_:)))
@@ -1813,22 +1859,24 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     }
 
     /// Where a download's toast goes (`Toast.show(_:byDownloadsIn:)`): where the Downloads panel opens. With the
-    /// sidebar hidden, above the stand-in Downloads button, which comes back for it; with it shown, beside the sidebar,
-    /// its foot level with the Downloads button's. Nil where the button isn't to be seen: the top of the page then.
+    /// sidebar hidden, in the page's top corner where the panel opens (`downloadsSpot`); with it shown, beside the
+    /// sidebar, level with the Downloads button. Nil where the button isn't to be seen: the top of the page then.
     func downloadsToastFrame(size: NSSize) -> NSRect? {
         let overlay = root.overlay
         guard root.sidebarVisible || root.isSidebarFloatingVisible else {
-            showFloatingDownloads()
-            let button = floatingDownloads.frame
-            // Its edge in line with the button's outer edge, as the panel's.
-            let x = root.sidebarOnRight ? button.maxX - size.width : button.minX
-            return NSRect(x: x, y: button.minY - Tokens.Space.x2 - size.height, width: size.width, height: size.height)
+            let spot = floatingDownloadsFrame
+            // Its edge in line with the corner's, as the panel's.
+            let x = root.sidebarOnRight ? spot.maxX - size.width : spot.minX
+            return NSRect(x: x, y: spot.minY, width: size.width, height: size.height)
         }
         let anchor = sidebar.downloadsAnchor
         guard anchor.window != nil, !anchor.isHiddenOrHasHiddenAncestor else { return nil }
         let button = anchor.convert(anchor.bounds, to: overlay)
         let x = min(max(Tokens.Space.x2, root.besideSidebar(width: size.width)), overlay.bounds.width - size.width - Tokens.Space.x2)
-        let y = min(button.maxY - size.height, overlay.bounds.height - size.height - Tokens.Space.x2)
+        // Level with the button: from its top where it stands high in the window (at the end of the space's name), from
+        // its foot where it's low, as the panel opens.
+        let high = overlay.isFlipped ? button.midY < overlay.bounds.midY : button.midY > overlay.bounds.midY
+        let y = high ? max(Tokens.Space.x2, button.minY) : min(button.maxY - size.height, overlay.bounds.height - size.height - Tokens.Space.x2)
         return NSRect(x: x, y: y, width: size.width, height: size.height)
     }
 
@@ -1878,12 +1926,11 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             return
         }
         card.show(state)
-        // Same width and insets as in the sidebar, above the stand-in Downloads button if shown.
+        // Same width and insets as in the sidebar, at its foot (the stand-in Downloads button is at the top).
         let pad = Tokens.Metric.sidebarPadding
         let width = root.sidebarWidth - Tokens.Sidebar.edge * 2
         let height = UpdateCard.height(for: state)
-        var bottom = root.overlay.bounds.height - pad
-        if floatingDownloads.superview != nil { bottom = floatingDownloads.frame.minY - Tokens.Space.x2 }
+        let bottom = root.overlay.bounds.height - pad
         let x = root.sidebarOnRight ? root.overlay.bounds.width - width - pad : pad
         let frame = NSRect(x: x, y: bottom - height, width: width, height: height)
         let isNew = panel.superview == nil || panel.dismissing
@@ -1975,7 +2022,13 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     /// first, so the field opens over the address itself and not over the sidebar's top, its space's name and the
     /// traffic lights. The sidebar's own address opens as a bar beside it instead (`commandBarAnchor`), so it stays.
     func tuckSidebar(offAddress asked: NSView?) {
-        guard root.isSidebarFloatingVisible, let anchor = commandBarAnchor(asked: asked), anchor.window != nil else { return }
+        guard root.isSidebarFloatingVisible else { return }
+        // The bar's own address opens the command bar over the page (`commandBarAnchor`): out of its way.
+        if asked === root.topBar.pill || asked == nil && root.showsTopBar && root.topBar.holdsAddress && !root.stripsInBar {
+            root.reveal(false)
+            return
+        }
+        guard let anchor = commandBarAnchor(asked: asked), anchor.window != nil else { return }
         let sidebar = root.sidebarContainer
         guard anchor.convert(anchor.bounds, to: nil).intersects(sidebar.convert(sidebar.bounds, to: nil)) else { return }
         root.reveal(false)
@@ -2039,7 +2092,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         if commandBar.isVisible || findBar.isVisible || peek.isVisible || desk.isVisible || showsCover { return false }
         if switcher.isActive || spaceSwitcher.isActive || sidebar.list.isDragging || popupHoldsSidebar { return false }
         if MenuPanel.current?.window === window || SpaceEditorPanel.current?.window === window { return false }
-        return !SitePanel.isOpen(in: window) && !DownloadsPanel.isOpen(in: window) && !IconPickerPanel.isOpen(in: window)
+        return !SitePanel.isOpen(in: window) && !DownloadsPanel.isPanelOpen(in: window) && !IconPickerPanel.isOpen(in: window)
     }
 
     /// The pointer moved over the window: into another pane, it waits to make it the one you're in.
@@ -2452,6 +2505,21 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
                    }), duration: 6, closes: true, owner: tab, in: self)
     }
 
+    /// The address's Translate button, there on every page: on one that reads as already in your language, it says so
+    /// first, as the offer for a page in another language does, with Translate to go on anyway (a stray paragraph in
+    /// another language is still translated then); nothing is sent to be translated until you ask. Otherwise, as
+    /// Translate does.
+    private func translateFromButton() {
+        guard let tab = tabManager.selectedTab, let webView = translationTarget(for: tab) else { return }
+        let busy = translations.run(for: ObjectIdentifier(webView)) != nil || planningTranslation.contains(ObjectIdentifier(webView))
+        guard tab.foreignLanguage == nil, !busy, !isTranslated(webView, of: tab) else { translatePage(); return }
+        Toast.show(String(localized: "This page is already in \(PageTranslator.name(of: PageTranslator.readerLanguage))", comment: "Toast when Translate is clicked on a page that's already in the language you read: nothing on it needs translating. The language is its name, like English."),
+                   symbol: "translate",
+                   action: (title: String(localized: "Translate", comment: "Button in the toast that offers to translate a page."), run: { [weak self, weak tab] in
+                       if let tab { self?.translatePage(tab: tab) }
+                   }), duration: 5, closes: true, owner: tab, in: self)
+    }
+
     /// Translates the current tab or `chosen` (sidebar tab menu, page menu, Peek), or reverts it: the article while
     /// Reader shows it, otherwise the page. Tabs translate independently; toasts show only while the page is in view.
     /// `asked` is false for automatic translation, which never opens macOS's download sheet (#231).
@@ -2532,7 +2600,10 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
                 if let language = unsupported.first {
                     Toast.show(String(localized: "Can’t translate \(PageTranslator.name(of: language)) on this Mac", comment: "Toast when the page's text is in a language Apple's translation can't translate on this Mac. The language is its name, like Latin."), symbol: "translate", duration: 3, in: self)
                 } else {
-                    Toast.show(String(localized: "Nothing on this page needed translating", comment: "Toast when Translate finds no text on the page that isn't already in the person's language."), symbol: "translate", duration: 2, in: self)
+                    // The button is there on every page, so on one already in your language it says so, as the offer
+                    // to translate a page in another one does, and stays a moment longer.
+                    Toast.show(String(localized: "This page is already in \(PageTranslator.name(of: target))", comment: "Toast when Translate is clicked on a page that's already in the language you read: nothing on it needs translating. The language is its name, like English."),
+                               symbol: "translate", duration: 4, closes: true, in: self)
                 }
                 return
             }
@@ -2579,14 +2650,15 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         updateTranslateButton()
     }
 
-    /// The address's Translate button for the page in view: there on a page in another language, on while it's shown
-    /// translated or on its way. In Reader, for the article.
+    /// The address's Translate button for the page in view: there on any page that can be translated, whatever language
+    /// it seems to be in (one already in yours says so when clicked), on while it's shown translated or on its way. In
+    /// Reader, for the article.
     private func updateTranslateButton() {
         let tab = tabManager.selectedTab
         let translated = tab.map { tab in
             showsTranslated(tab) || translationTarget(for: tab).map { translations.run(for: ObjectIdentifier($0)) != nil } == true
         } ?? false
-        let available = tab.map { $0.foreignLanguage != nil && PageTranslator.canTranslate($0) } ?? false
+        let available = tab.map(PageTranslator.canTranslate) ?? false
         sidebar.address.setTranslate(available: available, translated: translated)
     }
 
@@ -2915,7 +2987,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     private func updateReaderButton() {
         let tab = tabManager.selectedTab
-        sidebar.address.setReader(available: tab?.isArticle ?? false, active: reader != nil && readerTab === tab)
+        // Off in Settings, the button shows only while Reader is open: it's the way back to the page.
+        sidebar.address.setReader(available: Reader.showsButton && tab?.isArticle == true, active: reader != nil && readerTab === tab)
     }
 
     private func updateWindowTitle() {
@@ -2956,18 +3029,16 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         guard let host = overlay.layer, let window else { return }
         let anchor = sidebar.downloadsAnchor
         let sidebarShown = root.sidebarVisible || root.isSidebarFloatingVisible
-        // Sidebar hidden: its Downloads button stands in at the same corner, and the download flies there.
-        if !sidebarShown { showFloatingDownloads() }
-        let target = sidebarShown ? anchor : floatingDownloadsButton
+        // Sidebar hidden: the download flies to the page's top corner on the sidebar's side, where Downloads stands in
+        // the sidebar, and its panel opens there, in place of a button.
+        if !sidebarShown { placeDownloadsSpot() }
+        let target = sidebarShown ? anchor : downloadsSpot
         // The landing is one moment: the file goes into the button and the panel opens out of it, showing the file
         // come in, and tidies itself away a while after it's done. The ring on the button says the rest.
         let land = { [weak self] in
             guard let self else { return }
             if refresh, !self.hasFloatingPanel, self.window?.isKeyWindow == true {
                 DownloadsPanel.reveal(from: target, in: self, closingAfter: item)
-            } else if !sidebarShown, !DownloadsPanel.isOpen(in: self.window) {
-                // Nothing opened from it: it stays a moment so you see where the file went, then goes.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in self?.hideFloatingDownloads() }
             }
         }
         // With Reduce Motion nothing flies: it lands at once.
@@ -2977,9 +3048,10 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         let mouse = overlay.convert(window.mouseLocationOutsideOfEventStream, from: nil)
         let start = card.contains(mouse) ? mouse : NSPoint(x: card.midX, y: card.midY)
         floatingDownloads.layoutSubtreeIfNeeded()
-        let end: NSPoint = !target.isHiddenOrHasHiddenAncestor
+        // Into the button, or the corner it stands for; a button out of sight, the page's top corner, where Downloads is.
+        let end: NSPoint = target === downloadsSpot || !target.isHiddenOrHasHiddenAncestor
             ? overlay.convert(NSPoint(x: target.bounds.midX, y: target.bounds.midY), from: target)
-            : NSPoint(x: card.minX + 24, y: card.maxY - 24)
+            : NSPoint(x: card.minX + 24, y: card.minY + 24)
         let ext = (item.filename as NSString).pathExtension
         let icon = NSWorkspace.shared.icon(for: UTType(filenameExtension: ext) ?? .data)
         let size: CGFloat = 56
@@ -3586,7 +3658,7 @@ extension BrowserWindowController: TabHost {
     var hasFloatingPanel: Bool { commandBar.isVisible || hasOtherFloatingPanel }
     /// Something floating here other than the command bar.
     var hasOtherFloatingPanel: Bool {
-        switcher.isActive || SitePanel.isOpen(in: window) || DownloadsPanel.isOpen(in: window) || SpaceEditorPanel.current != nil || desk.isVisible || iconPicker != nil
+        switcher.isActive || SitePanel.isOpen(in: window) || DownloadsPanel.isPanelOpen(in: window) || SpaceEditorPanel.current != nil || desk.isVisible || iconPicker != nil
     }
 
     /// A folder's icon picker or color wheel, when it's open in this window.
@@ -3597,7 +3669,8 @@ extension BrowserWindowController: TabHost {
     func closeFloatingPanels() {
         if commandBar.isVisible { commandBar.dismiss(restoringFocus: false) }
         SitePanel.closeCurrent()
-        DownloadsPanel.closeCurrent()
+        // The page corner's note on a download stays, out of the way (`closeForOther`).
+        DownloadsPanel.closeForOther()
         MediaPanel.closeCurrent()
         SpaceEditorPanel.current?.close()
         iconPicker?.close()
@@ -4550,15 +4623,15 @@ extension BrowserWindowController {
 extension BrowserWindowController: CommandBarHost {
     var commandBarOverlay: NSView { root.overlay }
     var commandBarPageFrame: NSRect { root.cardFrame }
-    /// A split pane's address when asked for; else the address above the page, or the sidebar's while the sidebar
-    /// shows docked.
+    /// A split pane's address when asked for; else the sidebar's while the sidebar shows docked. The address above the
+    /// page is none: small in the bar's middle, it opens the command bar itself over the page, where ⌘T's opens, the
+    /// address in it to change, as Safari's opens its field.
     func commandBarAnchor(asked: NSView?) -> NSView? {
-        if let asked { return asked }
+        if let asked { return asked === root.topBar.pill ? nil : asked }
         // In split view under the bar, the bar's address steps aside: the address of the pane you're in, as ⌘L edits
         // that pane's page.
         if root.stripsInBar { return focusedPaneAddress.isHidden ? nil : focusedPaneAddress }
-        // With the top bar, the site pill opens in place, as in panes.
-        if root.showsTopBar, root.topBar.holdsAddress { return root.topBar.pill.isHidden ? nil : root.topBar.pill }
+        if root.showsTopBar, root.topBar.holdsAddress { return nil }
         if root.showsTopBar { return sidebar.address }
         return root.sidebarVisible && !root.isSidebarFloatingVisible ? sidebar.address : nil
     }
@@ -4599,7 +4672,7 @@ extension BrowserWindowController: CommandBarHost {
         root.emptyField.field.isHidden = true
         if desk.isVisible { desk.hide(openingTab: nil) }
         SitePanel.closeCurrent()
-        DownloadsPanel.closeCurrent()
+        DownloadsPanel.closeForOther()
         MediaPanel.closeCurrent()
         SpaceEditorPanel.current?.close()
         // Over a peek, Esc and ⌘L would go to the peek's page or the tab behind it: put the peek away first.

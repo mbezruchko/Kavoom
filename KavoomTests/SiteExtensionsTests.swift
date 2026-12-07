@@ -48,7 +48,7 @@ struct SiteExtensionsTests {
     /// One to three are rows with their names, their icons on the panel's text column as its rows' words are.
     @Test func aFewAreNamedRows() {
         for count in [1, 3] {
-            section(items(count)) { s in
+            section(items(count), open: true) { s in
                 #expect(s.isOpen)
                 #expect(shown(s).count == count)
                 #expect(shown(s).allSatisfy { $0 is SiteExtensionRow })
@@ -127,7 +127,8 @@ struct SiteExtensionsTests {
     }
 
     @Test func theChoiceToFoldIsRemembered() {
-        section(items(2)) { s in
+        section(items(2)) { s in #expect(!s.isOpen) }
+        section(items(2), open: true) { s in
             s.setOpen(false)
             #expect(SiteExtensionsSection.chosenOpen == false)
             #expect(!s.isOpen)
@@ -151,8 +152,8 @@ struct SiteExtensionsTests {
     }
 
     @Test func defaults() {
-        #expect(SiteExtensionsLayout.isOpen(count: 1, chosen: nil))
-        #expect(SiteExtensionsLayout.isOpen(count: 4, chosen: nil))
+        #expect(!SiteExtensionsLayout.isOpen(count: 1, chosen: nil))
+        #expect(!SiteExtensionsLayout.isOpen(count: 4, chosen: nil))
         #expect(!SiteExtensionsLayout.isOpen(count: 5, chosen: nil))
         #expect(SiteExtensionsLayout.isOpen(count: 15, chosen: true))
         #expect(!SiteExtensionsLayout.isOpen(count: 2, chosen: false))

@@ -32,7 +32,11 @@ final class DockProgress {
         announced.insert(item.id)
         let failed = item.state == .failed
         let announce: @MainActor () -> Void = { [weak controller] in
-            guard let controller, !DownloadsPanel.isOpen(in: controller.window) else { return }
+            guard let controller else { return }
+            // Done: its row comes out where Downloads opens, "Just downloaded" with its check (or the open panel shows
+            // it); a toast only where that can't be.
+            if !failed, controller.revealFinishedDownload(item) { return }
+            guard !DownloadsPanel.isOpen(in: controller.window) else { return }
             if failed {
                 Toast.show(String(localized: "Couldn’t download \(item.filename)", comment: "Toast when a download fails; the file's name."),
                            symbol: "exclamationmark.triangle",

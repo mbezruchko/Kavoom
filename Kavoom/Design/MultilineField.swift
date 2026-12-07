@@ -163,7 +163,7 @@ final class MultilineField: NSView, NSTextViewDelegate {
 
     private func applyTextChecking() {
         textView.isContinuousSpellCheckingEnabled = isProse
-        textView.isAutomaticSpellingCorrectionEnabled = isProse && NSSpellChecker.isAutomaticSpellingCorrectionEnabled
+        textView.isAutomaticSpellingCorrectionEnabled = isProse && PageTextChecking.correctsSpelling
         textView.isAutomaticTextReplacementEnabled = isProse && NSSpellChecker.isAutomaticTextReplacementEnabled
         textView.isAutomaticQuoteSubstitutionEnabled = isProse && NSSpellChecker.isAutomaticQuoteSubstitutionEnabled
         textView.isAutomaticDashSubstitutionEnabled = isProse && NSSpellChecker.isAutomaticDashSubstitutionEnabled

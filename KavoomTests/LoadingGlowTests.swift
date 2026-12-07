@@ -162,3 +162,82 @@ struct LoadingGlowColorTests {
         }
     }
 }
+
+/// The beam a page's load wears (`BeamMotion`, `BeamPalette`): border-beam's "line" in the space's colors.
+struct LoadingBeamTests {
+    /// It comes up after a pass starts and dies down before it ends, so its jump back to the start is never seen.
+    @Test func theJumpBackIsNeverSeen() {
+        #expect(BeamMotion.look(at: 0).edge == 0)
+        #expect(BeamMotion.look(at: BeamMotion.pass * 0.9).edge == 0)
+        #expect(BeamMotion.look(at: BeamMotion.pass * 0.5).edge == 1)
+        #expect(BeamMotion.look(at: BeamMotion.pass * 1.5).edge == 1)
+    }
+
+    @Test func itTravelsFromTheLeadingEndToTheTrailingOneWidestHalfway() {
+        let xs = stride(from: 0.0, to: BeamMotion.pass, by: 0.05).map { BeamMotion.look(at: $0).x }
+        #expect(zip(xs, xs.dropFirst()).allSatisfy { $0 < $1 })
+        let halfway = BeamMotion.look(at: BeamMotion.pass / 2)
+        #expect(abs(halfway.x - 0.5) < 0.0001)
+        #expect(abs(halfway.w - 1.5) < 0.0001)
+        #expect(BeamMotion.look(at: 0.01).w < 0.6)
+    }
+
+    /// A load's beam starts just before it comes up, so even a short load sees it.
+    @Test func aLoadsBeamComesUpSoon() {
+        #expect(BeamMotion.look(at: BeamMotion.startAt).edge < 0.05)
+        #expect(BeamMotion.look(at: BeamMotion.startAt + 0.4).edge > 0.3)
+    }
+
+    /// Its colors drift only a little round the wheel, and its breathing stays near its size.
+    @Test func itBreathesAndDriftsALittle() {
+        for t in stride(from: 0.0, to: 30.0, by: 0.37) {
+            let look = BeamMotion.look(at: t)
+            #expect(look.h >= 0.8 - 0.0001 && look.h <= 1.3 + 0.0001)
+            #expect(abs(look.hueStroke) <= 13 * .pi / 180 + 0.0001)
+            #expect(abs(look.hueBloom) <= 23 * .pi / 180 + 0.0001)
+        }
+    }
+
+    private func hueDistance(_ a: Float, _ b: Float) -> Float {
+        let d = abs(a - b)
+        return min(d, 1 - d)
+    }
+
+    @Test func itTakesTheSpacesHue() {
+        let accent = SIMD3<Float>(0.2, 0.8, 0.3)
+        let accentHue = GlowPalette.hueAndSaturation(accent).0
+        let palette = BeamPalette.of(accent: accent, dark: true)
+        #expect(palette.stroke.count == 9 && palette.inner.count == 9 && palette.bloom.count == 3)
+        #expect(hueDistance(GlowPalette.hueAndSaturation(palette.stroke[0]).0, accentHue) < 0.01)
+        #expect(palette.stroke.allSatisfy { hueDistance(GlowPalette.hueAndSaturation($0).0, accentHue) <= 0.09 })
+        // A pale stretch of white in the middle on a dark field, faint, not a point.
+        #expect(palette.highlight.x == 1 && palette.highlight.y == 1 && palette.highlight.z == 1)
+        #expect(palette.highlight.w < 0.5)
+    }
+
+    @Test func aGraySpacesBeamStaysGray() {
+        let palette = BeamPalette.of(accent: SIMD3(0.5, 0.5, 0.5), dark: true)
+        #expect(palette.stroke.allSatisfy { GlowPalette.hueAndSaturation($0).1 < 0.01 })
+    }
+
+    /// White would vanish on a light field: its middle is a deep shade of the space's color there, and it's quieter.
+    @Test func onALightFieldItsMiddleIsDeep() {
+        let light = BeamPalette.of(accent: SIMD3(0.3, 0.45, 1), dark: false)
+        #expect(max(light.highlight.x, light.highlight.y, light.highlight.z) < 0.5)
+        #expect(light.strokeOpacity < 1 && light.bloomOpacity < 0.5)
+    }
+
+    @Test func theShaderIsToldTheField() {
+        let shape = GlowDrawer.Shape(width: 600, height: 52, radius: 16, ring: 2, drawable: SIMD2(624, 76))
+        let u = GlowDrawer.beamUniforms(shape, BeamPalette.of(accent: SIMD3(0.3, 0.45, 1), dark: true), BeamMotion.still)
+        #expect(u.count == 112)
+        #expect(u[0] == 624 && u[1] == 76 && u[2] == 600 && u[3] == 52)
+        #expect(u[4] == 16 && u[5] == 2)
+        #expect(u[6] == Float(52) / BeamMotion.madeOn)
+        // A short field: narrower along it.
+        let short = GlowDrawer.beamUniforms(GlowDrawer.Shape(width: 120, height: 52, radius: 16, ring: 2, drawable: SIMD2(144, 76)),
+                                            BeamPalette.of(accent: SIMD3(0.3, 0.45, 1), dark: true), BeamMotion.still)
+        #expect(short[7] < short[6])
+        #expect(u[7] == u[6])
+    }
+}

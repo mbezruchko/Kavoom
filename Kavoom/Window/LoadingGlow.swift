@@ -13,6 +13,9 @@ import QuartzCore
 /// holds the light up.
 ///
 /// The chat's field wears the same light while you type in it (`MultilineField.glowsWhileFocused`).
+///
+/// A page's load wears the beam instead (`style`, `BeamMotion`): a comet of light travelling along the field's foot, its
+/// edge lit as it passes, in the space's colors, as border-beam's "line" draws one.
 @MainActor
 final class LoadingGlow {
     /// The glow on `field`, made the first time it's asked for; it lives as long as the field.
@@ -40,6 +43,19 @@ final class LoadingGlow {
     }
 
     private weak var field: NSView?
+    /// How the light looks: the glow running round the rim (the chat's field), or the beam along the field's foot (a
+    /// page's load, `PageCardView`).
+    var style: GlowStyle = .glow {
+        didSet {
+            guard style != oldValue, isGlowing else { return }
+            place()
+            drawer?.run(from: startPoint, at: CACurrentMediaTime(), still: Tokens.Motion.reduceMotion,
+                        pace: 1 / Tokens.Motion.debugSlowdown, keepsGoing: false, style: style)
+        }
+    }
+    /// Where the light starts: the glow's loop with its colored light just moving, the beam just coming up at the
+    /// field's leading end.
+    private var startPoint: Double { style == .beam ? BeamMotion.startAt : GlowMotion.hoverStart }
     private let metal = CAMetalLayer()
     private let drawer: GlowDrawer?
     private(set) var isGlowing = false
@@ -79,9 +95,10 @@ final class LoadingGlow {
         guard !isGlowing else { return }
         isGlowing = true
         watch()
-        drawer.run(from: GlowMotion.hoverStart, at: CACurrentMediaTime(), still: Tokens.Motion.reduceMotion,
+        drawer.run(from: startPoint, at: CACurrentMediaTime(), still: Tokens.Motion.reduceMotion,
                    sweep: sweep.map { $0 * Tokens.Motion.debugSlowdown },
-                   pace: 1 / Tokens.Motion.debugSlowdown, keepsGoing: metal.presentation().map { $0.opacity > 0.01 } ?? false)
+                   pace: 1 / Tokens.Motion.debugSlowdown, keepsGoing: metal.presentation().map { $0.opacity > 0.01 } ?? false,
+                   style: style)
         fade(to: 1, duration: (fadeIn ?? Self.fadeIn) * Tokens.Motion.debugSlowdown)
     }
 
@@ -161,7 +178,7 @@ final class LoadingGlow {
         drawer.set(GlowDrawer.Shape(width: Float(size.width * perPoint), height: Float(size.height * perPoint),
                                     radius: Float(radius * perPoint), ring: Float(Self.ringWidth(height: size.height) * perPoint),
                                     drawable: SIMD2(Float(pixels.width), Float(pixels.height))),
-                   palette: GlowPalette.of(accent: accent, dark: dark))
+                   palette: GlowPalette.of(accent: accent, dark: dark), beam: BeamPalette.of(accent: accent, dark: dark))
     }
 
     /// While it glows: kept on the field as it moves or resizes, the window's screen or the page's ink changes, and
@@ -445,6 +462,140 @@ nonisolated struct GlowPalette: Sendable, Equatable {
     }
 }
 
+/// How a field's light looks (`LoadingGlow.style`).
+nonisolated enum GlowStyle: Sendable, Equatable {
+    /// Light running round the rim (`GlowMotion`): the chat's field as you type.
+    case glow
+    /// A comet along the field's foot (`BeamMotion`): a page loading.
+    case beam
+}
+
+/// The beam's motion, as border-beam's "line" has it (border-beam 1.4.1, MIT): one pass along the field's foot from
+/// its leading end to its trailing one in 3.1 s, at an even pace, widest halfway; it comes up after the start and dies
+/// down before the end, so its jump back to the start is never seen. Its height breathes and its bloom's two lobes
+/// swell out of step with the passes, and its colors drift a little round the wheel.
+nonisolated enum BeamMotion {
+    /// One pass.
+    static let pass: TimeInterval = 3.1
+    /// Where a load's light starts: just as it comes up at the field's leading end.
+    static let startAt: TimeInterval = pass * 0.12
+    /// The height of the field it was made for, in points: its sizes scale with the field's height.
+    static let madeOn: Float = 42
+    /// And its width: on a field shorter than that for its height, the beam is narrower too, so it travels along it
+    /// rather than filling it (a short site's name above the page).
+    static let madeOnWidth: Float = 300
+
+    /// Its sizes' scale along a field `width` wide, `k` its scale for the field's height (both in the drawable's pixels).
+    static func along(width: Float, k: Float) -> Float { min(k, width / madeOnWidth) }
+
+    /// Where it is along the field (share of its width) and how wide, at each tenth of a pass.
+    static let travel: [Double] = [0.06, 0.15, 0.25, 0.35, 0.44, 0.5, 0.56, 0.65, 0.75, 0.85, 0.94]
+    static let widths: [Double] = [0.5, 0.8, 1.1, 1.3, 1.45, 1.5, 1.45, 1.3, 1.1, 0.8, 0.5]
+
+    struct Look: Equatable {
+        /// Share of the field's width its middle is at.
+        var x: Double
+        /// How wide and how tall it is, against its size at rest.
+        var w: Double
+        var h: Double
+        /// The bloom's two lobes' heights.
+        var spike: Double
+        var spike2: Double
+        /// How much of it shows: nothing at the ends of a pass.
+        var edge: Double
+        /// How far its colors are turned round the wheel, in radians: the edge and inner light, and the bloom.
+        var hueStroke: Double
+        var hueBloom: Double
+    }
+
+    /// Reduce Motion: in the middle, still.
+    static let still = Look(x: 0.5, w: 1, h: 1, spike: 1, spike2: 1, edge: 1, hueStroke: 0, hueBloom: 0)
+
+    static func look(at time: TimeInterval) -> Look {
+        func phase(_ period: TimeInterval) -> Double {
+            let p = time / period
+            return p - p.rounded(.down)
+        }
+        let p = phase(pass)
+        let i = min(9, Int(p * 10)), t = p * 10 - Double(i)
+        let x = travel[i] + (travel[i + 1] - travel[i]) * t
+        let w = widths[i] + (widths[i + 1] - widths[i]) * t
+        // Linear between keys, as the original's `linear` timing has it.
+        func linear(_ keys: [(Double, Double)], _ at: Double) -> Double {
+            for (a, b) in zip(keys, keys.dropFirst()) where at <= b.0 {
+                return a.1 + (b.1 - a.1) * (at - a.0) / max(b.0 - a.0, 0.0001)
+            }
+            return keys.last?.1 ?? 0
+        }
+        // Eased between keys, as its `ease-in-out` ones.
+        func eased(_ keys: [(Double, Double)], _ at: Double) -> Double {
+            for (a, b) in zip(keys, keys.dropFirst()) where at <= b.0 {
+                let u = (at - a.0) / max(b.0 - a.0, 0.0001)
+                return a.1 + (b.1 - a.1) * u * u * (3 - 2 * u)
+            }
+            return keys.last?.1 ?? 0
+        }
+        let edge = linear([(0, 0), (0.125, 0), (0.325, 1), (0.675, 1), (0.875, 0), (1, 0)], p)
+        let h = eased([(0, 0.8), (0.25, 1.25), (0.55, 0.85), (0.8, 1.3), (1, 0.8)], phase(pass * 1.3))
+        let spike = eased([(0, 0.8), (0.25, 1.3), (0.5, 0.9), (0.75, 1.4), (1, 0.8)], phase(pass * 1.33))
+        let spike2 = eased([(0, 1.2), (0.25, 0.7), (0.5, 1.4), (0.75, 0.8), (1, 1.2)], phase(pass * 1.7))
+        let degrees = Double.pi / 180
+        let hueStroke = eased([(0, -13), (0.5, 13), (1, -13)], phase(12)) * degrees
+        let hueBloom = eased([(0, -23), (0.5, 23), (1, -23)], phase(8)) * degrees
+        return Look(x: x, w: w, h: h, spike: spike, spike2: spike2, edge: edge, hueStroke: hueStroke, hueBloom: hueBloom)
+    }
+}
+
+/// The beam's colors, from a space's (`accent`, sRGB): its "colorful" spots, nine hues round the wheel, drawn instead
+/// from close round the space's hue, its own in the middle; a white-hot middle on a dark field, a deep shade of the
+/// space's color on a light one. A gray space's beam stays gray, as the "mono" one.
+nonisolated struct BeamPalette: Sendable, Equatable {
+    var stroke: [SIMD3<Float>]
+    var inner: [SIMD4<Float>]
+    var bloom: [SIMD4<Float>]
+    var highlight: SIMD4<Float>
+    var innerShadow: SIMD4<Float>
+    var strokeOpacity: Float
+    var innerOpacity: Float
+    var bloomOpacity: Float
+
+    /// Each spot's hue from the space's, in turns of the wheel, in the shader's order (`BEAM_SPOTS`).
+    static let hueOffsets: [Float] = [0, 0.045, -0.04, 0.08, -0.07, 0.02, -0.02, 0.06, -0.055]
+    /// The inner spots' strengths, as the original's.
+    static let innerAlphas: [Float] = [0.48, 0.42, 0.48, 0.42, 0.5, 0.45, 0.4, 0.45, 0.52]
+
+    static func of(accent: SIMD3<Float>, dark: Bool) -> BeamPalette {
+        let (hue, saturation) = GlowPalette.hueAndSaturation(accent)
+        let gray = saturation < 0.12
+        let vivid = gray ? 0 : min(1, max(saturation, 0.55) * 1.1)
+        let bright: Float = dark ? 1 : 0.72
+        func color(_ offset: Float, _ index: Int, dim: Float = 1) -> SIMD3<Float> {
+            // Gray: the "mono" spots, a little lighter and darker in turn.
+            if gray { return SIMD3(repeating: (dark ? 0.62 : 0.42) + Float(index % 3) * 0.06) * dim }
+            return GlowPalette.rgb(hue: hue + offset, saturation: vivid, brightness: bright * dim)
+        }
+        let stroke = hueOffsets.enumerated().map { color($0.element, $0.offset) }
+        let inner = hueOffsets.enumerated().map { i, offset in
+            let c = color(offset, i, dim: 0.95)
+            return SIMD4(c.x, c.y, c.z, innerAlphas[i])
+        }
+        func bloomColor(_ offset: Float, _ alpha: Float) -> SIMD4<Float> {
+            let c = color(offset, 0)
+            return SIMD4(c.x, c.y, c.z, alpha)
+        }
+        let bloom = [bloomColor(-0.06, 0.9), bloomColor(0.05, 0.75), bloomColor(0, 0.55)]
+        // Quieter than the original (the user's call, 2026-12-07): a hint of a load, not a lamp, and no white point in
+        // the middle of it.
+        if dark {
+            return BeamPalette(stroke: stroke, inner: inner, bloom: bloom, highlight: SIMD4(1, 1, 1, 0.35),
+                               innerShadow: SIMD4(1, 1, 1, 0.06), strokeOpacity: 0.7, innerOpacity: 0.4, bloomOpacity: 0.38)
+        }
+        let deep = gray ? SIMD3<Float>(repeating: 0.2) : GlowPalette.rgb(hue: hue, saturation: max(saturation, 0.4), brightness: 0.32)
+        return BeamPalette(stroke: stroke, inner: inner, bloom: bloom, highlight: SIMD4(deep.x, deep.y, deep.z, 0.6),
+                           innerShadow: SIMD4(deep.x, deep.y, deep.z, 0.08), strokeOpacity: 0.45, innerOpacity: 0.22, bloomOpacity: 0.2)
+    }
+}
+
 /// The Metal device, queue and the pipeline that draws the light; nil where there's no Metal.
 nonisolated final class GlowRenderer: @unchecked Sendable {
     static let shared: GlowRenderer? = GlowRenderer()
@@ -453,9 +604,12 @@ nonisolated final class GlowRenderer: @unchecked Sendable {
     let queue: MTLCommandQueue
     private let lock = NSLock()
     private var compiled: MTLRenderPipelineState?
+    private var compiledBeam: MTLRenderPipelineState?
 
     /// Nil until the shader has compiled, a moment after the first glow is asked for.
     var pipeline: MTLRenderPipelineState? { lock.withLock { compiled } }
+    /// The beam's (`beamFragment`), compiled with it.
+    var beamPipeline: MTLRenderPipelineState? { lock.withLock { compiledBeam } }
 
     private init?() {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else { return nil }
@@ -466,12 +620,18 @@ nonisolated final class GlowRenderer: @unchecked Sendable {
                 if let error { NSLog("Kavoom loading glow: \(error.localizedDescription)") }
                 return
             }
-            let description = MTLRenderPipelineDescriptor()
-            description.vertexFunction = library.makeFunction(name: "glowVertex")
-            description.fragmentFunction = library.makeFunction(name: "glowFragment")
-            description.colorAttachments[0].pixelFormat = .bgra8Unorm
-            let state = try? device.makeRenderPipelineState(descriptor: description)
-            self.lock.withLock { self.compiled = state }
+            func state(_ fragment: String) -> MTLRenderPipelineState? {
+                let description = MTLRenderPipelineDescriptor()
+                description.vertexFunction = library.makeFunction(name: "glowVertex")
+                description.fragmentFunction = library.makeFunction(name: fragment)
+                description.colorAttachments[0].pixelFormat = .bgra8Unorm
+                return try? device.makeRenderPipelineState(descriptor: description)
+            }
+            let glow = state("glowFragment"), beam = state("beamFragment")
+            self.lock.withLock {
+                self.compiled = glow
+                self.compiledBeam = beam
+            }
         }
     }
 
@@ -571,6 +731,111 @@ nonisolated final class GlowRenderer: @unchecked Sendable {
         float alpha = u[26] > 0 ? saturate((c.x + c.y + c.z) * w) * u[27] : max(color.r, max(color.g, color.b));
         return float4(min(color, float3(alpha)), alpha);
     }
+
+    // The beam (`BeamMotion`, `BeamPalette`): border-beam's "line", its sizes in points of the 42-point field it was
+    // made on, scaled to this field's height (`k`). What it's told: `GlowDrawer.beamUniforms`.
+    struct Beam {
+        float4 frame;       // drawable w, h; field w, h (pixels; the field centered in the drawable)
+        float4 shape;       // corner radius, edge line width, k (its sizes on this field's height), k along a narrow field
+        float4 motion;      // x (share of the width), w, h (sizes), edge (how much shows)
+        float4 motion2;     // spike, spike2, stroke and inner hue turn, bloom hue turn (radians)
+        float4 strength;    // stroke, inner glow, bloom
+        float4 highlight;   // rgb, strength of the white-hot middle
+        float4 innerShadow; // rgb, alpha of the light just inside the edge
+        float4 stroke[9];
+        float4 inner[9];
+        float4 bloom[3];
+    };
+
+    // Colored spots on the edge line: offset from the beam's middle at the foot, and radii.
+    constant float4 BEAM_SPOTS[9] = {
+        float4(0, 2, 36, 36), float4(39, 0, 30, 32), float4(-36, 2, 33, 28), float4(-54, 0, 29, 34), float4(51, -1, 27, 30),
+        float4(21, 1, 36, 24), float4(-21, 0, 30, 22), float4(66, 1, 25, 28), float4(-66, -1, 23, 30) };
+    // And inside the field, a little up from its foot.
+    constant float4 BEAM_INNER[9] = {
+        float4(0, 0, 33, 30), float4(39, -3, 24, 26), float4(-36, -2, 30, 24), float4(-54, -1, 26, 28), float4(51, -2, 24, 26),
+        float4(21, -1, 32, 22), float4(-21, -1, 27, 20), float4(66, -1, 22, 24), float4(-66, -1, 20, 26) };
+
+    // CSS's hue-rotate.
+    static float3 hueTurn(float3 c, float a) {
+        float cs = cos(a), sn = sin(a);
+        float3x3 m = float3x3(
+            float3(0.213 + cs * 0.787 - sn * 0.213, 0.213 - cs * 0.213 + sn * 0.143, 0.213 - cs * 0.213 - sn * 0.787),
+            float3(0.715 - cs * 0.715 - sn * 0.715, 0.715 + cs * 0.285 + sn * 0.140, 0.715 - cs * 0.715 + sn * 0.715),
+            float3(0.072 - cs * 0.072 + sn * 0.928, 0.072 - cs * 0.072 - sn * 0.283, 0.072 + cs * 0.928 + sn * 0.072));
+        return saturate(m * c);
+    }
+    static float4 turned(float4 c, float a) { return c.a > 0.0001 ? float4(hueTurn(c.rgb / c.a, a) * c.a, c.a) : c; }
+
+    // A radial gradient from its color to nothing at its ellipse's edge.
+    static float spot(float2 p, float2 center, float2 radii) {
+        return saturate(1.0 - length((p - center) / max(radii, float2(0.001))));
+    }
+    // The beam's reach: whole at its middle, half at `knee` of the way out, nothing at its edge.
+    static float reach(float2 p, float2 center, float2 radii, float knee) {
+        float q = length((p - center) / max(radii, float2(0.001)));
+        return q < knee ? mix(1.0, 0.5, q / knee) : saturate(mix(0.5, 0.0, (q - knee) / (1.0 - knee)));
+    }
+    static float4 over(float4 top, float4 bottom) { return top + bottom * (1.0 - top.a); }
+
+    fragment float4 beamFragment(float4 position [[position]], constant Beam &u [[buffer(0)]]) {
+        float edgeShown = u.motion.w;
+        if (edgeShown <= 0.001) return float4(0);
+        float2 size = u.frame.zw;
+        float2 p = position.xy - (u.frame.xy - size) * 0.5;
+        float r = min(u.shape.x, min(size.x, size.y) * 0.5), line = u.shape.y, k = u.shape.z;
+        // Along the field, narrower on a short one, so it still travels rather than fills it.
+        float2 kk = float2(u.shape.w, k);
+        float2 q = abs(p - size * 0.5) - (size * 0.5 - r);
+        float e = -(length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r);
+        if (e < -1.0) return float4(0);
+        float inside = saturate(e + 0.5);
+        float2 sizes = float2(u.motion.y, u.motion.z);
+        float2 c = float2(u.motion.x * size.x, size.y);
+        float mask = reach(p, c, float2(78, 60) * kk * sizes, 0.45);
+        float bloomMask = reach(p, c, float2(84, 110) * kk * sizes, 0.35);
+        if (mask <= 0.0 && bloomMask <= 0.0) return float4(0);
+
+        // The edge line: colored spots, the white-hot middle over them.
+        float4 stroke = float4(0);
+        for (int i = 8; i >= 0; i--) {
+            float a = spot(p, c + BEAM_SPOTS[i].xy * kk, BEAM_SPOTS[i].zw * kk * sizes);
+            stroke = over(float4(u.stroke[i].rgb * a, a), stroke);
+        }
+        // Wider than the original's, so it's a paler stretch of the line rather than a point.
+        float hq = length((p - (c + float2(0, 2) * kk)) / max(float2(44, 30) * kk * sizes, float2(0.001)));
+        float ha = saturate((hq < 0.3 ? mix(0.38, 0.12, hq / 0.3) : saturate(mix(0.12, 0.0, (hq - 0.3) / 0.35))) * u.highlight.w);
+        stroke = turned(over(float4(u.highlight.rgb * ha, ha), stroke), u.motion2.z);
+        float band = saturate(e + 0.5) - saturate(e - line + 0.5);
+        stroke *= band * mask * u.strength.x;
+
+        // Inside, rising from the foot: softer spots, and a little light just inside the edge.
+        float4 inner = float4(0);
+        for (int i = 8; i >= 0; i--) {
+            float a = spot(p, c + BEAM_INNER[i].xy * kk, BEAM_INNER[i].zw * kk * sizes) * u.inner[i].a;
+            inner = over(float4(u.inner[i].rgb * a, a), inner);
+        }
+        float sh = u.innerShadow.a * saturate(1.0 - max(e - k, 0.0) / (9.0 * k));
+        inner = turned(over(float4(u.innerShadow.rgb * sh, sh), inner), u.motion2.z);
+        float rim = 28.0 * k;
+        float vertical = max(saturate(1.0 - p.y / rim), saturate((p.y - (size.y - rim)) / rim));
+        float across = max(saturate(1.0 - p.x / rim), saturate((p.x - (size.x - rim)) / rim));
+        inner *= inside * mask * saturate(vertical + across) * u.strength.y;
+
+        // The bloom over it all: soft color at the foot, two lobes breathing apart; no hot middle, which read as a point.
+        float2 left = c + float2(-26, 0) * kk * sizes.x, right = c + float2(26, 0) * kk * sizes.x;
+        float g0 = exp(-2.0 * length_squared((p - left) / (float2(40 * sizes.x, 20 * sizes.y * u.motion2.x) * kk)));
+        float g1 = exp(-2.0 * length_squared((p - right) / (float2(40 * sizes.x, 20 * sizes.y * u.motion2.y) * kk)));
+        float g2 = exp(-2.0 * length_squared((p - c) / (float2(40 * sizes.x, 24 * sizes.y) * kk)));
+        float4 bloom = float4(u.bloom[0].rgb, 1) * g0 * u.bloom[0].a;
+        bloom = over(float4(u.bloom[1].rgb, 1) * g1 * u.bloom[1].a, bloom);
+        bloom = over(float4(u.bloom[2].rgb, 1) * g2 * u.bloom[2].a, bloom);
+        bloom = turned(bloom, u.motion2.w);
+        bloom *= inside * bloomMask * u.strength.z;
+
+        float4 all = over(bloom, over(stroke, inner)) * edgeShown;
+        return float4(min(all.rgb, float3(all.a)), saturate(all.a));
+    }
     """#
 }
 
@@ -589,6 +854,9 @@ nonisolated final class GlowDrawer: NSObject, CAMetalDisplayLinkDelegate, @unche
     private struct Scene {
         var shape = Shape(width: 0, height: 0, radius: 0, ring: 1, drawable: .zero)
         var palette = GlowPalette.onDark
+        var beam = BeamPalette.of(accent: SIMD3(0.3, 0.45, 1), dark: true)
+        /// The glow round the rim, or the beam along the foot; for the beam, `from` is in seconds of its pass.
+        var style = GlowStyle.glow
         /// The loop's frame at `start`, and whether it stands still at rest (Reduce Motion).
         var from: Double = 0
         var start: CFTimeInterval = 0
@@ -614,20 +882,23 @@ nonisolated final class GlowDrawer: NSObject, CAMetalDisplayLinkDelegate, @unche
         self.renderer = renderer
     }
 
-    func set(_ shape: Shape, palette: GlowPalette) {
+    func set(_ shape: Shape, palette: GlowPalette, beam: BeamPalette? = nil) {
         lock.withLock {
             scene.shape = shape
             scene.palette = palette
+            if let beam { scene.beam = beam }
         }
         GlowThread.shared.perform { [self] in if lock.withLock({ scene.still }) { drewStill = false; link?.isPaused = false } }
     }
 
     /// Starts drawing from `frame` of the loop at `time`, or, while the light is still fading out (`keepsGoing`), goes
     /// on from where it is.
-    func run(from frame: Double, at time: CFTimeInterval, still: Bool, sweep: TimeInterval? = nil, pace: Double, keepsGoing: Bool) {
+    func run(from frame: Double, at time: CFTimeInterval, still: Bool, sweep: TimeInterval? = nil, pace: Double, keepsGoing: Bool,
+             style: GlowStyle = .glow) {
         GlowThread.shared.perform { [self] in
             lock.withLock {
-                if !keepsGoing || scene.still != still || sweep != nil {
+                if !keepsGoing || scene.still != still || sweep != nil || scene.style != style {
+                    scene.style = style
                     scene.from = still ? 0 : frame
                     scene.start = time
                 } else if let last = frameAt {
@@ -661,16 +932,25 @@ nonisolated final class GlowDrawer: NSObject, CAMetalDisplayLinkDelegate, @unche
 
     func metalDisplayLink(_ link: CAMetalDisplayLink, needsUpdate update: CAMetalDisplayLink.Update) {
         let scene = lock.withLock { self.scene }
-        guard let pipeline = renderer.pipeline, scene.shape.width > 0 else { return }
+        let beams = scene.style == .beam
+        guard let pipeline = beams ? renderer.beamPipeline : renderer.pipeline, scene.shape.width > 0 else { return }
         let time = update.targetPresentationTimestamp
-        let frame = scene.still ? 0 : scene.from + (time - scene.start) * GlowMotion.frames / GlowMotion.loop * scene.pace
-        let look = !scene.still && scene.sweep != nil ? GlowMotion.sweep(at: (time - scene.start) / max(scene.sweep ?? 1, 0.01)) : GlowMotion.look(at: frame)
-        frameAt = (frame, time)
         let drawable = update.drawable
         let texture = drawable.texture
         // The drawable a moment behind a resize: what's drawn keeps to the size it has.
         let fit = scene.shape.drawable.x > 0 ? Float(texture.width) / scene.shape.drawable.x : 1
-        var u = Self.uniforms(scene.shape, scene.palette, look, scale: fit)
+        var u: [Float]
+        if beams {
+            // Seconds into the beam's passes.
+            let at = scene.still ? 0 : scene.from + (time - scene.start) * scene.pace
+            frameAt = (at, time)
+            u = Self.beamUniforms(scene.shape, scene.beam, scene.still ? BeamMotion.still : BeamMotion.look(at: at), scale: fit)
+        } else {
+            let frame = scene.still ? 0 : scene.from + (time - scene.start) * GlowMotion.frames / GlowMotion.loop * scene.pace
+            let look = !scene.still && scene.sweep != nil ? GlowMotion.sweep(at: (time - scene.start) / max(scene.sweep ?? 1, 0.01)) : GlowMotion.look(at: frame)
+            frameAt = (frame, time)
+            u = Self.uniforms(scene.shape, scene.palette, look, scale: fit)
+        }
         u[0] = Float(texture.width)
         u[1] = Float(texture.height)
         let pass = MTLRenderPassDescriptor()
@@ -691,6 +971,26 @@ nonisolated final class GlowDrawer: NSObject, CAMetalDisplayLinkDelegate, @unche
             if drewStill { link.isPaused = true }
             drewStill = true
         }
+    }
+
+    /// What the beam's shader is told for one frame (its `Beam`): 28 groups of four.
+    static func beamUniforms(_ shape: Shape, _ palette: BeamPalette, _ look: BeamMotion.Look, scale: Float = 1) -> [Float] {
+        let w = shape.width * scale, h = shape.height * scale
+        var u: [Float] = []
+        u.reserveCapacity(112)
+        func add(_ a: Float, _ b: Float, _ c: Float, _ d: Float) { u += [a, b, c, d] }
+        add(shape.drawable.x * scale, shape.drawable.y * scale, w, h)
+        let k = h / BeamMotion.madeOn
+        add(shape.radius * scale, max(1, shape.ring * scale), k, BeamMotion.along(width: w, k: k))
+        add(Float(look.x), Float(look.w), Float(look.h), Float(look.edge))
+        add(Float(look.spike), Float(look.spike2), Float(look.hueStroke), Float(look.hueBloom))
+        add(palette.strokeOpacity, palette.innerOpacity, palette.bloomOpacity, 0)
+        add(palette.highlight.x, palette.highlight.y, palette.highlight.z, palette.highlight.w)
+        add(palette.innerShadow.x, palette.innerShadow.y, palette.innerShadow.z, palette.innerShadow.w)
+        for c in palette.stroke { add(c.x, c.y, c.z, 1) }
+        for c in palette.inner { add(c.x, c.y, c.z, c.w) }
+        for c in palette.bloom { add(c.x, c.y, c.z, c.w) }
+        return u
     }
 
     /// What the shader is told for one frame (its `u`).

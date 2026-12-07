@@ -40,6 +40,28 @@ nonisolated enum EmojiSearch {
         return entries
     }
 
+    /// Every emoji in the order the Mac's own emoji picker lists them by: faces and people first, then nature, food,
+    /// travel and things, then symbols, the arrows and marks last, as Unicode's order would start with ©, ® and ‼.
+    static func pickerOrder(_ entries: [Entry]) -> [Entry] {
+        func rank(_ entry: Entry) -> Int {
+            guard let value = entry.emoji.unicodeScalars.first?.value else { return 9 }
+            switch value {
+            case 0x1F600...0x1F64F: return 0  // faces
+            case 0x1F910...0x1F9FF: return 1  // more faces, people, animals, food
+            case 0x1F466...0x1F4FF: return 2  // people, hearts, things
+            case 0x1F300...0x1F465: return 3  // nature, food, places
+            case 0x1F680...0x1F6FF, 0x1FA70...0x1FAFF: return 4  // travel, more things
+            case 0x1F500...0x1F5FF: return 5
+            case 0x2600...0x27BF: return 6  // weather, dingbats
+            default: return 7
+            }
+        }
+        return entries.enumerated().sorted { a, b in
+            let (ra, rb) = (rank(a.element), rank(b.element))
+            return ra != rb ? ra < rb : a.offset < b.offset
+        }.map(\.element)
+    }
+
     /// The emoji a character makes on its own: itself when it shows as one (😀), with U+FE0F when it's a symbol
     /// that shows as one when asked (❤️). Never the parts others are built from: skin tones, hair, flags' letters.
     static func emoji(for scalar: Unicode.Scalar) -> String? {

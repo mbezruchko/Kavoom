@@ -16,7 +16,7 @@ class SidebarRowView: InteractiveView {
     var holdsCardBack = false { didSet { if oldValue != holdsCardBack { stateDidChange(animated: false) } } }
     /// Picked with ⌘ or ⇧ along with others, to drag or act on together.
     var isMarked = false { didSet { if oldValue != isMarked { stateDidChange(animated: true) } } }
-    /// A pinned page that's open: a fine edge, as on a favorite's tile, so you can tell which are loaded.
+    /// A fine edge, as on a favorite's tile: a tab in sight under its shut group. A pinned page that's open has none.
     var showsOpenEdge = false { didSet { if oldValue != showsOpenEdge { stateDidChange(animated: false) } } }
 
     override init(frame: NSRect) {
@@ -247,7 +247,8 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
 
     /// Bookmarks keep their own title; only the icon and state follow the page.
     var fixedTitle: String? { didSet { if fixedTitle != oldValue { refresh() } } }
-    var isBookmark = false
+    /// A pinned page's row: its button unloads the page (−) or, with none open, takes the pin away (×).
+    var isBookmark = false { didSet { if oldValue != isBookmark { refreshCloseSymbol() } } }
     /// Called with the new name when a rename is committed (empty: go back to the page's own title).
     var onRename: ((String) -> Void)?
     private var renameField: PlainTextField?
@@ -307,57 +308,28 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
     /// A split or group fades as one; while one part is renamed, the others stay hidden.
     override var fadingViews: [NSView] { renameField == nil ? partViews.flatMap { $0 } : super.fadingViews }
 
-    /// The pinned page's own name, shown before the mark while it's away: "Apple / MacBook Pro".
-    var pinName: String? { didSet { pinLabel.stringValue = pinName ?? ""; needsLayout = true } }
-    private lazy var pinLabel: Label = {
-        let label = Label("", font: Tokens.Font.sidebarRow(), color: Tokens.Color.textSecondary)
-        label.fadesTail = true
-        addSubview(label)
-        return label
-    }()
-
-    /// A pinned tab showing a different page from its pinned one: the close button takes it back instead.
-    var isAway = false {
-        didSet {
-            guard oldValue != isAway else { return }
-            refreshCloseSymbol()
-            awayMark.isHidden = !isAway
-            pinLabel.isHidden = !isAway
-            refreshAccessories()
-            needsLayout = true
-        }
-    }
-
-    /// Always there while a pinned tab is away from its page: a short slanted stroke, the ribbon's own slant,
-    /// between the icon and the title, so you can tell at a glance it isn't on its pinned page.
-    private lazy var awayMark: CAShapeLayer = {
-        let mark = CAShapeLayer()
-        mark.lineWidth = 1.6
-        mark.lineCap = .round
-        mark.fillColor = nil
-        mark.isHidden = true
-        layer?.addSublayer(mark)
-        return mark
-    }()
     /// A pinned page none of whose pages is running (never opened, put to sleep, or not loaded yet since Kavoom
-    /// reopened): no open edge and no unload button, the way a pinned page that was never opened looks (#205).
+    /// reopened): no unload button, the way a pinned page that was never opened looks (#205). One that's open looks
+    /// the same at rest, with no outline of its own: only its button says so, under the pointer.
     private(set) var isUnloaded = false {
         didSet {
             if oldValue != isUnloaded { refreshTitleColor(); refreshCloseSymbol(); refreshAccessories() }
-            showsOpenEdge = isBookmark && !isUnloaded || showsInShutGroup
+            showsOpenEdge = showsInShutGroup
         }
     }
-    /// A tab in sight under its collapsed group: the open edge, as a pinned page that's open has, so it reads as open
-    /// there without the card of the tab you're on.
+    /// A tab in sight under its collapsed group: the open edge, so it reads as open there without the card of the tab
+    /// you're on.
     var showsInShutGroup = false {
-        didSet { showsOpenEdge = isBookmark && !isUnloaded || showsInShutGroup }
+        didSet { showsOpenEdge = showsInShutGroup }
     }
 
     /// A pinned tab that isn't open has nothing to close: its button takes it off the pins instead.
-    private var removesPin: Bool { isBookmark && isUnloaded && !isAway }
+    private var removesPin: Bool { isBookmark && isUnloaded }
 
+    /// A tab's button closes it (×), as does a pinned one's that isn't open, which takes it off the pins; a pinned one
+    /// that's open only puts its page away, the pin staying (−), as a window's yellow button only puts it away.
     private func refreshCloseSymbol() {
-        closeButton.symbol = isAway ? "arrow.uturn.backward" : removesPin ? "minus" : "xmark"
+        closeButton.symbol = isBookmark && !removesPin ? "minus" : "xmark"
     }
 
     /// Whether a page's icon wears the ring of a page that isn't running (#205). `loaded`: nil for no page. In the
@@ -376,7 +348,8 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
     /// The other half of a split: shown in the same row, to the right.
     private(set) var partner: Tab?
     /// A pinned split's other page, by its pinned name and icon: there whether or not its page is open.
-    private var pinnedPartner: (title: String, icon: NSImage?, unloaded: Bool)?
+    /// `followsPage`: open, it's named by its page's own title, as the row's own part is; a name you gave it stays.
+    private var pinnedPartner: (title: String, icon: NSImage?, unloaded: Bool, followsPage: Bool)?
     /// Two pages in one row: a split of tabs, or a pinned split.
     var isSplit: Bool { partner != nil || pinnedPartner != nil }
     /// Which page you're working in, when split (0 = this row's own, 1 = its partner).
@@ -473,11 +446,13 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
         return (page.displayTitle, icon.image, icon.frame.minX)
     }
     /// A pinned group's third and fourth pages (#203), by their pinned names and icons, with their pages while open.
-    private var pinnedExtras: [(title: String, icon: NSImage?, page: Tab?)] = []
+    private var pinnedExtras: [(title: String, icon: NSImage?, page: Tab?, followsPage: Bool)] = []
     /// The third and fourth parts' pages, in order: nil for a pinned page that isn't open.
     var extraPages: [Tab?] { pinnedExtras.isEmpty ? extraPartners.map { Optional($0) } : pinnedExtras.map(\.page) }
     /// The third and fourth parts' names.
-    private var extraTitles: [String] { pinnedExtras.isEmpty ? extraPartners.map(\.displayTitle) : pinnedExtras.map(\.title) }
+    private var extraTitles: [String] {
+        pinnedExtras.isEmpty ? extraPartners.map(\.displayTitle) : pinnedExtras.map { ($0.followsPage ? $0.page?.displayTitle : nil) ?? $0.title }
+    }
     /// How many parts the row has after its own and its partner's.
     private var extraCount: Int { pinnedExtras.isEmpty ? extraPartners.count : pinnedExtras.count }
     /// How many parts the row is split into: one, two halves, or a tile group's three or four.
@@ -558,12 +533,12 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
 
     /// A pinned group's third and fourth pages, each by its pinned name and icon, with its page where it's open;
     /// none for a row of one or two.
-    func configure(pinnedExtras parts: [(title: String, icon: NSImage?, page: Tab?)]) {
+    func configure(pinnedExtras parts: [(title: String, icon: NSImage?, page: Tab?, followsPage: Bool)]) {
         guard !(parts.isEmpty && pinnedExtras.isEmpty) else { return }
         pinnedExtras = Array(parts.prefix(2))
         extraTokens = pinnedExtras.compactMap(\.page).map { page in
             page.changed.observe { [weak self] change in
-                if change == .favicon || change == .loading || change == .audio || change == .webView || change == .developer { self?.refreshExtras() }
+                if change == .title || change == .favicon || change == .loading || change == .audio || change == .webView || change == .developer { self?.refreshExtras() }
             }
         }
         refreshExtras()
@@ -593,16 +568,17 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
         needsLayout = true
     }
 
-    func configure(pinnedPartner title: String?, icon: NSImage?, unloaded: Bool) {
+    func configure(pinnedPartner title: String?, icon: NSImage?, unloaded: Bool, followsPage: Bool = false) {
         // Not a pinned split, and wasn't: nothing to redo.
         guard title != nil || pinnedPartner != nil else { return }
-        pinnedPartner = title.map { ($0, icon, unloaded) }
+        pinnedPartner = title.map { ($0, icon, unloaded, followsPage) }
         [partnerIcon, partnerTitle, divider].forEach { $0.isHidden = !isSplit }
         refreshPartner()
     }
 
     private func refreshPartner() {
-        partnerTitle.stringValue = pinnedPartner?.title ?? partner?.displayTitle ?? ""
+        let live = pinnedPartner?.followsPage != false ? partner?.displayTitle : nil
+        partnerTitle.stringValue = live ?? pinnedPartner?.title ?? ""
         partnerIcon.image = partner?.displayIcon ?? pinnedPartner?.icon
         partnerIcon.isLoading = (partner?.isLoading ?? false) && !(partner?.isSuspended ?? true)
         partnerIcon.isUnloaded = showsUnloaded(partner)
@@ -798,7 +774,7 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
         // A pinned page's saved icon until the page has its own; never a globe while one is loading.
         // Each set only when it differs too: every row of a list is refreshed as a switch between spaces lands, and a
         // view given its own image, color or visibility again is drawn again in that landing's commit.
-        let image = tab?.displayIcon ?? (fixedTitle != nil || isAway ? bookmarkIcon : nil)
+        let image = tab?.displayIcon ?? (isBookmark ? bookmarkIcon : nil)
         let loading = (tab?.isLoading ?? false) && !(tab?.isSuspended ?? true)
         // Again as loading starts or stops too: the icon decides whether its globe shows only as it's given an image.
         if icon.image !== image || icon.isLoading != loading { icon.image = image }
@@ -846,8 +822,7 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
         // What's shown, to lay the row out again only when that changed.
         let shownBefore = shownAccessories
         if closeButton.isHidden == showClose { closeButton.isHidden = !showClose }
-        let closeTip = isAway ? String(localized: "Back to Pinned Page", comment: "Tooltip of a button on a tab's row in the sidebar. The pinned tab wandered off; this goes back to its page.")
-            : removesPin ? String(localized: "Remove from Pinned", comment: "Tooltip of a button on a pinned tab's row in the sidebar, while its page isn't open: takes it off the pinned tabs.")
+        let closeTip = removesPin ? String(localized: "Remove from Pinned", comment: "Tooltip of a button on a pinned tab's row in the sidebar, while its page isn't open: takes it off the pinned tabs.")
             : isBookmark ? String(localized: "Unload Page", comment: "Tooltip of a button on a tab's row in the sidebar. Unloads a pinned tab's page; the pin stays.") : String(localized: "Close Tab", comment: "Tooltip of a button on a tab's row in the sidebar.")
         if closeButton.toolTip != closeTip { closeButton.toolTip = closeTip }
         let audioHidden = !showsAudio || renameField != nil
@@ -964,30 +939,6 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
         super.layout()
         laidOutOnce = true
         layoutButtonsAndHalves()
-        if isAway {
-            // The pin's own name, then the mark, then the page it's on now. The name takes what it needs up to
-            // two fifths of the room, so the page's own title always shows too.
-            let room = title.frame.width - 6 - Tokens.Space.x1 * 2
-            let nameWidth = pinName == nil ? 0 : min(pinLabel.inkWidth, floor(room * 0.4))
-            pinLabel.frame = NSRect(x: title.frame.minX, y: title.frame.minY, width: nameWidth + Label.inset * 2, height: title.frame.height)
-            pinLabel.frame.origin.x -= Label.inset
-            pinLabel.isHidden = nameWidth == 0
-            let shift = nameWidth > 0 ? nameWidth + Tokens.Space.x1 : 0
-            title.frame.origin.x += shift
-            title.frame.size.width = max(0, title.frame.width - shift)
-            let x = title.frame.minX
-            let h: CGFloat = 11
-            Tokens.Motion.withoutAnimation {
-                awayMark.frame = CGRect(x: x, y: (bounds.height - h) / 2, width: 6, height: h)
-                let path = CGMutablePath()
-                path.move(to: CGPoint(x: 5, y: isFlipped ? 1 : h - 1))
-                path.addLine(to: CGPoint(x: 1, y: isFlipped ? h - 1 : 1))
-                awayMark.path = path
-                awayMark.strokeColor = cgColor(Tokens.Color.textTertiary)
-            }
-            title.frame.origin.x += 6 + Tokens.Space.x1
-            title.frame.size.width = max(0, title.frame.width - 6 - Tokens.Space.x1)
-        }
         layoutRenameField()
         layoutTitleFade()
     }
@@ -998,7 +949,6 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
         let covered = closeOverlays && !closeButton.isHidden && title.frame.maxX > closeButton.frame.minX
         // Start the fade a little before the button.
         if !isSplit { title.fadeTail(endingAt: covered ? closeButton.frame.minX - Self.buttonGap - title.frame.minX : nil) }
-        if isAway { pinLabel.fadeTail() }
         // In a split, the last part's title fades before the close button (or ⌘ number).
         let blocker: NSView? = !isSplit || !overlaysPartEnd ? nil : !closeButton.isHidden ? closeButton : showsNumber ? numberHint : nil
         for label in [partnerTitle] + (extraViews ?? []).map(\.title) + (isSplit ? [title] : []) {
@@ -1169,7 +1119,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         // Its area's corners, so its hover and card fill the top of the area exactly.
         layer?.cornerRadius = Tokens.Sidebar.areaRadius
         folderIcon.imageScaling = .scaleNone
-        folderIcon.contentTintColor = Tokens.Color.textSecondary
+        folderIcon.contentTintColor = Tokens.Color.folderIcon
         addSubview(folderIcon)
         setAccessibilityRole(.disclosureTriangle)
     }
@@ -1189,7 +1139,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         folderIcon.isHidden = pageIcon != nil
         // A colored folder's name and stack take its color, as its area does; the chevron stays quiet.
         title.textColor = color?.ink ?? Tokens.Color.textPrimary
-        folderIcon.contentTintColor = color?.ink ?? Tokens.Color.textSecondary
+        folderIcon.contentTintColor = color?.ink ?? Tokens.Color.folderIcon
         isOpen = open
         isTabGroup = tabGroup
         setAccessibilityLabel(tabGroup ? String(localized: "\(name), group, \(count) tabs", comment: "Accessibility label of a group of tabs in the sidebar: its name, then how many tabs it holds.")
@@ -1254,7 +1204,9 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         } else {
             layer?.borderWidth = 0
         }
-        chevron.alphaValue = isHovered || !isOpen || isDropTarget ? 1 : 0.6
+        // As the Extensions header's in Site Controls: whole at rest in the quiet ink, a step up under the pointer.
+        chevron.alphaValue = 1
+        chevron.contentTintColor = isHovered || isDropTarget ? Tokens.Color.textSecondary : Tokens.Color.textTertiary
     }
 
     /// Whether `point` (the row's) is on its name, where a double-click renames it.
@@ -1337,7 +1289,7 @@ final class SpaceHeaderView: InteractiveView {
     /// It gives way to the name: where the two don't both fit, it isn't shown, nor in the top row (`showsProfile`).
     private let profileLabel = Label("", font: Tokens.Font.sidebarLabel(), color: Tokens.Color.textTertiary)
     var showsProfile = true { didSet { if showsProfile != oldValue { needsLayout = true } } }
-    /// The +, drawn at the end of the line while the lists slide, so it goes with its space's name rather than
+    /// Downloads, drawn at the end of the line while the lists slide, so it goes with its space's name rather than
     /// standing still as the names pass under it (`SidebarView.updatePlusRide`).
     private let plusMark = NSImageView()
     func showPlusMark(_ picture: NSImage?, at frame: NSRect) {

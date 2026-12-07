@@ -47,6 +47,12 @@ final class PageCardView: NSView {
     /// ground shows there in the page's own color (`ground`), so the bar and the page read as one card: its
     /// corners, edge and shadow are the card's, and it moves with it.
     var band: CGFloat = 0 { didSet { if band != oldValue { needsLayout = true } } }
+    /// A hairline across the card where the band ends, the bar's foot over the whole width of the page, as Safari draws
+    /// one under its toolbar; in an ink that reads on the bar's color (`barColor`). Over everything the card shows, its
+    /// own edge's level, so a switch's pictures and Reader's paper never cover it.
+    private let barLine = CALayer()
+    /// Settings' and History's card (`BrowserRootView.settingsCard`) covers the bar: its band is only room, with no foot.
+    var drawsBarLine = true { didSet { if drawsBarLine != oldValue { needsLayout = true } } }
     /// The page's own color (`Tab.pageColor`), for the card's ground and what lies on it. None for a page at a
     /// size of its own: it stands on plain ground, so its edges show.
     var pageColor: NSColor? { pageSize == nil ? (webView as? BrowserWebView)?.owner?.pageColor : nil }
@@ -473,6 +479,8 @@ final class PageCardView: NSView {
         if loading, !isShowingProgress, let field = loadingField?(), LoadingGlow.shows(on: field) {
             let glow = LoadingGlow.on(field)
             self.glow = glow
+            // A page's load is the beam along the field's foot.
+            glow.style = .beam
             glow.start()
             return
         }
@@ -623,6 +631,10 @@ final class PageCardView: NSView {
         edge.zPosition = 10
         edge.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
         surface.layer?.addSublayer(edge)
+        barLine.zPosition = 10
+        barLine.isHidden = true
+        barLine.actions = ["bounds": NSNull(), "position": NSNull(), "frame": NSNull(), "hidden": NSNull(), "backgroundColor": NSNull()]
+        surface.layer?.addSublayer(barLine)
         header.isHidden = true
         clip.addSubview(header)
         refreshColors()
@@ -738,6 +750,7 @@ final class PageCardView: NSView {
             elsewhere?.frame = content
             if let overlay { placeOverlay(overlay) }
             edge.frame = surface.bounds
+            placeBarLine()
             if progressLine.superlayer != nil { layoutProgress() }
             // Inside an animation the corners and the shadows follow the card as it moves, not at once.
             let radius = cornerRadius
@@ -850,7 +863,25 @@ final class PageCardView: NSView {
     }
 
     /// The page's color changed, or the page did: the card's ground follows, and so does the web view's own.
+    /// At the band's foot while the card has one; the surface is flipped, so y counts down from its top.
+    private func placeBarLine() {
+        let line = 1 / pixelScale
+        barLine.isHidden = !drawsBarLine || band < line
+        guard !barLine.isHidden else { return }
+        barLine.frame = CGRect(x: 0, y: band - line, width: bounds.width, height: line)
+        paintBarLine()
+    }
+
+    /// Faint dark ink on a light bar, faint light ink on a dark one.
+    private func paintBarLine() {
+        guard !barLine.isHidden else { return }
+        let color = PageBar.isDark(barColor ?? ground) ? Tokens.Color.barLineOnDark : Tokens.Color.barLineOnLight
+        let cg = color.cgColor
+        if barLine.backgroundColor != cg { barLine.backgroundColor = cg }
+    }
+
     private func refreshGround() {
+        paintBarLine()
         Tokens.Motion.withoutAnimation {
             surface.layer?.backgroundColor = cgColor(peekGround ?? ground)
             // The page's own color behind it right up to the card's top, under the bar too: the bar is the page's own

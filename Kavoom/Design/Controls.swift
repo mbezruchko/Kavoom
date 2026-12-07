@@ -441,8 +441,12 @@ class InteractiveView: NSView {
 
     /// With Full Keyboard Access on, Tab reaches these controls as it does AppKit's own: a focus ring shows where
     /// you are, and Space or Return presses. A click never moves focus here, so the mouse works as it always has.
+    /// Inside a menu's own row (a folder's colors), where the menu keeps the keyboard: never focused, so it never wears
+    /// the ring for as long as the menu is open.
+    var refusesKeyboardFocus = false
+
     override var acceptsFirstResponder: Bool {
-        guard Self.keyboardAccess, isEnabled, onClick != nil else { return false }
+        guard Self.keyboardAccess, isEnabled, onClick != nil, !refusesKeyboardFocus else { return false }
         if let type = NSApp.currentEvent?.type, [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(type) { return false }
         return true
     }
@@ -1843,7 +1847,9 @@ final class MenuPanel: FloatingPanelView {
     /// left of it, its top level with the control's, as the Downloads panel opens beside the sidebar (the sidebar's +),
     /// moved up as far as the window needs; or with its top left corner at a point in the window, as a right-click's
     /// menu opens under the pointer.
-    enum Placement { case over(Int, textInset: CGFloat), below, outside(edge: CGFloat, toLeft: Bool), at(NSPoint) }
+    /// `above`: over its button, its trailing edge at the button's (a button at the foot of the sidebar, its menu
+    /// rising into the sidebar), below it only where there's no room above.
+    enum Placement { case over(Int, textInset: CGFloat), below, above, outside(edge: CGFloat, toLeft: Bool), at(NSPoint) }
 
     /// The menu that's open, if any. Panels that close on Esc or a click elsewhere leave those to it while it's open.
     static weak var current: MenuPanel?
@@ -2035,6 +2041,16 @@ final class MenuPanel: FloatingPanelView {
             } else if fits(a.maxY + Tokens.Space.x1 + height) {
                 maxY = a.maxY + Tokens.Space.x1 + height
                 growsY = 1
+            } else {
+                maxY = area.maxY
+            }
+        case .above:
+            x = a.maxX - width
+            if fits(a.maxY + Tokens.Space.x1 + height) {
+                maxY = a.maxY + Tokens.Space.x1 + height
+                growsY = 1
+            } else if fits(a.minY - Tokens.Space.x1) {
+                maxY = a.minY - Tokens.Space.x1
             } else {
                 maxY = area.maxY
             }
