@@ -26,6 +26,9 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 - Every button standing on its own lights up as a circle under the pointer, the space dots and pinned extensions too.
 - The bar's buttons stand an even way apart, and Reload's stop keeps its place while a page loads.
 - The thin line before the pinned extensions is gone, and a download's row can no longer be swiped away.
+- After a swipe between spaces the sidebar lands no faster than it moves in a switch of its own (a width in 0.2 to
+  0.3 s): a hard flick used to carry on at the fingers' speed and the lists flew across in a tenth of a second.
+
 
 ### Fixed
 

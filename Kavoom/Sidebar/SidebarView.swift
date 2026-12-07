@@ -2434,8 +2434,11 @@ final class SidebarView: NSView {
             DispatchQueue.main.asyncAfter(deadline: .now() + Tokens.Motion.crossfade + 0.02, execute: work)
             return
         }
-        let curve = landing == nil ? Tokens.Motion.spaceSwitch : Tokens.Motion.swipeSettle
-        let velocity = landing ?? 0
+        // After a swipe: at the fingers' speed, but never faster than the sidebar goes in a switch of its own
+        // (`Tokens.Motion.landingTopSpeed`); the page and the bar follow the same curve (`lastSlide`).
+        let thrown = landing.map { Tokens.Motion.landing(fromOffsetX: side * width + from, velocity: $0, width: width) }
+        let curve = thrown?.curve ?? Tokens.Motion.spaceSwitch
+        let velocity = thrown?.velocity ?? 0
         lastSlide = curve
         // The new list arrives from beside the old, at the fingers' speed after a swipe.
         let duration = Tokens.Motion.slide(incoming.scroll, fromOffsetX: side * width + from, curve: curve, fromKeyboard: true, velocity: velocity)
@@ -3644,9 +3647,10 @@ final class SidebarView: NSView {
         let out = [panes.left, panes.right].filter { !$0.scroll.isHidden }
         guard offset != 0 else { releaseLists(); out.forEach(hidePane); return }
         releaseLists()
-        let curve = Tokens.Motion.swipeSettle
-        Tokens.Motion.slide(scrollView, fromOffsetX: offset, curve: curve, velocity: velocity)
-        Tokens.Motion.slide(favorites, fromOffsetX: offset, curve: curve, velocity: velocity)
+        // Home at the fingers' speed, within the top speed of a landing.
+        let (curve, carried) = Tokens.Motion.landing(fromOffsetX: offset, velocity: velocity, width: bounds.width)
+        Tokens.Motion.slide(scrollView, fromOffsetX: offset, curve: curve, velocity: carried)
+        Tokens.Motion.slide(favorites, fromOffsetX: offset, curve: curve, velocity: carried)
         guard let pane = out.first else { return }
         // It stands where the list is: drawn a width beside it, going back there with the list.
         let beside = (pane === panes.left ? -1 : 1) * bounds.width

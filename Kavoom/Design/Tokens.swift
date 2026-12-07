@@ -984,6 +984,52 @@ enum Tokens {
         /// Letting go of a swipe between spaces: thrown, so a critically damped spring that carries on at the
         /// fingers' speed and never overshoots, whether it lands on the next space or springs back.
         static let swipeSettle = Curve(duration: state, bounce: 0)
+
+        /// The fastest a landing after a swipe goes, in sidebar widths a second: 7.4, as the sidebar moves in the
+        /// recording the user gave as the speed to keep (2026-12-07; about 2400 pt a second on a 325 pt sidebar, a
+        /// width in 0.2-0.3 s). A hard flick carries on at the fingers' speed only up to here, and a landing across a
+        /// long way takes longer, never goes faster.
+        static let landingTopSpeed: CGFloat = 7.4
+
+        /// How fast a critically damped spring goes at its quickest, in distances a second: `omega` its natural
+        /// frequency, `toward` the speed it starts at (distances a second toward home, negative away from it). It starts
+        /// at `toward` and, if that's under half of `omega`, picks up speed first, then slows.
+        static func springPeak(omega: Double, toward: Double) -> Double {
+            guard toward < omega / 2 else { return toward }
+            return (omega - toward) * exp(-(omega - 2 * toward) / (omega - toward))
+        }
+
+        /// How a slide after letting go of a swipe goes: `swipeSettle`, kept within `landingTopSpeed`. From `offset`
+        /// points away, a spring so slow that even from rest it goes no faster than that takes as long as it must
+        /// (`curve`), and the fingers' `velocity` (points a second, positive to the right) is carried on only as far as
+        /// the slide's quickest moment stays within it. `width`: the sidebar's.
+        static func landing(fromOffsetX offset: CGFloat, velocity: CGFloat, width: CGFloat) -> (curve: Curve, velocity: CGFloat) {
+            let base = swipeSettle
+            guard offset != 0, width > 0 else { return (base, velocity) }
+            #if DEBUG
+            // KAVOOM_NO_LANDING_CAP: the landing as it was, to measure the two side by side.
+            if ProcessInfo.processInfo.environment["KAVOOM_NO_LANDING_CAP"] != nil { return (base, velocity) }
+            #endif
+            let slow = Double(debugSlowdown)
+            let spring = CASpringAnimation(perceptualDuration: base.duration, bounce: 0)
+            // In real time, as the slide plays it (`slide` stretches its spring by `debugSlowdown`).
+            let natural = (spring.stiffness / spring.mass).squareRoot() / slow
+            let distance = Double(abs(offset))
+            let top = Double(landingTopSpeed * width) / slow / distance
+            // From rest a critically damped spring's quickest is `omega / e` distances a second.
+            let omega = min(natural, M_E * top)
+            let curve = omega < natural ? Curve(duration: base.duration * natural / omega, bounce: 0) : base
+            var toward = min(Double(-velocity / offset), omega)
+            if toward > 0, springPeak(omega: omega, toward: toward) > top {
+                var low = 0.0, high = toward
+                for _ in 0..<40 {
+                    let middle = (low + high) / 2
+                    if springPeak(omega: omega, toward: middle) > top { high = middle } else { low = middle }
+                }
+                toward = low
+            }
+            return (curve, CGFloat(-toward * Double(offset)))
+        }
         /// A large transition: the Desk, the sidebar changing sides, the guided tour.
         static let gentle = Role.large.curve()
         /// A scrim or a wash coming with something that shows up, and going with it.

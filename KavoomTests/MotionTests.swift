@@ -594,4 +594,63 @@ struct MotionTests {
         #expect(layer.animation(forKey: "reflow.1") != nil)
         #expect(layer.animation(forKey: "reflow.0") == nil && layer.animation(forKey: "reflow.2") == nil && layer.animation(forKey: "reflow.3") == nil)
     }
+
+    // MARK: A landing after a swipe
+
+    /// How fast the slide goes at its quickest, in points a second, for what `Motion.landing` hands the slide.
+    @MainActor private func quickest(_ offset: CGFloat, _ velocity: CGFloat, width: CGFloat) -> (peak: Double, duration: TimeInterval) {
+        let (curve, carried) = Motion.landing(fromOffsetX: offset, velocity: velocity, width: width)
+        let spring = CASpringAnimation(perceptualDuration: curve.duration, bounce: 0)
+        let omega = (spring.stiffness / spring.mass).squareRoot()
+        let toward = min(Double(-carried / offset), omega)
+        return (Motion.springPeak(omega: omega, toward: toward) * Double(abs(offset)), curve.duration)
+    }
+
+    @MainActor @Test func aHardFlickAcrossTheWholeWidthLandsNoFasterThanTheTopSpeed() {
+        let width: CGFloat = 325
+        let top = Double(Motion.landingTopSpeed * width)
+        for velocity: CGFloat in [-300, -1500, -6000, -30000] {
+            let (peak, duration) = quickest(width, velocity, width: width)
+            #expect(peak <= top * 1.001, "flick \(velocity): \(peak) > \(top)")
+            // Across the whole width it takes about as long as a switch of its own, not 0.16 s.
+            #expect(duration > Motion.swipeSettle.duration * 1.5)
+        }
+        // Either way, the same way home: the one to the right, the other to the left.
+        let (peak, _) = quickest(-width, 30000, width: width)
+        #expect(peak <= top * 1.001)
+    }
+
+    @MainActor @Test func aShortLandingKeepsItsCurveAndTheFingersSpeedWithinTheTopSpeed() {
+        let width: CGFloat = 325
+        // 60 points to go at 500 a second: well within the top speed, so nothing changes.
+        let (curve, carried) = Motion.landing(fromOffsetX: 60, velocity: -500, width: width)
+        #expect(curve.duration == Motion.swipeSettle.duration && abs(carried + 500) < 0.01)
+        // The same distance thrown hard: the speed is held to the top, the curve as it was.
+        let (hardCurve, hard) = Motion.landing(fromOffsetX: 60, velocity: -20000, width: width)
+        #expect(hardCurve.duration == Motion.swipeSettle.duration)
+        #expect(abs(Double(hard)) <= Double(Motion.landingTopSpeed * width) + 1 && hard < 0)
+        let (peak, _) = quickest(60, -20000, width: width)
+        #expect(peak <= Double(Motion.landingTopSpeed * width) * 1.001)
+    }
+
+    @MainActor @Test func aLandingKeepsAnyWayAwaySpeedAndNeverMovesFasterThanTheTopSpeedAtAnyDistance() {
+        let width: CGFloat = 325
+        let top = Double(Motion.landingTopSpeed * width)
+        for distance: CGFloat in [20, 60, 120, 200, 260, 325] {
+            for velocity: CGFloat in [0, -400, -3000, -50000] {
+                let (peak, _) = quickest(distance, velocity, width: width)
+                #expect(peak <= top * 1.001, "\(distance) at \(velocity)")
+            }
+        }
+        // Moving away from home when let go: nothing carried toward it beyond what the spring starts at.
+        let (_, away) = Motion.landing(fromOffsetX: 100, velocity: 400, width: width)
+        #expect(abs(away - 400) < 0.01)
+    }
+
+    @Test func aSpringsQuickestMomentIsWhereItsFormulaSaysItIs() {
+        // From rest, a critically damped spring goes fastest at omega / e; thrown past half of omega, at the start.
+        #expect(abs(Motion.springPeak(omega: 20, toward: 0) - 20 / M_E) < 1e-9)
+        #expect(Motion.springPeak(omega: 20, toward: 15) == 15)
+        #expect(Motion.springPeak(omega: 20, toward: 10) == 10)
+    }
 }
