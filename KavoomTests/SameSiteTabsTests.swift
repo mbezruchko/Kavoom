@@ -99,7 +99,17 @@ import Testing
         TabManager.newTabPlace = .sameSite
         #expect(TabManager.otherNewTabPlace == .bottom)
         defaults.removeObject(forKey: "NewTabPlaceOtherwise")
-        #expect(TabManager.otherNewTabPlace == .next)
+        #expect(TabManager.otherNewTabPlace == .top)
+    }
+
+    /// New tabs open on top, right under the + New Tab row, until the user chooses otherwise.
+    @Test func newTabsOpenOnTopByDefault() {
+        let defaults = UserDefaults.standard
+        let saved = defaults.object(forKey: "NewTabPlace")
+        defer { defaults.set(saved, forKey: "NewTabPlace") }
+        defaults.removeObject(forKey: "NewTabPlace")
+        #expect(TabManager.newTabPlace == .top)
+        #expect(TabManager.otherNewTabPlace == .top)
     }
 
     /// The setting on, with `otherwise` for a site with no tabs open, for one test; links go where new tabs open, not

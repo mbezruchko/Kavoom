@@ -367,13 +367,14 @@ final class TabManager {
 
     // MARK: Creating
 
-    /// Where a new tab goes in the list (Settings › Tabs). Next to the current tab is what Chrome and Safari do, so
-    /// a tab shows up where you were looking; Arc's way, on top, and the bottom are choices. Next to tabs from the
-    /// same site (#188) puts a page with the tabs already open from its site, and one from a site with none open
-    /// where the choice before it put tabs (`otherNewTabPlace`).
+    /// Where a new tab goes in the list (Settings › Tabs). On top, right under the + New Tab row, is Arc's way and
+    /// what it starts as (the user's call, 2026-12-07: a page you open from the command bar lands where you pressed
+    /// New Tab, not below whatever you were on); next to the current tab, as Chrome and Safari do, and the bottom are
+    /// choices. Next to tabs from the same site (#188) puts a page with the tabs already open from its site, and one
+    /// from a site with none open where the choice before it put tabs (`otherNewTabPlace`).
     enum NewTabPlace: String, CaseIterable { case next, top, bottom, sameSite }
     static var newTabPlace: NewTabPlace {
-        get { UserDefaults.standard.string(forKey: "NewTabPlace").flatMap(NewTabPlace.init(rawValue:)) ?? .next }
+        get { UserDefaults.standard.string(forKey: "NewTabPlace").flatMap(NewTabPlace.init(rawValue:)) ?? .top }
         set {
             let was = newTabPlace
             if newValue == .sameSite, was != .sameSite { UserDefaults.standard.set(was.rawValue, forKey: "NewTabPlaceOtherwise") }
@@ -386,8 +387,8 @@ final class TabManager {
     static var otherNewTabPlace: NewTabPlace {
         let place = newTabPlace
         guard place == .sameSite else { return place }
-        let before = UserDefaults.standard.string(forKey: "NewTabPlaceOtherwise").flatMap(NewTabPlace.init(rawValue:)) ?? .next
-        return before == .sameSite ? .next : before
+        let before = UserDefaults.standard.string(forKey: "NewTabPlaceOtherwise").flatMap(NewTabPlace.init(rawValue:)) ?? .top
+        return before == .sameSite ? .top : before
     }
 
     /// What counts as one site for placing tabs: the registrable domain (mail.google.com and docs.google.com are
