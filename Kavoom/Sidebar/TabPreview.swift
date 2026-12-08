@@ -220,7 +220,7 @@ final class TabPreviewController {
         }
     }
 
-    /// Resting on a sleeping tab's row starts its page loading, well before the click (`Tab.wakeAhead`), and makes its
+    /// Pointing at a row used to wake a sleeping page and draw a live one ahead; both are off now (see below). It made its
     /// picture ready for the card to hold over it meanwhile. Resting on a live one has its page drawn ahead
     /// (`PageWarmer`), and the one you left let go.
     private func wakeAhead(_ tab: Tab?, row: NSView) {
@@ -230,20 +230,18 @@ final class TabPreviewController {
             controller?.warmer.letGo(warmedTab)
             warmedTab = nil
         }
-        guard let tab, let manager = controller?.tabManager else { return }
-        // Pointing at a tab no longer draws its page ahead (`warmPage`, the user's call, 2026-12-08); a sleeping page
-        // still wakes below.
-        let pages = manager.panes(of: tab).filter(\.isSuspended)
-        guard !pages.isEmpty else { return }
-        let work = DispatchWorkItem { [weak self, weak row, weak tab] in
+        // A live page is drawn ahead for the row under the pointer, as it was. A sleeping one is left asleep until it's
+        // clicked: pointing at it no longer wakes it (`Tab.wakeAhead`), the user's call, 2026-12-08.
+        guard let tab, let manager = controller?.tabManager, !manager.panes(of: tab).contains(where: \.isSuspended) else { return }
+        let warm = DispatchWorkItem { [weak self, weak row, weak tab] in
             MainActor.assumeIsolated {
-                guard let self, let row, self.isPointer(over: row), NSEvent.pressedMouseButtons == 0 else { return }
-                PageCardView.PeekPicture.prepareAhead(pages.compactMap(\.snapshot), colorSpace: row.window?.colorSpace?.cgColorSpace)
-                pages.forEach { $0.wakeAhead() }
+                guard let self, let row, let tab, self.isPointer(over: row) else { return }
+                self.warmedTab = tab
+                self.controller?.warmPage(of: tab)
             }
         }
-        wakeWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.wakeDelay, execute: work)
+        warmWork = warm
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.warmDelay, execute: warm)
     }
 
     /// How long the pointer rests on a row before its page wakes: past a pass over the list on the way elsewhere.

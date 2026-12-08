@@ -751,15 +751,11 @@ final class PaneAddressView: InteractiveView {
             layer?.borderWidth = Tokens.Metric.hairline
             // The capsule is set as the command bar's panel is (its edge and its soft shadow, the user's call, 2026-12-08),
             // in its own gray.
-            // Only in the dark: on a light bar the panel's shadow reads as a gray smudge round the capsule.
+            // The panel's edge in the dark look. Not its shadow: a layer's shadow is drawn under the layer's own fill, and
+            // under this translucent one it showed through as a dark smudge on a light bar.
             let panelLike = isCapsule && effectiveAppearance.isDark
             layer?.borderColor = cgColor(panelLike ? Tokens.Color.panelEdge : Tokens.Color.chromeEdge)
-            layer?.shadowColor = cgColor(Tokens.Color.panelShadow)
-            layer?.shadowOpacity = panelLike ? 1 : 0
-            layer?.shadowRadius = Tokens.Shadow.panelRadius / 2
-            layer?.shadowOffset = Tokens.Shadow.panelOffset(flipped: isFlipped)
-            let radius = layer?.cornerRadius ?? 0
-            if isCapsule { layer?.shadowPath = CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil) }
+            layer?.shadowOpacity = 0
         }
     }
 }
