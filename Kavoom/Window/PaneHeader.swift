@@ -383,6 +383,8 @@ final class PaneAddressView: InteractiveView {
     override func draggingExited(_ sender: NSDraggingInfo?) { drop.exited() }
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { drop.perform(sender) }
     private let label = Label("", font: .systemFont(ofSize: Tokens.Pane.addressText + 2), color: Tokens.Color.textSecondary)
+    /// The type the name is set in: what a ghost of it (the command bar's, as it comes and goes) must match.
+    var nameFont: NSFont { label.font ?? .systemFont(ofSize: Tokens.Pane.addressText + 2) }
     static let padding = Tokens.Space.x2 + 2
     /// Site Controls for this pane's page, at the field's end as in the sidebar's address (#160).
     let siteControls = IconButton(symbol: "slider.horizontal.3", size: PaneAddressView.buttonSide, symbolSize: Tokens.Pane.glyph - 1,
@@ -666,8 +668,9 @@ final class PaneAddressView: InteractiveView {
     override func layout() {
         super.layout()
         // The bar's address rounds as the sidebar's does, so the buttons at its end keep inside its corners; a pane's,
-        // a control.
-        layer?.cornerRadius = spansRoom || isCapsule ? Tokens.Sidebar.addressRadius : isPlain ? Tokens.Radius.field : Tokens.Radius.control
+        // a control. A capsule rounds as the command bar's panel does when it opens over it (`Radius.panel`, the
+        // user's call), so the capsule becomes the panel with its corners as they were.
+        layer?.cornerRadius = isCapsule ? Tokens.Radius.panel : spansRoom ? Tokens.Sidebar.addressRadius : isPlain ? Tokens.Radius.field : Tokens.Radius.control
         let h = label.lineHeight
         if isCapsule {
             // Its own Site Controls inside its end (a pane's), as the bar's address buttons lie inside the bar's.
@@ -728,6 +731,11 @@ final class PaneAddressView: InteractiveView {
         mark.frame = NSRect(x: round(label.frame.midX - ink / 2 - markRoom), y: 0, width: Tokens.Space.x3, height: bounds.height)
     }
 
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        stateDidChange(animated: false)
+    }
+
     override func stateDidChange(animated: Bool) {
         refreshSiteControlsShown(animated: animated)
         if (spansRoom || isPlain) && !isCapsule {
@@ -741,7 +749,17 @@ final class PaneAddressView: InteractiveView {
         layer?.set(backgroundColor: cgColor(fill), animated: animated && !isHovered)
         Tokens.Motion.withoutAnimation {
             layer?.borderWidth = Tokens.Metric.hairline
-            layer?.borderColor = cgColor(Tokens.Color.chromeEdge)
+            // The capsule is set as the command bar's panel is (its edge and its soft shadow, the user's call, 2026-12-08),
+            // in its own gray.
+            // Only in the dark: on a light bar the panel's shadow reads as a gray smudge round the capsule.
+            let panelLike = isCapsule && effectiveAppearance.isDark
+            layer?.borderColor = cgColor(panelLike ? Tokens.Color.panelEdge : Tokens.Color.chromeEdge)
+            layer?.shadowColor = cgColor(Tokens.Color.panelShadow)
+            layer?.shadowOpacity = panelLike ? 1 : 0
+            layer?.shadowRadius = Tokens.Shadow.panelRadius / 2
+            layer?.shadowOffset = Tokens.Shadow.panelOffset(flipped: isFlipped)
+            let radius = layer?.cornerRadius ?? 0
+            if isCapsule { layer?.shadowPath = CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil) }
         }
     }
 }

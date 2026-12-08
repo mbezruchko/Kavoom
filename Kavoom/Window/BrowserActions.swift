@@ -11,6 +11,8 @@ extension BrowserWindowController: NSMenuItemValidation {
 
     /// Pressing the same shortcut again closes the command bar, like Raycast.
     @objc func newTab(_ sender: Any?) {
+        // Held down, the key repeats: only the first press toggles, the rest do nothing.
+        if NSApp.currentEvent?.isARepeat == true { return }
         if commandBar.isVisible && commandBar.mode == .newTab { commandBar.dismiss(); return }
         // An extension that replaces the new tab page (Momentum, say) gets a real tab, as in Chrome; ⌘L still searches.
         if #available(macOS 15.4, *), let page = tabManager.extensionHost?.newTabOverride() {
@@ -29,6 +31,7 @@ extension BrowserWindowController: NSMenuItemValidation {
         commandBar.show(mode: .newTab)
     }
     @objc func openLocation(_ sender: Any?) {
+        if NSApp.currentEvent?.isARepeat == true { return }
         if commandBar.isVisible && commandBar.mode == .editCurrent { commandBar.dismiss(); return }
         // On the new tab page there's no address to edit: its field in the middle.
         if isOnNewTabPage {

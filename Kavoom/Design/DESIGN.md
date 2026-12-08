@@ -517,8 +517,7 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   shows at a time, the chat in front. Under the bar above the page it reaches up to the bar's top as the page's card
   does, and the bar ends where it starts, so the bar's ground (the page's color) runs across the page alone; its
   header is then the bar's row, the title on the address's line (with the sidebar on the right, the traffic lights
-  sit at its leading end). Header 40 tall on its own: "Chat" in body semibold, the model in a `.quiet` dropdown (the
-  service's models; this chat's own choice, Settings' being the default new chats start with), then New Chat (only once there's a conversation) and close, both compact. Open
+  sit at its leading end). Header 40 tall on its own: "Chat" in body semibold, then New Chat (only once there's a conversation) and close, both compact (the model is in the composer, below). Open
   or closed per tab (a split's pages share it): another tab shows its own as it left it, simply there, no motion;
   a switch between spaces where it's open on one side and not the other changes the layout as a split's does: the
   swipe shows the next space's pages at their own width and the chat coming in or going off as far as the fingers
@@ -542,9 +541,19 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
   a reply is plain selectable text across the pane (`AIReplyText`: headings in heading and row semibold, lists with
   hanging bullets, code in SF Mono a point smaller, links in the space's accent and only web links), how it ended in
   a tertiary line under it, Try Again for one that failed or was declined. Empty: one quiet line and three `.quiet`
-  suggestions; not connected: one line and Open Settings. The field (`MultilineField`) grows to six lines, Return
-  sends and ⇧Return breaks the line, Esc goes back to the page; beside it the `.prominent` send (a `.plain` stop
-  while a reply comes), above it the page that goes with the next question (a compact × keeps it out, Add Page brings
+  suggestions; not connected: one line and Open Settings. The composer is a card of Liquid Glass (`ComposerCard`,
+  2026-12-08: `NSGlassEffectView` `.regular` tinted with the panel's own color so it has no gray body and only the
+  glass's rim shows, radius 28 (the glass draws circular corners whatever `cornerCurve` says); a filled field with a
+  hairline under Reduce Transparency or Increase Contrast) with the text in its upper part and a row under it: + (`.plain` circle: a menu to
+  Add Picture… from a file and to take the page in or out), the model in a capsule dropdown (the service's models; this
+  chat's own choice, Settings' being the default new chats start with), then the `.plain` microphone and the
+  send (a lens of Liquid Glass tinted with the space's accent, `PillButton.Style.glass`; the solid `.prominent` without
+  glass; a `.plain` stop while a reply comes) at its end, all 28 tall, 8 in from the card's edges. The
+  field (`MultilineField`, bare: no fill or ring, text insets 12 and 10) lies over the whole card with `bottomReserve`
+  for the row, so the card grows with the text to six lines and a click on its empty part focuses it; typing coming
+  to it runs the address field's beam once along the card's foot, no bigger than the capsule's
+  (`LoadingGlow.beamReferenceMax`). Return sends and ⇧Return breaks the line, Esc goes back to the page; above the
+  card the page that goes with the next question (a compact × keeps it out, Add Page brings
   it back) and the quoted selection. In a split or tile group every page of it goes, the one you're in first, named on
   that one line ("3 pages: Swing bowling, Test cricket and Cricket ball", without the site's name they share); the ×
   keeps them all out, Add Pages brings them back. Motion: it comes in from the window's edge as the page gives it room, on

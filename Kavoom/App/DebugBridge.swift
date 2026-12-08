@@ -3047,7 +3047,7 @@ enum DebugBridge {
             DebugKeyWindow.pretend(window)
             // keyprobe … focus: the page has the keyboard first.
             if f.contains("focus"), let page = mini?.tab.webView ?? controller.selectedWebView { window.makeFirstResponder(page) }
-            let codes: [String: UInt16] = ["a": 0, "s": 1, "c": 8, "v": 9, "x": 7, "z": 6, "f": 3, "p": 35, "l": 37]
+            let codes: [String: UInt16] = ["a": 0, "s": 1, "c": 8, "v": 9, "x": 7, "z": 6, "f": 3, "p": 35, "l": 37, "t": 17]
             func find(_ menu: NSMenu) -> NSMenuItem? {
                 for item in menu.items {
                     if let sub = item.submenu, let found = find(sub) { return found }

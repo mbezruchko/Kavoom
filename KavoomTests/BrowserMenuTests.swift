@@ -83,6 +83,21 @@ struct BrowserMenuTests {
         }
     }
 
+    /// The command bar open over the capsule: what's under it (its link, site and buttons) is out of sight, so none of it
+    /// shows through the panel; back when the bar goes.
+    @Test func theCapsuleIsOutOfSightUnderTheCommandBar() {
+        let bar = TopBarView(frame: NSRect(x: 0, y: 0, width: 1200, height: TopBarView.height))
+        let buttons = (0..<3).map { _ in NSView() }
+        let address = NSView()
+        bar.hold(buttons: buttons, address: address)
+        bar.layoutSubtreeIfNeeded()
+        #expect(bar.pill.alphaValue == 1 && bar.pill.leadingMark.alphaValue == 1)
+        bar.addressIsCovered = true
+        #expect(bar.pill.alphaValue == 0 && bar.pill.leadingMark.alphaValue == 0 && address.alphaValue == 0)
+        bar.addressIsCovered = false
+        #expect(bar.pill.alphaValue == 1 && bar.pill.leadingMark.alphaValue == 1)
+    }
+
     /// A download done: the button says so (`DownloadDone`), then says it has, so the bar's can go.
     @Test func theDownloadsButtonSaysWhenItsDone() async throws {
         let button = SidebarView.chromeButton("arrow.down.circle", toolTip: "")

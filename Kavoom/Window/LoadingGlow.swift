@@ -141,6 +141,9 @@ final class LoadingGlow {
 
     // MARK: Where it draws
 
+    /// The tallest field the beam's sizes follow (points): the address capsule's.
+    static let beamReferenceMax: CGFloat = 36
+
     /// How far the light's haze reaches past the field's edge, for a field `height` tall.
     nonisolated static func margin(height: CGFloat) -> CGFloat {
         let ring = ringWidth(height: height)
@@ -156,7 +159,10 @@ final class LoadingGlow {
         guard let field, let host = field.layer, let drawer else { return }
         if metal.superlayer !== host { host.addSublayer(metal) }
         let size = field.bounds.size
-        let margin = Self.margin(height: size.height)
+        // The beam's sizes follow the field's height only up to the address capsule's: the chat's card, three times as
+        // tall, gets the same beam, not a bigger one. (The glow's follow the field's own.)
+        let reference = style == .beam ? min(size.height, Self.beamReferenceMax) : size.height
+        let margin = Self.margin(height: reference)
         let frame = field.bounds.insetBy(dx: -margin, dy: -margin)
         let backing = field.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
         let onScreen = field.convert(field.bounds, to: nil).width
@@ -178,8 +184,9 @@ final class LoadingGlow {
             }
         }
         drawer.set(GlowDrawer.Shape(width: Float(size.width * perPoint), height: Float(size.height * perPoint),
-                                    radius: Float(radius * perPoint), ring: Float(Self.ringWidth(height: size.height) * perPoint),
-                                    drawable: SIMD2(Float(pixels.width), Float(pixels.height))),
+                                    radius: Float(radius * perPoint), ring: Float(Self.ringWidth(height: reference) * perPoint),
+                                    drawable: SIMD2(Float(pixels.width), Float(pixels.height)),
+                                    beamHeight: style == .beam ? Float(reference * perPoint) : nil),
                    palette: GlowPalette.of(accent: accent, dark: dark), beam: BeamPalette.of(accent: accent, dark: dark))
     }
 
@@ -851,6 +858,9 @@ nonisolated final class GlowDrawer: NSObject, CAMetalDisplayLinkDelegate, @unche
         var radius: Float
         var ring: Float
         var drawable: SIMD2<Float>
+        /// The height the beam's sizes follow where it isn't the field's own (a tall field's beam is no bigger than the
+        /// address's), in the drawable's pixels.
+        var beamHeight: Float? = nil
     }
 
     private struct Scene {
@@ -982,7 +992,7 @@ nonisolated final class GlowDrawer: NSObject, CAMetalDisplayLinkDelegate, @unche
         u.reserveCapacity(112)
         func add(_ a: Float, _ b: Float, _ c: Float, _ d: Float) { u += [a, b, c, d] }
         add(shape.drawable.x * scale, shape.drawable.y * scale, w, h)
-        let k = h / BeamMotion.madeOn
+        let k = (shape.beamHeight.map { $0 * scale } ?? h) / BeamMotion.madeOn
         add(shape.radius * scale, max(1, shape.ring * scale), k, BeamMotion.along(width: w, k: k))
         add(Float(look.x), Float(look.w), Float(look.h), Float(look.edge))
         add(Float(look.spike), Float(look.spike2), Float(look.hueStroke), Float(look.hueBloom))

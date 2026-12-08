@@ -17,13 +17,21 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
   goes quietly once it's done; the list and a finished download's row open under it.
 - A finished download is said by the Downloads button itself: the arrow drops into the circle and a green check
   draws itself in its place.
-- In the chat beside the page, the microphone and send buttons sit inside the message field, which has more room, and
-  focusing it runs the same quiet beam as a page loading.
+- The chat beside the page is written in a card of Liquid Glass, only its rim showing: the text above, and under it a
+  row with +, the model, the microphone and send (a glass button in the space's color). + opens a menu to add a picture from a file or take the page in or out of the
+  question, and the model's menu moved down from the header. The light that runs along the field when you start
+  typing runs along the card's foot, as it does along the address.
+- The command bar opens in the capsule as a taller field, on ⌘T, ⌘L or a click alike, with the system's glass motion:
+  the shape gathers itself a little, then spreads out past its place and settles on a springy curve, over the page,
+  with its corners, the words coming into focus from a blur as it opens. The capsule's link, site and buttons no longer show
+  through it.
 - Settings and History close from Downloads' place, at the end of their title line.
 
 ### Changed
 
 - Every button standing on its own lights up as a circle under the pointer, the space dots and pinned extensions too.
+- The address capsule is rounded as the command bar's panel is when it opens over it, so it turns into the panel
+  corner for corner.
 - The bar's buttons stand an even way apart, and Reload's stop keeps its place while a page loads.
 - The thin line before the pinned extensions is gone, and a download's row can no longer be swiped away.
 - New tabs open on top, right under + New Tab, until you choose otherwise in Settings › Tabs › New tabs open: a page

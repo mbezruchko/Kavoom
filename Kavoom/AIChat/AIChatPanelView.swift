@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 /// The chat beside the page (⌘E): docked on the side away from the sidebar, a second pane like an extension's side
 /// panel. It shows the chat of the tab you're on (`AIChatStore`), and goes with you from tab to tab. Its header names
@@ -39,8 +40,8 @@ final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
                                    font: Tokens.Font.body(.semibold))
     /// The model the chat talks to, chosen here as in Settings: the service's models, listed once per connection.
     private let modelPicker: DropdownButton = {
+        // A capsule in the composer's row (its corners set as it's laid out), its fill that of the buttons beside it.
         let picker = DropdownButton()
-        picker.look = .quiet
         picker.setAccessibilityLabel(String(localized: "Model", comment: "A setting in Settings › AI Features: which of the AI service's models the chat uses."))
         return picker
     }()
@@ -85,14 +86,20 @@ final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
                                               toolTip: String(localized: "Don’t Send Page", comment: "Tooltip of the button that keeps the page's text out of the next question in the chat beside the page."))
     private let attachPageButton = PillButton(title: String(localized: "Add Page", comment: "Button in the chat beside the page that sends the page's text with the next question again."),
                                               symbol: "doc.text", style: .quiet)
+    /// The composer's back, a card of Liquid Glass (a quiet filled field where there's none); the field lies over all of
+    /// it, its text in the upper part, and under the text a row: + and the model, the microphone and send.
+    private let composer = ComposerCard()
     private let field = MultilineField(text: "")
+    /// Adding to the message: pictures from a file, the page back in or out.
+    private let addButton = PillButton(symbol: "plus", style: .plain)
     /// Pictures dropped or pasted, waiting above the field to go with the next question.
     private let pendingPictures = PendingPicturesView()
     /// "Let go here", around the chat while pictures are dragged over it.
     private let dropRing = CALayer()
     /// The drag over the chat now is pictures it takes; other drags (a link, a file) go on to what's under it.
     private var takingDrop = false
-    private let sendButton = PillButton(symbol: "arrow.up", style: .prominent)
+    /// Glass like the card it's on (the card's own call: `ComposerCard.usesGlassNow`), the accent's solid fill otherwise.
+    private let sendButton = PillButton(symbol: "arrow.up", style: ComposerCard.usesGlassNow ? .glass : .prominent)
     /// Speaking the message instead of typing it, as on the iPhone's keyboard: the Mac's own dictation, typing into
     /// the field as you speak. Again, it stops.
     private let micButton = PillButton(symbol: "mic", style: .plain)
@@ -124,7 +131,7 @@ final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
         layer?.borderWidth = 1
 
         header.wantsLayer = true
-        [titleLabel, modelPicker, newChatButton, floatButton, closeButton].forEach { header.addSubview($0) }
+        [titleLabel, newChatButton, floatButton, closeButton].forEach { header.addSubview($0) }
         floatButton.onClick = { [weak self] _ in self?.onToggleFloat?() }
         refreshFloatButton()
         // This chat's model alone; Settings › AI Features sets the default new chats start with.
@@ -159,7 +166,12 @@ final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
         [setupLine, setupButton].forEach { transcript.addSubview($0) }
         setupButton.onClick = { [weak self] _ in self?.onOpenSettings?() }
 
-        [quoteLabel, dropQuoteButton, pageIcon, pageLabel, detachPageButton, attachPageButton, pendingPictures, field, micButton, sendButton, stopButton].forEach { addSubview($0) }
+        [quoteLabel, dropQuoteButton, pageIcon, pageLabel, detachPageButton, attachPageButton, pendingPictures, composer, field,
+         addButton, modelPicker, micButton, sendButton, stopButton].forEach { addSubview($0) }
+        field.isBare = true
+        addButton.setAccessibilityLabel(Self.addTitle)
+        addButton.toolTip = Self.addTitle
+        addButton.onClick = { [weak self] _ in self?.showAddMenu() }
         pendingPictures.onRemove = { [weak self] id in self?.conversation?.detach(id) }
         // Pictures dropped anywhere on the chat, or dropped or pasted into its field, go with the next question.
         field.takesPasteboard = self
@@ -364,6 +376,52 @@ final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
         needsLayout = true
     }
 
+    // MARK: Adding
+
+    private static let addTitle = String(localized: "Add to Message", comment: "Tooltip and VoiceOver name of the + button on the card where you write in the chat beside the page: opens a menu to add a picture or the page to the message.")
+
+    /// What + offers: a picture from a file, and the page (or the pages of a split) going with the question or not.
+    private func showAddMenu() {
+        guard let conversation else { return }
+        var entries: [MenuPanel.Entry] = [
+            .item(MenuPanel.Item(title: String(localized: "Add Picture…", comment: "Item of the + menu in the chat beside the page: opens the open panel to choose pictures that go with the next question."),
+                                 symbol: "photo", isEnabled: takesPictures) { [weak self] in self?.choosePictures() }),
+        ]
+        let panes = readablePanes
+        if !panes.isEmpty {
+            let attaches = conversation.attachesPage
+            let title = switch (attaches, panes.count > 1) {
+            case (true, false): String(localized: "Don’t Send Page", comment: "Tooltip of the button that keeps the page's text out of the next question in the chat beside the page.")
+            case (true, true): String(localized: "Don’t Send Pages", comment: "Tooltip of the button that keeps the text of the pages of a split or tile group out of the next question in the chat beside the page.")
+            case (false, false): String(localized: "Add Page", comment: "Button in the chat beside the page that sends the page's text with the next question again.")
+            case (false, true): String(localized: "Add Pages", comment: "Button in the chat beside the page, when the tab is in a split or tile group: sends the text of all its pages with the next question again.")
+            }
+            entries.append(.item(MenuPanel.Item(title: title, symbol: "doc.text") { [weak conversation] in conversation?.attachesPage = !attaches }))
+        }
+        // Below it where there's room, else above, from the button's start: it's at the card's leading end.
+        _ = MenuPanel.show(entries, from: addButton, placement: .below, minWidth: 200) { [weak self] in self?.addButton.isSelected = false }
+        addButton.isSelected = true
+    }
+
+    /// The open panel for pictures: as many as the next question has room for, read off the main thread.
+    private func choosePictures() {
+        guard let conversation, let window, conversation.roomForPictures > 0 else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        let room = conversation.roomForPictures
+        panel.beginSheetModal(for: window) { [weak conversation] response in
+            guard response == .OK else { return }
+            let urls = Array(panel.urls.prefix(room))
+            // To the chat it was chosen for, even if another tab's shows by the time they're read.
+            Task {
+                let pictures = await Task.detached(priority: .userInitiated) { urls.compactMap { AIPictureInput.picture(fromFile: $0) } }.value
+                conversation?.attach(pictures)
+            }
+        }
+    }
+
     // MARK: Pictures
 
     /// Pictures are taken while the chat can ask, and while the next question has room for more.
@@ -496,6 +554,8 @@ final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
         let readable = !panes.isEmpty
         let attaches = conversation?.attachesPage ?? true
         [field, sendButton].forEach { $0.isHidden = !ready || ($0 === sendButton && conversation?.isBusy == true) }
+        composer.isHidden = !ready
+        addButton.isHidden = !ready
         micButton.isHidden = !ready
         if !ready { stopButton.isHidden = true }
         let showsPage = ready && readable && attaches
@@ -666,14 +726,19 @@ final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
         scroll.reflectScrolledClipView(scroll.contentView)
     }
 
-    /// The field's height: one line to start, growing with what's typed to `chatFieldMaxLines`, then it scrolls.
-    /// The field's least height: one line with air above and below, and room for the buttons inside it.
-    private static let fieldLeast = Tokens.Page.controlHeight + Space.x3
+    /// The composer's card: its corners, the room round its row of buttons, and the air above and below the text.
+    /// As round as the reference's card for its height (about a third of it); the glass draws circular corners whatever
+    /// its layer's `cornerCurve` says.
+    private static let composerRadius: CGFloat = Tokens.Radius.search
+    private static let composerInner = Space.x2
+    private static let textAir: CGFloat = 10
 
-    private var fieldHeight: CGFloat {
+    /// The text's height in the card: one line to start, growing with what's typed to `chatFieldMaxLines`, then it
+    /// scrolls.
+    private var textHeight: CGFloat {
         let line = field.lineHeight
-        let least = Self.fieldLeast
-        let most = line * Tokens.Metric.chatFieldMaxLines + Space.x4
+        let least = line + Self.textAir * 2 + 3
+        let most = line * Tokens.Metric.chatFieldMaxLines + Self.textAir * 2 + 3
         return min(most, max(least, field.contentHeight))
     }
 
@@ -688,30 +753,35 @@ final class AIChatPanelView: NSView, NSTextViewDelegate, TakesPasteboard {
         newChatButton.isHidden = (conversation?.entries.isEmpty ?? true)
         let titleHeight = titleLabel.lineHeight
         titleLabel.frame = NSRect(x: max(pad, leadingRoom) - Label.inset, y: (height - titleHeight) / 2, width: titleLabel.textWidth, height: titleHeight)
-        // The model's menu after the title, its words lined up a little after it.
-        let pickerX = titleLabel.frame.maxX + Space.x1
-        let pickerHeight = Tokens.Page.controlHeight
-        modelPicker.frame = NSRect(x: pickerX, y: (height - pickerHeight) / 2,
-                                   width: max(0, min(modelPicker.naturalWidth, newChatButton.frame.minX - pickerX - Space.x1)), height: pickerHeight)
 
-        // The composer, from the bottom up.
+        // The composer, from the bottom up: a card of glass with the text in its upper part and a row under it, + and the
+        // model at its start, the microphone and send at its end, as the card in a chat app has them.
         var y = bounds.height - pad
         if AIChat.isReady {
-            let fieldHeight = fieldHeight
-            // The field across the chat, the microphone and send inside its end, level with its last line, as the
-            // address field above the page has its buttons inside it; the text wraps before them.
-            field.frame = NSRect(x: pad, y: y - fieldHeight, width: max(0, bounds.width - pad * 2), height: fieldHeight)
-            let least = Self.fieldLeast
-            let buttonSide = Tokens.Page.controlHeight, inset = (least - buttonSide) / 2
-            let buttonY = field.frame.maxY - inset - buttonSide
-            sendButton.frame = NSRect(x: field.frame.maxX - inset - buttonSide, y: buttonY, width: buttonSide, height: buttonSide)
-            micButton.frame = NSRect(x: sendButton.frame.minX - Space.x1 - buttonSide, y: buttonY, width: buttonSide, height: buttonSide)
+            // The words a comfortable way in from the card's edge and clear of its top.
+            let insets = NSSize(width: Space.x3, height: Self.textAir)
+            if field.textInsets != insets { field.textInsets = insets }
+            let side = Tokens.Page.controlHeight, inner = Self.composerInner
+            let reserve = inner + side + Space.x1
+            let cardHeight = textHeight + reserve
+            let card = NSRect(x: pad, y: y - cardHeight, width: max(0, bounds.width - pad * 2), height: cardHeight)
+            composer.frame = card
+            composer.radius = Self.composerRadius
+            field.frame = card
+            field.cornerRadius = Self.composerRadius
+            field.bottomReserve = reserve
+            let rowY = card.maxY - inner - side
+            sendButton.frame = NSRect(x: card.maxX - inner - side, y: rowY, width: side, height: side)
+            micButton.frame = NSRect(x: sendButton.frame.minX - Space.x1 - side, y: rowY, width: side, height: side)
             stopButton.frame = sendButton.frame
-            field.trailingReserve = field.frame.maxX - micButton.frame.minX + Space.x2
-            // One line sits in the middle of the field, its words a comfortable way in from the edge.
-            let vertical = floor((least - field.lineHeight) / 2)
-            if field.textInsets != NSSize(width: Space.x2, height: vertical) { field.textInsets = NSSize(width: Space.x2, height: vertical) }
-            y = field.frame.minY - Space.x2
+            addButton.frame = NSRect(x: card.minX + inner, y: rowY, width: side, height: side)
+            // The model after +, a capsule as tall as the buttons, as wide as its name and the room allow.
+            let pickerX = addButton.frame.maxX + Space.x2
+            let room = micButton.frame.minX - Space.x2 - pickerX
+            modelPicker.isHidden = room < 56 || !AIChat.isReady
+            modelPicker.frame = NSRect(x: pickerX, y: rowY, width: max(0, min(modelPicker.naturalWidth, room)), height: side)
+            modelPicker.layer?.cornerRadius = side / 2
+            y = card.minY - Space.x2
             if !pendingPictures.isHidden {
                 let side = PendingPicturesView.height
                 pendingPictures.frame = NSRect(x: pad, y: y - side, width: max(0, bounds.width - pad * 2), height: side)
@@ -1427,5 +1497,76 @@ struct ChatRecall {
     /// The same question asked twice running is one step back, not two.
     static func distinct(_ asked: [String]) -> [String] {
         asked.reduce(into: []) { if $0.last != $1 { $0.append($1) } }
+    }
+}
+
+/// The back of the chat's composer: Liquid Glass of the clear kind, untinted: no body of its own, only the glass's edge
+/// round the card (macOS 26, unless Reduce Transparency is on); a quiet filled field with a hairline edge where there
+/// is none. It only shows.
+final class ComposerCard: NSView {
+    var radius: CGFloat = 24 { didSet { if radius != oldValue { needsLayout = true } } }
+    private var glass: NSView?
+    /// Tests have no glass: a plain field to measure.
+    private static let isTestHost = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+
+    /// Whether the composer and what's on it are glass now: macOS 26, and neither Reduce Transparency nor Increase
+    /// Contrast.
+    /// The card itself is the address capsule's fill and edge (the user's call, 2026-12-08), not glass; its send button
+    /// is still a glass lens.
+    static let cardIsGlass = false
+
+    static var usesGlassNow: Bool { !isTestHost && PillButton.glassIsAvailable }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.cornerCurve = .continuous
+        // Glass whatever the space's own (panels' glass choice, `SpaceInfo.glassPanels`, is for what floats over the page):
+        // this is the card the chat is written in, a small one that is always in sight, as the user asked for it.
+        if #available(macOS 26.0, *), Self.cardIsGlass, Self.usesGlassNow {
+            let view = NSGlassEffectView()
+            // The glass's body takes the color of what it lies on (`refreshColors`), so only its own edge and lensing
+            // show round the card, as the reference has it.
+            view.style = .regular
+            addSubview(view)
+            glass = view
+        } else {
+            layer?.borderWidth = Tokens.Metric.hairline
+        }
+        refreshColors()
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// Whether glass is what it's made of.
+    var usesGlass: Bool { glass != nil }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func layout() {
+        super.layout()
+        let corner = min(radius, bounds.height / 2)
+        layer?.cornerRadius = corner
+        glass?.frame = bounds
+        if #available(macOS 26.0, *) { (glass as? NSGlassEffectView)?.cornerRadius = corner }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refreshColors()
+    }
+
+    private func refreshColors() {
+        if #available(macOS 26.0, *), let glass = glass as? NSGlassEffectView {
+            effectiveAppearance.performAsCurrentDrawingAppearance {
+                glass.tintColor = Tokens.Color.cardBackground.usingColorSpace(.sRGB) ?? Tokens.Color.cardBackground
+            }
+            return
+        }
+        guard glass == nil else { return }
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = Tokens.Color.chromeFill.cgColor
+            layer?.borderColor = Tokens.Color.chromeEdge.cgColor
+        }
     }
 }

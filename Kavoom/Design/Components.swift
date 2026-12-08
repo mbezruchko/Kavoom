@@ -247,8 +247,19 @@ extension InteractiveView {
 /// `.quiet` shows a fill only under the pointer, `.prominent` is the primary, a dark filled pill (one per surface,
 /// for the thing to do).
 final class PillButton: InteractiveView {
-    enum Style { case plain, quiet, prominent }
+    /// `.glass`: the prominent button as a lens of Liquid Glass tinted with the space's accent (macOS 26, as its
+    /// prominent glass buttons are), the primary's solid fill where there's no glass (Reduce Transparency, Increase
+    /// Contrast, before macOS 26). For the one thing to do on a surface that is glass itself (the chat's send).
+    enum Style { case plain, quiet, prominent, glass }
     let style: Style
+    /// The lens under a `.glass` button's symbol: it only shows, clicks go to the button.
+    private var lens: NSView?
+
+    /// Whether a `.glass` button is glass now.
+    static var glassIsAvailable: Bool {
+        if #available(macOS 26.0, *) { return !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency && !Tokens.Contrast.isOpaque }
+        return false
+    }
     private let label: Label
     private let iconView = NSImageView()
     /// What it says, which can change (a toast's action, "Try Again"): the row around it lays out again.
@@ -282,6 +293,12 @@ final class PillButton: InteractiveView {
         iconView.imageScaling = .scaleNone
         iconView.isHidden = symbol == nil
         label.isHidden = title.isEmpty
+        if style == .glass, Self.glassIsAvailable, #available(macOS 26.0, *) {
+            let glass = PassiveGlassLens()
+            glass.style = .regular
+            addSubview(glass)
+            lens = glass
+        }
         [iconView, label].forEach { addSubview($0) }
         setAccessibilityRole(.button)
         setAccessibilityLabel(title.isEmpty ? symbol : title)
@@ -318,6 +335,8 @@ final class PillButton: InteractiveView {
         super.layout()
         layer?.cornerRadius = bounds.height / 2
         updateButtonShadowPath()
+        lens?.frame = bounds
+        if #available(macOS 26.0, *) { (lens as? NSGlassEffectView)?.cornerRadius = bounds.height / 2 }
         let side = Tokens.Space.x4
         guard hasTitle else {
             iconView.frame = NSRect(x: (bounds.width - side) / 2, y: (bounds.height - side) / 2, width: side, height: side)
@@ -341,10 +360,24 @@ final class PillButton: InteractiveView {
             ink = isDestructive ? applyButtonLook(.primary, tint: Tokens.Color.destructive, ink: .white)
                 // The space's own accent, as a switch that's on: one color for "this is the thing to do".
                 : applyButtonLook(.primary, tint: tint ?? Brand.Theme.for(self).accent, ink: tint.map(Brand.ink(on:)) ?? Brand.Theme.for(self).onAccent)
+        case .glass:
+            let accent = Brand.Theme.for(self).accent, onAccent = Brand.Theme.for(self).onAccent
+            if #available(macOS 26.0, *), let glass = lens as? NSGlassEffectView {
+                // Its own fill and edge gone, the lens tinted with the accent, a step lighter under the pointer and
+                // darker pressed, as the solid one is.
+                _ = applyButtonLook(.quiet)
+                layer?.set(backgroundColor: nil, animated: false)
+                let tint = isPressed ? (accent.shadow(withLevel: 0.15) ?? accent) : isHovered ? (accent.highlight(withLevel: 0.08) ?? accent) : accent
+                glass.tintColor = tint.withAlphaComponent(0.78)
+                alphaValue = isEnabled ? 1 : Tokens.Opacity.disabled
+                ink = onAccent
+            } else {
+                ink = applyButtonLook(.primary, tint: accent, ink: onAccent)
+            }
         case .plain: ink = applyButtonLook(.secondary)
         case .quiet: ink = applyButtonLook(.quiet)
         }
-        let tinted = style == .prominent || customFill != nil
+        let tinted = style == .prominent || style == .glass || customFill != nil
         label.textColor = isDestructive && !tinted && isEnabled ? Tokens.Color.destructive : ink
         iconView.contentTintColor = tinted ? ink : !isEnabled && style == .quiet ? Tokens.Color.textDisabled
             : isHovered || isSelected || style == .plain ? Tokens.Color.textPrimary : Tokens.Color.icon
@@ -639,4 +672,10 @@ extension NSTextField {
 
     /// Its height when wrapped to `width`.
     func wrappedHeight(_ width: CGFloat) -> CGFloat { ceil(sizeThatFits(NSSize(width: max(0, width), height: 2000)).height) }
+}
+
+/// Glass that only shows: clicks go to what's over it, the button it lies in.
+@available(macOS 26.0, *)
+private final class PassiveGlassLens: NSGlassEffectView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }

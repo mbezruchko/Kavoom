@@ -245,6 +245,8 @@ struct TopBarTests {
             // inside its start and the address's buttons inside its end, always in view; Kavoom's ⋯ last of all.
             #expect(!bar.pill.isHidden && bar.pill.isCapsule && !bar.pill.isPlain && !bar.pill.spansRoom)
             #expect(bar.pill.frame.height == TopBarView.fieldHeight)
+            // Rounded as the command bar's panel is when it opens over it, so the capsule turns into it corner for corner.
+            #expect(bar.pill.layer?.cornerRadius == Tokens.Radius.panel)
             #expect(bar.pill.frame.width <= TopBarView.capsuleMaxWidth)
             #expect(abs(bar.pill.frame.midX - (bar.addressCenter ?? bar.pill.frame.midX)) <= 1)
             let mark = bar.pill.leadingMark

@@ -1241,3 +1241,58 @@ struct ChatFieldLayoutTests {
         #expect(field.text == "привет")
     }
 }
+
+/// The chat's composer: a card with the text above a row of buttons, its field part of it.
+@MainActor
+struct ChatComposerTests {
+    private func textArea(of field: MultilineField) throws -> NSScrollView {
+        try #require(field.subviews.compactMap { $0 as? NSScrollView }.first)
+    }
+
+    @Test func aBareFieldHasNoFillAndNoRingOfItsOwn() throws {
+        let field = MultilineField(text: "")
+        field.frame = NSRect(x: 0, y: 0, width: 300, height: 80)
+        field.isBare = true
+        field.cornerRadius = 24
+        field.layout()
+        #expect(field.layer?.borderWidth == 0)
+        #expect(field.layer?.backgroundColor == nil)
+        #expect(field.layer?.cornerRadius == 24)
+        // The text fills it, to its edges, where a framed field keeps a hair of ring round it.
+        #expect(try textArea(of: field).frame == field.bounds)
+        field.isBare = false
+        field.layout()
+        #expect(field.layer?.borderWidth == 1.5)
+        #expect(try textArea(of: field).frame == field.bounds.insetBy(dx: 1.5, dy: 1.5))
+    }
+
+    @Test func theRoomUnderTheTextKeepsItAboveTheRow() throws {
+        let field = MultilineField(text: "")
+        field.frame = NSRect(x: 0, y: 0, width: 300, height: 100)
+        field.isBare = true
+        field.bottomReserve = 40
+        field.layout()
+        let area = try textArea(of: field)
+        // A view that isn't flipped counts from its bottom: the room is the bottom 40, the text the 60 above it.
+        #expect(area.frame.height == 60 && area.frame.minY == 40)
+        field.trailingReserve = 50
+        field.layout()
+        #expect(try textArea(of: field).frame.width == 250)
+    }
+
+    @Test func theCardIsAFilledFieldWhereThereIsNoGlass() {
+        let card = ComposerCard(frame: NSRect(x: 0, y: 0, width: 300, height: 76))
+        card.radius = 24
+        card.layout()
+        // The test host has no glass; the card draws its own fill and edge, rounded to its radius.
+        #expect(!card.usesGlass)
+        #expect(card.layer?.cornerRadius == 24)
+        #expect(card.layer?.backgroundColor != nil && card.layer?.borderWidth ?? 0 > 0)
+        // Never rounder than half its height.
+        card.frame = NSRect(x: 0, y: 0, width: 300, height: 30)
+        card.layout()
+        #expect(card.layer?.cornerRadius == 15)
+        // It only shows: clicks go to what's over it.
+        #expect(card.hitTest(NSPoint(x: 10, y: 10)) == nil)
+    }
+}

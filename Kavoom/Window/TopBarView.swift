@@ -249,7 +249,33 @@ final class TopBarView: NSView {
     private func refreshCapsuleVisibility() {
         guard let capsules else { return }
         for view in [capsules.toggle, capsules.nav, capsules.address] {
-            view.isHidden = view !== hoveredCapsule || !placedCapsules.contains(ObjectIdentifier(view))
+            view.isHidden = view !== hoveredCapsule || !placedCapsules.contains(ObjectIdentifier(view)) || (addressIsCovered && view === capsules.address)
+        }
+    }
+
+    /// The command bar is open in the capsule: it lies over the address, and what's under it (the link, the site, the
+    /// address's buttons and the page's tools) stays out of sight, so none of it shows through the panel. The pins and ⋯
+    /// after the capsule stay.
+    var addressIsCovered = false {
+        didSet {
+            guard addressIsCovered != oldValue else { return }
+            for view in [pill, pill.leadingMark] { view.alphaValue = addressIsCovered ? 0 : 1 }
+            // The buttons and tools show as the pointer has them (`refreshAddressButtons`), or not at all while covered.
+            refreshAddressButtons()
+            // Uncovered, they come back softly (the command bar going over them fades as they do).
+            if !addressIsCovered, window != nil, !Tokens.Motion.reduceMotion {
+                var coming: [NSView] = [pill, pill.leadingMark]
+                if !pill.spansRoom, holdsAddress, strips.isEmpty { coming += [address, accessory].compactMap { $0 } }
+                for view in coming where view.alphaValue > 0 {
+                    view.alphaValue = 0
+                    NSAnimationContext.runAnimationGroup { context in
+                        context.duration = 0.16 * Tokens.Motion.debugSlowdown
+                        context.timingFunction = Tokens.Motion.easeOut
+                        view.animator().alphaValue = 1
+                    }
+                }
+            }
+            refreshCapsuleVisibility()
         }
     }
 
@@ -806,6 +832,10 @@ final class TopBarView: NSView {
     /// while a menu of theirs is open, as Dia has them.
     private func refreshAddressButtons() {
         let views = [holdsAddress ? address : nil, accessory as NSView?].compactMap { $0 }
+        guard !addressIsCovered else {
+            views.forEach { $0.alphaValue = 0 }
+            return
+        }
         guard pill.spansRoom, holdsAddress, strips.isEmpty else {
             views.forEach { $0.alphaValue = 1 }
             return

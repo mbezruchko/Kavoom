@@ -231,15 +231,8 @@ final class TabPreviewController {
             warmedTab = nil
         }
         guard let tab, let manager = controller?.tabManager else { return }
-        let warm = DispatchWorkItem { [weak self, weak row, weak tab] in
-            MainActor.assumeIsolated {
-                guard let self, let row, let tab, self.isPointer(over: row) else { return }
-                self.warmedTab = tab
-                self.controller?.warmPage(of: tab)
-            }
-        }
-        warmWork = warm
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.warmDelay, execute: warm)
+        // Pointing at a tab no longer draws its page ahead (`warmPage`, the user's call, 2026-12-08); a sleeping page
+        // still wakes below.
         let pages = manager.panes(of: tab).filter(\.isSuspended)
         guard !pages.isEmpty else { return }
         let work = DispatchWorkItem { [weak self, weak row, weak tab] in
@@ -247,9 +240,6 @@ final class TabPreviewController {
                 guard let self, let row, self.isPointer(over: row), NSEvent.pressedMouseButtons == 0 else { return }
                 PageCardView.PeekPicture.prepareAhead(pages.compactMap(\.snapshot), colorSpace: row.window?.colorSpace?.cgColorSpace)
                 pages.forEach { $0.wakeAhead() }
-                // Its new page drawn as it loads.
-                self.warmedTab = tab
-                self.controller?.warmPage(of: tab)
             }
         }
         wakeWork = work

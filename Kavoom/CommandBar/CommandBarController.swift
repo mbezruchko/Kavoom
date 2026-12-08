@@ -137,6 +137,9 @@ protocol CommandBarHost: AnyObject {
     func commandBarOpen(_ kind: CommandResult.Kind, modifiers: NSEvent.ModifierFlags, editing: Bool) -> Bool
     /// The bar is gone from the screen, its exit finished.
     func commandBarDidHide()
+    /// The bar opened over the address in the bar's capsule (⌘L), or somewhere else: what's under it stays out of sight
+    /// only in the first case.
+    func commandBarCoversAddress(_ covers: Bool)
     /// A new tab's page on screen, which the bar opens in: it's part of that page and moves with it.
     var commandBarNewTabPage: NewTabPageView? { get }
     /// Whether a click at this point (in the window's terms) goes past the bar to what's there: the sidebar slid out
@@ -150,6 +153,7 @@ extension CommandBarHost {
     var commandBarIsMovable: Bool { false }
     func commandBarOpen(_ kind: CommandResult.Kind, modifiers: NSEvent.ModifierFlags, editing: Bool) -> Bool { false }
     func commandBarDidHide() {}
+    func commandBarCoversAddress(_ covers: Bool) {}
     var commandBarNewTabPage: NewTabPageView? { nil }
     func commandBarLetsClickThrough(at windowPoint: NSPoint) -> Bool { false }
 }
@@ -331,13 +335,24 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         }
         if !isVisible || mode != self.mode { isForEmptyWindow = mode == .newTab && host.commandBarTab == nil }
         self.mode = mode
+        // Already open and switching (⌘L, then ⌘T): the capsule is there again where the bar leaves it.
+        if isVisible { host.commandBarCoversAddress(isAnchored) }
         fetcher.isPrivate = host.commandBarIsPrivate
+        if !isVisible { clearAddressTravel() }
         mouseAtOpen = NSEvent.mouseLocation
         let card = host.commandBarPageFrame
         let opening = !isVisible
         if !isVisible {
             host.commandBarWillShow()
             isVisible = true
+            // Over the capsule (⌘L) its link, site and buttons go out of sight; ⌘T's bar over the page leaves them be.
+            // Their picture first, so they fade out under the bar rather than vanish.
+            buttonsPicture = isAnchored && mode == .editCurrent ? pictureOfButtons(host: host) : nil
+            linkPicture = nil
+            if isAnchored, mode == .editCurrent, let pill = host.commandBarAnchor(asked: nil) as? PaneAddressView {
+                linkPicture = picture(of: pill.leadingMark, in: pill)
+            }
+            host.commandBarCoversAddress(isAnchored)
             // The history of the profile the bar is used in. It may have changed since the bar was last open: nothing
             // found then is reused.
             history.use(host.commandBarProfile.history)
@@ -392,12 +407,28 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         completion = nil
         suggestions = []
         refreshResults(animated: false)
-        panel.frame = panelFrame()
+        // In the bar's capsule it starts as the capsule and grows (`openingFrame`).
+        let growsFrom = opening ? openingFrame(in: host) : nil
+        panel.frame = growsFrom ?? panelFrame()
         // Arrives once; asked again while open (⌘T twice), it simply stays. From a key (⌘T, ⌘L, the thing you do
         // most) it's simply there; clicked open, it grows out of the page's top, or fades in place over the address
         // it stands in for.
         // On a new tab's page the bar opens on the field drawn there, in its place: at once, so nothing blinks.
-        if opening { panel.present(arrival: Tokens.Motion.isFromKey || showsNewTabPage ? .instant : isAnchored ? .fade : .pop) }
+        if opening { panel.present(arrival: Tokens.Motion.isFromKey || showsNewTabPage || growsFrom != nil ? .instant : isAnchored ? .fade : .pop) }
+        if opening, growsFrom == nil, inBar, mode == .editCurrent, !Tokens.Motion.reduceMotion { slideAddressIn(host: host) }
+        if growsFrom != nil {
+            // Growing at once, in this turn, from the capsule it was drawn as: what a key's open does besides it can't
+            // set the final size first. A spring with a little bounce, so the glass swells and settles as Liquid Glass
+            // does, the words coming in as it opens.
+            // First laid out and committed as the capsule: the panel is reused, and what it drew last time (its full
+            // size) is what a resize would otherwise set off from.
+            // Its words out of sight for that first drawing, or they'd show sharp for a frame before they come in.
+            for view in [field, fieldIcon] as [NSView] { view.alphaValue = 0 }
+            Tokens.Motion.withoutAnimation { panel.layoutSubtreeIfNeeded() }
+            CATransaction.flush()
+            panel.resize(to: panelFrame(), response: Self.openResponse, bounce: Self.openBounce, launch: Self.openLaunch)
+            for view in [field, fieldIcon] as [NSView] { Self.focusIn(view) }
+        }
         host.window?.makeFirstResponder(field)
         applySpaceTheme()
         field.currentEditor()?.selectAll(nil)
@@ -428,10 +459,34 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         // Back to the field drawn on a new tab's page at once, in the same place.
         let onNewTabPage = showsNewTabPage
         if onNewTabPage { host.commandBarDidHide() }
-        panel.dismiss(instantly: isAnchored || Tokens.Motion.isFromKey || onNewTabPage) { [weak self, weak host] in
-            // Shown again while it was leaving: it's still here.
-            guard self?.isVisible == false else { return }
-            host?.commandBarDidHide()
+        let finish: () -> Void = { [weak self, weak host] in
+            self?.clearAddressTravel()
+            self?.panel.dismiss(instantly: self?.isAnchored ?? true || Tokens.Motion.isFromKey || onNewTabPage) {
+                // Faint while it left; whole again only now it's off the screen, or it flashed back for a few frames.
+                self?.panel.alphaValue = 1
+                // Shown again while it was leaving: it's still here.
+                guard self?.isVisible == false else { return }
+                host?.commandBarDidHide()
+            }
+        }
+        // Over the capsule it goes the way it came: the address back to the name's place, then the capsule is there.
+        if inBar, mode == .editCurrent, !Tokens.Motion.reduceMotion, panel.window != nil, let travel = addressTravel(host: host), abs(travel.dx) > 1 {
+            slideAddress(travel, entering: false)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22 * Tokens.Motion.debugSlowdown) { [weak self, weak host] in
+                guard let self, !self.isVisible else { return }
+                // The capsule comes back under the panel as the panel fades, so the gray doesn't change at once.
+                host?.commandBarCoversAddress(false)
+                NSAnimationContext.runAnimationGroup({ context in
+                    context.duration = 0.16 * Tokens.Motion.debugSlowdown
+                    context.timingFunction = Tokens.Motion.easeOut
+                    self.panel.animator().alphaValue = 0
+                }, completionHandler: { [weak self] in
+                    guard let self, !self.isVisible else { return }
+                    finish()
+                })
+            }
+        } else {
+            finish()
         }
         if restoringFocus { host.commandBarRestoreFocus() }
     }
@@ -460,7 +515,8 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
     /// into the page, like a dropdown. New tabs and history keep the bar centered over the page, but for the field of
     /// the bar above the page (`commandBarAnchorsInBar`), where ⌘T opens too.
     private var isAnchored: Bool {
-        guard let host, mode == .editCurrent || mode == .newTab && host.commandBarAnchorsInBar else { return false }
+        // ⌘L edits the address in place; ⌘T is the bar centered over the page (the user's call, 2026-12-08).
+        guard let host, mode == .editCurrent else { return false }
         return host.commandBarAnchor(asked: anchor.flatMap { $0.window != nil ? $0 : nil }) != nil
     }
 
@@ -520,7 +576,10 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
             // A field that itself reaches nearer the edge keeps its place.
             let margin = min(Tokens.Space.x4, max(0, bounds.maxX - address.maxX))
             let x = max(Tokens.Space.x2, min(address.minX, bounds.maxX - margin - wide))
-            return NSRect(x: x, y: address.minY, width: wide, height: fieldHeight + listHeight)
+            // In the bar it stands a little wider than its capsule, as a lens of glass lifted off it.
+            let swell = inBar && Self.growsOpen ? Self.inBarSwell : 0
+            let left = max(Tokens.Space.x2, x - swell)
+            return NSRect(x: left, y: address.minY, width: min(wide + swell * 2, bounds.width - Tokens.Space.x2 - left), height: fieldHeight + listHeight)
         }
         if let page = inPage {
             let field = page.field.frame, height = Tokens.Metric.commandBarFieldHeight + listHeight
@@ -679,13 +738,219 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         return radius >= view.bounds.height / 2 - 0.5 ? fieldHeight / 2 : radius
     }
 
+    /// In the bar's capsule the field opens taller than the capsule is (the user's call): it grows from the capsule's
+    /// height to this as it opens, its panel following it down over the page (`openGrowing`).
+    /// The taller, growing field in the capsule (the glass motion) is off: ⌘L opens at the capsule's own size, as it did.
+    static let growsOpen = false
+    static let inBarFieldHeight: CGFloat = 48
+
     private var fieldHeight: CGFloat {
         guard isAnchored else { return Tokens.Metric.commandBarFieldHeight }
         if let host, host.commandBarFitsAnchor || host.commandBarAnchorsInBar {
             let height = anchorFrame(in: host).height
-            if height > 0 { return height }
+            if height > 0 { return inBar && Self.growsOpen ? max(height, Self.inBarFieldHeight) : height }
         }
         return Tokens.Sidebar.addressHeight
+    }
+
+    /// Where the capsule's name and link are against where the field's address and icon are: they travel between the two,
+    /// out as the bar opens over the capsule (⌘L), back as it goes.
+    private struct AddressTravel {
+        var dx: CGFloat
+        var iconDx: CGFloat?
+        var name: String
+        var nameCenterX: CGFloat
+        var markSymbol: String?
+        var markSize: CGFloat
+        var nameFont: NSFont
+        var markCenterX: CGFloat
+    }
+
+    private func addressTravel(host: CommandBarHost) -> AddressTravel? {
+        guard let pill = host.commandBarAnchor(asked: nil) as? PaneAddressView, !pill.text.isEmpty else { return nil }
+        let capsule = anchorFrame(in: host)
+        let font = field.font ?? Tokens.Font.sidebarAddress()
+        let width = min(ceil((field.stringValue as NSString).size(withAttributes: [.font: font]).width), field.frame.width)
+        // Where the address's middle is, in the overlay's terms, and where the name's is.
+        let middle = panel.frame.minX + field.frame.minX + field.textInset + width / 2
+        let mark = pill.leadingMark
+        let markX = mark.superview.map { $0.convert(mark.frame, to: host.commandBarOverlay).midX }
+        let iconX = panel.frame.minX + fieldIcon.frame.midX
+        return AddressTravel(dx: capsule.midX - middle, iconDx: markX.map { $0 - iconX }, name: pill.text, nameCenterX: capsule.midX,
+                             markSymbol: mark.isHidden ? nil : mark.symbol, markSize: mark.symbolSize, nameFont: pill.nameFont, markCenterX: markX ?? iconX)
+    }
+
+    /// The name and the link drift off and fade, the address and the icon come from where they were; `entering` false
+    /// does it the other way, the address going back to the name's place.
+    private func slideAddress(_ travel: AddressTravel, entering: Bool) {
+        let slow = Tokens.Motion.debugSlowdown
+        let length = 0.22 * slow
+        func animate(_ layer: CALayer?, from: CGFloat, to: CGFloat, key: String, fade: (CGFloat, CGFloat)?, spring: Bool = false) {
+            guard let layer else { return }
+            let move: CAAnimation
+            if spring {
+                let a = CASpringAnimation(perceptualDuration: 0.36 * slow, bounce: 0.12)
+                a.keyPath = "transform.translation.x"
+                a.fromValue = from; a.toValue = to
+                a.duration = a.settlingDuration
+                move = a
+            } else {
+                let a = CABasicAnimation(keyPath: "transform.translation.x")
+                a.fromValue = from; a.toValue = to; a.duration = length
+                a.timingFunction = Tokens.Motion.easeOut
+                move = a
+            }
+            move.fillMode = .both
+            move.isRemovedOnCompletion = false
+            layer.add(move, forKey: key + ".move")
+            if let fade {
+                let a = CABasicAnimation(keyPath: "opacity")
+                a.fromValue = fade.0; a.toValue = fade.1; a.duration = length
+                a.timingFunction = Tokens.Motion.easeOut
+                a.fillMode = .both
+                a.isRemovedOnCompletion = false
+                layer.add(a, forKey: key + ".fade")
+            }
+        }
+        let font = field.font ?? Tokens.Font.sidebarAddress()
+        var ghosts: [NSView] = []
+        func ghost(_ view: NSView, centerX: CGFloat) -> CALayer? {
+            view.wantsLayer = true
+            view.frame.origin.x = centerX - panel.frame.minX - view.frame.width / 2
+            if !(view is Label) { view.frame.origin.y = round((fieldHeight - view.frame.height) / 2) }
+            panel.addSubview(view)
+            ghosts.append(view)
+            return view.layer
+        }
+        // Set as the capsule sets its name (a `Label`, its caps centered in its height), so it lands where the name is.
+        let name = Label(travel.name, font: travel.nameFont, color: Tokens.Color.textPrimary)
+        name.frame = NSRect(x: 0, y: name.centeredY(in: fieldHeight), width: name.inkWidth + Label.inset * 2, height: name.lineHeight)
+        if let buttons = buttonsPicture, let host {
+            let picture = NSImageView(image: buttons.image)
+            picture.frame = NSRect(x: anchorFrame(in: host).minX - panel.frame.minX + buttons.x, y: buttons.y, width: buttons.image.size.width, height: buttons.image.size.height)
+            picture.wantsLayer = true
+            panel.addSubview(picture)
+            ghosts.append(picture)
+            animate(picture.layer, from: 0, to: 0, key: "buttons", fade: entering ? (1, 0) : (0, 1))
+        }
+        let drift = -travel.dx * 0.6
+        animate(ghost(name, centerX: travel.nameCenterX), from: entering ? 0 : drift, to: entering ? drift : 0, key: "name",
+                fade: entering ? (1, 0) : (0, 1))
+        if let link = linkPicture, let host {
+            let view = NSImageView(image: link.image)
+            // On the screen's pixels, as the bar's own button is.
+            let scale = panel.window?.backingScaleFactor ?? 2
+            let origin = NSPoint(x: anchorFrame(in: host).minX - panel.frame.minX + link.x, y: link.y)
+            view.frame = NSRect(x: (origin.x * scale).rounded() / scale, y: (origin.y * scale).rounded() / scale, width: link.image.size.width, height: link.image.size.height)
+            view.wantsLayer = true
+            panel.addSubview(view)
+            ghosts.append(view)
+            animate(view.layer, from: 0, to: 0, key: "link", fade: entering ? (1, 0) : (0, 1))
+        }
+        animate(field.layer, from: entering ? travel.dx : 0, to: entering ? 0 : travel.dx, key: "address", fade: entering ? (0, 1) : (1, 0), spring: entering)
+        if let iconDx = travel.iconDx {
+            animate(fieldIcon.layer, from: entering ? iconDx : 0, to: entering ? 0 : iconDx, key: "icon", fade: entering ? (0, 1) : (1, 0), spring: entering)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (entering ? 0.4 : 0.25) * slow) { ghosts.forEach { $0.removeFromSuperview() } }
+    }
+
+    /// The capsule's buttons as they were when the bar opened over them, at their place in the capsule, for them to fade
+    /// out as it opens and back in as it goes.
+    private var buttonsPicture: (image: NSImage, x: CGFloat, y: CGFloat)?
+    /// The same for the link before the name: drawn by its own button, so it lands exactly where that is.
+    private var linkPicture: (image: NSImage, x: CGFloat, y: CGFloat)?
+
+    private func picture(of view: NSView, in pill: PaneAddressView) -> (image: NSImage, x: CGFloat, y: CGFloat)? {
+        guard !view.isHidden, view.frame.width > 4, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        let image = NSImage(size: view.bounds.size)
+        image.addRepresentation(rep)
+        return (image, view.frame.minX - pill.frame.minX, view.frame.minY - pill.frame.minY)
+    }
+
+    private func pictureOfButtons(host: CommandBarHost) -> (image: NSImage, x: CGFloat, y: CGFloat)? {
+        guard let pill = host.commandBarAnchor(asked: nil) as? PaneAddressView, let bar = pill.superview, !pill.text.isEmpty else { return nil }
+        // The buttons' own view, drawn alone: its picture has no ground of the capsule's gray to show against the panel's.
+        guard let buttons = bar.subviews.first(where: { $0 is AddressView && !$0.isHidden && $0.frame.width > 8 && pill.frame.intersects($0.frame) }),
+              let rep = buttons.bitmapImageRepForCachingDisplay(in: buttons.bounds) else { return nil }
+        buttons.cacheDisplay(in: buttons.bounds, to: rep)
+        let image = NSImage(size: buttons.bounds.size)
+        image.addRepresentation(rep)
+        let rect = buttons.frame
+        return (image, rect.minX - pill.frame.minX, rect.minY - pill.frame.minY)
+    }
+
+    /// The leaving animations hold their last frame (faint, moved): taken off, or the next opening, a ⌘T, shows an empty
+    /// field with no icon and no placeholder.
+    private func clearAddressTravel() {
+        for (layer, keys) in [(field.layer, ["address.move", "address.fade"]), (fieldIcon.layer, ["icon.move", "icon.fade"])] {
+            keys.forEach { layer?.removeAnimation(forKey: $0) }
+        }
+    }
+
+    private func slideAddressIn(host: CommandBarHost) {
+        field.wantsLayer = true
+        fieldIcon.wantsLayer = true
+        guard let travel = addressTravel(host: host), abs(travel.dx) > 1 else { return }
+        slideAddress(travel, entering: true)
+    }
+
+    /// How the field opens out of the capsule: a spring of this response with this much bounce, over `inBarSwell` more
+    /// on each side than the capsule is wide; its words fade in over `openWordsFade`.
+    private static let openResponse: TimeInterval = 0.5
+    private static let openBounce: CGFloat = 0.35
+    private static let openWordsFade: TimeInterval = 0.3
+    /// It gathers itself first: sets off backward at this many ways a second, then spreads out past its place.
+    private static let openLaunch: CGFloat = -6
+    /// How blurred its words are as they come in, in points.
+    private static let openBlur: CGFloat = 9
+
+    /// Words coming into focus as the glass spreads out, as the system's menus bring theirs: blurred and faint, sharp as
+    /// the shape settles. The blur is a Core Image filter on the view's layer for only as long as it runs.
+    private static func focusIn(_ view: NSView) {
+        guard !Tokens.Motion.reduceMotion, let layer = {
+            view.wantsLayer = true
+            view.layerUsesCoreImageFilters = true
+            return view.layer
+        }() else { return }
+        let slow = Tokens.Motion.debugSlowdown
+        // Shown as far as the view itself goes; the animation below holds it faint until it's their turn.
+        view.alphaValue = 1
+        let blur = CIFilter(name: "CIGaussianBlur")!
+        blur.name = "focus"
+        blur.setValue(0, forKey: kCIInputRadiusKey)
+        layer.filters = [blur]
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { layer.filters = nil }
+        let sharpen = CABasicAnimation(keyPath: "filters.focus.inputRadius")
+        sharpen.fromValue = openBlur
+        sharpen.toValue = 0
+        sharpen.duration = openWordsFade * slow
+        sharpen.beginTime = CACurrentMediaTime() + 0.04 * slow
+        sharpen.fillMode = .backwards
+        sharpen.timingFunction = Tokens.Motion.easeOut
+        layer.add(sharpen, forKey: "focus.blur")
+        let appear = CABasicAnimation(keyPath: "opacity")
+        appear.fromValue = 0
+        appear.toValue = 1
+        appear.duration = openWordsFade * 0.8 * slow
+        appear.beginTime = CACurrentMediaTime() + 0.04 * slow
+        appear.fillMode = .backwards
+        appear.timingFunction = Tokens.Motion.easeOut
+        layer.add(appear, forKey: "focus.opacity")
+        CATransaction.commit()
+    }
+    private static let inBarSwell: CGFloat = 6
+
+    /// Opening in the bar's capsule: the panel is the capsule at first, exactly over it, and grows to its height, the
+    /// list's below it, with its corners, on the panel's resize spring: the field gets taller and draws the panel out
+    /// under it, over the page. Nil where it isn't that (it comes as it did).
+    private func openingFrame(in host: CommandBarHost) -> NSRect? {
+        guard Self.growsOpen, inBar, !Tokens.Motion.reduceMotion else { return nil }
+        let capsule = anchorFrame(in: host)
+        let full = panelFrame()
+        guard capsule.height > 0, full.height > capsule.height + 0.5 else { return nil }
+        return NSRect(x: capsule.minX, y: full.minY, width: capsule.width, height: capsule.height)
     }
 
     /// Hanging from the sidebar's address, the suggestions are the sidebar's own rows in size; over the page, the
@@ -699,7 +964,7 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
     private func layoutPanel() {
         let b = panel.bounds
         // Over the address with nothing below it, it keeps the field's corners; with suggestions, the panel's.
-        panel.radius = isAnchored ? (results.isEmpty ? anchoredRadius : Tokens.Radius.panel) : mode == .newTab ? Tokens.Radius.search : Tokens.Radius.panel
+        panel.radius = isAnchored ? (results.isEmpty ? anchoredRadius : Tokens.Radius.panel) : mode == .newTab || mode == .editCurrent ? Tokens.Radius.search : Tokens.Radius.panel
         let fieldHeight = self.fieldHeight
         let inset = Self.listInset
         // The glass lines up with the rows under it: its middle over their icons, the text where their titles start.

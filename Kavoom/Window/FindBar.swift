@@ -1274,7 +1274,12 @@ class FloatingPanelView: NSView {
     /// laid out on the way: what's in it is laid out once at its new size, pinned to its top, and the glass and the
     /// material under it are made large enough for the whole way; the render server moves the rounded edges over them,
     /// the hairline, the corners and the shadow going with them. With Reduce Motion, or off screen, it's simply that size.
-    func resize(to frame: NSRect) {
+    /// `response` and `bounce`: another spring than the list's own (quicker to grow, none to overshoot), for a panel that
+    /// opens as a shape growing out of another (the command bar out of the bar's capsule): a little bounce lets the glass
+    /// swell past its place and settle back, as Liquid Glass morphs do.
+    /// `launch`: it sets off at this speed, in whole ways a second (negative: away from where it's going), when no resize
+    /// is under way to carry on from: a pull back first, as the system's glass gathers itself before it spreads out.
+    func resize(to frame: NSRect, response customResponse: TimeInterval? = nil, bounce: CGFloat = 0, launch: CGFloat? = nil) {
         let was = self.frame
         // Already there or headed there (a letter that finds as many rows): nothing to lay out, and a resize under way
         // carries on as it was.
@@ -1306,18 +1311,20 @@ class FloatingPanelView: NSView {
         // new way, in whole ways a second, but never toward its place faster than the spring's own pace: that would
         // carry it past.
         let growing = frame.height != shown.size.height ? frame.height > shown.size.height : frame.width > shown.size.width
-        let response = growing ? Tokens.Motion.resultsGrow : Tokens.Motion.resultsShrink
+        let response = customResponse ?? (growing ? Tokens.Motion.resultsGrow : Tokens.Motion.resultsShrink)
         let pace = Tokens.Motion.springAnimation(keyPath: "bounds.size", duration: response)
         let omega = (pace.stiffness / pace.mass).squareRoot()
         let way = [-shown.offset.x, -shown.offset.y, frame.width - shown.size.width, frame.height - shown.size.height]
         let length = way.reduce(0) { $0 + $1 * $1 }
-        let along = length > 0.25 ? min(zip(speed, way).reduce(0) { $0 + $1.0 * $1.1 } / length, omega) : 0
+        let along = launch.map { carrying ? 0 : $0 } ?? (length > 0.25 ? min(zip(speed, way).reduce(0) { $0 + $1.0 * $1.1 } / length, omega) : 0)
         // Heading away from its new place as it turns, it carries on a little before it comes round (critically damped
         // from there, what's left of the way peaks at (1 − v/ω)·e^(−ωt) at t = −v / (ω(ω − v))): the stage reaches as far.
         let turn = along < 0 ? -along / (omega * (omega - along)) : 0
         let past = along < 0 ? (1 - along / omega) * exp(-omega * turn) - 1 : 0
-        let stage = NSSize(width: ceil(max(frame.width, shown.size.width, shown.size.width - way[2] * past)),
-                           height: ceil(max(frame.height, shown.size.height, shown.size.height - way[3] * past)))
+        // Room past its place for a spring that overshoots (`bounce`): the glass and the material under it reach as far.
+        let overshoot: CGFloat = bounce > 0 ? 24 : 0
+        let stage = NSSize(width: ceil(max(frame.width, shown.size.width, shown.size.width - way[2] * past)) + overshoot,
+                           height: ceil(max(frame.height, shown.size.height, shown.size.height - way[3] * past)) + overshoot)
         resizing = Resizing(target: frame.size, stage: stage, from: shown, to: shown)
         Tokens.Motion.withoutAnimation {
             self.frame = frame
@@ -1328,7 +1335,8 @@ class FloatingPanelView: NSView {
         guard length > 0.25 || abs(target.radius - shown.radius) > 0.25, let outline = layer.shadowPath else { finishResize(); return }
         resizing = Resizing(target: frame.size, stage: stage, from: shown, to: target)
         func spring(_ keyPath: String, from: Any, to: Any) -> CASpringAnimation {
-            let spring = Tokens.Motion.springAnimation(keyPath: keyPath, duration: response)
+            let spring = CASpringAnimation(perceptualDuration: response * Tokens.Motion.debugSlowdown, bounce: bounce)
+            spring.keyPath = keyPath
             spring.initialVelocity = along
             spring.duration = spring.settlingDuration
             spring.fromValue = from

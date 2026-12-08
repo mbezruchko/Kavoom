@@ -240,4 +240,15 @@ struct LoadingBeamTests {
         #expect(short[7] < short[6])
         #expect(u[7] == u[6])
     }
+
+    /// A tall field (the chat's card) gets the address's beam, not one as many times bigger as it is taller.
+    @Test func aTallFieldsBeamIsNoBiggerThanTheCapsules() {
+        let palette = BeamPalette.of(accent: SIMD3(0.3, 0.45, 1), dark: true)
+        let tall = GlowDrawer.Shape(width: 700, height: 160, radius: 48, ring: 2, drawable: SIMD2(760, 220), beamHeight: 72)
+        let capsule = GlowDrawer.Shape(width: 700, height: 72, radius: 36, ring: 2, drawable: SIMD2(760, 130))
+        let a = GlowDrawer.beamUniforms(tall, palette, BeamMotion.still), b = GlowDrawer.beamUniforms(capsule, palette, BeamMotion.still)
+        // The sizes (k) are the capsule's; the geometry (its height, corner) is the tall field's own.
+        #expect(a[6] == b[6] && a[7] == b[7])
+        #expect(a[3] == 160 && a[4] == 48)
+    }
 }

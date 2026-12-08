@@ -2843,6 +2843,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     /// The new, empty tab the command bar was opened on, in its page's middle: the bar belongs to it and goes when
     /// another tab comes up.
     private weak var newTabPageBarTab: Tab?
+    /// A split pane's address and its link, out of sight while the command bar lies over it (`coverAddress`).
+    private var coveredPaneViews: [NSView] = []
     private var offeringBlankTab = false
     var isNewTabPageBarOpen: Bool {
         commandBar.isVisible && commandBar.mode == .newTab && newTabPageBarTab != nil && newTabPageBarTab === selectedTab
@@ -4712,7 +4714,20 @@ extension BrowserWindowController: CommandBarHost {
     func commandBarDidHide() {
         root.card.showsNewTabField = true
         root.emptyField.field.isHidden = false
+        coverAddress(false)
         keepNewTabBarOpen()
+    }
+
+    /// The address the command bar lies over (the capsule above the page, or the focused pane's in a split) shows
+    /// nothing of its own meanwhile: the panel is translucent, and its link, site and buttons showed through it.
+    private func coverAddress(_ covered: Bool) {
+        root.topBar.addressIsCovered = covered && commandBarAnchorsInBar
+        for view in coveredPaneViews { view.alphaValue = 1 }
+        coveredPaneViews = []
+        if covered, root.stripsInBar, let address = focusedPaneAddress as? PaneAddressView {
+            coveredPaneViews = [address, address.leadingMark]
+            coveredPaneViews.forEach { $0.alphaValue = 0 }
+        }
     }
 
     /// A new tab's page always has its bar open, ready to type in: it comes back as soon as it goes (Esc empties it).
@@ -4729,6 +4744,8 @@ extension BrowserWindowController: CommandBarHost {
             }
         }
     }
+
+    func commandBarCoversAddress(_ covers: Bool) { coverAddress(covers) }
 
     func commandBarWillShow() {
         newTabPageBarTab = isOnNewTabPage ? selectedTab : nil

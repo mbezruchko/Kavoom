@@ -24,9 +24,29 @@ final class MultilineField: NSView, NSTextViewDelegate {
         set { textView.textContainerInset = newValue; needsLayout = true }
     }
 
-    /// Room kept at its trailing end for buttons lying inside it (the chat's microphone and send): the text wraps
-    /// before them.
+    /// Room kept at its trailing end for buttons lying inside it: the text wraps before them.
     var trailingReserve: CGFloat = 0 { didSet { if trailingReserve != oldValue { needsLayout = true } } }
+
+    /// Room kept below the text for what lies over the field's foot (the chat's row of buttons): the text and its
+    /// scrolling stay above it, and a click on the room focuses the field.
+    var bottomReserve: CGFloat = 0 { didSet { if bottomReserve != oldValue { needsLayout = true } } }
+
+    /// Part of something with a look of its own (the chat's card of glass): no fill and no ring here, only the text
+    /// and the light that runs round its edge.
+    var isBare = false {
+        didSet {
+            guard isBare != oldValue else { return }
+            layer?.borderWidth = isBare ? 0 : 1.5
+            updateColors()
+            needsLayout = true
+        }
+    }
+
+    /// The corners it has: those its fill and ring follow, and the light runs along.
+    var cornerRadius: CGFloat {
+        get { layer?.cornerRadius ?? 0 }
+        set { layer?.cornerRadius = newValue }
+    }
 
     /// The light comes in, passes along its foot as the address field's beam does while a page loads, and fades into
     /// the ring: 1.5 s in all, and quicker as typing starts.
@@ -202,6 +222,9 @@ final class MultilineField: NSView, NSTextViewDelegate {
     /// Focuses it once in a window.
     func focus() { window?.makeFirstResponder(textView) }
 
+    /// A click in the room round the text (its border, the reserve under it) is a click in the field.
+    override func mouseDown(with event: NSEvent) { focus() }
+
     override func setAccessibilityLabel(_ label: String?) {
         super.setAccessibilityLabel(label)
         textView.setAccessibilityLabel(label)
@@ -258,9 +281,9 @@ final class MultilineField: NSView, NSTextViewDelegate {
         wasEditing = editing
         let glowing = edgeGlow?.isGlowing == true
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = Tokens.Color.fieldFill.cgColor
+            layer?.backgroundColor = isBare ? nil : Tokens.Color.fieldFill.cgColor
             let ring = accent.withAlphaComponent(Tokens.Color.focusAlpha)
-            setRing((editing && !glowing ? ring : .clear).cgColor)
+            setRing((editing && !glowing && !isBare ? ring : .clear).cgColor)
         }
         // The caret and the selection in the same accent, never the system's blue.
         textView.insertionPointColor = accent
@@ -310,8 +333,11 @@ final class MultilineField: NSView, NSTextViewDelegate {
 
     override func layout() {
         super.layout()
-        var text = bounds.insetBy(dx: 1.5, dy: 1.5)
+        var text = isBare ? bounds : bounds.insetBy(dx: 1.5, dy: 1.5)
         text.size.width = max(0, text.width - trailingReserve)
+        text.size.height = max(0, text.height - bottomReserve)
+        // The room below is at the bottom of the view's own coordinates unless they run downward.
+        if !isFlipped { text.origin.y += bottomReserve }
         scroll.frame = text
         let used = textView.textContainer.flatMap { textView.layoutManager?.usedRect(for: $0).height } ?? 0
         textView.frame = NSRect(origin: .zero, size: NSSize(width: scroll.contentSize.width,
