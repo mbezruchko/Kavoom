@@ -4,12 +4,18 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+## [0.9.13] - 2026-12-08
+
+The address in the bar is a capsule again, with the command bar opening in it on ⌘L and over the page on ⌘T; the
+chat beside the page is written in a card with its model, microphone and send in a row; new tabs open on top.
+
 ### New
 
 - The site's name sits in a field again, a rounded capsule in the bar's middle, in the manner of Safari: the link
-  button at its start, Translate, Reader and Site Controls inside its end. Clicking it, ⌘L and ⌘T open the command bar
-  right in the capsule, with the page's icon or a magnifier at its start and larger text; the suggestions hang below
-  it. Split view's panes and Kavoom Mini have the same capsule.
+  button at its start, Translate, Reader and Site Controls inside its end. Clicking it or ⌘L opens the command bar
+  right in the capsule, the address coming from where the name was and going back to it on Esc, with the page's icon
+  at its start; ⌘T opens the bar in the middle of the page, as before. Split view's panes and Kavoom Mini have the
+  same capsule.
 - ⋯ at the bar's end is Kavoom's own menu, as Chrome has it: new tabs and windows, History, Downloads, Passwords,
   Extensions, Print, Save Page As, Find, Settings, Developer and Help, with their shortcuts. It takes the place of the
   developer tools' own ⋯ and shows their notices.
@@ -17,17 +23,11 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
   goes quietly once it's done; the list and a finished download's row open under it.
 - A finished download is said by the Downloads button itself: the arrow drops into the circle and a green check
   draws itself in its place.
-- The chat beside the page is written in a card of Liquid Glass, only its rim showing: the text above, and under it a
-  row with +, the model, the microphone and send (a glass button in the space's color). + opens a menu to add a picture from a file or take the page in or out of the
-  question, and the model's menu moved down from the header. The light that runs along the field when you start
-  typing runs along the card's foot, as it does along the address.
-- The command bar opens in the capsule as a taller field, on ⌘T, ⌘L or a click alike, with the system's glass motion:
-  the shape gathers itself a little, then spreads out past its place and settles on a springy curve, over the page,
-  with its corners, the words coming into focus from a blur as it opens. The capsule's link, site and buttons no longer show
-  through it.
+- The chat beside the page is written in a card in the capsule's fill: the text above, and under it a row with +, the
+  model, the microphone and send (a glass button in the space's color). + opens a menu to add a picture from a file
+  or take the page in or out of the question, and the model's menu moved down from the header. The light that runs
+  along the field when you start typing runs along the card's foot, as it does along the address.
 - Settings and History close from Downloads' place, at the end of their title line.
-
-### Changed
 
 - Every button standing on its own lights up as a circle under the pointer, the space dots and pinned extensions too.
 - The address capsule is rounded as the command bar's panel is when it opens over it, so it turns into the panel
@@ -38,7 +38,8 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
   you open from the command bar lands where you pressed New Tab, not below the tab you were on.
 - After a swipe between spaces the sidebar lands no faster than it moves in a switch of its own (a width in 0.2 to
   0.3 s): a hard flick used to carry on at the fingers' speed and the lists flew across in a tenth of a second.
-
+- Pointing at a sleeping tab in the sidebar no longer wakes it: it wakes when you click it. A live one is still drawn
+  ahead.
 
 ### Fixed
 
