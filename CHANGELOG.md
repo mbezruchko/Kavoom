@@ -4,6 +4,11 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+## [0.9.15] - 2026-12-09
+
+The bar above the page changes color together with a switch between spaces and goes toward the next page's color as you swipe;
+Site Controls' tiles are Share, Screenshot, Print and Install as App; a folder's arrow stays off its name as you rename it.
+
 ### Changed
 
 - Site Controls' tiles are Share, Screenshot, Print and Install as App: Developer Mode is in the ⋯ menu.
