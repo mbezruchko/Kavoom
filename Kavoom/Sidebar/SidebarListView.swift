@@ -17,6 +17,8 @@ protocol SidebarListDelegate: AnyObject {
     /// Tab group (#209) toggled, renamed, moved, or given dropped tabs.
     func listSetGroupOpen(_ id: UUID, _ open: Bool)
     func listRenameGroup(_ id: UUID, to name: String)
+    /// The group's close button: every tab in it closes, as one ⌘Z.
+    func listCloseGroup(_ id: UUID)
     func listMoveGroup(_ id: UUID, to index: Int, in spaceID: UUID)
     func listAddToGroup(_ tabs: [Tab], group: UUID)
     func listRenameFolder(_ id: UUID, to name: String)
@@ -105,6 +107,7 @@ extension SidebarListDelegate {
     func listPullOut(_ page: Tab, joining row: UUID, onRight: Bool) {}
     func listEditSpace(_ id: UUID, from anchor: NSView) {}
     func listHoverClose(_ tab: Tab, hovering: Bool) {}
+    func listCloseGroup(_ id: UUID) {}
     func listUnbookmark(_ bookmarkID: UUID, to index: Int) { listUnbookmark(bookmarkID, to: index, under: nil, group: nil) }
 }
 
@@ -1260,6 +1263,7 @@ final class SidebarListView: NSView {
                 self?.delegate?.listSetGroupOpen(id, !open)
             }
             row.onRename = { [weak self] name in self?.delegate?.listRenameGroup(id, to: name) }
+            row.onClose = { [weak self] in self?.delegate?.listCloseGroup(id) }
             row.onDoubleClick = { [weak self, weak row] in
                 guard let open = self?.manager?.group(id)?.isOpen else { return }
                 self?.delegate?.listSetGroupOpen(id, !open)

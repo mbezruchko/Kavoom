@@ -1106,6 +1106,16 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     var isDropTarget = false { didSet { stateDidChange(animated: true) } }
     var onRename: ((String) -> Void)?
     private var renameField: PlainTextField?
+    /// A group of tabs closes all its tabs from the end of its row, as a tab's row closes it: the button comes with the
+    /// pointer. Nil for a folder of pinned tabs, which has none.
+    var onClose: (() -> Void)? { didSet { refreshClose(); needsLayout = true } }
+    private lazy var closeButton: IconButton = {
+        let button = TabRowView.rowButton("xmark", toolTip: String(localized: "Close Group", comment: "Item in a group of tabs' context menu in the sidebar: closes all its tabs, with Undo."))
+        button.onClick = { [weak self] _ in self?.onClose?() }
+        button.isHidden = true
+        addSubview(button)
+        return button
+    }()
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -1181,7 +1191,12 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         let side = Tokens.Space.x3
         // Right after the name, as Dia has it: the name runs as far as the row leaves room for the chevron, and the
         // chevron follows its last letter.
-        let room = max(0, bounds.width - Self.inset - side - Self.chevronGap - title.frame.minX)
+        // A group keeps its close button's room whether or not it shows, so the name never moves under the pointer.
+        let closeRoom = onClose == nil ? 0 : closeButton.frame.width + Self.buttonEdge
+        if onClose != nil {
+            closeButton.frame.origin = NSPoint(x: bounds.width - Self.buttonEdge - closeButton.frame.width, y: (bounds.height - closeButton.frame.height) / 2)
+        }
+        let room = max(0, bounds.width - Self.inset - side - Self.chevronGap - title.frame.minX - closeRoom)
         title.frame.size.width = min(title.inkWidth + Label.inset * 2, room)
         title.fadeTail()
         let textEnd = title.frame.minX + Label.inset + min(title.inkWidth, max(0, title.frame.width - Label.inset * 2))
@@ -1209,6 +1224,12 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         // As the Extensions header's in Site Controls: whole at rest in the quiet ink, a step up under the pointer.
         chevron.alphaValue = 1
         chevron.contentTintColor = isHovered || isDropTarget ? Tokens.Color.textSecondary : Tokens.Color.textTertiary
+        refreshClose()
+    }
+
+    private func refreshClose() {
+        let show = onClose != nil && isHovered && !isLifted && !isDropTarget && renameField == nil
+        if onClose != nil || show { if closeButton.isHidden == show { closeButton.isHidden = !show } }
     }
 
     /// Whether `point` (the row's) is on its name, where a double-click renames it.
@@ -1228,6 +1249,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         title.isHidden = true
         addSubview(field)
         renameField = field
+        refreshClose()
         needsLayout = true
         layoutSubtreeIfNeeded()
         window.makeFirstResponder(field)
@@ -1240,6 +1262,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         field.removeFromSuperview()
         title.isHidden = false
+        refreshClose()
         needsLayout = true
         if commit, !name.isEmpty { onRename?(name) }
         window?.makeFirstResponder(window?.contentView)

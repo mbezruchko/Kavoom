@@ -62402,6 +62402,53 @@
         }
       }
     },
+    "New Tab Created" : {
+      "comment" : "Note at the top right of the page when a link opens in a new tab behind it while the sidebar is hidden.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neuer Tab erstellt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nueva pestaña creada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouvel onglet créé"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nova aba criada"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новая вкладка создана"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нову вкладку створено"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已新建标签页"
+          }
+        }
+      }
+    },
     "New Tab, Folder or Space" : {
       "comment" : "Tooltip of the + button at the end of the bar at the bottom of the sidebar: opens a menu to add a tab, a folder or a space.",
       "localizations" : {

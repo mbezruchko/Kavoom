@@ -592,7 +592,16 @@ extension BrowserWindowController: NSMenuItemValidation {
 
     @objc func toggleBookmark(_ sender: Any?) {
         // Pins and favorites are shared by every window: a private one neither adds nor takes them away.
-        guard let tab = selectedTab, !tabManager.isPrivate else { return }
+        guard !tabManager.isPrivate else { return }
+        // Rows picked in the sidebar, with the keys still there: their tabs pinned, or with only pinned rows picked,
+        // those unpinned, as one step, the same as the picked rows' menu.
+        if sidebar.list.marksHaveFocus {
+            let items = sidebar.list.marked
+            let rows = markedTabRows(items)
+            if !rows.isEmpty { pinMarked(rows) } else { unpinMarked(markedPinRows(items)) }
+            return
+        }
+        guard let tab = selectedTab else { return }
         if let bookmarkID = tab.bookmarkID, tab.isFavorite {
             // A favorite stays open as a tab; ⌘Z puts it back in Favorites.
             unfavoriteWithUndo(bookmarkID, to: 0)
@@ -799,6 +808,14 @@ extension BrowserWindowController: NSMenuItemValidation {
                 : String(localized: "Move Sidebar to Right", comment: "View menu item: puts the sidebar along the window's right edge.")
             return true
         case #selector(toggleBookmark(_:)):
+            // Says how many when ⌘D would pin or unpin several picked rows, named as in their menu.
+            if sidebar.list.marksHaveFocus {
+                let rows = markedTabRows(sidebar.list.marked), pins = markedPinRows(sidebar.list.marked)
+                item.title = !rows.isEmpty
+                    ? (rows.count == 1 ? String(localized: "Pin Tab", comment: "Menu item") : String(localized: "Pin \(rows.count) Tabs", comment: "Menu item for several picked tabs"))
+                    : (pins.count == 1 ? String(localized: "Unpin Tab", comment: "Menu item") : String(localized: "Unpin \(pins.count) Tabs", comment: "Menu item for several picked pinned pages"))
+                return !tabManager.isPrivate && (!rows.isEmpty || !pins.isEmpty)
+            }
             // Same names as the sidebar menus.
             let pinsPair = tab.flatMap { tabManager.partner(of: $0) }.map { $0.bookmarkID == nil && $0.url != nil } ?? false
             item.title = tab?.isFavorite == true ? String(localized: "Move to Tabs", comment: "Menu bar item: moves the favorite back to the tabs.")

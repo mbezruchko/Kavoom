@@ -3992,6 +3992,7 @@ extension BrowserWindowController: SidebarDelegate {
         let tucking = pages.filter { page in WindowManager.shared.controllers.contains { $0.tabManager.bookmarkTab(for: page) != nil } }
         Library.shared.setFolderOpen(id, open, tucking: tucking)
     }
+    func listCloseGroup(_ id: UUID) { closeGroupWithUndo(id) }
     func listSetGroupOpen(_ id: UUID, _ open: Bool) {
         // Folding isn't undoable, as for folders.
         tabManager.setGroupOpen(id, open)

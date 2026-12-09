@@ -1,7 +1,7 @@
 import AppKit
 
 /// With the sidebar hidden, a link opened in a background tab (⌘-click, middle click, Open Link in New Tab) gave no
-/// feedback (#272). A toast-style note slides in from the sidebar's edge with the tab's icon and title. Clicking it
+/// feedback (#272). A toast-style note slides in at the top right with the tab's icon and \"New Tab Created\". Clicking it
 /// selects the tab; hovering keeps it. Further links update the same note instead of stacking.
 @MainActor
 final class NewTabNote {
@@ -36,6 +36,9 @@ final class NewTabNote {
         if title == tab.url?.host(), let host = tab.url?.host() { return host.withoutWWW }
         return title
     }
+
+    /// What it says: the same for every link, the tab's own icon beside it.
+    static var text: String { String(localized: "New Tab Created", comment: "Note at the top right of the page when a link opens in a new tab behind it while the sidebar is hidden.") }
 
     static func announcement(for title: String) -> String {
         String(localized: "Opened in new tab: \(title)", comment: "Said by VoiceOver when a link opens in a new tab behind the page while the sidebar is hidden. The placeholder is the tab's title, or its site.")
@@ -78,7 +81,7 @@ final class NewTabNote {
             isNew = true
         }
         fill(note)
-        note.slidesFromSide = controller.root.sidebarOnRight ? .maxX : .minX
+        note.slidesFromSide = .maxX
         place(note)
         if isNew {
             controller.root.overlay.addSubview(note)
@@ -88,7 +91,7 @@ final class NewTabNote {
             note.present()
         }
         // Already showing: update it with the new tab and restart its timer, without moving.
-        Announcement.post(Self.announcement(for: note.label.stringValue))
+        Announcement.post(Self.announcement(for: Self.title(of: tab, site: site)))
         remaining = note.isHovered ? Self.duration : nil
         if !note.isHovered { schedule(Self.duration) }
         else { hideWork?.cancel(); hideWork = nil }
@@ -109,15 +112,15 @@ final class NewTabNote {
         guard let controller, let view, view.superview != nil, !view.dismissing else { return }
         guard Self.shows(sidebarVisible: controller.root.sidebarVisible, sidebarFloating: controller.root.isSidebarFloatingVisible,
                          deskVisible: controller.desk.isVisible) else { hide(); return }
-        view.slidesFromSide = controller.root.sidebarOnRight ? .maxX : .minX
+        view.slidesFromSide = .maxX
         place(view)
     }
 
     private func fill(_ note: NewTabNoteView) {
         guard let tab else { return }
         note.icon.image = tab.displayIcon ?? FaviconView.globeIcon
-        note.label.stringValue = Self.title(of: tab, site: site)
-        note.setAccessibilityLabel(Self.announcement(for: note.label.stringValue))
+        note.label.stringValue = Self.text
+        note.setAccessibilityLabel(Self.announcement(for: Self.title(of: tab, site: site)))
     }
 
     /// The page sent its title or icon: update, keeping position.
@@ -127,13 +130,12 @@ final class NewTabNote {
         place(view)
     }
 
-    /// At the top of the page on the sidebar's side, below any page question (like a toast), away from the bottom link
-    /// status.
+    /// At the top right of the page, below any page question (like a toast), away from the bottom link status.
     private func place(_ note: NewTabNoteView) {
         guard let controller else { return }
         let area = Toast.area(in: controller)
         let size = note.size(maxWidth: min(Self.maxWidth, max(120, area.width - Tokens.Space.x12)))
-        let x = controller.root.sidebarOnRight ? area.maxX - Tokens.Space.x3 - size.width : area.minX + Tokens.Space.x3
+        let x = area.maxX - Tokens.Space.x3 - size.width
         note.frame = NSRect(x: round(x), y: area.minY + Tokens.Space.x3, width: size.width, height: size.height)
         note.needsLayout = true
     }
