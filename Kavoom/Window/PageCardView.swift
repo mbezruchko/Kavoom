@@ -2063,7 +2063,7 @@ final class PageCardView: NSView {
             case .pdf:
                 self?.refreshDocument()
                 self?.refreshGround()
-            case .themeColor, .darkPage: self?.refreshGround()
+            case .themeColor, .darkPage, .topColor: self?.refreshGround()
             // A new tab's first address: its page is the page's now.
             case .url: self?.needsLayout = true
             default: break

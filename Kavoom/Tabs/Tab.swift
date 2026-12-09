@@ -54,6 +54,8 @@ final class Tab: NSObject {
         case pageErrors
         /// Its page, back from sleep or after a relaunch, has loaded and is back where you were (`isWaking`).
         case woke
+        /// The color at its page's top edge changed as the page scrolled (`topColor`): the bar above it fades to it.
+        case topColor
     }
 
     let id: UUID
@@ -2577,7 +2579,7 @@ extension Tab: WKNavigationDelegate {
             pageCommits += 1
             // Somewhere else: the last page's top edge says nothing of this one's until its script has looked. The same site
             // again (a reload, a tab woken from sleep) keeps it, so the bar doesn't turn the page's own color and back.
-            if topColor != nil, webView.url?.host != topColorHost { topColor = nil; changed.send(.themeColor) }
+            if topColor != nil, webView.url?.host != topColorHost { topColor = nil; changed.send(.topColor) }
             // Reloaded, it's the page as its site wrote it again: the tab takes it so, as it does another page, and a
             // site you translated translates it again once its language is read (at once, from `TranslationMemory`).
             if isTranslated {
@@ -3029,7 +3031,7 @@ extension Tab: WKUIDelegate {
         guard color != topColor else { return }
         topColor = color
         topColorHost = webView?.url?.host
-        changed.send(.themeColor)
+        changed.send(.topColor)
     }
 
     /// The page says it's changing page in place, or is done (`InPageLoading`).

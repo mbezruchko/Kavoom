@@ -58,7 +58,7 @@ final class TopBarView: NSView {
             if appearance?.name != ink {
                 // The color under it goes over `PageCardView.bandFade`: the ink turns about halfway, as the color passes where
                 // it would read the other way, rather than at the start, dark on the dark it's leaving.
-                if window != nil, !Tokens.Motion.reduceMotion, pageColor != nil, oldValue != nil {
+                if easesInk, window != nil, !Tokens.Motion.reduceMotion, pageColor != nil, oldValue != nil {
                     let turn = DispatchWorkItem { [weak self] in self?.turnInk(to: ink) }
                     inkTurn = turn
                     DispatchQueue.main.asyncAfter(deadline: .now() + PageCardView.bandFade * 0.45 * Tokens.Motion.debugSlowdown, execute: turn)
@@ -71,6 +71,9 @@ final class TopBarView: NSView {
     }
 
     private var inkTurn: DispatchWorkItem?
+    /// The color now set fades in under the bar (the page's top edge as it scrolls, `PageCardView.bandFade`): the ink turns
+    /// partway through. Any other change (a switch, a swipe, a new page) is at once, and so is the ink.
+    var easesInk = false
 
     private func turnInk(to ink: NSAppearance.Name?) {
         inkTurn = nil

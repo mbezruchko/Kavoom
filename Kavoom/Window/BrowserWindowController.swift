@@ -1987,12 +1987,12 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         root.topBar.showPage(url: tab?.url, notSecure: tab?.isNotSecure ?? false, change: change)
     }
 
-    func paintTopBar() {
+    func paintTopBar(easesInk: Bool = false) {
         // Reader's paper is under the bar as a page's color is (`ReaderView.barInset`); Settings has none: the bar is
         // the top of the card it's on.
         if let reader, readerCard === root.card { return root.paintTopBar(reader.paper) }
         // The card's own word on its color: the page's, or the ground a page at a size of its own stands on.
-        root.paintTopBar(showsCover ? nil : root.card.barColor)
+        root.paintTopBar(showsCover ? nil : root.card.barColor, easesInk: easesInk)
     }
 
     /// Where popovers that belong to the address bar (extension popups) open from: the address bar while the sidebar
@@ -2409,6 +2409,10 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             updateTranslateButton()
         case .themeColor, .darkPage:
             paintTopBar()
+        case .topColor:
+            // The band fades to it as the page scrolls: the ink turns partway, with it. In a switch the band takes it at
+            // once (`PageCardView.refreshBand`), and so does the ink.
+            paintTopBar(easesInk: !root.card.isSwitchingSpaces)
         default:
             break
         }
