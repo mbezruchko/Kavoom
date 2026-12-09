@@ -4,6 +4,16 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+## [0.9.17] - 2026-12-09
+
+⌘D pins every tab picked in the sidebar at once; a group of tabs closes with one click; a link opened behind the page says "New Tab Created" at the top right.
+
+### New
+
+- With several rows picked in the sidebar, ⌘D pins all their tabs as one step (with only pinned rows picked, it unpins them), and the File menu says how many. ⌘Z takes it back.
+- A group of tabs has a close button at the end of its row, shown under the pointer as on a tab: it closes every tab in the group, with Undo.
+- With the sidebar hidden, the note for a link opened in a new tab behind the page (⌘-click) says "New Tab Created" and comes in at the top right of the page.
+
 ## [0.9.16] - 2026-12-09
 
 The AI service has its own section in Settings, with a monthly spending limit for its API key; translating with an AI no longer needs the chat on;
