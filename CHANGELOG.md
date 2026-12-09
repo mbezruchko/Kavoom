@@ -4,14 +4,16 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+## [0.9.16] - 2026-12-09
+
+The AI service has its own section in Settings, with a monthly spending limit for its API key; translating with an AI no longer needs the chat on;
+pulling a page down no longer reloads it unless you turn that on; the bar above the page keeps in step with the page in a switch between spaces.
+
 ### New
 
 - Settings › AI Features › AI Connection: the AI service, its address and API key are in a section of their own, apart from the chat, and stay there with the chat off.
 - A monthly spending limit for the AI's API key. Kavoom counts what chats and translations cost from the tokens each reply reports, and sends nothing more to the AI once the limit is reached, until next month, a higher limit or Reset. An OpenAI-compatible service has prices to set, since no list holds them.
 - Settings › Translation › Translate with is always there: choosing an AI while none is connected takes you to AI Features to connect one with its API key, and translating with the AI no longer needs the chat turned on.
-
-### Changed
-
 - Pulling a page down at its top no longer reloads it unless you turn on Settings › Tabs › Pull down to reload the page (off by default).
 
 ### Fixed
@@ -25,7 +27,7 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 The bar above the page changes color together with a switch between spaces and goes toward the next page's color as you swipe;
 Site Controls' tiles are Share, Screenshot, Print and Install as App; a folder's arrow stays off its name as you rename it.
 
-### Changed
+### New
 
 - Site Controls' tiles are Share, Screenshot, Print and Install as App: Developer Mode is in the ⋯ menu.
 
