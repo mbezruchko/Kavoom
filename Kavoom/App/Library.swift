@@ -210,6 +210,13 @@ struct SpaceInfo: Codable, Identifiable, Equatable {
     var brightness: Double? = nil
     /// The second color's own brightness; nil: the same as the first.
     var brightness2: Double? = nil
+    /// A color with a shade of its own that still follows the Mac (Follow Mac in the space editor): `brightness` and
+    /// `brightness2` are then its shades while the Mac is dark, `lightDepth` and `lightDepth2` while it's light, and the
+    /// window takes the Mac's look (`readableAppearance` is nil). Nil or false: the shade is fixed, and the window's
+    /// look is whichever reads on it. Has no effect without `brightness`: the default colors always follow.
+    var followsMac: Bool? = nil
+    var lightDepth: Double? = nil
+    var lightDepth2: Double? = nil
     /// How much of its hue the color has, from 0 (none: white, a gray or black) to 1 (all of it). Nil: all.
     var tint: Double? = nil
     /// The second color's own tint. Nil: all of it.
@@ -311,7 +318,11 @@ struct SpaceInfo: Codable, Identifiable, Equatable {
 
     /// The window frame color for this space, solid.
     var background: NSColor {
-        if let brightness { return SpaceColor.paint(hue: baseHue, depth: brightness, tint: tintAmount) }
+        if let brightness {
+            guard follows else { return SpaceColor.paint(hue: baseHue, depth: brightness, tint: tintAmount) }
+            return Tokens.Color.dynamic(light: SpaceColor.paint(hue: baseHue, depth: depth(dark: false) ?? brightness, tint: tintAmount),
+                                        dark: SpaceColor.paint(hue: baseHue, depth: depth(dark: true) ?? brightness, tint: tintAmount))
+        }
         if isNeutral {
             // Following the Mac and see-through: clear white by day, smoked black at night.
             if isSeeThrough { return Tokens.Color.dynamic(light: .white, dark: .black) }
@@ -322,8 +333,11 @@ struct SpaceInfo: Codable, Identifiable, Equatable {
     /// The strong version, for dots and swatches.
     var swatch: NSColor {
         if let brightness {
-            return isNeutral ? NSColor(white: 0.86 - 0.56 * brightness, alpha: 1)
-                : SpaceColor.paint(hue: baseHue, depth: 0.35 + 0.45 * brightness, tint: tintAmount)
+            func dot(_ depth: Double) -> NSColor {
+                isNeutral ? NSColor(white: 0.86 - 0.56 * depth, alpha: 1) : SpaceColor.paint(hue: baseHue, depth: 0.35 + 0.45 * depth, tint: tintAmount)
+            }
+            guard follows else { return dot(brightness) }
+            return Tokens.Color.dynamic(light: dot(depth(dark: false) ?? brightness), dark: dot(depth(dark: true) ?? brightness))
         }
         if isNeutral { return color.isNeutral ? color.swatch : SpaceColor.graphite.swatch }
         return hue.map(SpaceColor.swatch(hue:)) ?? color.swatch
@@ -333,7 +347,11 @@ struct SpaceInfo: Codable, Identifiable, Equatable {
     /// Where the gradient ends.
     var background2: NSColor? {
         hue2.map { h in
-            if let depth = brightness2 ?? brightness { return SpaceColor.paint(hue: h, depth: depth, tint: tintAmount2) }
+            if let depth = brightness2 ?? brightness {
+                guard follows else { return SpaceColor.paint(hue: h, depth: depth, tint: tintAmount2) }
+                return Tokens.Color.dynamic(light: SpaceColor.paint(hue: h, depth: depth2(dark: false) ?? depth, tint: tintAmount2),
+                                            dark: SpaceColor.paint(hue: h, depth: depth2(dark: true) ?? depth, tint: tintAmount2))
+            }
             return SpaceColor.background(hue: h, intensity: intensity2 ?? intensity ?? SpaceColor.defaultIntensity)
         }
     }
@@ -461,6 +479,9 @@ struct SpaceInfo: Codable, Identifiable, Equatable {
         space.glass = nil
         space.brightness = nil
         space.brightness2 = nil
+        space.followsMac = nil
+        space.lightDepth = nil
+        space.lightDepth2 = nil
         space.tint = nil
         space.tint2 = nil
         space.translucency = nil
@@ -479,7 +500,7 @@ struct SpaceInfo: Codable, Identifiable, Equatable {
             let two = s.hue2 != nil
             let values: [Any?] = [s.color.rawValue, s.hue, s.intensity, s.brightness, s.tint, s.seeThrough, s.grain, s.appearance,
                                   s.hue2, two ? s.intensity2 : nil, two ? s.brightness2 : nil, two ? s.tint2 : nil, two ? s.angle : nil,
-                                  s.isSeeThrough ? s.clearGlass : nil, s.isSeeThrough ? s.glassTint : nil]
+                                  s.isSeeThrough ? s.clearGlass : nil, s.isSeeThrough ? s.glassTint : nil, s.followsMac, s.lightDepth, two ? s.lightDepth2 : nil]
             return values.map { $0.map { "\($0)" } ?? "-" }
         }
         return look(self) == look(withDefaultColors(color))
@@ -489,12 +510,21 @@ struct SpaceInfo: Codable, Identifiable, Equatable {
     /// harder end of a gradient. See-through spaces are judged the same way: the frosting under them follows the
     /// mode chosen, so it lands on the same side. Spaces that follow the Mac keep what they were given.
     var readableAppearance: String? {
-        guard brightness != nil else {
+        // Following the Mac, the window takes the Mac's look; the shades are kept readable in both (`makeFollowReadable`).
+        if follows { return nil }
+        guard let brightness else {
             // White and black stay themselves day and night, so the window's mode stays with them, never black text on black.
             if appearance == nil, hue == nil, !isSeeThrough { if color == .ink { return "dark" }; if color == .snow { return "light" } }
             return appearance
         }
-        let colors = [background] + (background2.map { [$0] } ?? [])
+        return readableLook(first: brightness, second: hue2 == nil ? nil : brightness2 ?? brightness)
+    }
+
+    /// Light or dark for the window, whichever text reads better on colors at these shades, judged at the harder end
+    /// of a gradient: "light" where black text reads, "dark" where white does.
+    func readableLook(first: Double, second: Double?) -> String {
+        var colors = [SpaceColor.paint(hue: baseHue, depth: first, tint: tintAmount)]
+        if let h = hue2, let second { colors.append(SpaceColor.paint(hue: h, depth: second, tint: tintAmount2)) }
         func luminance(_ color: NSColor) -> Double {
             guard let c = color.usingColorSpace(.sRGB) else { return 0.5 }
             func linear(_ v: CGFloat) -> Double { let v = Double(v); return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
@@ -505,6 +535,92 @@ struct SpaceInfo: Codable, Identifiable, Equatable {
         let black = lums.map { ($0 + 0.05) / 0.05 }.min() ?? 1
         let white = lums.map { 1.05 / ($0 + 0.05) }.min() ?? 1
         return black >= white ? "light" : "dark"
+    }
+
+    // MARK: Following the Mac with a shade of its own
+
+    /// Whether the space follows the Mac's light and dark with the shades it has (`followsMac`).
+    var follows: Bool { followsMac == true && brightness != nil }
+
+    /// The first color's shade while the Mac is dark or light; nil without a shade of its own.
+    func depth(dark: Bool) -> Double? {
+        guard let brightness else { return nil }
+        return follows && !dark ? lightDepth ?? 1 - brightness : brightness
+    }
+
+    /// The second color's shade the same way; it takes the first's where it has none of its own.
+    func depth2(dark: Bool) -> Double? {
+        guard let first = depth(dark: dark) else { return nil }
+        guard follows && !dark else { return brightness2 ?? first }
+        return lightDepth2 ?? brightness2.map { 1 - $0 } ?? first
+    }
+
+    /// The shades moved the same way, toward `look` ("light" or "dark") until text reads on them as that look, a gradient's
+    /// step between its two kept; as they are where they already do.
+    func shifted(_ first: Double, _ second: Double?, toward look: String) -> (Double, Double?) {
+        var a = first, b = second
+        var steps = 0
+        while readableLook(first: a, second: b) != look, steps < 60 {
+            let move = look == "dark" ? 0.02 : -0.02
+            a = min(max(a + move, 0), 1)
+            b = b.map { min(max($0 + move, 0), 1) }
+            steps += 1
+        }
+        return (a, b)
+    }
+
+    /// Both modes' shades readable as that mode: the window takes the Mac's look while following, so a light shade must
+    /// read under black text and a dark one under white, whatever the color. Called as Follow Mac turns on and after a
+    /// shade is set.
+    mutating func makeFollowReadable() {
+        guard follows, let dark = depth(dark: true), let light = depth(dark: false) else { return }
+        let darkSecond = hue2 == nil ? nil : depth2(dark: true), lightSecond = hue2 == nil ? nil : depth2(dark: false)
+        let d = shifted(dark, darkSecond, toward: "dark"), l = shifted(light, lightSecond, toward: "light")
+        brightness = d.0
+        brightness2 = hue2 == nil ? nil : d.1
+        lightDepth = l.0
+        lightDepth2 = hue2 == nil ? nil : l.1
+    }
+
+    /// Follow Mac on: the shade it has is the one for the mode it reads in, and the other mode's is its mirror, both
+    /// kept readable.
+    mutating func startFollowing() {
+        guard let brightness, !follows else { return }
+        let second = hue2 == nil ? nil : brightness2 ?? brightness
+        let own = readableLook(first: brightness, second: second)
+        let mirror = 1 - brightness, mirrorSecond = second.map { 1 - $0 }
+        followsMac = true
+        if own == "dark" {
+            lightDepth = mirror
+            lightDepth2 = mirrorSecond
+        } else {
+            lightDepth = brightness
+            lightDepth2 = second
+            self.brightness = mirror
+            brightness2 = hue2 == nil ? nil : mirrorSecond
+        }
+        makeFollowReadable()
+        appearance = nil
+    }
+
+    /// Follow Mac off: the shades for the Mac's look now stay, and the window's look is whichever reads on them.
+    mutating func stopFollowing(dark: Bool) {
+        guard follows else { followsMac = nil; return }
+        let first = depth(dark: dark), second = depth2(dark: dark)
+        brightness = first
+        brightness2 = hue2 == nil ? nil : second
+        followsMac = nil
+        lightDepth = nil
+        lightDepth2 = nil
+        appearance = readableAppearance
+    }
+
+    /// A shade set for the Mac's look now (the slider in the space editor): kept in that mode's own field while following,
+    /// and readable there.
+    mutating func setShade(_ value: Double, second: Bool, dark: Bool) {
+        if follows && !dark {
+            if second { lightDepth2 = value } else { lightDepth = value }
+        } else if second { brightness2 = value } else { brightness = value }
     }
 }
 
@@ -857,6 +973,9 @@ final class Library {
         spaces[i].intensity2 = look.intensity2
         spaces[i].brightness = look.brightness
         spaces[i].brightness2 = look.brightness2
+        spaces[i].followsMac = look.followsMac
+        spaces[i].lightDepth = look.lightDepth
+        spaces[i].lightDepth2 = look.lightDepth2
         spaces[i].angle = look.angle
         spaces[i].tint = look.tint
         spaces[i].tint2 = look.tint2
@@ -874,6 +993,9 @@ final class Library {
         guard let i = index(of: id) else { return }
         keepDefaultColor(i)
         spaces[i].brightness = brightness
+        spaces[i].followsMac = nil
+        spaces[i].lightDepth = nil
+        spaces[i].lightDepth2 = nil
         spaces[i].appearance = brightness.map { $0 < 0.5 ? "light" : "dark" }
         commit()
     }

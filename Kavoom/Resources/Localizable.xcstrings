@@ -20038,6 +20038,60 @@
         }
       }
     },
+    "space.editor.follow-mac" : {
+      "comment" : "A switch under Shade in the space editor: on, the space's chosen color has a lighter shade while the Mac is light and its own shade while the Mac is dark; off, it keeps one shade.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dem Mac folgen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Follow Mac"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seguir al Mac"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suivre le Mac"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seguir o Mac"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Как у Mac"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Як у Mac"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跟随 Mac"
+          }
+        }
+      }
+    },
     "This page is already in %@" : {
       "comment" : "Toast when Translate is clicked on a page that's already in the language you read: nothing on it needs translating. The language is its name, like English.",
       "localizations" : {

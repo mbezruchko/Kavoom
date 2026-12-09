@@ -17,11 +17,6 @@ final class SidebarContainer: NSView {
     var windowGlass: WindowGlass? { didSet { if windowGlass != oldValue { refresh() } } }
     /// The space's See-through: floating, how much of the page shows through. None: the space's solid color.
     var seeThrough: Double = 0 { didSet { if seeThrough != oldValue { refresh() } } }
-    /// The page under it as its color takes it (`ClearGlass`), mid-swipe between spaces: the two spaces' pages, as far
-    /// as the fingers have come, so the space coming shows at its own See-through over its own page rather than over
-    /// the page still on screen (a light one made a see-through space's color look nearly solid). Nil: the page on
-    /// screen.
-    var pageUnder: NSColor? { didSet { if pageUnder != oldValue { refresh() } } }
     /// The space's Tint: how much of its color the glass takes, and the hue it goes toward (`GlassTint`).
     var glassTint: Double? { didSet { if glassTint != oldValue { refresh() } } }
     var tintHue: Double? { didSet { if tintHue != oldValue { refresh() } } }
@@ -235,9 +230,11 @@ final class SidebarContainer: NSView {
         guard isGlass else { return cgColor(color) }
         let color = GlassTint.tinted(color, by: glassTint, hue: tintHue)
         let solid = cgColor(color)
-        // As thick as See-through leaves it and the rows need on the page (`ClearGlass`), as on the panels' clear
-        // glass: the frosting only blurs what shows.
-        let cover = ClearGlass.cover(of: color, over: pageUnder ?? ClearGlass.page(under: self), ink: Tokens.Color.textPrimary,
+        // As thick as See-through leaves it and the rows need on any page (`ClearGlass`, no page named: the one the
+        // rows read worst on), as on the panels' clear glass: the frosting only blurs what shows. Not the page's own
+        // color: the sidebar keeps the space's color whatever page is under it, light or dark, Dark Pages on or off, a
+        // different page after a switch.
+        let cover = ClearGlass.cover(of: color, over: nil, ink: Tokens.Color.textPrimary,
                                      seeThrough: seeThrough, in: effectiveAppearance)
         return solid.copy(alpha: Self.floatingAlpha(of: solid.alpha, cover: cover)) ?? solid
     }
@@ -431,6 +428,8 @@ final class BrowserRootView: SpaceFrameView {
         didSet {
             guard oldValue != isEmpty else { return }
             // The bar above the page takes the empty page's ground, or the page's color again.
+            // And has no address to show over it: that goes with the page.
+            topBar.showsAddress = !isEmpty
             refreshGlassFrame()
             needsLayout = true
             emptyBackdrop.isActive = isEmpty

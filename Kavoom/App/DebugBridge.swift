@@ -434,7 +434,7 @@ enum DebugBridge {
     /// Sends `flick` to the window's own event handling, each event made as it's due, so the sidebar sees the times
     /// and speeds a trackpad gives. Nothing goes to the system.
     private static func sendFlick(toNext: Bool, seconds: Double, width: CGFloat, to window: NSWindow, at point: NSPoint,
-                                  inWindow: Bool = false, deliver: ((NSEvent) -> Void)? = nil) {
+                                  inWindow: Bool = false, vertical: Bool = false, deliver: ((NSEvent) -> Void)? = nil) {
         let screenPoint = window.convertPoint(toScreen: point)
         let flipped = CGPoint(x: screenPoint.x, y: (NSScreen.screens.first?.frame.height ?? 0) - screenPoint.y)
         // Fingers moving left bring in the next space.
@@ -458,7 +458,7 @@ enum DebugBridge {
                     debugLog(String(format: "flick late: max %.0f ms, p90 %.0f ms, %d of %d over 8 ms", sorted.last ?? 0,
                                     sorted[min(sorted.count - 1, sorted.count * 9 / 10)], sorted.filter { $0 > 8 }.count, sorted.count))
                 }
-                guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: Int32(dx.rounded()), wheel3: 0) else { return }
+                guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: vertical ? Int32(dx.rounded()) : 0, wheel2: vertical ? 0 : Int32(dx.rounded()), wheel3: 0) else { return }
                 cg.location = flipped
                 // inWindow: the event names the window, so it lands at `point` in it, wherever the window is on screen.
                 if inWindow {
@@ -468,7 +468,7 @@ enum DebugBridge {
                 cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: step.phase)
                 cg.setIntegerValueField(.scrollWheelEventMomentumPhase, value: step.momentum)
                 cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
-                cg.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: dx)
+                cg.setDoubleValueField(vertical ? .scrollWheelEventPointDeltaAxis1 : .scrollWheelEventPointDeltaAxis2, value: dx)
                 cg.timestamp = CGEventTimestamp(DispatchTime.now().uptimeNanoseconds)
                 // An NSEvent made from a CGEvent has no window, so its place in the window is its place on screen: put
                 // it on screen where `point` is in the window, so it lands there.
@@ -2589,6 +2589,65 @@ enum DebugBridge {
         case "js":
             controller.selectedWebView?.evaluateJavaScript(arg) { result, error in
                 debugLog("js => \(String(describing: result).prefix(1500)) \(error.map { String(describing: $0) } ?? "")")
+            }
+        case "scripts":
+            // scripts <path>: the selected page's user scripts, in the order they run: index, when, frames, size, first words.
+            guard let webView = controller.selectedWebView else { break }
+            let rows = webView.configuration.userContentController.userScripts.enumerated().map { i, script in
+                "\(i)\t\(script.injectionTime == .atDocumentStart ? "start" : "end")\t\(script.isForMainFrameOnly ? "main" : "all")\t\(script.source.count)\t"
+                    + String(script.source.replacingOccurrences(of: "\n", with: " ").prefix(100))
+            }
+            try? rows.joined(separator: "\n").write(toFile: arg, atomically: true, encoding: .utf8)
+        case "scriptsoff":
+            // scriptsoff <i,j,…|none>: takes those of the selected page's user scripts (by `scripts`' index) off its web view, then
+            // reloads, to see which one a page's jank comes from. They come back with a new tab.
+            guard let webView = controller.selectedWebView else { break }
+            let skip = Set(arg.split(separator: ",").compactMap { Int($0) })
+            let ucc = webView.configuration.userContentController
+            let all = ucc.userScripts
+            // One by one, as `OwnScripts` does, leaving the rest of the set (and what Kavoom adds on a new page) alone.
+            let removeOne = NSSelectorFromString("_removeUserScript:")
+            for (i, script) in all.enumerated() where skip.contains(i) { ucc.perform(removeOne, with: script) }
+            debugLog("scriptsoff removed \(skip.sorted()) of \(all.count)")
+            webView.evaluateJavaScript("location.reload()")
+        case "topcolor":
+            // topcolor: WebKit's sampled colors at the selected page's edges, and the colors the bar takes now, in the debug log.
+            guard let webView = controller.selectedWebView else { break }
+            func hex(_ key: String) -> String { (webView.value(forKey: key) as? NSColor).map(DarkPages.hex) ?? "nil" }
+            debugLog("topcolor pageTop=\(hex("_sampledPageTopColor")) topFixed=\(hex("_sampledTopFixedPositionContentColor")) under=\(webView.underPageBackgroundColor.map(DarkPages.hex) ?? "nil") bar=\(controller.tabManager.selectedTab?.pageColor.map(DarkPages.hex) ?? "nil")")
+        case "topcolorwatch":
+            // topcolorwatch <seconds>: logs every change of WebKit's sampled page-top and top-fixed colors for that long.
+            guard let webView = controller.selectedWebView else { break }
+            let log = ColorWatch(webView: webView)
+            DispatchQueue.main.asyncAfter(deadline: .now() + (Double(arg) ?? 5)) { log.stop() }
+        case "pagescroll":
+            // pagescroll <seconds> <pixels>: a trackpad flick down the selected page, about <pixels> of it, handed to the window's own
+            // event handling as it would arrive (inside the app only; nothing goes to the system), so the page scrolls on its
+            // scrolling thread as it does for a hand. For measuring what a real scroll does.
+            let f = arg.split(separator: " ").compactMap { Double($0) }
+            guard f.count >= 2, let window = controller.window, let webView = controller.selectedWebView else { break }
+            let point = webView.convert(NSPoint(x: webView.bounds.midX, y: webView.bounds.midY), to: nil)
+            Self.sendFlick(toNext: true, seconds: f[0], width: CGFloat(f[1] / 0.42), to: window, at: point, inWindow: true, vertical: true)
+        case "earlyjs":
+            // earlyjs <path>: puts the script in that file on the selected page's web view, in the page's own world, at document
+            // start in every frame, then reloads: for seeing what a page does from its first line.
+            guard let webView = controller.selectedWebView, let source = try? String(contentsOfFile: arg, encoding: .utf8) else { break }
+            webView.configuration.userContentController.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
+            webView.evaluateJavaScript("location.reload()")
+        case "jsworld":
+            // jsworld <path> <world> <body>: runs <body> (a function body; `return` its answer, awaited) in the selected page's
+            // main frame, in the content world of that name ("page" is the page's own, "client" Kavoom's default), and writes
+            // the answer to <path>.
+            let f = arg.split(separator: " ", maxSplits: 2).map(String.init)
+            guard f.count == 3, let webView = controller.selectedWebView else { break }
+            let world: WKContentWorld = f[1] == "page" ? .page : f[1] == "client" ? .defaultClient : .world(name: f[1])
+            webView.callAsyncJavaScript(f[2], arguments: [:], in: nil, in: world) { result in
+                let text: String
+                switch result {
+                case .success(let value): text = String(describing: value ?? "nil")
+                case .failure(let error): text = "error \(error)"
+                }
+                try? text.write(toFile: f[0], atomically: true, encoding: .utf8)
             }
         case "framejs":
             // framejs <path> <body>: runs <body> (a function body; `return` its answer, awaited) in the page and in every
@@ -4806,4 +4865,30 @@ final class ScrollProbe: NSObject {
     static var running: ScrollProbe?
 }
 
+#endif
+
+#if DEBUG
+/// KVO on WebKit's sampled colors, to see when and how they change while a page scrolls (`topcolorwatch`).
+final class ColorWatch: NSObject {
+    private weak var webView: WKWebView?
+    private let keys = ["_sampledPageTopColor", "_sampledTopFixedPositionContentColor"]
+    private let start = CACurrentMediaTime()
+    init(webView: WKWebView) {
+        self.webView = webView
+        super.init()
+        for key in keys { webView.addObserver(self, forKeyPath: key, options: [.initial, .new], context: nil) }
+    }
+    func stop() {
+        guard let webView else { return }
+        for key in keys { webView.removeObserver(self, forKeyPath: key) }
+        self.webView = nil
+    }
+    nonisolated override func observeValue(forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey: Any]?, context: UnsafeMutableRawPointer?) {
+        let new = change?[.newKey] as? NSColor
+        MainActor.assumeIsolated {
+            let color = new.map(DarkPages.hex) ?? "nil"
+            debugLog(String(format: "topcolorwatch +%.3f %@ = %@", CACurrentMediaTime() - start, keyPath ?? "?", color))
+        }
+    }
+}
 #endif

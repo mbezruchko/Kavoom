@@ -53,9 +53,28 @@ final class TopBarView: NSView {
             // Only when the ink turns: a new appearance, even the same one, has the whole bar draw itself again, and
             // mid-swipe the color changes on every step.
             let ink = PageBar.inkAppearance(on: pageColor)
-            if appearance?.name != ink { appearance = ink.flatMap(NSAppearance.init(named:)) }
+            inkTurn?.cancel()
+            inkTurn = nil
+            if appearance?.name != ink {
+                // The color under it goes over `PageCardView.bandFade`: the ink turns about halfway, as the color passes where
+                // it would read the other way, rather than at the start, dark on the dark it's leaving.
+                if window != nil, !Tokens.Motion.reduceMotion, pageColor != nil, oldValue != nil {
+                    let turn = DispatchWorkItem { [weak self] in self?.turnInk(to: ink) }
+                    inkTurn = turn
+                    DispatchQueue.main.asyncAfter(deadline: .now() + PageCardView.bandFade * 0.45 * Tokens.Motion.debugSlowdown, execute: turn)
+                } else {
+                    turnInk(to: ink)
+                }
+            }
             if (pageColor == nil) != (oldValue == nil) { refreshOnPage(); needsLayout = true }
         }
+    }
+
+    private var inkTurn: DispatchWorkItem?
+
+    private func turnInk(to ink: NSAppearance.Name?) {
+        inkTurn = nil
+        if appearance?.name != ink { appearance = ink.flatMap(NSAppearance.init(named:)) }
     }
 
     private func refreshOnPage() {
@@ -253,13 +272,46 @@ final class TopBarView: NSView {
         }
     }
 
+    /// Whether the address shows: its capsule, the link in it and the address's buttons. Not on a space's empty page (no
+    /// page, so no site to name; the page has a field of its own): they go softly with the switch there, as the page does,
+    /// and come back with a page.
+    var showsAddress = true {
+        didSet {
+            guard showsAddress != oldValue else { return }
+            var views: [NSView] = [pill, pill.leadingMark]
+            if let address, holdsAddress { views.append(address) }
+            let to: CGFloat = showsAddress && !addressIsCovered ? 1 : 0
+            let animated = window != nil && !Tokens.Motion.reduceMotion && !isHidden
+            // Shown again, the capsule is put back first (`refreshPill`), then comes in.
+            if showsAddress { refreshPill() }
+            for view in views {
+                if !showsAddress && addressIsCovered { view.alphaValue = 0; continue }
+                if animated {
+                    if showsAddress && view.alphaValue > 0.99 { view.alphaValue = 0 }
+                    NSAnimationContext.runAnimationGroup({ context in
+                        context.duration = Tokens.Motion.change.duration * Tokens.Motion.debugSlowdown
+                        context.timingFunction = Tokens.Motion.change.timing
+                        view.animator().alphaValue = to
+                    }, completionHandler: { [weak self] in
+                        MainActor.assumeIsolated { if self?.showsAddress == false { self?.refreshPill() } }
+                    })
+                } else {
+                    view.alphaValue = to
+                }
+            }
+            if !animated { refreshPill() }
+            refreshAddressButtons()
+            needsLayout = true
+        }
+    }
+
     /// The command bar is open in the capsule: it lies over the address, and what's under it (the link, the site, the
     /// address's buttons and the page's tools) stays out of sight, so none of it shows through the panel. The pins and ⋯
     /// after the capsule stay.
     var addressIsCovered = false {
         didSet {
             guard addressIsCovered != oldValue else { return }
-            for view in [pill, pill.leadingMark] { view.alphaValue = addressIsCovered ? 0 : 1 }
+            for view in [pill, pill.leadingMark] { view.alphaValue = addressIsCovered || !showsAddress ? 0 : 1 }
             // The buttons and tools show as the pointer has them (`refreshAddressButtons`), or not at all while covered.
             refreshAddressButtons()
             // Uncovered, they come back softly (the command bar going over them fades as they do).
@@ -269,7 +321,7 @@ final class TopBarView: NSView {
                 for view in coming where view.alphaValue > 0 {
                     view.alphaValue = 0
                     NSAnimationContext.runAnimationGroup { context in
-                        context.duration = 0.16 * Tokens.Motion.debugSlowdown
+                        context.duration = CommandBarController.leaveLength * Tokens.Motion.debugSlowdown
                         context.timingFunction = Tokens.Motion.easeOut
                         view.animator().alphaValue = 1
                     }
@@ -711,9 +763,11 @@ final class TopBarView: NSView {
     /// How strongly what ends the bar shows mid-swipe (`peekTrailing`); nil when no swipe has it going.
     private(set) var trailingPeek: Float?
 
-    /// What ends the bar: the address's buttons, its pinned extensions, the page's tools.
+    /// What ends the bar and goes off with a switch: its pinned extensions and the page's tools. Not the address's
+    /// buttons (Translate, Site Controls), which stay in their place through a swipe and a switch, as the capsule does
+    /// (the user's call, 2026-12-08): they only change to the next page's once it lands.
     private var trailingViews: [NSView] {
-        [address, shelf, accessory].compactMap { $0 }.filter { $0.superview === self && !$0.isHidden }
+        [shelf, accessory].compactMap { $0 }.filter { $0.superview === self && !$0.isHidden }
     }
 
     /// Mid-swipe toward a space where what ends the bar would be otherwise (in another place, the chat beside the page
@@ -837,7 +891,8 @@ final class TopBarView: NSView {
             return
         }
         guard pill.spansRoom, holdsAddress, strips.isEmpty else {
-            views.forEach { $0.alphaValue = 1 }
+            // The accessory (the page's tools) stays; the address's own buttons go with the empty page.
+            for view in views { view.alphaValue = view === address && !showsAddress ? 0 : 1 }
             return
         }
         let anchor = MenuPanel.current?.anchor
@@ -855,7 +910,7 @@ final class TopBarView: NSView {
     private func refreshPill() {
         if !holdsAddress { pill.isHidden = true } else if strips.isEmpty {
             // A capsule with no site (a new tab, whose page has its own field) isn't shown.
-            pill.isHidden = !PaneHeaderView.pillFits(pill.frame) || (pill.isCapsule && pill.text.isEmpty)
+            pill.isHidden = !PaneHeaderView.pillFits(pill.frame) || (pill.isCapsule && pill.text.isEmpty) || !showsAddress
         }
         // The link goes with the address, and only while it names a site (a new tab's page has its own field).
         pill.leadingMark.isHidden = pill.isHidden || pill.text.isEmpty

@@ -33,6 +33,10 @@ nonisolated struct ProfileLook: Codable, Equatable {
     /// Kept with a preset that has them, so the preset still shows as chosen; a tile has no glass or grain to show.
     var translucency: Double?
     var grain: Double?
+    /// Follow Mac with the shades kept for the light look (`SpaceInfo.followsMac`).
+    var followsMac: Bool?
+    var lightDepth: Double?
+    var lightDepth2: Double?
 }
 
 /// The profiles there are, and which space is on which. Kept in a file of its own (Profiles.json), not in the

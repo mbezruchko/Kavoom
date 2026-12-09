@@ -51,6 +51,12 @@ final class PageCardView: NSView {
     /// one under its toolbar; in an ink that reads on the bar's color (`barColor`). Over everything the card shows, its
     /// own edge's level, so a switch's pictures and Reader's paper never cover it.
     private let barLine = CALayer()
+    /// How long the band takes to go from one color to the next (`refreshBand`); the bar's ink turns partway through it.
+    static let bandFade: TimeInterval = 0.4
+    /// The band's own fill (`refreshBand`).
+    private let bandFill = CALayer()
+    /// The bar's color is the card's again (a swipe was called off or landed): the bar above it takes it.
+    var onBarColorChange: (() -> Void)?
     /// Settings' and History's card (`BrowserRootView.settingsCard`) covers the bar: its band is only room, with no foot.
     var drawsBarLine = true { didSet { if drawsBarLine != oldValue { needsLayout = true } } }
     /// The page's own color (`Tab.pageColor`), for the card's ground and what lies on it. None for a page at a
@@ -58,7 +64,8 @@ final class PageCardView: NSView {
     var pageColor: NSColor? { pageSize == nil ? (webView as? BrowserWebView)?.owner?.pageColor : nil }
     /// The color the bar above the page takes, as the top of this card: the page's, or around a page at a size of its
     /// own, the ground it stands on, so the bar stays the card's top, as Chrome's device mode keeps its toolbar on it.
-    var barColor: NSColor? { peekInk ?? (showsNewTabPage ? newTabGround : pageSize != nil ? ground : pageColor) }
+    /// The color at the page's top edge as it scrolls (`TopColor`) over the page's own, so the bar follows what's under it.
+    var barColor: NSColor? { peekInk ?? (showsNewTabPage ? newTabGround : pageSize != nil ? ground : (webView as? BrowserWebView)?.owner?.barColor) }
     /// The card's color wherever the page isn't: the page's own, so a split's two cards each have theirs; the plain
     /// card's with no page, under what covers it, or around a page at a size of its own.
     /// Around a page at a size of its own, the backdrop a PDF's pages lie on: the page reads as a sheet on it, as a
@@ -619,6 +626,11 @@ final class PageCardView: NSView {
         clip.wantsLayer = true
         clip.layer?.masksToBounds = true
         surface.addSubview(clip)
+        // The band under the bar, in the bar's own color (`barColor`): over the page's pictures in a switch and a swipe too, so
+        // it and the bar are never two colors, under the bar's foot line and the card's edge.
+        bandFill.zPosition = 9
+        bandFill.actions = ["bounds": NSNull(), "position": NSNull(), "frame": NSNull(), "hidden": NSNull()]
+        surface.layer?.addSublayer(bandFill)
 
         placeholder.imageScaling = .scaleProportionallyUpOrDown
         placeholder.imageAlignment = .alignTop
@@ -751,6 +763,7 @@ final class PageCardView: NSView {
             if let overlay { placeOverlay(overlay) }
             edge.frame = surface.bounds
             placeBarLine()
+            placeBand()
             if progressLine.superlayer != nil { layoutProgress() }
             // Inside an animation the corners and the shadows follow the card as it moves, not at once.
             let radius = cornerRadius
@@ -889,10 +902,42 @@ final class PageCardView: NSView {
             // nothing, so the space's empty page (`setBackdrop`, under it) keeps its color after a swipe.
             clip.layer?.backgroundColor = webView == nil ? nil : cgColor(ground)
         }
+        refreshBand(animated: window != nil && !isSwitchingSpaces && !Tokens.Motion.reduceMotion)
         let pageColor = pageColor
         Self.paintGround(of: webView, pageColor)
         // The pane's strip lies on that color: its ink follows it.
         header.ground = pageColor
+    }
+
+    /// Where the band is, and whether it shows: not its color, so a layout never cuts short a fade in progress.
+    private func placeBand() {
+        let own = overlay != nil || document != nil || cover != nil || elsewhere != nil
+        Tokens.Motion.withoutAnimation {
+            bandFill.isHidden = own || band <= 0 || webView == nil && !showsNewTabPage
+            bandFill.frame = CGRect(x: 0, y: 0, width: surface.bounds.width, height: band)
+        }
+    }
+
+    /// The band under the bar in the bar's color (`barColor`), softly as it changes with the scroll; not in a switch or a
+    /// swipe, where it follows at once. Not over what has a band of its own (Reader's paper, a PDF, a page shown elsewhere).
+    private func refreshBand(animated: Bool) {
+        placeBand()
+        guard !bandFill.isHidden else { return }
+        let color = cgColor(barColor ?? ground)
+        guard bandFill.backgroundColor != color else { return }
+        if animated {
+            // From where it's drawn, on a gentle curve at both ends: a header that comes and goes with the scroll changes
+            // the target again and again, and each change carries on from the color it has got to.
+            let fade = CABasicAnimation(keyPath: "backgroundColor")
+            fade.fromValue = bandFill.presentation()?.backgroundColor ?? bandFill.backgroundColor
+            fade.toValue = color
+            fade.duration = Self.bandFade * Tokens.Motion.debugSlowdown
+            fade.timingFunction = CAMediaTimingFunction(controlPoints: 0.3, 0, 0.2, 1)
+            bandFill.add(fade, forKey: "band")
+        } else {
+            bandFill.removeAnimation(forKey: "band")
+        }
+        Tokens.Motion.withoutAnimation { bandFill.backgroundColor = color }
     }
 
     private static let setGround = NSSelectorFromString("_setBackgroundColor:")
@@ -1648,7 +1693,8 @@ final class PageCardView: NSView {
         }
         let look = SpacePeek.look(at: share, onward: direction > 0)
         peekGround = ground
-        peekInk = SpaceInfo.mix(showsNewTabPage ? newTabGround : self.ground, ground, by: min(max(share, 0), 1))
+        peekInk = SpaceInfo.mix(showsNewTabPage ? newTabGround : ((webView as? BrowserWebView)?.owner?.barColor ?? self.ground), ground, by: min(max(share, 0), 1))
+        refreshBand(animated: false)
         Tokens.Motion.withoutAnimation {
             surface.layer?.backgroundColor = cgColor(ground)
             view.layer?.backgroundColor = cgColor(ground)
@@ -1674,6 +1720,7 @@ final class PageCardView: NSView {
             if let holder { holder.layer?.transform = scaledAboutMiddle(holder, 1) }
         }
         refreshGround()
+        onBarColorChange?()
         guard animated else {
             peek.picture.removeFromSuperview()
             peek.empty?.removeFromSuperview()
@@ -1730,6 +1777,8 @@ final class PageCardView: NSView {
         spacePeek = nil
         peekGround = nil
         peekInk = nil
+        refreshBand(animated: false)
+        onBarColorChange?()
         // The switch brings its own, from the same point.
         peekVeil?.removeFromSuperview()
         peekVeil = nil

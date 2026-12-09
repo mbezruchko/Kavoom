@@ -155,8 +155,9 @@ enum CookieBanners {
     /// Kavoom's side of the script: the two globals Autoconsent talks through (window.autoconsentSendMessage, which
     /// posts to Kavoom and hands its answer back to window.autoconsentReceiveMessage), set in Kavoom's own world, then
     /// Autoconsent itself, as it comes. Only in web pages' frames.
-    static func source(engine: String) -> String {
+    static func source(engine rawEngine: String) -> String {
         let heard = json(heard.sorted())
+        let engine = yielding(rawEngine)
         return scriptMark + """
         (function () {
           'use strict';
@@ -175,6 +176,28 @@ enum CookieBanners {
         \(engine)
         })();
         """
+    }
+
+    /// What Autoconsent runs for each group of rules to find a pop-up, started all at once: a few hundred rules each ask the
+    /// page for their selectors in one stretch of the page's thread, on every pass, every half second for the first ten
+    /// or so. On a large page (Amazon's product pages) that was a stall of tens of milliseconds again and again, which a
+    /// page scrolling meanwhile showed as lag (measured 2026-12-08: 9 frames over 25 ms in a 4 s scroll, 3 without the
+    /// script). Run in chunks with the page's thread given back between them; and stopped as soon as one is found.
+    static let detectionLine = "await Promise.all(ruleGroup.map(runDetectCmp));"
+    static let detectionChunks = """
+    for (let at = 0; at < ruleGroup.length; at += \(detectionChunk)) {
+              await Promise.all(ruleGroup.slice(at, at + \(detectionChunk)).map(runDetectCmp));
+              if (foundCMPs.length > 0) break;
+              await new Promise((resolve) => setTimeout(resolve, 0));
+            }
+    """
+    /// How many rules look at once before the page's thread is given back.
+    static let detectionChunk = 8
+
+    /// The engine with its detection run in chunks (`detectionLine`); as it is where that line isn't found, as in a
+    /// newer version of it (a test says so).
+    static func yielding(_ engine: String) -> String {
+        engine.replacingOccurrences(of: detectionLine, with: detectionChunks)
     }
 
     static func resource(_ name: String, _ ext: String) -> String {
@@ -212,7 +235,7 @@ enum CookieBanners {
             "enableHeuristicDetection": false,
             "heuristicMode": "off",
             "enablePopupMutationObserver": false,
-            "detectRetries": 20,
+            "detectRetries": 10,
             "isMainWorld": false,
             "prehideTimeout": 2000,
             "visualTest": false,

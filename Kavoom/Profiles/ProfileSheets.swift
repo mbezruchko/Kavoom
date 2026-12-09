@@ -29,7 +29,7 @@ extension ProfileLook {
     init(_ space: SpaceInfo) {
         self.init(color: space.color, hue: space.hue, tint: space.tint, brightness: space.brightness, hue2: space.hue2,
                   tint2: space.tint2, brightness2: space.brightness2, angle: space.angle, translucency: space.translucency,
-                  grain: space.grain)
+                  grain: space.grain, followsMac: space.followsMac, lightDepth: space.lightDepth, lightDepth2: space.lightDepth2)
     }
 
     func apply(to space: inout SpaceInfo) {
@@ -42,6 +42,9 @@ extension ProfileLook {
         space.intensity2 = nil
         space.tint2 = tint2
         space.brightness2 = brightness2
+        space.followsMac = followsMac
+        space.lightDepth = lightDepth
+        space.lightDepth2 = lightDepth2
         space.angle = angle
         space.translucency = translucency
         space.grain = grain

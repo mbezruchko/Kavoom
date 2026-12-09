@@ -106,23 +106,23 @@ struct SidebarSlideTests {
         #expect(!frosted() && !liquid())
     }
 
-    /// Mid-swipe the sidebar's color lies as thick as it would over the page it's told of (`pageUnder`): over a dark
-    /// one a see-through space's color is thin, as it is once there, not as thick as the light page still on screen
-    /// would make it.
-    @Test func midSwipeItsColorLiesAsOverThePageItsToldOf() throws {
+    /// The floating sidebar keeps the space's color whatever page is under it (⇧⌘D, a dark or a light site, a swipe to
+    /// another space): its color lies as thick as the rows need on any page, never thinner over a dark one.
+    @Test func itsColorDoesNotFollowThePageUnderIt() throws {
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
         let container = SidebarContainer(sidebar: SidebarView(frame: NSRect(x: 0, y: 0, width: 260, height: 700)))
         container.frame = NSRect(x: 0, y: 0, width: 260, height: 700)
         container.appearance = NSAppearance(named: .darkAqua)
-        container.tint = NSColor(srgbRed: 0.15, green: 0.2, blue: 0.35, alpha: 1)
+        let tint = NSColor(srgbRed: 0.15, green: 0.2, blue: 0.35, alpha: 1)
+        container.tint = tint
         container.seeThrough = 1
         container.isFloating = true
         let backdrop = try #require(container.sidebar.layer?.sublayers?.first)
-        container.pageUnder = .white
-        let overLight = backdrop.backgroundColor?.alpha ?? 0
-        container.pageUnder = NSColor(srgbRed: 0.06, green: 0.06, blue: 0.06, alpha: 1)
-        let overDark = backdrop.backgroundColor?.alpha ?? 0
-        #expect(overDark < overLight)
+        let shown = backdrop.backgroundColor?.alpha ?? 0
+        let appearance = try #require(NSAppearance(named: .darkAqua))
+        let overDark = ClearGlass.cover(of: tint, over: NSColor(srgbRed: 0.06, green: 0.06, blue: 0.06, alpha: 1), ink: Tokens.Color.textPrimary,
+                                        seeThrough: 1, in: appearance)
+        #expect(shown > overDark)
     }
 
     /// What floats over the page is clear Liquid Glass wherever the Mac has it, whatever the space once chose; it gives

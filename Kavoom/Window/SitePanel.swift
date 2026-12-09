@@ -370,8 +370,8 @@ final class SitePanel: FloatingPanelView {
 
     // MARK: Content
 
-    /// What this page can do right now, as named tiles: sharing, the link, a screenshot and translating always, Reader
-    /// and Picture in Picture when the page has them. The steady ones come first, so they never move.
+    /// What this page can do right now, as named tiles: sharing, a screenshot, printing, Install as App and Developer Mode, and
+    /// Picture in Picture when the page has it. The steady ones come first, so they never move.
     private func buildTiles() {
         // Kavoom Mini (`mini`) has the page's own actions: sharing, the link and Picture in Picture.
         guard controller != nil || mini != nil else { return }
@@ -387,12 +387,16 @@ final class SitePanel: FloatingPanelView {
             guard let opener else { return }
             NSSharingServicePicker(items: [CleanLink.clean(url) as NSURL]).show(relativeTo: opener.bounds, of: opener, preferredEdge: .minY)
         }))
-        let copyLink = String(localized: "Copy Link", comment: "Action in the site panel: copies the page's address.")
-        specs.append(("link", copyLink, copyLink, false, { [weak self] in
-            guard let self else { return }
-            if let controller = self.controller { controller.copyLink(self.url, title: self.tab.displayTitle) } else { self.mini?.copyPageURL(nil) }
-            self.close()
-        }))
+        // Kavoom Mini has no other place to copy the link from here: its tile stays there. A browser window has it in the
+        // bar's link button (and ⇧⌘C).
+        if controller == nil {
+            let copyLink = String(localized: "Copy Link", comment: "Action in the site panel: copies the page's address.")
+            specs.append(("link", copyLink, copyLink, false, { [weak self] in
+                guard let self else { return }
+                self.mini?.copyPageURL(nil)
+                self.close()
+            }))
+        }
         if controller != nil, PageScreenshot.canTake(tab), !readerOn {
             specs.append(("camera.viewfinder",
                           String(localized: "Capture", comment: "Action in the site panel, under its icon: takes a screenshot of the whole page."),
@@ -403,22 +407,34 @@ final class SitePanel: FloatingPanelView {
                 PageScreenshot.take(self.tab, in: controller)
             }))
         }
-        // Always here, as in the menu, for when the offer went by or never came: a page that's already in your
-        // language says so, and a translated one goes back to its original.
-        let translate = String(localized: "Translate", comment: "Action in the site panel: translates the page.")
-        if let controller {
-            // In Reader, for the article it shows.
-            let translated = controller.showsTranslated(tab)
-            specs.append(("translate",
-                          translated ? String(localized: "Original", comment: "Action in the site panel, under its icon: shows the translated page as it was.") : translate,
-                          translated ? String(localized: "Show Original", comment: "Tooltip of the Original action in the site panel.") : translate,
-                          translated, { [weak self] in self?.controller?.translatePage(); self?.close() }))
+        // Print, then Install as App and Developer Mode, in the order the user chose (2026-12-08): translating is in the
+        // address's own button, the ⋯ menu and This Site's Always translate, Reader in the address's own button, and the
+        // link in the bar's link button.
+        if controller != nil {
+            let printName = String(localized: "Print…", comment: "File menu item.")
+            specs.append(("printer", printName, printName, false, { [weak self] in
+                guard let controller = self?.controller else { return }
+                self?.close()
+                controller.printPage(nil)
+            }))
         }
-        if controller != nil, tab.isArticle || readerOn {
-            specs.append(("doc.plaintext", String(localized: "Reader", comment: "Action in the site panel, under its icon: opens or closes Reader."),
-                          readerOn ? String(localized: "Hide Reader", comment: "Tooltip of the Reader action in the site panel, while Reader is on.")
-                                   : String(localized: "Show Reader", comment: "Tooltip of the Reader action in the site panel."),
-                          readerOn, { [weak self] in self?.controller?.toggleReader(); self?.close() }))
+        if let controller, WebAppInstallSheet.canInstall(tab, isPrivate: controller.tabManager.isPrivate) {
+            specs.append(("plus.app", WebAppInstallSheet.title, WebAppInstallSheet.title, false, { [weak self] in
+                guard let self, let controller = self.controller else { return }
+                let tab = self.tab
+                self.close()
+                WebAppInstallSheet.show(for: tab, in: controller)
+            }))
+        }
+        if let controller, DeveloperTool.site.isOffered(for: tab, isPrivate: controller.tabManager.isPrivate) {
+            let listed = DevelopmentSites.covers(url)
+            let title = DeveloperTool.siteShortTitle(listed: listed)
+            specs.append((DeveloperTool.modeSymbol, title, title, listed, { [weak self] in
+                guard let self, let controller = self.controller else { return }
+                let url = self.url
+                self.close()
+                controller.setDeveloperMode(for: url, on: !DevelopmentSites.covers(url))
+            }))
         }
         let floating = tab.webView?.isPictureInPictureActive ?? false
         if floating || tab.webView?.canTogglePictureInPicture ?? false {

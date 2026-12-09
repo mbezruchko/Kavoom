@@ -1015,10 +1015,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         root.sidebarContainer.grain = (space.grain ?? 0) * (1 - t) + (next.grain ?? 0) * t
         root.sidebarContainer.seeThrough = Self.sidebarSeeThrough(space) * (1 - t) + Self.sidebarSeeThrough(next) * t
         root.sidebarContainer.glassTint = (space.glassTint ?? GlassTint.standard) * (1 - t) + (next.glassTint ?? GlassTint.standard) * t
-        let pageHere = tabManager.selectedTab?.pageColor ?? EmptyPage.ground(for: space, isPrivate: false)
         let tabThere = tabManager.selectedTab(in: id)
-        let pageThere = tabThere?.pageColor ?? EmptyPage.ground(for: next, isPrivate: false)
-        root.sidebarContainer.pageUnder = SpaceInfo.mix(pageHere, pageThere, by: share)
         // Toward a page, the empty page here goes off it as a page would (`PageCardView.peekSpace`), in its own color.
         root.showEmptyPage(of: space, toward: next, share: tabThere == nil ? share : 0)
         // A new tab's page and the bar on it too, the whole way.
@@ -1049,7 +1046,6 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         root.sidebarContainer.windowGlass = root.windowGlass
         root.sidebarContainer.seeThrough = tabManager.isPrivate ? 0 : Self.sidebarSeeThrough(space)
         root.sidebarContainer.glassTint = tabManager.isPrivate ? nil : space.glassTint
-        root.sidebarContainer.pageUnder = nil
         root.sidebarContainer.tintHue = space.isNeutral ? nil : space.baseHue
         root.showEmptyPage(of: space, isPrivate: tabManager.isPrivate, animated: animated)
         root.card.setNewTabGround(EmptyPage.ground(for: space, isPrivate: tabManager.isPrivate), animated: animated)
@@ -1637,6 +1633,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
                 self?.keepNewTabBarOpen()
             }
             root.card.onNewTabPageLayout = { [weak self] in self?.commandBar.reposition() }
+            root.card.onBarColorChange = { [weak self] in self?.paintTopBar() }
             root.emptyField.onClick = { [weak self] in self?.commandBar.show(mode: .newTab) }
         }
         if slashMonitor == nil {

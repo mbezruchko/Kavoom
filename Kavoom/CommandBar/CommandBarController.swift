@@ -317,6 +317,9 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
     }
 
 
+    /// How long the address takes to slide back into the capsule, and the panel to give way to it.
+    static let leaveLength: TimeInterval = 0.22
+
     /// Where the bar opens while editing an address: the sidebar's address, or a split pane's (`show(anchor:)`).
     private weak var anchor: NSView?
 
@@ -335,6 +338,7 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         }
         if !isVisible || mode != self.mode { isForEmptyWindow = mode == .newTab && host.commandBarTab == nil }
         self.mode = mode
+        if mode != .editCurrent { removeAddressGhosts() }
         // Already open and switching (⌘L, then ⌘T): the capsule is there again where the bar leaves it.
         if isVisible { host.commandBarCoversAddress(isAnchored) }
         fetcher.isPrivate = host.commandBarIsPrivate
@@ -469,22 +473,22 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
                 host?.commandBarDidHide()
             }
         }
-        // Over the capsule it goes the way it came: the address back to the name's place, then the capsule is there.
+        // Over the capsule it goes the way it came: the address back to the name's place, and the capsule's own color comes
+        // back as the panel's goes, the whole way and not only at its end (the user's recording, 2026-12-08: the panel stayed
+        // dark through the slide and turned light in its last frames), its link and buttons turning from the panel's ink
+        // to the capsule's as the text does.
         if inBar, mode == .editCurrent, !Tokens.Motion.reduceMotion, panel.window != nil, let travel = addressTravel(host: host), abs(travel.dx) > 1 {
             slideAddress(travel, entering: false)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22 * Tokens.Motion.debugSlowdown) { [weak self, weak host] in
+            let length = Self.leaveLength * Tokens.Motion.debugSlowdown
+            host.commandBarCoversAddress(false)
+            NSAnimationContext.runAnimationGroup({ context in
+                context.duration = length
+                context.timingFunction = Tokens.Motion.easeOut
+                self.panel.animator().alphaValue = 0
+            }, completionHandler: { [weak self] in
                 guard let self, !self.isVisible else { return }
-                // The capsule comes back under the panel as the panel fades, so the gray doesn't change at once.
-                host?.commandBarCoversAddress(false)
-                NSAnimationContext.runAnimationGroup({ context in
-                    context.duration = 0.16 * Tokens.Motion.debugSlowdown
-                    context.timingFunction = Tokens.Motion.easeOut
-                    self.panel.animator().alphaValue = 0
-                }, completionHandler: { [weak self] in
-                    guard let self, !self.isVisible else { return }
-                    finish()
-                })
-            }
+                finish()
+            })
         } else {
             finish()
         }
@@ -785,7 +789,7 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
     private func slideAddress(_ travel: AddressTravel, entering: Bool) {
         let slow = Tokens.Motion.debugSlowdown
         let length = 0.22 * slow
-        func animate(_ layer: CALayer?, from: CGFloat, to: CGFloat, key: String, fade: (CGFloat, CGFloat)?, spring: Bool = false) {
+        func animate(_ layer: CALayer?, from: CGFloat, to: CGFloat, key: String, fade: (CGFloat, CGFloat)?, fadeLength: TimeInterval? = nil, spring: Bool = false) {
             guard let layer else { return }
             let move: CAAnimation
             if spring {
@@ -805,7 +809,7 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
             layer.add(move, forKey: key + ".move")
             if let fade {
                 let a = CABasicAnimation(keyPath: "opacity")
-                a.fromValue = fade.0; a.toValue = fade.1; a.duration = length
+                a.fromValue = fade.0; a.toValue = fade.1; a.duration = fadeLength ?? length
                 a.timingFunction = Tokens.Motion.easeOut
                 a.fillMode = .both
                 a.isRemovedOnCompletion = false
@@ -826,18 +830,21 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         let name = Label(travel.name, font: travel.nameFont, color: Tokens.Color.textPrimary)
         name.frame = NSRect(x: 0, y: name.centeredY(in: fieldHeight), width: name.inkWidth + Label.inset * 2, height: name.lineHeight)
         if let buttons = buttonsPicture, let host {
-            let picture = NSImageView(image: buttons.image)
+            let picture = NSImageView(image: Self.inked(buttons.image))
+            picture.contentTintColor = Tokens.Color.chromeIcon
             picture.frame = NSRect(x: anchorFrame(in: host).minX - panel.frame.minX + buttons.x, y: buttons.y, width: buttons.image.size.width, height: buttons.image.size.height)
             picture.wantsLayer = true
             panel.addSubview(picture)
             ghosts.append(picture)
-            animate(picture.layer, from: 0, to: 0, key: "buttons", fade: entering ? (1, 0) : (0, 1))
+            // Coming back they are there at once, in the panel's ink, and go with the panel as the capsule's own come in.
+            animate(picture.layer, from: 0, to: 0, key: "buttons", fade: entering ? (1, 0) : (0, 1), fadeLength: entering ? nil : 0.06 * slow)
         }
         let drift = -travel.dx * 0.6
         animate(ghost(name, centerX: travel.nameCenterX), from: entering ? 0 : drift, to: entering ? drift : 0, key: "name",
                 fade: entering ? (1, 0) : (0, 1))
         if let link = linkPicture, let host {
-            let view = NSImageView(image: link.image)
+            let view = NSImageView(image: Self.inked(link.image))
+            view.contentTintColor = Tokens.Color.chromeIcon
             // On the screen's pixels, as the bar's own button is.
             let scale = panel.window?.backingScaleFactor ?? 2
             let origin = NSPoint(x: anchorFrame(in: host).minX - panel.frame.minX + link.x, y: link.y)
@@ -845,13 +852,32 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
             view.wantsLayer = true
             panel.addSubview(view)
             ghosts.append(view)
-            animate(view.layer, from: 0, to: 0, key: "link", fade: entering ? (1, 0) : (0, 1))
+            animate(view.layer, from: 0, to: 0, key: "link", fade: entering ? (1, 0) : (0, 1), fadeLength: entering ? nil : 0.06 * slow)
         }
         animate(field.layer, from: entering ? travel.dx : 0, to: entering ? 0 : travel.dx, key: "address", fade: entering ? (0, 1) : (1, 0), spring: entering)
         if let iconDx = travel.iconDx {
             animate(fieldIcon.layer, from: entering ? iconDx : 0, to: entering ? 0 : iconDx, key: "icon", fade: entering ? (0, 1) : (1, 0), spring: entering)
         }
+        addressGhosts += ghosts
         DispatchQueue.main.asyncAfter(deadline: .now() + (entering ? 0.4 : 0.25) * slow) { ghosts.forEach { $0.removeFromSuperview() } }
+    }
+
+    /// The capsule's name, link and buttons drawn over the bar while it travels to or from the capsule. Taken off at
+    /// once when another bar comes in their place (⌘T over ⌘L, or right after it closed): left until their own time
+    /// ran out, they showed over the new tab bar as a link, a site name and Translate on its top line.
+    private var addressGhosts: [NSView] = []
+
+    private func removeAddressGhosts() {
+        addressGhosts.forEach { $0.removeFromSuperview() }
+        addressGhosts = []
+    }
+
+    /// A picture of the capsule's glyphs as a template, so it takes the panel's ink (light on its dark glass) rather than the
+    /// capsule's own (dark on a light page) as the text does: the panel's look is what they travel over.
+    private static func inked(_ image: NSImage) -> NSImage {
+        let copy = (image.copy() as? NSImage) ?? image
+        copy.isTemplate = true
+        return copy
     }
 
     /// The capsule's buttons as they were when the bar opened over them, at their place in the capsule, for them to fade

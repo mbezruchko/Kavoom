@@ -4,6 +4,43 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+### New
+
+- Every button's hover and press are the AI chat's soft neutral wash, in the sidebar, the bars and the panels alike.
+- Settings and History no longer keep the gear in the sidebar's bottom bar; the back arrow closes them.
+- Site Controls' row of action tiles is Share, Screenshot, Print, Install as App and Developer Mode (and Picture in
+  Picture on a page with a video): Copy Link, Translate and Reader are in the bar's own buttons, the ⋯ menu and This
+  Site's Always translate.
+- The bar above the page takes the color at the page's top edge as it scrolls, as Chrome's and Safari's toolbars do: a
+  dark site header (Amazon's) tints it dark while it's there, and the page's own color once it has scrolled away,
+  softly. Scrolling down from the top it goes straight to the page's own color; scrolling back up it follows the top
+  edge. A page's own progress bar along the top is looked through, and a page whose top is a picture or gradient keeps
+  the page's color.
+- A new Follow Mac switch under Shade in the space editor: a color you chose with a shade of its own can still go
+  light and dark with the Mac, keeping a shade for each look (kept readable under the window's text), instead of
+  staying dark. Spaces you already set keep their shade until you turn it on.
+
+### Fixed
+
+- The bar above the page no longer flashes dark for a frame as a header comes back on scrolling up (WebKit's own color
+  extension over the bar's band is off), and after a swipe to another space that was called off, or a switch, the bar
+  keeps the color and the ink it had instead of dark ink on a dark bar.
+- The address in the bar fades out with a switch to a space with no page (its empty page has a field of its own),
+  and comes back with a page.
+- Amazon's product pages (and other big pages) no longer stall while you scroll in the first seconds after they open: the
+  cookie-banner search ran its few hundred rules in one go, over and over, which stalled the page for tens of
+  milliseconds each time. It now looks in small chunks, stops once it finds a banner, and tries 10 times, not 20.
+- Closing the command bar over the address capsule (Esc, or a click away): the capsule's color comes back with the
+  address sliding in, not in the last few frames, and its link, Translate and Site Controls glyphs are light on the
+  dark bar first, then darken with it, as the text does.
+- ⇧⌘D (Dark Pages) no longer changes the color of the slid-out sidebar: a see-through space's color lay thin over a
+  dark page and thick over a light one, so the sidebar turned gray. It keeps the space's color over any page.
+- Translate and Site Controls at the capsule's end stay put while you swipe or switch between spaces, instead of
+  fading out and back in.
+- ⌘T right after clicking the address no longer leaves the capsule's link, site name and Translate on the new tab
+  bar's top line.
+- The back arrow's turn in Settings no longer slides toward the top right; the glyph turns about its middle.
+
 ## [0.9.13] - 2026-12-08
 
 The address in the bar is a capsule again, with the command bar opening in it on ⌘L and over the page on ⌘T; the

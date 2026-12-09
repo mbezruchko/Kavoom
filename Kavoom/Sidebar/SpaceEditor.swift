@@ -383,6 +383,9 @@ struct SpaceLook {
             space.tint = nil
             space.intensity = nil
             space.brightness = nil
+            space.followsMac = nil
+            space.lightDepth = nil
+            space.lightDepth2 = nil
             space.hue2 = nil
             space.tint2 = nil
             space.intensity2 = nil
@@ -401,6 +404,9 @@ struct SpaceLook {
         }
         space.intensity = nil
         space.brightness = depth
+        space.followsMac = nil
+        space.lightDepth = nil
+        space.lightDepth2 = nil
         space.hue2 = hue2
         // The second color as quiet as the first.
         space.tint2 = hue2 == nil || tint > 0.995 ? nil : tint
@@ -1209,6 +1215,11 @@ final class SpaceLookEditor: NSView {
     private let offersEffects: Bool
     private let shadeLabel = SpaceLookEditor.rowLabel(String(localized: "Shade", comment: "A slider in the space editor: how light or deep the color is."))
     private let shadeSlider = LookSlider(.shade)
+    /// Follow Mac, under Shade once a shade is chosen: the color keeps its shade for the Mac's dark look and has another
+    /// for its light one, the window taking the Mac's look, as the colors Kavoom made do.
+    private let followLabel = SpaceLookEditor.rowLabel(String(localized: "space.editor.follow-mac", defaultValue: "Follow Mac", comment: "A switch under Shade in the space editor: on, the space's chosen color has a lighter shade while the Mac is light and its own shade while the Mac is dark; off, it keeps one shade."))
+    private let followToggle = Toggle()
+    private var showsFollow = false
     private let clearLabel = SpaceLookEditor.rowLabel(String(localized: "See-through", comment: "A slider in the space editor: how much of the page shows through the glass over it (the sidebar slid out over it, panels)."))
     private let clearSlider = LookSlider(.seeThrough)
     /// How much of the space's color its glass takes, for a see-through space.
@@ -1249,7 +1260,7 @@ final class SpaceLookEditor: NSView {
         defaultSwatch = LookSwatch(look: .curated(defaultColor), name: String(localized: "Use Default Colors", comment: "Item in a space's context menu, and tooltip of the first swatch in the space editor: puts back the colors the space had when it was made."))
         super.init(frame: .zero)
         if draft.brightness == nil { draft.brightness = Self.startingDepth(space, dark: dark) }
-        let views: [NSView] = [wheel, colorsLabel, addSlot, dial, shadeLabel, shadeSlider, clearLabel, clearSlider, tintLabel, tintSlider, grainLabel, grainSlider, effects]
+        let views: [NSView] = [wheel, colorsLabel, addSlot, dial, shadeLabel, shadeSlider, followLabel, followToggle, clearLabel, clearSlider, tintLabel, tintSlider, grainLabel, grainSlider, effects]
         showsEffects = offersEffects && (space.hue2 != nil || space.isSeeThrough || (space.grain ?? 0) > 0.01)
         (tiles + views + chips).forEach { addSubview($0) }
         effects.isHidden = !offersEffects
@@ -1302,6 +1313,7 @@ final class SpaceLookEditor: NSView {
             self.onResize?()
         }
         shadeSlider.onChange = { [weak self] value, final in self?.shade(to: value, final: final) }
+        followToggle.onChange = { [weak self] on in self?.setFollowing(on) }
         clearSlider.onChange = { [weak self] value, final in
             guard let self else { return }
             // Zero kept as zero: none would be see-through by default.
@@ -1372,6 +1384,8 @@ final class SpaceLookEditor: NSView {
     private func depth(_ index: Int) -> Double {
         // A space that follows the Mac shows on the wheel at about the shade it has right now.
         let follows = Self.startingDepth(draft, dark: isDark)
+        // Following the Mac with a shade of its own: the shade for the Mac's look now.
+        if draft.follows { return (index == 0 ? draft.depth(dark: isDark) : draft.depth2(dark: isDark)) ?? follows }
         return index == 0 ? draft.brightness ?? follows : draft.brightness2 ?? draft.brightness ?? follows
     }
     /// Whether the window is dark, for placing a system-following space on Shade.
@@ -1388,6 +1402,8 @@ final class SpaceLookEditor: NSView {
     func follow(dark: Bool) {
         guard dark != isDark else { return }
         isDark = dark
+        // Following with a shade of its own: the knob goes to the other look's shade.
+        if draft.follows { sync(animated: false); return }
         guard !colorChosen else { return }
         draft.brightness = Self.startingDepth(original, dark: dark)
         sync(animated: false)
@@ -1396,6 +1412,21 @@ final class SpaceLookEditor: NSView {
     /// Lighter or darker. With two colors both move together, keeping the step between them; holding Option moves
     /// only the selected one.
     private func shade(to value: Double, final: Bool) {
+        if draft.follows {
+            // The shade of the Mac's look now; the other look keeps its own. Kept readable under the window's ink.
+            if draft.hue2 == nil || NSEvent.modifierFlags.contains(.option) {
+                draft.setShade(value, second: selected == 1, dark: isDark)
+            } else {
+                let first = depth(0), second = depth(1)
+                let delta = min(max(value - depth(selected), -min(first, second)), 1 - max(first, second))
+                draft.setShade(first + delta, second: false, dark: isDark)
+                draft.setShade(second + delta, second: true, dark: isDark)
+            }
+            draft.makeFollowReadable()
+            colorChosen = true
+            changed(final: final, animated: false)
+            return
+        }
         if draft.hue2 == nil || NSEvent.modifierFlags.contains(.option) {
             if selected == 0 { draft.brightness = value } else { draft.brightness2 = value }
         } else {
@@ -1416,18 +1447,35 @@ final class SpaceLookEditor: NSView {
             draft.hue2 = draft.isNeutral ? 0.6 : (draft.baseHue + 0.22).truncatingRemainder(dividingBy: 1)
             draft.tint2 = draft.isNeutral ? nil : draft.tint
             let first = depth(0)
-            draft.brightness2 = first < 0.6 ? first + 0.16 : first - 0.16
+            if draft.follows {
+                // A step off the first in each look.
+                for dark in [true, false] {
+                    let f = draft.depth(dark: dark) ?? first
+                    draft.setShade(f < 0.6 ? f + 0.16 : f - 0.16, second: true, dark: dark)
+                }
+                draft.makeFollowReadable()
+            } else {
+                draft.brightness2 = first < 0.6 ? first + 0.16 : first - 0.16
+            }
             draft.angle = draft.angle ?? 90
             selected = 1
         } else {
             draft.hue2 = nil
             draft.tint2 = nil
             draft.brightness2 = nil
+            draft.lightDepth2 = nil
             draft.intensity2 = nil
             selected = 0
         }
         draft.intensity = nil
         colorChosen = true
+        changed(final: true, animated: true)
+    }
+
+    /// Follow Mac switched: the color gets a shade of its own for each of the Mac's looks, or keeps the one it shows now.
+    private func setFollowing(_ on: Bool) {
+        guard colorChosen, on != draft.follows else { return }
+        if on { draft.startFollowing() } else { draft.stopFollowing(dark: isDark) }
         changed(final: true, animated: true)
     }
 
@@ -1472,6 +1520,11 @@ final class SpaceLookEditor: NSView {
         for swatch in swatches { swatch.isSelected = !defaultSwatch.isSelected && swatch.look?.matches(shown) == true }
         customSwatch.isSelected = !defaultSwatch.isSelected && !swatches.contains { $0.isSelected }
         fade([wheel, shadeLabel, shadeSlider], in: showsCustom, animated: animated)
+        // Follow Mac is for a color with a shade of its own: the default colors follow already.
+        let followShown = showsCustom && colorChosen
+        fade([followLabel, followToggle], in: followShown, animated: animated)
+        followToggle.isOn = draft.follows
+        if followShown != showsFollow { showsFollow = followShown; onResize?() }
         let colors = [shown.background] + (shown.background2.map { [$0] } ?? [])
         let spot = spots[selected]
         shadeSlider.value = depth(selected)
@@ -1546,7 +1599,7 @@ final class SpaceLookEditor: NSView {
 
     /// Wide enough for the longest name, so every control starts at the same line.
     var labelWidth: CGFloat {
-        let widest = [colorsLabel, shadeLabel, clearLabel, tintLabel, grainLabel].map { ceil($0.intrinsicContentSize.width) }.max() ?? 0
+        let widest = [colorsLabel, shadeLabel, followLabel, clearLabel, tintLabel, grainLabel].map { ceil($0.intrinsicContentSize.width) }.max() ?? 0
         return max(72, widest + Tokens.Space.x3)
     }
 
@@ -1554,7 +1607,7 @@ final class SpaceLookEditor: NSView {
     var trailingAir: CGFloat { showsEffects || !offersEffects ? 0 : floor((disclosureHeight - effects.capHeight) / 2) }
 
     /// The wheel and Shade under the swatches.
-    private var customHeight: CGFloat { Tokens.Space.x3 + wheelHeight + Tokens.Space.x3 + sliderHeight }
+    private var customHeight: CGFloat { Tokens.Space.x3 + wheelHeight + Tokens.Space.x3 + sliderHeight + (showsFollow ? Tokens.Space.x3 + sliderHeight : 0) }
 
     override func layout() {
         super.layout()
@@ -1569,6 +1622,10 @@ final class SpaceLookEditor: NSView {
         // Laid out while folded too, so they fade in place.
         wheel.frame = NSRect(x: 0, y: y + Tokens.Space.x3, width: width, height: wheelHeight)
         row(shadeLabel, shadeSlider, y: wheel.frame.maxY + Tokens.Space.x3, height: sliderHeight)
+        let followY = shadeSlider.frame.maxY + Tokens.Space.x3
+        let toggleSize = Tokens.Metric.toggleSize
+        followLabel.frame = NSRect(x: 0, y: followY + followLabel.centeredY(in: sliderHeight), width: labelWidth, height: ceil(followLabel.intrinsicContentSize.height))
+        followToggle.frame = NSRect(x: labelWidth, y: followY + (sliderHeight - toggleSize.height) / 2, width: toggleSize.width, height: toggleSize.height)
         if showsCustom { y += customHeight }
         y += Tokens.Space.x1
         effects.frame = NSRect(x: 0, y: y, width: width, height: disclosureHeight)

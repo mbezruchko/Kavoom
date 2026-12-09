@@ -2886,10 +2886,10 @@ final class SidebarView: NSView {
 
     /// What moves aside for Settings' sections: the space's pages.
     private var spaceContent: [NSView] { [favorites, scrollView, updateCard] + nowPlayingCards + nowPlayingEdges }
-    /// What fades for Settings' title and back arrow: the space's name and Downloads, the address, the spaces and the +.
-    /// The gear stays, selected, their toggle: pressed again, it closes them.
+    /// What fades for Settings' title and back arrow: the space's name and Downloads, the address, the spaces, the gear
+    /// and the +. The back arrow alone closes Settings (and History), so the gear that opened them goes while they show.
     private var spaceChrome: [NSView] {
-        var views: [NSView] = [dotStrip, downloadsButton, newSpaceButton, topSeparator]
+        var views: [NSView] = [dotStrip, downloadsButton, newSpaceButton, settingsButton, topSeparator]
         if holdsAddress { views += addressViews }
         // Mid-switch the space's name is the one coming in over the list's own (`showTitle`): that one gives way to
         // Settings' title and comes back for it, the list's own staying out of sight.
@@ -2938,7 +2938,6 @@ final class SidebarView: NSView {
         (old as? SidebarModeColumn)?.isLeaving = true
         settingsTitle.isHidden = false
         settingsBackButton.isHidden = false
-        settingsButton.isSelected = entering
         settingsTitle.refreshInk()
         settingsSettled = false
         Tokens.Motion.withoutAnimation {
@@ -3081,6 +3080,11 @@ final class SidebarView: NSView {
 
     /// Turns `view` about its middle from `from` to `to` (radians, clockwise on screen), from where it's drawn if it's
     /// turning already, and leaves it unturned.
+    ///
+    /// Drawn as many small steps, not as one animation from the start's transform to the end's: Core Animation
+    /// interpolates a transform's translation and rotation apart, and the translation that keeps a turn about the
+    /// middle (the middle less the middle turned) is not a straight line between the two ends, so the glyph slid off
+    /// toward a corner as it turned. Each step has its own translation, the ease taken here, so it stays put.
     private func turn(_ view: NSView, from: CGFloat, to: CGFloat, duration: TimeInterval, timing: CAMediaTimingFunction) {
         guard let layer = view.layer else { return }
         let middle = CGPoint(x: (0.5 - layer.anchorPoint.x) * layer.bounds.width, y: (0.5 - layer.anchorPoint.y) * layer.bounds.height)
@@ -3091,14 +3095,37 @@ final class SidebarView: NSView {
                                                     CATransform3DMakeRotation(sign * angle, 0, 0, 1)),
                                 CATransform3DMakeTranslation(middle.x, middle.y, 0))
         }
-        let shown = layer.animation(forKey: "settings.turn") != nil ? layer.presentation()?.transform : nil
-        let animation = CABasicAnimation(keyPath: "transform")
-        animation.fromValue = NSValue(caTransform3D: shown ?? turned(from))
-        animation.toValue = NSValue(caTransform3D: turned(to))
+        var start = from
+        if layer.animation(forKey: "settings.turn") != nil, let shown = layer.presentation()?.transform {
+            start = atan2(shown.m12, shown.m11) * sign
+        }
+        let steps = 40
+        let animation = CAKeyframeAnimation(keyPath: "transform")
+        animation.values = (0...steps).map { step in
+            let progress = Self.eased(Double(step) / Double(steps), by: timing)
+            return NSValue(caTransform3D: turned(start + (to - start) * CGFloat(progress)))
+        }
+        animation.calculationMode = .linear
         animation.duration = duration
-        animation.timingFunction = timing
         Tokens.Motion.withoutAnimation { layer.transform = CATransform3DIdentity }
         layer.add(animation, forKey: "settings.turn")
+    }
+
+    /// How far along a timing function is at `time` (0 to 1), by solving its cubic Bézier for x.
+    private static func eased(_ time: Double, by timing: CAMediaTimingFunction) -> Double {
+        var first: [Float] = [0, 0], second: [Float] = [0, 0]
+        timing.getControlPoint(at: 1, values: &first)
+        timing.getControlPoint(at: 2, values: &second)
+        func coordinate(_ u: Double, _ a: Float, _ b: Float) -> Double {
+            let v = 1 - u
+            return 3 * v * v * u * Double(a) + 3 * v * u * u * Double(b) + u * u * u
+        }
+        var low = 0.0, high = 1.0
+        for _ in 0..<30 {
+            let mid = (low + high) / 2
+            if coordinate(mid, first[0], second[0]) < time { low = mid } else { high = mid }
+        }
+        return coordinate((low + high) / 2, first[1], second[1])
     }
 
     /// Settings' title and sections where the space's name and rows are, and the back arrow in Downloads' place.
@@ -3125,19 +3152,19 @@ final class SidebarView: NSView {
         if settingsSettled { spaceContent.forEach { $0.alphaValue = 0 } }
     }
 
-    /// The gear opens Settings, and while they (or History) show, it stays, selected, and closes them: their toggle,
-    /// in one spot. The back arrow, in Downloads' place, only closes them.
+    /// The gear opens Settings; while they (or History) show it's gone, and the back arrow, in Downloads' place, closes
+    /// them. Both come here, which does what the one showing offers.
     private func settingsSpotPressed() {
         if showsSettings { onCloseSettings?() } else { onOpenSettings?() }
     }
 
-    /// While Settings shows, only its sections, the back arrow, the gear and the sidebar's own toggle take the pointer;
+    /// While Settings shows, only its sections, the back arrow and the sidebar's own toggle take the pointer;
     /// anywhere else in the sidebar moves the window, as its empty room does. The back arrow takes it from the moment it
     /// starts to show.
     override func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
         guard showsSettings, let hit else { return hit }
-        let live = [settingsColumn, settingsBackButton, settingsButton, sidebarButton].compactMap { $0 }
+        let live = [settingsColumn, settingsBackButton, sidebarButton].compactMap { $0 }
         return live.contains { hit === $0 || hit.isDescendant(of: $0) } ? hit : self
     }
 

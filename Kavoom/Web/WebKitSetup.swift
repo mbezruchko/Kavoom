@@ -94,6 +94,8 @@ enum WebKitSetup {
             configuration.userContentController.add(PageMessages.shared, contentWorld: .defaultClient, name: "mnHover")
             configuration.userContentController.addUserScript(InPageLoading.script)
             configuration.userContentController.add(InPageLoading.shared, contentWorld: .defaultClient, name: InPageLoading.messageName)
+            configuration.userContentController.addUserScript(TopColor.script)
+            configuration.userContentController.add(TopColor.shared, contentWorld: .defaultClient, name: TopColor.messageName)
             configuration.userContentController.addUserScript(PasswordCapture.script)
             configuration.userContentController.add(PasswordCapture.shared, contentWorld: .defaultClient, name: PasswordCapture.messageName)
             configuration.userContentController.addUserScript(Autofill.script)

@@ -92,6 +92,16 @@ final class Tab: NSObject {
     /// and its color as drawn. Nil until a page has been looked at; a page left alone (dark pages off there, a picture
     /// opened on its own) says it isn't darkened.
     private(set) var darkPage: DarkPages.State?
+    /// The color at the page's top edge now, as its script finds it while the page scrolls (`TopColor`): the bar above the
+    /// page takes it (`barColor`). Nil: no solid color there (a picture, a gradient), or not looked at yet.
+    private(set) var topColor: NSColor?
+    /// The site the top color was found on.
+    private var topColorHost: String?
+    /// What the bar above the page takes: the color at the page's top edge, else the page's own (`pageColor`).
+    var barColor: NSColor? {
+        guard let page = pageColor else { return nil }
+        return topColor ?? page
+    }
     /// The page's own color, for what's drawn in it around the page: its card's ground and the bar above it. Its
     /// background (a site's theme color can be its header's, and stay light on a page that turned dark), else its
     /// theme color. None with no page, or under what covers it with a color of its own (a PDF, Settings).
@@ -1011,6 +1021,13 @@ final class Tab: NSObject {
         #endif
 
         let webView = BrowserWebView(frame: NSRect(origin: .zero, size: Tokens.Metric.windowDefaultSize), configuration: configuration)
+        // WebKit's own color extension (a fixed header's color drawn over the room the bar covers) would show over the band
+        // under the bar for a frame as a header comes in: the band is Kavoom's (`TopColor`).
+        let suppress = NSSelectorFromString("_setShouldSuppressTopColorExtensionView:")
+        if webView.responds(to: suppress), let method = webView.method(for: suppress) {
+            typealias Suppress = @convention(c) (AnyObject, Selector, Bool) -> Void
+            unsafeBitCast(method, to: Suppress.self)(webView, suppress, true)
+        }
         webView.owner = self
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -2558,6 +2575,9 @@ extension Tab: WKNavigationDelegate {
         PageTranslator.restoreLeftTranslated(in: webView)
         if webView === self.webView {
             pageCommits += 1
+            // Somewhere else: the last page's top edge says nothing of this one's until its script has looked. The same site
+            // again (a reload, a tab woken from sleep) keeps it, so the bar doesn't turn the page's own color and back.
+            if topColor != nil, webView.url?.host != topColorHost { topColor = nil; changed.send(.themeColor) }
             // Reloaded, it's the page as its site wrote it again: the tab takes it so, as it does another page, and a
             // site you translated translates it again once its language is read (at once, from `TranslationMemory`).
             if isTranslated {
@@ -3002,6 +3022,14 @@ extension Tab: WKUIDelegate {
         host?.tab(self, hoveringLink: url)
         LinkPrefetch.hovered(loadsAhead ? url : nil, on: webView?.url, in: webView)
         LinkPreload.hovered(loadsAhead ? url : nil, from: self)
+    }
+
+    /// The page's script found this color at its top edge, or none (`TopColor`).
+    func topColorChanged(_ color: NSColor?) {
+        guard color != topColor else { return }
+        topColor = color
+        topColorHost = webView?.url?.host
+        changed.send(.themeColor)
     }
 
     /// The page says it's changing page in place, or is done (`InPageLoading`).

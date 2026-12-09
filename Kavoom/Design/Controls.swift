@@ -764,11 +764,10 @@ final class IconButton: InteractiveView {
         }
     }
 
-    /// The window's own toolbar and bottom bar: a step crisper glyph (`Color.chromeIcon`); the usual quiet hover
-    /// and press fills.
+    /// The window's own toolbar and bottom bar: a step crisper glyph (`Color.chromeIcon`); hover and press are every
+    /// button's.
     var isChrome = false { didSet { if isChrome { tint = Tokens.Color.chromeIcon } } }
-    /// On a page's own color (the bar above the page), not the frame: the neutral hover and press fills, which show
-    /// on any color, rather than the frame's white washes.
+    /// On a page's own color (the bar above the page), not the frame.
     var isOnPage = false { didSet { if isOnPage != oldValue { stateDidChange(animated: false) } } }
 
     /// Over a playing video (the mini player): a white glyph on a soft shadow, a round target, and white washes for
@@ -806,9 +805,9 @@ final class IconButton: InteractiveView {
             imageView.alphaValue = isEnabled ? 1 : Tokens.Opacity.disabled
             return
         }
-        // On the window's frame, hover and press are washes of the space's own color, like the rows beside them.
-        let pressed = isChrome && !isOnPage ? Tokens.Chrome.pressed : Tokens.Color.pressedFill
-        let hover = isChrome && !isOnPage ? Tokens.Chrome.hover : Tokens.Color.hoverFill
+        // Every button's hover and press are the same neutral wash, as in the AI chat, on the frame, a page's color or a panel.
+        let pressed = Tokens.Color.pressedFill
+        let hover = Tokens.Color.hoverFill
         let fill: NSColor? = !isEnabled ? nil : isPressed ? pressed : (isHovered || isSelected) ? hover : showsFillAtRest ? Tokens.Color.fieldFill : nil
         layer?.set(backgroundColor: fill.map { cgColor($0) }, animated: animated && !isHovered)
         imageView.contentTintColor = image == nil ? tint : nil
