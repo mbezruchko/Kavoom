@@ -4,6 +4,12 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+## [0.9.14] - 2026-12-09
+
+The bar above the page takes the color at the page's top edge as it scrolls; a chosen space color can follow the Mac's
+light and dark; big pages don't stall in their first seconds; Site Controls' tiles are Share, Screenshot, Print,
+Install as App and Developer Mode.
+
 ### New
 
 - Every button's hover and press are the AI chat's soft neutral wash, in the sidebar, the bars and the panels alike.
@@ -25,6 +31,8 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 - The bar above the page no longer flashes dark for a frame as a header comes back on scrolling up (WebKit's own color
   extension over the bar's band is off), and after a swipe to another space that was called off, or a switch, the bar
   keeps the color and the ink it had instead of dark ink on a dark bar.
+- Switching spaces no longer makes the bar blink: its icons and address took the new color a moment after the bar did,
+  and all but vanished meanwhile.
 - The address in the bar fades out with a switch to a space with no page (its empty page has a field of its own),
   and comes back with a page.
 - Amazon's product pages (and other big pages) no longer stall while you scroll in the first seconds after they open: the
