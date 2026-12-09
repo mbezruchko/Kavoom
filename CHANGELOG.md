@@ -4,6 +4,12 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+### Fixed
+
+- Choosing another tab in the same space changes the bar above the page to its color at once, rather than fading. In a switch between spaces the bar above the page changes color on the same curve as the page, so they no longer drift apart.
+- Switching to a space with no tab takes the bar's address off as you swipe and over the whole switch, rather than all at once as it lands.
+- After a swipe between spaces the bar above the page is the next page's color as soon as the page is, rather than staying half-way and catching up behind it.
+
 ## [0.9.15] - 2026-12-09
 
 The bar above the page changes color together with a switch between spaces and goes toward the next page's color as you swipe;

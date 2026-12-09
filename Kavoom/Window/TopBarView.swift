@@ -234,8 +234,34 @@ final class TopBarView: NSView {
     }
 
     /// Mid-swipe between spaces: the other space's page's address coming in over this one `share` of the way.
-    func peekPage(url: URL?, share: CGFloat) {
+    /// `towardEmpty`: that space's page is its empty one, which has no address: the capsule, its link and its buttons go
+    /// off with the text as the fingers go, rather than standing whole until the switch lands.
+    func peekPage(url: URL?, share: CGFloat, towardEmpty: Bool = false) {
         pill.showIncoming(share > 0 ? Self.addressText(for: url) : nil, share: share)
+        peekAddressGoing(towardEmpty && showsAddress && !addressIsCovered ? min(max(share, 0), 1) : 0)
+    }
+
+    /// How far the address has gone off in a swipe toward an empty page (0: not at all), and how strongly each of its
+    /// views showed as it began, to come back to when the swipe is called off.
+    private var addressPeek: CGFloat = 0
+    private var addressPeekBase: [ObjectIdentifier: CGFloat] = [:]
+
+    private var addressViews: [NSView] {
+        var views: [NSView] = [pill, pill.leadingMark]
+        if let address, holdsAddress { views.append(address) }
+        return views
+    }
+
+    private func peekAddressGoing(_ share: CGFloat) {
+        guard share != addressPeek else { return }
+        let began = addressPeek == 0
+        addressPeek = share
+        if began { addressPeekBase = Dictionary(uniqueKeysWithValues: addressViews.map { (ObjectIdentifier($0), $0.alphaValue) }) }
+        Tokens.Motion.withoutAnimation {
+            for view in addressViews { view.alphaValue = (addressPeekBase[ObjectIdentifier(view)] ?? 1) * (1 - share) }
+        }
+        if share == 0 { addressPeekBase = [:] }
+        refreshCapsuleVisibility()
     }
 
     /// What the address says for `url`: its site, as the sidebar's address names it; a split's strips in the bar say
@@ -271,9 +297,16 @@ final class TopBarView: NSView {
     private func refreshCapsuleVisibility() {
         guard let capsules else { return }
         for view in [capsules.toggle, capsules.nav, capsules.address] {
-            view.isHidden = view !== hoveredCapsule || !placedCapsules.contains(ObjectIdentifier(view)) || (addressIsCovered && view === capsules.address)
+            let goes = view === capsules.address && (addressIsCovered || !showsAddress || addressPeek > 0.5)
+            view.isHidden = view !== hoveredCapsule || !placedCapsules.contains(ObjectIdentifier(view)) || goes
         }
     }
+
+    /// How long the address takes to go as a switch between spaces brings an empty page (the whole switch); nil, any other time.
+    var addressFadeLength: TimeInterval?
+    private var fadeCount = 0
+    /// The address is going over a switch: its capsule and link stay until it has.
+    private var fadesAway = false
 
     /// Whether the address shows: its capsule, the link in it and the address's buttons. Not on a space's empty page (no
     /// page, so no site to name; the page has a field of its own): they go softly with the switch there, as the page does,
@@ -281,22 +314,34 @@ final class TopBarView: NSView {
     var showsAddress = true {
         didSet {
             guard showsAddress != oldValue else { return }
-            var views: [NSView] = [pill, pill.leadingMark]
-            if let address, holdsAddress { views.append(address) }
+            // A swipe that brought it here has taken the address partway off: it goes on from there.
+            addressPeek = 0
+            addressPeekBase = [:]
+            let views = addressViews
             let to: CGFloat = showsAddress && !addressIsCovered ? 1 : 0
             let animated = window != nil && !Tokens.Motion.reduceMotion && !isHidden
             // Shown again, the capsule is put back first (`refreshPill`), then comes in.
             if showsAddress { refreshPill() }
+            // Going in a switch between spaces, it goes over the whole switch, as the page does, and stays put (the capsule
+            // and the link, though the address is empty already) until it has gone, rather than vanishing as the switch lands.
+            let long = !showsAddress && animated && !addressIsCovered ? addressFadeLength : nil
+            fadeCount += 1
+            let mine = fadeCount
+            fadesAway = long != nil
             for view in views {
                 if !showsAddress && addressIsCovered { view.alphaValue = 0; continue }
                 if animated {
                     if showsAddress && view.alphaValue > 0.99 { view.alphaValue = 0 }
                     NSAnimationContext.runAnimationGroup({ context in
-                        context.duration = Tokens.Motion.change.duration * Tokens.Motion.debugSlowdown
-                        context.timingFunction = Tokens.Motion.change.timing
+                        context.duration = long ?? Tokens.Motion.change.duration * Tokens.Motion.debugSlowdown
+                        context.timingFunction = long != nil ? Tokens.Motion.drawer : Tokens.Motion.change.timing
                         view.animator().alphaValue = to
                     }, completionHandler: { [weak self] in
-                        MainActor.assumeIsolated { if self?.showsAddress == false { self?.refreshPill() } }
+                        MainActor.assumeIsolated {
+                            guard let self, self.fadeCount == mine else { return }
+                            self.fadesAway = false
+                            if !self.showsAddress { self.refreshPill() }
+                        }
                     })
                 } else {
                     view.alphaValue = to
@@ -304,6 +349,7 @@ final class TopBarView: NSView {
             }
             if !animated { refreshPill() }
             refreshAddressButtons()
+            refreshCapsuleVisibility()
             needsLayout = true
         }
     }
@@ -888,7 +934,9 @@ final class TopBarView: NSView {
     /// Over the spanning address, its buttons and the page's tools show only while the pointer is on the address, or
     /// while a menu of theirs is open, as Dia has them.
     private func refreshAddressButtons() {
-        let views = [holdsAddress ? address : nil, accessory as NSView?].compactMap { $0 }
+        // The address's buttons are going with the address (a switch to an empty page, or a swipe toward one): that has them.
+        let goes = fadesAway || addressPeek > 0
+        let views = [holdsAddress ? address : nil, accessory as NSView?].compactMap { $0 }.filter { !(goes && $0 === address) }
         guard !addressIsCovered else {
             views.forEach { $0.alphaValue = 0 }
             return
@@ -900,8 +948,9 @@ final class TopBarView: NSView {
         }
         let anchor = MenuPanel.current?.anchor
         let open = anchor.map { anchor in views.contains { anchor === $0 || anchor.isDescendant(of: $0) } } ?? false
-        let shown: CGFloat = pill.isHovered || open ? 1 : 0
-        for view in views where view.alphaValue != shown {
+        for view in views {
+            let shown: CGFloat = (pill.isHovered || open) && !(view === address && !showsAddress) ? 1 : 0
+            guard view.alphaValue != shown else { continue }
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = Tokens.Motion.exit
                 context.timingFunction = Tokens.Motion.easeOut
@@ -913,10 +962,10 @@ final class TopBarView: NSView {
     private func refreshPill() {
         if !holdsAddress { pill.isHidden = true } else if strips.isEmpty {
             // A capsule with no site (a new tab, whose page has its own field) isn't shown.
-            pill.isHidden = !PaneHeaderView.pillFits(pill.frame) || (pill.isCapsule && pill.text.isEmpty) || !showsAddress
+            if !fadesAway { pill.isHidden = !PaneHeaderView.pillFits(pill.frame) || (pill.isCapsule && pill.text.isEmpty) || !showsAddress }
         }
         // The link goes with the address, and only while it names a site (a new tab's page has its own field).
-        pill.leadingMark.isHidden = pill.isHidden || pill.text.isEmpty
+        pill.leadingMark.isHidden = pill.isHidden || (pill.text.isEmpty && !fadesAway)
     }
 
     /// Where each control showing is now, in the superview's terms: taken before the sidebar comes or goes.

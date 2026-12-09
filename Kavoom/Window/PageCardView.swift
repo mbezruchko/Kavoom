@@ -53,8 +53,12 @@ final class PageCardView: NSView {
     private let barLine = CALayer()
     /// How long the band takes to go from one color to the next (`refreshBand`); the bar's ink turns partway through it.
     static let bandFade: TimeInterval = 0.4
+    /// The curve the band fades on as the page scrolls: gentle at both ends.
+    static let bandCurve = CAMediaTimingFunction(controlPoints: 0.3, 0, 0.2, 1)
     /// The band's own fill (`refreshBand`).
     private let bandFill = CALayer()
+    /// When the fade the band is on ends (`refreshBand`).
+    private var bandFadeEnds: CFTimeInterval = 0
     /// The bar's color is the card's again (a swipe was called off or landed): the bar above it takes it.
     var onBarColorChange: (() -> Void)?
     /// Settings' and History's card (`BrowserRootView.settingsCard`) covers the bar: its band is only room, with no foot.
@@ -893,7 +897,11 @@ final class PageCardView: NSView {
         if barLine.backgroundColor != cg { barLine.backgroundColor = cg }
     }
 
-    private func refreshGround() {
+    /// `animated` false: the band takes the color at once, as a tab chosen does (`show`): another page is there, not the
+    /// same one changing color.
+    /// `switchProgress`: how far a swipe had brought the switch this one belongs to, which `isSwitchingSpaces` no longer says
+    /// by the time `show` has taken it up.
+    private func refreshGround(animated: Bool = true, switchProgress: CGFloat? = nil) {
         paintBarLine()
         Tokens.Motion.withoutAnimation {
             surface.layer?.backgroundColor = cgColor(peekGround ?? ground)
@@ -904,8 +912,13 @@ final class PageCardView: NSView {
         }
         // In a switch the band goes to the next page's color as that page comes and the last one goes (`spaceFade`), not
         // before it nor after.
-        refreshBand(animated: window != nil && !Tokens.Motion.reduceMotion,
-                    duration: isSwitchingSpaces ? Tokens.Motion.spaceFade * Tokens.Motion.debugSlowdown : Self.bandFade * Tokens.Motion.debugSlowdown)
+        // The band goes on the very curve and over the very length the page leaving goes off the new one (`slideSpaces`),
+        // so the bar and the page's top edge are one color at every moment of it.
+        let inSwitch = switchProgress != nil || isSwitchingSpaces
+        let left = 1 - Double(min(max(switchProgress ?? 0, 0), 1))
+        refreshBand(animated: animated && window != nil && !Tokens.Motion.reduceMotion,
+                    duration: inSwitch ? max(Tokens.Motion.spaceFade * Tokens.Motion.debugSlowdown * left, 0.001) : Self.bandFade * Tokens.Motion.debugSlowdown,
+                    timing: inSwitch ? Tokens.Motion.drawer : Self.bandCurve, inSwitch: inSwitch)
         let pageColor = pageColor
         Self.paintGround(of: webView, pageColor)
         // The pane's strip lies on that color: its ink follows it.
@@ -923,11 +936,20 @@ final class PageCardView: NSView {
 
     /// The band under the bar in the bar's color (`barColor`), softly as it changes with the scroll; not in a switch or a
     /// swipe, where it follows at once. Not over what has a band of its own (Reader's paper, a PDF, a page shown elsewhere).
-    private func refreshBand(animated: Bool, duration: TimeInterval = PageCardView.bandFade * Tokens.Motion.debugSlowdown) {
+    private func refreshBand(animated: Bool, duration: TimeInterval = PageCardView.bandFade * Tokens.Motion.debugSlowdown,
+                              timing: CAMediaTimingFunction = PageCardView.bandCurve, inSwitch: Bool = false) {
         placeBand()
         guard !bandFill.isHidden else { return }
         let color = cgColor(barColor ?? ground)
         guard bandFill.backgroundColor != color else { return }
+        // Another color coming while a switch's fade is still on its way (the page's own after the card's, or its top edge's) goes
+        // on within what is left of it, rather than starting the whole length again behind the page it goes with.
+        let now = CACurrentMediaTime()
+        var duration = duration
+        if inSwitch, bandFill.animation(forKey: "band") != nil, bandFadeEnds > now {
+            duration = max(min(duration, bandFadeEnds - now), 0.001)
+        }
+        if animated { bandFadeEnds = now + duration }
         if animated {
             // From where it's drawn, on a gentle curve at both ends: a header that comes and goes with the scroll changes
             // the target again and again, and each change carries on from the color it has got to.
@@ -935,7 +957,7 @@ final class PageCardView: NSView {
             fade.fromValue = bandFill.presentation()?.backgroundColor ?? bandFill.backgroundColor
             fade.toValue = color
             fade.duration = duration
-            fade.timingFunction = CAMediaTimingFunction(controlPoints: 0.3, 0, 0.2, 1)
+            fade.timingFunction = timing
             bandFill.add(fade, forKey: "band")
         } else {
             bandFill.removeAnimation(forKey: "band")
@@ -1698,7 +1720,10 @@ final class PageCardView: NSView {
         }
         let look = SpacePeek.look(at: share, onward: direction > 0)
         peekGround = ground
-        peekInk = SpaceInfo.mix(showsNewTabPage ? newTabGround : ((webView as? BrowserWebView)?.owner?.barColor ?? self.ground), barColor ?? ground, by: min(max(share, 0), 1))
+        // The bar goes to the next page's color as the page leaving goes off it (`look`), not as the fingers come: that page
+        // is gone by the swipe's middle, and a bar still half the old color over the new page was out of step with it.
+        peekInk = SpaceInfo.mix(showsNewTabPage ? newTabGround : ((webView as? BrowserWebView)?.owner?.barColor ?? self.ground), barColor ?? ground,
+                                by: min(max(CGFloat(1 - look.leaving.opacity), 0), 1))
         refreshBand(animated: false)
         Tokens.Motion.withoutAnimation {
             surface.layer?.backgroundColor = cgColor(ground)
@@ -1868,6 +1893,8 @@ final class PageCardView: NSView {
         // A page again: remove the shown-elsewhere placeholder.
         if newWebView != nil, elsewhere != nil { showElsewhere(nil) }
         let slide = spaceSwitch
+        // Taken before `spaceSwitch` is cleared: whether this page comes with a switch between spaces.
+        let comesInSwitch = slide != nil || isSwitchingSpaces
         let emptyKept = emptyLeaving
         emptyLeaving = nil
         spaceSwitch = nil
@@ -2011,7 +2038,7 @@ final class PageCardView: NSView {
             // The new page's colors first, the card's and its web view's own, so the switch never shows the old
             // page's color where the new one's is to be; then the switch to Core Animation, so it runs while WebKit
             // waits for the page it brings.
-            refreshGround()
+            refreshGround(animated: comesInSwitch, switchProgress: comesInSwitch ? progress : nil)
             // Under the page that comes, its picture (the swipe's, or the tab's own) until the switch lands: the live
             // page draws over it once WebKit has it, rather than the page being missing for those moments, a blink.
             // The tab's own picture only if it's made already (`PeekPicture.prepareAhead`): drawing one now would be
@@ -2080,7 +2107,9 @@ final class PageCardView: NSView {
         // The page that left has its own ground back, whoever shows it next (one leaving in a switch, once it's gone);
         // the one that came has this card's.
         if spaceSlide?.webView !== old { Self.paintGround(of: old, nil) }
-        refreshGround()
+        // Another tab in the same space: the band (and the bar over it) is its color at once; only a switch between spaces
+        // fades, with the page.
+        refreshGround(animated: comesInSwitch, switchProgress: comesInSwitch ? progress : nil)
     }
 
     /// A page's full screen ended: WebKit put it back in its holder. Left here behind the page now shown, that holder
