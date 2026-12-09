@@ -4,6 +4,11 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+### Fixed
+
+- Switching spaces: the bar above the page changes color together with the page coming in and the last one going, not
+  at once before it.
+
 ## [0.9.14] - 2026-12-09
 
 The bar above the page takes the color at the page's top edge as it scrolls; a chosen space color can follow the Mac's

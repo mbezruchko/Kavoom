@@ -902,7 +902,10 @@ final class PageCardView: NSView {
             // nothing, so the space's empty page (`setBackdrop`, under it) keeps its color after a swipe.
             clip.layer?.backgroundColor = webView == nil ? nil : cgColor(ground)
         }
-        refreshBand(animated: window != nil && !isSwitchingSpaces && !Tokens.Motion.reduceMotion)
+        // In a switch the band goes to the next page's color as that page comes and the last one goes (`spaceFade`), not
+        // before it nor after.
+        refreshBand(animated: window != nil && !Tokens.Motion.reduceMotion,
+                    duration: isSwitchingSpaces ? Tokens.Motion.spaceFade * Tokens.Motion.debugSlowdown : Self.bandFade * Tokens.Motion.debugSlowdown)
         let pageColor = pageColor
         Self.paintGround(of: webView, pageColor)
         // The pane's strip lies on that color: its ink follows it.
@@ -920,7 +923,7 @@ final class PageCardView: NSView {
 
     /// The band under the bar in the bar's color (`barColor`), softly as it changes with the scroll; not in a switch or a
     /// swipe, where it follows at once. Not over what has a band of its own (Reader's paper, a PDF, a page shown elsewhere).
-    private func refreshBand(animated: Bool) {
+    private func refreshBand(animated: Bool, duration: TimeInterval = PageCardView.bandFade * Tokens.Motion.debugSlowdown) {
         placeBand()
         guard !bandFill.isHidden else { return }
         let color = cgColor(barColor ?? ground)
@@ -931,7 +934,7 @@ final class PageCardView: NSView {
             let fade = CABasicAnimation(keyPath: "backgroundColor")
             fade.fromValue = bandFill.presentation()?.backgroundColor ?? bandFill.backgroundColor
             fade.toValue = color
-            fade.duration = Self.bandFade * Tokens.Motion.debugSlowdown
+            fade.duration = duration
             fade.timingFunction = CAMediaTimingFunction(controlPoints: 0.3, 0, 0.2, 1)
             bandFill.add(fade, forKey: "band")
         } else {

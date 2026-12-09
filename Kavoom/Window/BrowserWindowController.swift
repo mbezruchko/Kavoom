@@ -1155,7 +1155,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         if cameForward { keepPreviousPageWarm() }
         sidebar.update(tab: tab)
         showBarAddress(of: tab)
-        paintTopBar()
+        paintTopBar(inkFade: switching ? Tokens.Motion.spaceFade * Tokens.Motion.debugSlowdown : nil)
         guard switching else { finishShowingSelectedTab(tab); return }
         // To Core Animation now, as the lists' slide went: the page's change, its address and the bar start with the
         // lists, rather than waiting on the rest and then jumping ahead.
@@ -1987,12 +1987,12 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         root.topBar.showPage(url: tab?.url, notSecure: tab?.isNotSecure ?? false, change: change)
     }
 
-    func paintTopBar(easesInk: Bool = false) {
+    func paintTopBar(inkFade: TimeInterval? = nil) {
         // Reader's paper is under the bar as a page's color is (`ReaderView.barInset`); Settings has none: the bar is
         // the top of the card it's on.
         if let reader, readerCard === root.card { return root.paintTopBar(reader.paper) }
         // The card's own word on its color: the page's, or the ground a page at a size of its own stands on.
-        root.paintTopBar(showsCover ? nil : root.card.barColor, easesInk: easesInk)
+        root.paintTopBar(showsCover ? nil : root.card.barColor, inkFade: inkFade)
     }
 
     /// Where popovers that belong to the address bar (extension popups) open from: the address bar while the sidebar
@@ -2412,7 +2412,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         case .topColor:
             // The band fades to it as the page scrolls: the ink turns partway, with it. In a switch the band takes it at
             // once (`PageCardView.refreshBand`), and so does the ink.
-            paintTopBar(easesInk: !root.card.isSwitchingSpaces)
+            paintTopBar(inkFade: (root.card.isSwitchingSpaces ? Tokens.Motion.spaceFade : PageCardView.bandFade) * Tokens.Motion.debugSlowdown)
         default:
             break
         }

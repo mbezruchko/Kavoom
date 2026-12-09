@@ -1588,12 +1588,12 @@ final class BrowserRootView: SpaceFrameView {
 
     /// The bar above the page in the page's color, nil for none: the page's card grows up under the bar, its top in
     /// that color, so the two read as one card and move as one. Not in split view, where two pages have two colors.
-    func paintTopBar(_ color: NSColor?, easesInk: Bool = false) {
+    func paintTopBar(_ color: NSColor?, inkFade: TimeInterval? = nil) {
         let before = (color: pageColor, painted: paintsTopBar)
         pageColor = color
-        topBar.easesInk = easesInk
+        topBar.inkFade = inkFade
         topBar.pageColor = paintsTopBar ? barColor : nil
-        topBar.easesInk = false
+        topBar.inkFade = nil
         refreshToggleGround()
         // Only whether the bar is painted lays the window out (the card reaches up under it or doesn't); its color is
         // the bar's and the card's alone. Laying the whole window out for each color kept the main thread busy: on
