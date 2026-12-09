@@ -370,7 +370,7 @@ final class SitePanel: FloatingPanelView {
 
     // MARK: Content
 
-    /// What this page can do right now, as named tiles: sharing, a screenshot, printing, Install as App and Developer Mode, and
+    /// What this page can do right now, as named tiles: sharing, a screenshot, printing and Install as App, and
     /// Picture in Picture when the page has it. The steady ones come first, so they never move.
     private func buildTiles() {
         // Kavoom Mini (`mini`) has the page's own actions: sharing, the link and Picture in Picture.
@@ -407,7 +407,7 @@ final class SitePanel: FloatingPanelView {
                 PageScreenshot.take(self.tab, in: controller)
             }))
         }
-        // Print, then Install as App and Developer Mode, in the order the user chose (2026-12-08): translating is in the
+        // Print, then Install as App, in the order the user chose (2026-12-08; Developer Mode is in the ⋯ menu): translating is in the
         // address's own button, the ⋯ menu and This Site's Always translate, Reader in the address's own button, and the
         // link in the bar's link button.
         if controller != nil {
@@ -424,16 +424,6 @@ final class SitePanel: FloatingPanelView {
                 let tab = self.tab
                 self.close()
                 WebAppInstallSheet.show(for: tab, in: controller)
-            }))
-        }
-        if let controller, DeveloperTool.site.isOffered(for: tab, isPrivate: controller.tabManager.isPrivate) {
-            let listed = DevelopmentSites.covers(url)
-            let title = DeveloperTool.siteShortTitle(listed: listed)
-            specs.append((DeveloperTool.modeSymbol, title, title, listed, { [weak self] in
-                guard let self, let controller = self.controller else { return }
-                let url = self.url
-                self.close()
-                controller.setDeveloperMode(for: url, on: !DevelopmentSites.covers(url))
             }))
         }
         let floating = tab.webView?.isPictureInPictureActive ?? false

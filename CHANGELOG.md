@@ -4,8 +4,15 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+### Changed
+
+- Site Controls' tiles are Share, Screenshot, Print and Install as App: Developer Mode is in the ⋯ menu.
+
 ### Fixed
 
+- Renaming a folder in the sidebar: its arrow no longer lies over the name you type.
+- Swiping toward a space whose page has a colored header, the bar goes toward the color it will have, not the page's
+  plain background.
 - Switching spaces: the bar above the page changes color together with the page coming in and the last one going, not
   at once before it.
 

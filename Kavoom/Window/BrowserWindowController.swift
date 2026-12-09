@@ -1000,7 +1000,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
                     // it lands: only its color, then (`pictureFits`).
                     root.card.peekSpace(direction: CGFloat(way.signum()), share: share,
                                         picture: tab?.snapshot.flatMap { root.card.pictureFits($0) ? $0 : nil },
-                                        ground: tab?.pageColor ?? EmptyPage.ground(for: next, isPrivate: false), comesEmpty: tab == nil)
+                                        ground: tab?.pageColor ?? EmptyPage.ground(for: next, isPrivate: false),
+                                        barColor: tab?.barColor, comesEmpty: tab == nil)
                 }
                 root.topBar.peekPage(url: tab?.url, share: share)
                 miniPlayer.followSwipe(toward: tab, share: share)

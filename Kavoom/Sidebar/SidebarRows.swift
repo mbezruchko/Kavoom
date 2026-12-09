@@ -1186,6 +1186,8 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         title.fadeTail()
         let textEnd = title.frame.minX + Label.inset + min(title.inkWidth, max(0, title.frame.width - Label.inset * 2))
         chevron.frame = NSRect(x: round(textEnd + Self.chevronGap), y: (bounds.height - side) / 2, width: side, height: side)
+        // Not while the name is typed: the field's own text isn't the name's width, and the chevron lay over it.
+        chevron.isHidden = renameField != nil
         folderIcon.frame = icon.frame
         if let field = renameField {
             let height = ceil(field.intrinsicContentSize.height)
@@ -1238,6 +1240,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         field.removeFromSuperview()
         title.isHidden = false
+        needsLayout = true
         if commit, !name.isEmpty { onRename?(name) }
         window?.makeFirstResponder(window?.contentView)
     }

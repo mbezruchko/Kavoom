@@ -1662,7 +1662,9 @@ final class PageCardView: NSView {
     ///
     /// The space's empty page here goes as a page does: a still of it (`EmptyPageBackdrop.still`) over the picture,
     /// fading as the page would, for the switch to carry on with (`slideSpaces`).
-    func peekSpace(direction: CGFloat, share: CGFloat, picture: NSImage?, ground: NSColor, comesEmpty: Bool = false) {
+    /// `barColor`: the color the bar above the page will have with the page that comes (its top edge's, `Tab.barColor`), which
+    /// the bar goes toward as the fingers do; its ground where none.
+    func peekSpace(direction: CGFloat, share: CGFloat, picture: NSImage?, ground: NSColor, barColor: NSColor? = nil, comesEmpty: Bool = false) {
         guard share > 0, direction != 0, !Tokens.Motion.reduceMotion, spaceSlide == nil else { endPeek(animated: true); return }
         let view: PeekPicture
         let empty: NSView?
@@ -1696,7 +1698,7 @@ final class PageCardView: NSView {
         }
         let look = SpacePeek.look(at: share, onward: direction > 0)
         peekGround = ground
-        peekInk = SpaceInfo.mix(showsNewTabPage ? newTabGround : ((webView as? BrowserWebView)?.owner?.barColor ?? self.ground), ground, by: min(max(share, 0), 1))
+        peekInk = SpaceInfo.mix(showsNewTabPage ? newTabGround : ((webView as? BrowserWebView)?.owner?.barColor ?? self.ground), barColor ?? ground, by: min(max(share, 0), 1))
         refreshBand(animated: false)
         Tokens.Motion.withoutAnimation {
             surface.layer?.backgroundColor = cgColor(ground)
