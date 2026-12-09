@@ -4,6 +4,16 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+### New
+
+- Settings › AI Features › AI Connection: the AI service, its address and API key are in a section of their own, apart from the chat, and stay there with the chat off.
+- A monthly spending limit for the AI's API key. Kavoom counts what chats and translations cost from the tokens each reply reports, and sends nothing more to the AI once the limit is reached, until next month, a higher limit or Reset. An OpenAI-compatible service has prices to set, since no list holds them.
+- Settings › Translation › Translate with is always there: choosing an AI while none is connected takes you to AI Features to connect one with its API key, and translating with the AI no longer needs the chat turned on.
+
+### Changed
+
+- Pulling a page down at its top no longer reloads it unless you turn on Settings › Tabs › Pull down to reload the page (off by default).
+
 ### Fixed
 
 - Choosing another tab in the same space changes the bar above the page to its color at once, rather than fading. In a switch between spaces the bar above the page changes color on the same curve as the page, so they no longer drift apart.

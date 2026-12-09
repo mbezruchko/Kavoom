@@ -748,6 +748,14 @@ final class SwipeArrowView: NSView {
 /// rest as a gesture of its own and scrolls the page on down.
 @MainActor
 final class PullToRefresh: NSObject {
+    private static let key = "PullToReload"
+    /// Two fingers pulling the page down at its top reload it. Off unless turned on in Settings; then the page's top is
+    /// WebKit's own, bounce and all.
+    static var isOn: Bool {
+        get { UserDefaults.standard.object(forKey: key) as? Bool ?? false }
+        set { UserDefaults.standard.set(newValue, forKey: key) }
+    }
+
     private weak var webView: BrowserWebView?
     private enum State {
         case idle

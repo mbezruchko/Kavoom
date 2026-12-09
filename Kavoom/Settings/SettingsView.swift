@@ -1170,8 +1170,11 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private let translationGroup = FormGroup()
     /// Settings › AI Features: what's done with models and the graphics chip, and whatever AI work comes to the browser.
     private let aiFeaturesGroup = FormGroup()
-    /// AI Features' chat beside the page (⌘E), under a heading of its own: turning it on, the service, the key, the
-    /// model and what the AI may do with pictures and the web.
+    /// AI Features' connection, under a heading of its own: the service, its address and key, and the most to spend on
+    /// it a month. What the chat and translation both use, with the chat on or not.
+    private let aiConnectionGroup = FormGroup()
+    /// AI Features' chat beside the page (⌘E), under a heading of its own: turning it on, the model and what the AI may
+    /// do with pictures and the web.
     private let aiChatGroup = FormGroup()
     private let alwaysGroup = FormGroup()
     private let extensionsGroup = FormGroup()
@@ -1247,6 +1250,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private var openedLinksRow: FormRow!
     private let shareTabsToggle = Toggle()
     private let swipeToggle = Toggle()
+    private let pullToggle = Toggle()
     private let switcherSpaceToggle = Toggle()
     private let hapticToggle = Toggle()
     private let miniToggle = Toggle()
@@ -1305,10 +1309,36 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     }()
     private lazy var chatModelRow = FormRow(title: String(localized: "Default model", comment: "A setting in Settings › AI Features: the AI service's model each new chat starts with."),
                                             detail: Self.chatModelDetail, control: chatModel)
-    /// What the default model is for, then how the connection is (`chatStatus`).
+    /// What the default model is for.
     private static let chatModelDetail = String(localized: "Each new chat starts with it. A chat can switch to another in its header.",
                                                 comment: "Explanation under “Default model” in Settings › AI Features.")
-    private var chatStatus = "" { didSet { chatModelRow.detailText = chatStatus.isEmpty ? Self.chatModelDetail : Self.chatModelDetail + "\n" + chatStatus } }
+    /// How the connection is, said under the API key once the service was asked for its models.
+    private var chatStatus = "" { didSet { applyKeyDetail() } }
+    private var chatKeyBaseDetail = ""
+    private func applyKeyDetail() { chatKeyRow.detailText = chatStatus.isEmpty ? chatKeyBaseDetail : chatKeyBaseDetail + "\n" + chatStatus }
+    // AI Features › AI Connection: the monthly spending limit, and an OpenAI-compatible service's prices to count it by.
+    private let spendLimit = SettingsView.connectionField(placeholder: String(localized: "No limit", comment: "Placeholder of the monthly spending limit field in Settings › AI Features: nothing is capped."),
+                                                          secure: false, width: 120)
+    private let spendReset = PillButton(title: String(localized: "Reset", comment: "Button in Settings › AI Features beside the monthly spending limit: counts this month's spending from nothing again."))
+    private let spendPriceIn = SettingsView.connectionField(placeholder: String(localized: "Input", comment: "Placeholder of the first field of “Price per million tokens” in Settings › AI Features: what a million tokens sent to the AI cost, in dollars."),
+                                                            secure: false, width: 120)
+    private let spendPriceOut = SettingsView.connectionField(placeholder: String(localized: "Output", comment: "Placeholder of the second field of “Price per million tokens” in Settings › AI Features: what a million tokens the AI wrote cost, in dollars."),
+                                                             secure: false, width: 120)
+    private var spendToken: SignalToken?
+    private lazy var spendLimitRow: FormRow = {
+        let controls = NSStackView(views: [spendLimit, spendReset])
+        controls.spacing = Tokens.Space.x2
+        return FormRow(title: String(localized: "Monthly spending limit", comment: "A setting in Settings › AI Features › AI Connection: the most the AI may cost on your API key in a month, after which Kavoom sends it nothing."),
+                       detail: "", control: controls)
+    }()
+    private lazy var spendPriceRow: FormRow = {
+        let controls = NSStackView(views: [spendPriceIn, spendPriceOut])
+        controls.spacing = Tokens.Space.x2
+        return FormRow(title: String(localized: "Price per million tokens", comment: "A setting in Settings › AI Features › AI Connection, for an OpenAI-compatible service: what it charges, in dollars, to count the spending limit by."),
+                       detail: String(localized: "In dollars, from the service’s price list. Leave empty for a server on this Mac, where nothing is charged. The service must report what each reply used.",
+                                      comment: "Explanation under “Price per million tokens” in Settings › AI Features."),
+                       control: controls)
+    }()
     private let suggestionsToggle = Toggle()
     private let meaningToggle = Toggle()
     private var meaningRow: FormRow?
@@ -1899,6 +1929,13 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         tabsGroup.add(FormRow(title: String(localized: "Swipe to go back and forward", comment: "A setting in Settings › Tabs: two fingers sideways on the trackpad go back or forward."),
                               detail: String(localized: "Two fingers sideways on the trackpad. When off, websites get every swipe.", comment: "Explanation under “Swipe to go back and forward” in Settings › Tabs."),
                               control: swipeToggle))
+        pullToggle.onChange = { on in PullToRefresh.isOn = on }
+        let pullRow = FormRow(title: String(localized: "Pull down to reload the page", comment: "A setting in Settings › Tabs: two fingers pulling down at the top of a page on the trackpad reload it."),
+                              detail: String(localized: "Two fingers down at the top of a page, on the trackpad. When off, pulling down doesn't reload the page.",
+                                             comment: "Explanation under “Pull down to reload the page” in Settings › Tabs."),
+                              control: pullToggle)
+        pullRow.keywords = String(localized: "pull to refresh reload swipe down trackpad", comment: "Words that find the Pull down to reload the page setting with Find a setting in Settings. Not shown.")
+        tabsGroup.add(pullRow)
         hapticToggle.onChange = { on in Haptics.pageGesturesTap = on }
         let hapticRow = FormRow(title: String(localized: "Haptic feedback", comment: "A setting in Settings › Tabs: the trackpad taps when a pull reloads the page or a swipe goes back or forward."),
                                 detail: String(localized: "A light tap on the trackpad when pulling down reloads the page, or a swipe goes back or forward.",
@@ -2033,6 +2070,13 @@ final class SettingsView: NSView, NSTextFieldDelegate {
             PageTranslator.chosenLanguage = index == 0 ? nil : self.languages[index - 1].id
         }
         translateEngine.onSelect = { [weak self] index in
+            // No AI connected yet: its choice takes you to where it's connected, and the menu stays on Apple's.
+            if index > 0, !AIChat.isConnected {
+                PageTranslator.chosenEngine = .apple
+                self?.reloadTranslation()
+                self?.show(.aiFeatures)
+                return
+            }
             guard let self, index > 0, self.translationModels.indices.contains(index - 1) else {
                 PageTranslator.chosenEngine = .apple
                 return
@@ -3072,8 +3116,8 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         translationGroup.add(FormRow(title: String(localized: "Translate pages into", comment: "A setting in Settings › Translation."),
                                      detail: String(localized: "The language you read.", comment: "Explanation under “Translate pages into” in Settings › Translation."),
                                      control: translateInto))
-        if AIChat.isReady {
-            // The AI connected for the chat, each of its models a choice beside Apple's (the one translating first
+        if AIChat.isConnected {
+            // The AI connected in AI Features, each of its models a choice beside Apple's (the one translating first
             // if the service doesn't list it): what's sent where, said under it.
             let engine = PageTranslator.chosenEngine
             let model = AIChat.translationModel
@@ -3085,12 +3129,24 @@ final class SettingsView: NSView, NSTextFieldDelegate {
             translateEngine.selectedIndex = engine == .ai ? models.firstIndex(of: model).map { $0 + 1 } ?? 0 : 0
             let service = AIChat.provider == .anthropic ? "Anthropic"
                 : URL(string: AIChat.serverAddress)?.host() ?? AIChat.serverAddress
-            let row = FormRow(title: String(localized: "Translate with", comment: "A setting in Settings › Translation, there once an AI service is connected in AI Features: Apple's translation on this Mac, or that AI's model."),
+            let row = FormRow(title: String(localized: "Translate with", comment: "A setting in Settings › Translation: Apple's translation on this Mac, or the model of the AI service connected in AI Features; with none connected, its choice leads there."),
                               detail: engine == .ai
                                 ? String(localized: "Pages and text you translate go to \(service) with your key, as the chat’s questions do.",
                                          comment: "Explanation under “Translate with” in Settings › Translation with the AI's model chosen. The placeholder is the AI service, like Anthropic, or its server's address, like api.openai.com.")
                                 : String(localized: "Apple’s translation, on this Mac: what you translate never leaves it.",
                                          comment: "Explanation under “Translate with” in Settings › Translation with Apple's translation chosen."),
+                              control: translateEngine)
+            row.keywords = Self.chatKeywords
+            translationGroup.add(row)
+        } else {
+            // None connected yet: the AI is still a choice, and choosing it leads to where one is connected.
+            translationModels = []
+            translateEngine.options = [DropdownButton.Option(title: String(localized: "Apple, on this Mac", comment: "A choice for “Translate with” in Settings › Translation: Apple's translation, which runs on this Mac.")),
+                                       DropdownButton.Option(title: String(localized: "An AI service…", comment: "A choice for “Translate with” in Settings › Translation while no AI is connected: opens AI Features, where one is connected by its API key."))]
+            translateEngine.selectedIndex = 0
+            let row = FormRow(title: String(localized: "Translate with", comment: "A setting in Settings › Translation: Apple's translation on this Mac, or the model of the AI service connected in AI Features; with none connected, its choice leads there."),
+                              detail: String(localized: "Apple’s translation, on this Mac: what you translate never leaves it. To translate with an AI instead, connect one in AI Features with its API key.",
+                                             comment: "Explanation under “Translate with” in Settings › Translation while no AI is connected."),
                               control: translateEngine)
             row.keywords = Self.chatKeywords
             translationGroup.add(row)
@@ -3351,6 +3407,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private static var downloadRulesHeading: String { String(localized: "Hand Off Downloads and Links", comment: "A heading in Settings › Downloads, over the rules that send a download or a link to another app.") }
     private static var downloadTypesHeading: String { String(localized: "File Types", comment: "A heading in Settings › Downloads, over the file types and where their downloads go.") }
     private static var downloadTestHeading: String { String(localized: "Test a Rule", comment: "A heading in Settings › Downloads, over the address field that shows which rule would take it.") }
+    private static var aiConnectionHeading: String { String(localized: "AI Connection", comment: "A heading in Settings › AI Features: the AI service you connect by its API key, with its key and the most to spend on it a month, which the chat and translation both use.") }
     private static var aiChatHeading: String { String(localized: "AI Chat", comment: "A heading in Settings › AI Features: the settings of the chat beside the page (⌘E) with the AI you connect by its API key.") }
     private static var connectHeading: String { String(localized: "Connect an App", comment: "A heading in Settings › Automation: how to connect an AI app to Kavoom over MCP.") }
     private static var localServersHeading: String { String(localized: "Local Servers", comment: "A heading in Settings › Developer: development servers running on this Mac.") }
@@ -3409,7 +3466,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         case .privacy: [(nil, blockingGroup), (Self.sitesHeading, sitesGroup)] + (SettingsPane.websiteData(manyProfiles: hasManyProfiles) == .privacy ? websiteDataGroups : [])
         case .websiteData: SettingsPane.websiteData(manyProfiles: hasManyProfiles) == .websiteData ? websiteDataGroups : []
         case .translation: [(nil, translationGroup), (Self.alwaysTranslateHeading, alwaysGroup)]
-        case .aiFeatures: [(nil, aiFeaturesGroup), (Self.aiChatHeading, aiChatGroup)]
+        case .aiFeatures: [(nil, aiFeaturesGroup), (Self.aiConnectionHeading, aiConnectionGroup), (Self.aiChatHeading, aiChatGroup)]
         case .extensions: [(installedHeading, extensionsGroup), (Self.appExtensionsHeading, appExtensionsGroup), (Self.otherProfilesHeading, otherProfilesGroup)]
         case .shortcuts: shortcutGroups.map { ($0.0, $0.1) }
         case .automation: [(nil, aiGroup), (Self.connectHeading, connectGroup), (Self.scriptsHeading, scriptsGroup)]
@@ -4095,10 +4152,10 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     // MARK: AI chat
 
     /// A field for the chat's connection, sized as a row's control: a fixed width, wide enough for an address or a key.
-    private static func connectionField(placeholder: String, secure: Bool) -> FilledField {
+    private static func connectionField(placeholder: String, secure: Bool, width: CGFloat = 300) -> FilledField {
         let field = FilledField(placeholder: placeholder, secure: secure)
         field.translatesAutoresizingMaskIntoConstraints = false
-        field.widthAnchor.constraint(equalToConstant: 300).isActive = true
+        field.widthAnchor.constraint(equalToConstant: width).isActive = true
         field.heightAnchor.constraint(equalToConstant: Tokens.Page.controlHeight).isActive = true
         // Saved when Return is pressed or the field is left.
         field.field.cell?.sendsActionOnEndEditing = true
@@ -4107,6 +4164,9 @@ final class SettingsView: NSView, NSTextFieldDelegate {
 
     private static let chatKeywords = String(localized: "chat ai assistant claude anthropic gpt openai chatgpt ollama llm api key model summarize ask page",
                                              comment: "Words that find the Chat about pages settings with Find a setting in Settings. Not shown.")
+
+    private static let spendKeywords = String(localized: "spending limit budget cost money dollars price tokens usage monthly cap",
+                                              comment: "Words that find the monthly spending limit setting with Find a setting in Settings. Not shown.")
 
     private func buildAIChatRows() {
         chatToggle.onChange = { [weak self] on in
@@ -4143,12 +4203,26 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         chatSeesToggle.onChange = { on in AIChat.seesPictures = on }
         chatFindsToggle.onChange = { on in AIChat.findsPictures = on }
         chatSearchesToggle.onChange = { on in AIChat.searchesWeb = on }
-        for row in [toggleRow, chatProviderRow, chatServerRow, chatKeyRow, chatModelRow, chatSeesRow, chatFindsRow, chatSearchesRow] {
+        spendLimit.field.target = self
+        spendLimit.field.action = #selector(spendLimitChanged)
+        spendLimit.toolTip = String(localized: "In dollars", comment: "Tooltip of the monthly spending limit field in Settings › AI Features.")
+        spendReset.onClick = { _ in AISpend.resetSpent(for: AIChat.provider) }
+        for field in [spendPriceIn, spendPriceOut] {
+            field.field.target = self
+            field.field.action = #selector(spendPriceChanged)
+            field.toolTip = String(localized: "In dollars", comment: "Tooltip of the monthly spending limit field in Settings › AI Features.")
+        }
+        for row in [chatProviderRow, chatServerRow, chatKeyRow, spendLimitRow, spendPriceRow] {
+            row.keywords = Self.chatKeywords + " " + Self.spendKeywords
+            aiConnectionGroup.add(row)
+        }
+        for row in [toggleRow, chatModelRow, chatSeesRow, chatFindsRow, chatSearchesRow] {
             row.keywords = Self.chatKeywords
             aiChatGroup.add(row)
         }
         // Changed from the chat or another window: shown as it is.
         chatToken = AIChat.changed.observe { [weak self] in self?.refreshAIChatRows() }
+        spendToken = AISpend.changed.observe { [weak self] in self?.refreshSpendRows() }
     }
 
     private static func title(of provider: AIChat.Provider) -> String {
@@ -4183,6 +4257,57 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         refreshAIChat()
     }
 
+    @objc private func spendLimitChanged() {
+        let text = spendLimit.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.isEmpty {
+            spendLimit.isInvalid = false
+            AISpend.setLimit(nil, for: AIChat.provider)
+        } else if let value = AISpend.parse(text) {
+            spendLimit.isInvalid = false
+            AISpend.setLimit(value, for: AIChat.provider)
+        } else {
+            spendLimit.isInvalid = true
+        }
+    }
+
+    @objc private func spendPriceChanged() {
+        func read(_ field: FilledField) -> Double?? {
+            let text = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            if text.isEmpty { field.isInvalid = false; return .some(nil) }
+            guard let value = AISpend.parse(text) else { field.isInvalid = true; return nil }
+            field.isInvalid = false
+            return .some(value)
+        }
+        guard let input = read(spendPriceIn), let output = read(spendPriceOut) else { return }
+        AISpend.setCustomPrice(input: input, output: output)
+    }
+
+    /// The limit, the count and the prices as they are, under the connection's rows.
+    private func refreshSpendRows() {
+        let provider = AIChat.provider
+        let limit = AISpend.limit(for: provider)
+        let spent = AISpend.spent(for: provider)
+        if spendLimit.field.currentEditor() == nil { spendLimit.stringValue = limit.map(AISpend.field) ?? "" }
+        let price = AISpend.customPrice
+        if spendPriceIn.field.currentEditor() == nil { spendPriceIn.stringValue = (price?.input).flatMap { $0 > 0 ? AISpend.field($0) : nil } ?? "" }
+        if spendPriceOut.field.currentEditor() == nil { spendPriceOut.stringValue = (price?.output).flatMap { $0 > 0 ? AISpend.field($0) : nil } ?? "" }
+        spendReset.isHidden = spent <= 0
+        var lines = [String(localized: "Kavoom sends nothing more to the AI once this month’s spending on your key reaches it. An estimate from the tokens used: the service’s own bill is the one that counts.",
+                            comment: "Explanation under “Monthly spending limit” in Settings › AI Features.")]
+        if provider == .openAICompatible, price == nil {
+            lines.append(String(localized: "Spending is counted once the prices below are set.", comment: "Under “Monthly spending limit” in Settings › AI Features for an OpenAI-compatible service with no price set."))
+        } else if let limit {
+            lines.append(AISpend.isOver(provider)
+                ? String(localized: "Spent this month: \(AISpend.format(spent)) of \(AISpend.format(limit)). The limit is reached: the chat and translation wait for next month, or a higher limit.",
+                         comment: "Under “Monthly spending limit” in Settings › AI Features once the limit is reached. The placeholders are dollar amounts: what was spent, then the limit.")
+                : String(localized: "Spent this month: \(AISpend.format(spent)) of \(AISpend.format(limit)).",
+                         comment: "Under “Monthly spending limit” in Settings › AI Features. The placeholders are dollar amounts: what was spent this month, then the limit."))
+        } else {
+            lines.append(String(localized: "Spent this month: \(AISpend.format(spent)).", comment: "Under “Monthly spending limit” in Settings › AI Features, with no limit set. The placeholder is a dollar amount."))
+        }
+        spendLimitRow.detailText = lines.joined(separator: "\n")
+    }
+
     /// The rows as the settings are, and the service's models looked up if they weren't for this connection.
     private func refreshAIChat() {
         refreshAIChatRows()
@@ -4193,11 +4318,11 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         let on = AIChat.isOn, provider = AIChat.provider
         chatToggle.isOn = on
         chatProvider.selectedIndex = AIChat.Provider.allCases.firstIndex(of: provider) ?? 0
-        let rows = [chatProviderRow, chatServerRow, chatKeyRow, chatModelRow, chatSeesRow, chatFindsRow, chatSearchesRow]
+        let rows = [chatServerRow, spendPriceRow, chatModelRow, chatSeesRow, chatFindsRow, chatSearchesRow]
         let wasShown = rows.map(\.isAvailable)
-        chatProviderRow.isAvailable = on
-        chatServerRow.isAvailable = on && provider == .openAICompatible
-        chatKeyRow.isAvailable = on
+        // The connection is there with the chat on or off: translation uses it too. The chat's own rows wait for it on.
+        chatServerRow.isAvailable = provider == .openAICompatible
+        spendPriceRow.isAvailable = provider == .openAICompatible
         chatModelRow.isAvailable = on
         chatSeesRow.isAvailable = on
         chatFindsRow.isAvailable = on
@@ -4215,9 +4340,11 @@ final class SettingsView: NSView, NSTextFieldDelegate {
             : provider == .anthropic ? "sk-ant-…" : String(localized: "Not needed on this Mac", comment: "Placeholder of the API key field in Settings › AI Features for an OpenAI-compatible service, which may need no key (Ollama).")
         (chatKey.field.cell as? NSTextFieldCell)?.placeholderAttributedString = NSAttributedString(
             string: placeholder, attributes: [.font: chatKey.field.font ?? Tokens.Font.body(), .foregroundColor: Tokens.Color.textTertiary])
-        chatKeyRow.detailText = provider == .anthropic
+        chatKeyBaseDetail = provider == .anthropic
             ? String(localized: "From console.anthropic.com. Kept in the Keychain.", comment: "Explanation under “API key” in Settings › AI Features for Anthropic. Keep the address as it is.")
             : String(localized: "Kept in the Keychain. A server on this Mac may need none.", comment: "Explanation under “API key” in Settings › AI Features for an OpenAI-compatible service.")
+        applyKeyDetail()
+        refreshSpendRows()
         refreshChatModelChoice()
         if wasShown != rows.map(\.isAvailable) {
             // Rows came or went: the page lays out again, not just stretched.
@@ -4243,9 +4370,13 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     /// connection works, said under the model.
     private func lookUpChatModels() {
         chatModelsTask?.cancel()
-        guard AIChat.isOn else { return }
-        chatModelsAsked = true
         let provider = AIChat.provider
+        // Nothing is asked of a service until it's the person's choice: the chat on, a key given, or a server of their own.
+        guard AIChat.isOn || AIChat.key?.isEmpty == false || (provider == .openAICompatible && AIChat.serverAddress != AIChat.defaultServer) else {
+            chatStatus = ""
+            return
+        }
+        chatModelsAsked = true
         if provider == .anthropic, AIChat.key?.isEmpty != false {
             chatStatus = String(localized: "Add the key to see the models.", comment: "Under “Model” in Settings › AI Features while no Anthropic API key is saved.")
             return
@@ -4345,6 +4476,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         shareTabsToggle.isOn = TabStore.windowsShareTabs
         ownProfileToggle.isOn = Library.newSpacesGetOwnProfile
         swipeToggle.isOn = SwipeNavigator.isOn
+        pullToggle.isOn = PullToRefresh.isOn
         switcherSpaceToggle.isOn = TabSwitcher.staysInSpace
         hapticToggle.isOn = Haptics.pageGesturesTap
         miniToggle.isOn = MiniWindowController.opensExternalLinks

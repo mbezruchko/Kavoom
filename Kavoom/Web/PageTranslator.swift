@@ -49,9 +49,9 @@ enum PageTranslator {
         }
     }
 
-    /// What translates now: the AI service only while it's chosen and ready to answer (`AIChat.isReady`), Apple's
-    /// otherwise, so a chat turned off or a key removed never leaves translation with nothing to translate by.
-    static var engine: Engine { engine(chosen: chosenEngine, aiReady: AIChat.isReady(model: AIChat.translationModel)) }
+    /// What translates now: the AI service only while it's chosen and connected (`AIChat.isConnected`, the chat on or
+    /// not), Apple's otherwise, so a key removed never leaves translation with nothing to translate by.
+    static var engine: Engine { engine(chosen: chosenEngine, aiReady: AIChat.isConnected(model: AIChat.translationModel)) }
 
     /// The AI's readiness is asked only once it's chosen: it reads the key from the Keychain, and this is asked on
     /// every page that loads.

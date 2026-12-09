@@ -11516,6 +11516,53 @@
         }
       }
     },
+    "AI Connection" : {
+      "comment" : "A heading in Settings › AI Features: the AI service you connect by its API key, with its key and the most to spend on it a month, which the chat and translation both use.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KI-Verbindung"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conexión con la IA"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connexion à l’IA"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conexão com a IA"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключение ИИ"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Підключення ШІ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI 连接"
+          }
+        }
+      }
+    },
     "AI Features" : {
       "comment" : "A section of Settings: what Kavoom does with AI and on this Mac's graphics, like searching history by meaning and upscaling videos.",
       "localizations" : {
@@ -11606,6 +11653,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "AI 服务"
+          }
+        }
+      }
+    },
+    "An AI service…" : {
+      "comment" : "A choice for “Translate with” in Settings › Translation while no AI is connected: opens AI Features, where one is connected by its API key.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein KI-Dienst …"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un servicio de IA…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un service d’IA…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um serviço de IA…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервис ИИ…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервіс ШІ…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI 服务…"
           }
         }
       }
@@ -16641,6 +16735,53 @@
         }
       }
     },
+    "Apple’s translation, on this Mac: what you translate never leaves it. To translate with an AI instead, connect one in AI Features with its API key." : {
+      "comment" : "Explanation under “Translate with” in Settings › Translation while no AI is connected.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Übersetzung von Apple, auf diesem Mac: Was du übersetzt, verlässt ihn nie. Um stattdessen mit einer KI zu übersetzen, verbinde unter KI-Funktionen eine mit ihrem API-Schlüssel."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La traducción de Apple, en este Mac: lo que traduces nunca sale de él. Para traducir con una IA, conecta una en Funciones de IA con su clave de API."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La traduction d’Apple, sur ce Mac : ce que vous traduisez ne le quitte jamais. Pour traduire avec une IA, connectez-en une dans Fonctionnalités d’IA avec sa clé d’API."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A tradução da Apple, neste Mac: o que você traduz nunca sai dele. Para traduzir com uma IA, conecte uma em Recursos de IA com a chave de API dela."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перевод Apple, на этом Mac: переводимое никогда его не покидает. Чтобы переводить с помощью ИИ, подключите его в разделе «Функции ИИ» по ключу API."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переклад Apple, на цьому Mac: те, що ви перекладаєте, ніколи його не полишає. Щоб перекладати за допомогою ШІ, підключіть його в розділі «Функції ШІ» за ключем API."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple 的翻译在这台 Mac 上进行：你翻译的内容不会离开它。若想改用 AI 翻译，请在“AI 功能”中用 API 密钥连接一个。"
+          }
+        }
+      }
+    },
     "Applies to" : {
       "comment" : "Label of the choice of what a download rule catches, in its sheet.",
       "localizations" : {
@@ -19944,6 +20085,53 @@
         }
       }
     },
+    "Output" : {
+      "comment" : "Placeholder of the second field of “Price per million tokens” in Settings › AI Features: what a million tokens the AI wrote cost, in dollars.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgabe"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salida"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sortie"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saída"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выходные"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вихідні"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "输出"
+          }
+        }
+      }
+    },
     "Reader button" : {
       "comment" : "A setting in Settings › Appearance: shows Reader's button by the address on articles.",
       "localizations" : {
@@ -20088,6 +20276,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "跟随 Mac"
+          }
+        }
+      }
+    },
+    "This month’s spending limit is reached. Raise it in Settings › AI Features." : {
+      "comment" : "In the chat beside the page, or on a translation: the monthly spending limit set for the AI's API key is used up, so nothing is sent.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Ausgabenlimit dieses Monats ist erreicht. Erhöhe es unter Einstellungen › KI-Funktionen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se alcanzó el límite de gasto de este mes. Súbelo en Ajustes › Funciones de IA."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le plafond de dépenses de ce mois-ci est atteint. Augmentez-le dans Réglages › Fonctionnalités d’IA."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O limite de gastos deste mês foi atingido. Aumente-o em Ajustes › Recursos de IA."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лимит расходов на этот месяц достигнут. Увеличьте его в Настройках › Функции ИИ."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ліміт витрат на цей місяць досягнуто. Збільште його в Параметрах › Функції ШІ."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已达到本月的支出上限。请在“设置 › AI 功能”中调高。"
           }
         }
       }
@@ -21925,6 +22160,147 @@
         }
       }
     },
+    "In dollars" : {
+      "comment" : "Tooltip of the monthly spending limit field in Settings › AI Features.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Dollar"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En dólares"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En dollars"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Em dólares"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В долларах"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У доларах"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以美元计"
+          }
+        }
+      }
+    },
+    "In dollars, from the service’s price list. Leave empty for a server on this Mac, where nothing is charged. The service must report what each reply used." : {
+      "comment" : "Explanation under “Price per million tokens” in Settings › AI Features.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Dollar, aus der Preisliste des Dienstes. Lass es bei einem Server auf diesem Mac leer, dort kostet nichts etwas. Der Dienst muss melden, was jede Antwort verbraucht hat."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En dólares, de la lista de precios del servicio. Déjalo vacío para un servidor en este Mac, donde no se cobra nada. El servicio debe informar de lo que usó cada respuesta."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En dollars, d’après la grille tarifaire du service. Laissez vide pour un serveur sur ce Mac, où rien n’est facturé. Le service doit indiquer ce que chaque réponse a consommé."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Em dólares, conforme a tabela de preços do serviço. Deixe vazio para um servidor neste Mac, onde nada é cobrado. O serviço precisa informar o que cada resposta usou."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В долларах, по прайс-листу сервиса. Для сервера на этом Mac оставьте пустым: там ничего не списывается. Сервис должен сообщать, сколько израсходовал каждый ответ."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У доларах, за прайс-листом сервісу. Для сервера на цьому Mac залиште порожнім: там нічого не стягується. Сервіс має повідомляти, скільки витратила кожна відповідь."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以美元计，按服务的价目表填写。这台 Mac 上的服务器不收费，留空即可。服务必须报告每条回复用了多少。"
+          }
+        }
+      }
+    },
+    "Input" : {
+      "comment" : "Placeholder of the first field of “Price per million tokens” in Settings › AI Features: what a million tokens sent to the AI cost, in dollars.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eingabe"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entrada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entrée"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entrada"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Входные"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вхідні"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "输入"
+          }
+        }
+      }
+    },
     "Install yt-dlp" : {
       "comment" : "Button in the panel of the address bar's Download Video button: downloads yt-dlp from its GitHub releases into Kavoom's folder.",
       "localizations" : {
@@ -23382,6 +23758,53 @@
         }
       }
     },
+    "No limit" : {
+      "comment" : "Placeholder of the monthly spending limit field in Settings › AI Features: nothing is capped.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Limit"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin límite"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun plafond"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sem limite"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без лимита"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без ліміту"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不设上限"
+          }
+        }
+      }
+    },
     "Nothing found" : {
       "comment" : "In the icon choices, when no icon's or emoji's name matches what's typed in the field under them.",
       "localizations" : {
@@ -23660,6 +24083,241 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "选中其他语言的文本时，在旁边显示“翻译”按钮。"
+          }
+        }
+      }
+    },
+    "Spending is counted once the prices below are set." : {
+      "comment" : "Under “Monthly spending limit” in Settings › AI Features for an OpenAI-compatible service with no price set.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Ausgaben werden gezählt, sobald unten die Preise eingetragen sind."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El gasto se cuenta en cuanto se indican los precios de abajo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les dépenses sont comptées dès que les prix ci-dessous sont renseignés."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os gastos passam a ser contados assim que os preços abaixo forem informados."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Расходы считаются, как только ниже указаны цены."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Витрати рахуються, щойно нижче вказано ціни."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "填写下方的价格后才会开始统计花费。"
+          }
+        }
+      }
+    },
+    "spending limit budget cost money dollars price tokens usage monthly cap" : {
+      "comment" : "Words that find the monthly spending limit setting with Find a setting in Settings. Not shown.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgabenlimit Limit Budget Kosten Geld Dollar Preis Tokens Verbrauch monatlich"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "límite de gasto presupuesto coste dinero dólares precio tokens uso mensual"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "plafond dépenses budget coût argent dollars prix tokens usage mensuel"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "limite de gastos orçamento custo dinheiro dólares preço tokens uso mensal"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "лимит расходов бюджет стоимость деньги доллары цена токены использование месяц"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ліміт витрат бюджет вартість гроші долари ціна токени використання місяць"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "支出 上限 预算 花费 费用 美元 价格 token 用量 每月"
+          }
+        }
+      }
+    },
+    "Spent this month: %@ of %@." : {
+      "comment" : "Under “Monthly spending limit” in Settings › AI Features. The placeholders are dollar amounts: what was spent this month, then the limit.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diesen Monat ausgegeben: %@ von %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gastado este mes: %@ de %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dépensé ce mois-ci : %@ sur %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gasto neste mês: %@ de %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Потрачено в этом месяце: %@ из %@."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Витрачено цього місяця: %@ із %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本月已花费：%@，上限 %@。"
+          }
+        }
+      }
+    },
+    "Spent this month: %@ of %@. The limit is reached: the chat and translation wait for next month, or a higher limit." : {
+      "comment" : "Under “Monthly spending limit” in Settings › AI Features once the limit is reached. The placeholders are dollar amounts: what was spent, then the limit.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diesen Monat ausgegeben: %@ von %@. Das Limit ist erreicht: Chat und Übersetzung warten auf den nächsten Monat oder ein höheres Limit."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gastado este mes: %@ de %@. Se alcanzó el límite: el chat y la traducción esperan al mes que viene o a un límite más alto."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dépensé ce mois-ci : %@ sur %@. Le plafond est atteint : la discussion et la traduction attendent le mois prochain ou un plafond plus élevé."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gasto neste mês: %@ de %@. O limite foi atingido: o chat e a tradução aguardam o próximo mês ou um limite maior."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Потрачено в этом месяце: %@ из %@. Лимит достигнут: чат и перевод ждут следующего месяца или более высокого лимита."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Витрачено цього місяця: %@ із %@. Ліміт досягнуто: чат і переклад чекають наступного місяця або вищого ліміту."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本月已花费：%@，上限 %@。已达到上限：聊天和翻译会等到下个月，或等你调高上限。"
+          }
+        }
+      }
+    },
+    "Spent this month: %@." : {
+      "comment" : "Under “Monthly spending limit” in Settings › AI Features, with no limit set. The placeholder is a dollar amount.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diesen Monat ausgegeben: %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gastado este mes: %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dépensé ce mois-ci : %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gasto neste mês: %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Потрачено в этом месяце: %@."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Витрачено цього місяця: %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本月已花费：%@。"
           }
         }
       }
@@ -24228,6 +24886,53 @@
         }
       }
     },
+    "Kavoom sends nothing more to the AI once this month’s spending on your key reaches it. An estimate from the tokens used: the service’s own bill is the one that counts." : {
+      "comment" : "Explanation under “Monthly spending limit” in Settings › AI Features.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kavoom sendet nichts mehr an die KI, sobald die Ausgaben dieses Monats mit deinem Schlüssel das Limit erreichen. Eine Schätzung aus den verbrauchten Tokens: Maßgeblich ist die Rechnung des Dienstes."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kavoom no envía nada más a la IA cuando el gasto de este mes con tu clave llega al límite. Es una estimación a partir de los tokens usados: lo que cuenta es la factura del propio servicio."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kavoom n’envoie plus rien à l’IA dès que les dépenses du mois sur votre clé atteignent ce plafond. C’est une estimation d’après les tokens utilisés : seule la facture du service fait foi."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Kavoom não envia mais nada à IA quando os gastos do mês com a sua chave chegam ao limite. É uma estimativa a partir dos tokens usados: vale a fatura do próprio serviço."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kavoom перестанет отправлять запросы ИИ, когда расходы за этот месяц по вашему ключу достигнут лимита. Это оценка по числу токенов: решающим остаётся счёт самого сервиса."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kavoom перестане надсилати запити до ШІ, коли витрати за цей місяць за вашим ключем досягнуть ліміту. Це оцінка за кількістю токенів: вирішальним лишається рахунок самого сервісу."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本月用你的密钥产生的花费达到上限后，Kavoom 不会再向 AI 发送任何内容。这是按已用 token 估算的结果，以服务自己的账单为准。"
+          }
+        }
+      }
+    },
     "keyboard layout input source language switch typing wrong punto caramba" : {
       "comment" : "Words that find the Fix keyboard layout as you type setting with Find a setting in Settings. Not shown.",
       "localizations" : {
@@ -24538,6 +25243,147 @@
         }
       }
     },
+    "Price per million tokens" : {
+      "comment" : "A setting in Settings › AI Features › AI Connection, for an OpenAI-compatible service: what it charges, in dollars, to count the spending limit by.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preis pro Million Tokens"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Precio por millón de tokens"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prix par million de tokens"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preço por milhão de tokens"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цена за миллион токенов"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ціна за мільйон токенів"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每百万 token 的价格"
+          }
+        }
+      }
+    },
+    "Pull down to reload the page" : {
+      "comment" : "A setting in Settings › Tabs: two fingers pulling down at the top of a page on the trackpad reload it.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Neuladen nach unten ziehen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tirar hacia abajo para volver a cargar la página"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tirer vers le bas pour recharger la page"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puxar para baixo para recarregar a página"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перезагружать страницу потягиванием вниз"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перезавантажувати сторінку потягуванням униз"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下拉以重新载入页面"
+          }
+        }
+      }
+    },
+    "pull to refresh reload swipe down trackpad" : {
+      "comment" : "Words that find the Pull down to reload the page setting with Find a setting in Settings. Not shown.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ziehen herunterziehen aktualisieren neu laden streichen Trackpad"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tirar hacia abajo volver a cargar recargar deslizar trackpad"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tirer vers le bas actualiser recharger balayer trackpad"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "puxar para baixo atualizar recarregar deslizar trackpad"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "потянуть вниз обновить перезагрузить смахивание трекпад"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "потягнути вниз оновити перезавантажити жест трекпед"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下拉 重新载入 触控板"
+          }
+        }
+      }
+    },
     "Put tabs you’re not using to sleep" : {
       "comment" : "A setting in Settings › Tabs: how long a tab out of sight keeps its page loaded.",
       "localizations" : {
@@ -24675,6 +25521,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "阅读器 文章 阅读模式 按钮 reader"
+          }
+        }
+      }
+    },
+    "Reset" : {
+      "comment" : "Button in Settings › AI Features beside the monthly spending limit: counts this month's spending from nothing again.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zurücksetzen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restablecer"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réinitialiser"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redefinir"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сбросить"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скинути"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重置"
           }
         }
       }
@@ -25145,6 +26038,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在翻译…"
+          }
+        }
+      }
+    },
+    "Two fingers down at the top of a page, on the trackpad. When off, pulling down doesn't reload the page." : {
+      "comment" : "Explanation under “Pull down to reload the page” in Settings › Tabs.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit zwei Fingern auf dem Trackpad am Seitenanfang nach unten ziehen. Ist dies deaktiviert, lädt das Herunterziehen die Seite nicht neu."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dos dedos hacia abajo en la parte superior de la página, en el trackpad. Si se desactiva, tirar hacia abajo no vuelve a cargar la página."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deux doigts vers le bas, en haut d’une page, sur le trackpad. Si ce réglage est désactivé, tirer vers le bas ne recharge pas la page."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dois dedos para baixo no topo da página, no trackpad. Com esta opção desativada, puxar para baixo não recarrega a página."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Двумя пальцами вниз у верха страницы на трекпаде. Когда выключено, потягивание вниз страницу не перезагружает."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Двома пальцями вниз угорі сторінки на трекпеді. Якщо вимкнено, потягування вниз не перезавантажує сторінку."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在触控板上用双指在页面顶部向下拉。关闭后，下拉不会重新载入页面。"
           }
         }
       }
@@ -57776,6 +58716,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "模型"
+          }
+        }
+      }
+    },
+    "Monthly spending limit" : {
+      "comment" : "A setting in Settings › AI Features › AI Connection: the most the AI may cost on your API key in a month, after which Kavoom sends it nothing.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monatliches Ausgabenlimit"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Límite de gasto mensual"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plafond de dépenses mensuel"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limite de gastos mensal"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Месячный лимит расходов"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Місячний ліміт витрат"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每月支出上限"
           }
         }
       }
@@ -97827,7 +98814,7 @@
       }
     },
     "Translate with" : {
-      "comment" : "A setting in Settings › Translation, there once an AI service is connected in AI Features: Apple's translation on this Mac, or that AI's model.",
+      "comment" : "A setting in Settings › Translation: Apple's translation on this Mac, or the model of the AI service connected in AI Features; with none connected, its choice leads there.",
       "localizations" : {
         "de" : {
           "stringUnit" : {

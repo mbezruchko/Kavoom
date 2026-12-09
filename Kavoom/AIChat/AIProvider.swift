@@ -74,7 +74,7 @@ nonisolated enum AIStopReason: Sendable, Equatable {
 /// Why a request failed, in words for the chat.
 nonisolated struct AIChatError: Error, LocalizedError, Sendable, Equatable {
     enum Kind: Sendable, Equatable {
-        case noKey, badKey, rateLimited, busy, notFound, badRequest, network, badResponse, cutOff, noServer
+        case noKey, badKey, rateLimited, busy, notFound, badRequest, network, badResponse, cutOff, noServer, limitReached
     }
     let kind: Kind
     /// What the service said, when it said something.
@@ -100,8 +100,9 @@ nonisolated struct AIChatError: Error, LocalizedError, Sendable, Equatable {
         case .badResponse: String(localized: "The server’s answer couldn’t be read.", comment: "In the chat beside the page: the AI service's answer wasn't in the expected form.")
         case .cutOff: String(localized: "The answer stopped partway. Try again.", comment: "In the chat beside the page: the connection ended before the answer was finished.")
         case .noServer: String(localized: "Enter the server’s address in Settings › AI Features.", comment: "In the chat beside the page: the OpenAI-compatible server's address is missing or not an address.")
+        case .limitReached: String(localized: "This month’s spending limit is reached. Raise it in Settings › AI Features.", comment: "In the chat beside the page, or on a translation: the monthly spending limit set for the AI's API key is used up, so nothing is sent.")
         }
-        guard let detail, kind != .noKey, kind != .noServer else { return base }
+        guard let detail, kind != .noKey, kind != .noServer, kind != .limitReached else { return base }
         return Words.sentences(base, String(localized: "It said: “\(detail)”", comment: "In the chat beside the page, after an error: what the AI service itself said, quoted. The placeholder is its message, usually in English."))
     }
 
@@ -143,6 +144,8 @@ nonisolated struct AIChatError: Error, LocalizedError, Sendable, Equatable {
 
 /// A provider's side of a chat: how to ask, and how to read the answer.
 nonisolated protocol AIProviderClient: Sendable {
+    var provider: AIChat.Provider { get }
+    var model: String { get }
     func chatRequest(_ request: AIChatRequest) throws -> URLRequest
     /// Tools' answers as the turns that carry them back.
     func toolResults(_ results: [AIToolResult]) -> [AIMessage]
@@ -188,6 +191,8 @@ nonisolated protocol AIStreamDecoder: AnyObject {
     func feed(_ line: String) throws -> [AIChatEvent]
     /// The stream ended: what's left, or the error if the reply never finished.
     func finish() throws -> [AIChatEvent]
+    /// What the reply used, as far as the stream has said.
+    var usage: AIUsage { get }
 }
 
 /// Sends requests and streams the replies, whichever the provider.
@@ -198,7 +203,16 @@ nonisolated enum AIClient {
     static func stream(_ client: any AIProviderClient, _ request: AIChatRequest, session: URLSession = .cookieless) -> AsyncThrowingStream<AIChatEvent, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
+                let decoder = client.makeDecoder()
+                let provider = client.provider, model = client.model
+                /// What the reply used is counted as spending, finished, failed or stopped partway: the service charged for it.
+                func settle() async {
+                    let usage = decoder.usage
+                    await MainActor.run { AISpend.record(usage, provider: provider, model: model) }
+                }
                 do {
+                    // Past the month's limit nothing goes out.
+                    try await MainActor.run { try AISpend.checkLimit(provider) }
                     let (bytes, response) = try await session.bytes(for: try client.chatRequest(request))
                     if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
                         var body = Data()
@@ -208,13 +222,14 @@ nonisolated enum AIClient {
                         }
                         throw AIChatError.status(http.statusCode, body: body)
                     }
-                    let decoder = client.makeDecoder()
                     for try await line in bytes.lines {
                         for event in try decoder.feed(line) { continuation.yield(event) }
                     }
                     for event in try decoder.finish() { continuation.yield(event) }
+                    await settle()
                     continuation.finish()
                 } catch {
+                    await settle()
                     continuation.finish(throwing: wrapped(error))
                 }
             }
@@ -270,6 +285,7 @@ nonisolated struct AnthropicClient: AIProviderClient {
 
     let key: SecretString?
     let model: String
+    var provider: AIChat.Provider { .anthropic }
 
     private func authorized(_ url: URL) throws -> URLRequest {
         guard let key, !key.isEmpty else { throw AIChatError(.noKey) }
@@ -373,10 +389,23 @@ nonisolated final class AnthropicDecoder: AIStreamDecoder {
     private var inputs: [Int: String] = [:]
     private var stopReason: String?
     private var finished = false
+    private(set) var usage = AIUsage()
+
+    /// A usage object, from the stream's start or its end: each count only grows as the stream goes on.
+    private func read(_ object: [String: Any]?) {
+        guard let object else { return }
+        if let value = object["input_tokens"] as? Int { usage.input = max(usage.input, value) }
+        if let value = object["output_tokens"] as? Int { usage.output = max(usage.output, value) }
+        if let value = object["cache_creation_input_tokens"] as? Int { usage.cacheWrite = max(usage.cacheWrite, value) }
+        if let value = object["cache_read_input_tokens"] as? Int { usage.cacheRead = max(usage.cacheRead, value) }
+        if let value = (object["server_tool_use"] as? [String: Any])?["web_search_requests"] as? Int { usage.webSearches = max(usage.webSearches, value) }
+    }
 
     func feed(_ line: String) throws -> [AIChatEvent] {
         guard let data = AIClient.data(of: line), let event = AIClient.json(data) else { return [] }
         switch event["type"] as? String {
+        case "message_start":
+            read((event["message"] as? [String: Any])?["usage"] as? [String: Any])
         case "content_block_start":
             guard let index = event["index"] as? Int, let block = event["content_block"] as? [String: Any] else { return [] }
             blocks[index] = block
@@ -412,6 +441,7 @@ nonisolated final class AnthropicDecoder: AIStreamDecoder {
             blocks[index] = block
             return Self.activity(block["name"] as? String, input: input).map { [AIChatEvent.activity($0)] } ?? []
         case "message_delta":
+            read(event["usage"] as? [String: Any])
             if let delta = event["delta"] as? [String: Any], let reason = delta["stop_reason"] as? String { stopReason = reason }
         case "message_stop":
             finished = true
@@ -490,6 +520,10 @@ nonisolated struct OpenAICompatibleClient: AIProviderClient {
     let server: String
     let key: SecretString?
     let model: String
+    /// Asks the stream to end with what the reply used (`stream_options`): only when there's a price to count it by,
+    /// since a server that doesn't know the option may turn the request down.
+    var countsUsage = false
+    var provider: AIChat.Provider { .openAICompatible }
 
     /// The server's address up to the version, from what was typed: without a trailing slash, and without the
     /// endpoint if the whole of it was pasted.
@@ -519,6 +553,7 @@ nonisolated struct OpenAICompatibleClient: AIProviderClient {
         var messages: [[String: Any]] = [["role": "system", "content": chat.system]]
         messages += chat.messages.compactMap(Self.message)
         var body: [String: Any] = ["model": model, "stream": true, "messages": messages]
+        if countsUsage { body["stream_options"] = ["include_usage": true] }
         if chat.tools.findPictures {
             body["tools"] = [["type": "function", "function": ["name": AIToolSpec.findPictures, "description": AIToolSpec.findPicturesDescription,
                                                                "parameters": AIToolSpec.findPicturesSchema]]]
@@ -566,6 +601,7 @@ nonisolated struct OpenAICompatibleClient: AIProviderClient {
 nonisolated final class OpenAIDecoder: AIStreamDecoder {
     private var finishReason: String?
     private var finished = false
+    private(set) var usage = AIUsage()
     /// The words so far, for a reply that asks for tools to carry back.
     private var text = ""
     /// The tools asked for as they come, by their place: id, name, and input so far.
@@ -581,6 +617,11 @@ nonisolated final class OpenAIDecoder: AIStreamDecoder {
         if chunk["error"] != nil {
             let body = (try? JSONSerialization.data(withJSONObject: chunk)) ?? Data()
             throw AIChatError(.badRequest, detail: AIChatError.message(in: body))
+        }
+        // What the reply used comes in a last chunk of its own, with no choices, when the server was asked for it.
+        if let used = chunk["usage"] as? [String: Any] {
+            usage.input = max(usage.input, used["prompt_tokens"] as? Int ?? 0)
+            usage.output = max(usage.output, used["completion_tokens"] as? Int ?? 0)
         }
         guard let choice = (chunk["choices"] as? [[String: Any]])?.first else { return [] }
         if let reason = choice["finish_reason"] as? String { finishReason = reason }

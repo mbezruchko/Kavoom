@@ -192,13 +192,18 @@ enum AIChat {
         return models
     }
 
-    /// Whether a message could be sent: on, with a model, and with a key where the provider needs one (a server on
-    /// this Mac, like Ollama's, takes none).
+    /// Whether a chat message could be sent: the chat is on, and the AI is connected.
     static var isReady: Bool { isReady(model: model) }
 
     /// The same, for a chat that talks to `model`.
-    static func isReady(model: String) -> Bool {
-        guard isOn, !model.isEmpty else { return false }
+    static func isReady(model: String) -> Bool { isOn && isConnected(model: model) }
+
+    /// Whether the AI service is connected, with the chat on or not (translation uses it too): a model, and a key
+    /// where the provider needs one (a server on this Mac, like Ollama's, takes none).
+    static var isConnected: Bool { isConnected(model: model) }
+
+    static func isConnected(model: String) -> Bool {
+        guard !model.isEmpty else { return false }
         switch provider {
         case .anthropic: return key?.isEmpty == false
         case .openAICompatible: return URL(string: serverAddress)?.scheme != nil
@@ -210,7 +215,7 @@ enum AIChat {
 
     /// The connection as set now, to `model` (a chat's own choice).
     static func connection(model: String) -> AIConnection {
-        AIConnection(provider: provider, server: serverAddress, key: key, model: model)
+        AIConnection(provider: provider, server: serverAddress, key: key, model: model, countsUsage: AISpend.customPrice != nil)
     }
 }
 
@@ -220,11 +225,13 @@ nonisolated struct AIConnection: Sendable {
     let server: String
     let key: SecretString?
     let model: String
+    /// The server is asked to report what each reply used (an OpenAI-compatible one, once it has a price to count by).
+    var countsUsage = false
 
     var client: any AIProviderClient {
         switch provider {
         case .anthropic: AnthropicClient(key: key, model: model)
-        case .openAICompatible: OpenAICompatibleClient(server: server, key: key, model: model)
+        case .openAICompatible: OpenAICompatibleClient(server: server, key: key, model: model, countsUsage: countsUsage)
         }
     }
 }
