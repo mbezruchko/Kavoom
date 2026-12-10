@@ -10,7 +10,7 @@
       pinned: [["Lisbon trip", "#F76B15"], ["Family photos", "#8E4EC6"]],
       tabs: [["Four days in Lisbon, slowly", "#E5484D", true], ["Trains: Lisbon to Porto", "#3E63DD"], ["Pastéis de nata, a ranking", "#FFB224"], ["Sintra opening hours", "#30A46C"]],
       page: () => `
-        <div class="pg-site"><b style="--c:#E5484D">L</b>lisbon-notes.example</div>
+        <div class="pg-site"><b data-c="#E5484D">L</b>lisbon-notes.example</div>
         <h3 class="pg-title">Four days in Lisbon, slowly</h3>
         <p class="pg-meta">A plan with room in it</p>
         <p class="pg-body">Take the 28 tram early, before the queues, then walk down through Alfama with no map at all. Lunch wherever the tables are outside.</p>
@@ -28,7 +28,7 @@
       tabs: [["Planning, first quarter", "#3E63DD", true], ["Design review notes", "#8E4EC6"], ["Release checklist", "#30A46C"], ["Hiring loop, week 3", "#F76B15"]],
       page: () => `
         <div class="pg-doc">
-          <div class="pg-site"><b style="--c:#3E63DD">D</b>docs.example</div>
+          <div class="pg-site"><b data-c="#3E63DD">D</b>docs.example</div>
           <h3 class="pg-title">Planning, first quarter</h3>
           <p class="pg-meta">Edited a minute ago</p>
           <table>
@@ -49,7 +49,7 @@
       tabs: [["Specimen: a grotesque", "#30A46C", true], ["Color notes, spring", "#FFB224"], ["Kerning pairs to check", "#3E63DD"]],
       page: () => `
         <div class="pg-spec">
-          <div class="pg-site" style="grid-column:1/-1"><b style="--c:#30A46C">T</b>type.example</div>
+          <div class="pg-site pg-wide"><b data-c="#30A46C">T</b>type.example</div>
           <div class="glyphs">Aa <em>Gg</em> Rr</div>
           <p><b>Regular to Extra Bold</b>One family, every weight a step you can see.</p>
           <p><b>Set it tight</b>Display sizes like a little less space between letters.</p>
@@ -61,7 +61,7 @@
       pinned: [["Reading list", "#AD7F58"]],
       tabs: [["Why we keep too many tabs", "#AD7F58", true], ["The quiet history of the sidebar", "#3E63DD"], ["On slow software", "#E5484D"]],
       page: () => `
-        <div class="pg-site"><b style="--c:#AD7F58">R</b>longreads.example · Reader</div>
+        <div class="pg-site"><b data-c="#AD7F58">R</b>longreads.example · Reader</div>
         <h3 class="pg-title">Why we keep too many tabs</h3>
         <p class="pg-meta">12 minutes to read</p>
         <p class="pg-body">A tab is a promise to come back. Most of us make dozens a day and keep almost none, and the browser, patient as ever, holds every one of them open in case we meant it.</p>
@@ -74,7 +74,9 @@
     const q = (s) => win.querySelector(s);
     const els = { address: q("[data-address]"), favs: q("[data-favs]"), name: q("[data-space-name]"), rows: q("[data-rows]"), dots: q("[data-dots]"), page: q("[data-page]") };
     const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-    const tile = (letter, color) => `<b style="--c:${color}" aria-hidden="true">${esc(letter)}</b>`;
+    const tile = (letter, color) => `<b data-c="${color}" aria-hidden="true">${esc(letter)}</b>`;
+    // The site's CSP allows no inline style attributes: colors are set through the CSSOM once inserted.
+    const tint = (root) => root.querySelectorAll("[data-c]").forEach((el) => el.style.setProperty("--c", el.dataset.c));
     let current = -1;
 
     spaces.forEach((s, i) => {
@@ -98,6 +100,7 @@
         s.pinned.map(([t, c]) => `<li>${tile(t[0], c)}<span>${esc(t)}</span></li>`).join("") +
         `<li class="label">Tabs</li><li class="newtab"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg><span>New Tab</span></li>` +
         s.tabs.map(([t, c, on]) => `<li${on ? ' class="on"' : ""}>${tile(t[0], c)}<span>${esc(t)}</span></li>`).join("");
+      tint(els.favs); tint(els.rows);
       [...els.dots.children].forEach((d, n) => {
         d.setAttribute("aria-selected", String(n === i));
         d.tabIndex = n === i ? 0 : -1;
@@ -108,6 +111,7 @@
       const next = document.createElement("article");
       next.className = (i === 3 ? "pg-read " : "") + (current < 0 || reduce.matches ? "" : "arriving");
       next.innerHTML = s.page();
+      tint(next);
       next.setAttribute("aria-label", `${s.name} space, current page`);
       const old = [...els.page.children];
       els.page.append(next);

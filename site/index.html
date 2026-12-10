@@ -118,7 +118,7 @@
       <ol class="steps">
         <li>Download Kavoom and open it.</li>
         <li>The welcome asks where you’re coming from. Pick Arc.</li>
-        <li>Choose what comes over. That’s it.</li>
+        <li>Choose what comes over, and it’s there.</li>
       </ol>
     </div>
   </div>
@@ -161,11 +161,7 @@
 <section class="plate native" id="native" aria-labelledby="native-title">
   <div class="plate-head">
     <h2 id="native-title">Made of your Mac’s own parts.</h2>
-    <p>There’s no Chromium and no Electron inside: Kavoom is Swift and AppKit around the WebKit that ships with macOS. That’s why it’s small, why it scrolls and swipes like the rest of your Mac, and why its engine’s security fixes arrive with your macOS updates.</p>
-  </div>
-  <div class="weigh">
-    <p class="big"><span>29</span><small>MB to download</small></p>
-    <p class="big"><span>62</span><small>MB installed</small></p>
+    <p>There’s no Chromium and no Electron inside: Kavoom is Swift and AppKit around the WebKit that ships with macOS. That’s why it’s small (a 29 MB download, 62 MB on disk), why it scrolls and swipes like the rest of your Mac, and why its engine’s security fixes arrive with your macOS updates.</p>
   </div>
   <dl class="index">
     <div><dt>Tabs that stay light</dt><dd>A tab out of sight goes still, then sleeps, and comes back exactly as you left it. Never while it plays, loads or holds what you typed.</dd></div>
@@ -183,17 +179,20 @@
 <section class="plate private" id="private" aria-labelledby="private-title">
   <div class="plate-head">
     <h2 id="private-title">No account. No analytics. No telemetry.</h2>
-    <p>Nothing about how you browse is sent anywhere. Here is the whole list of connections Kavoom makes on its own, apart from the pages you open:</p>
+    <p>Nothing about how you browse is sent anywhere. Here is every connection Kavoom makes on its own, apart from the pages you open:</p>
   </div>
   <ul class="ledger">
     <li><b>Search suggestions</b><span>what you type goes to your search engine, without cookies. Off in Settings › Search.</span></li>
     <li><b>Site icons</b><span>from each site itself.</span></li>
     <li><b>Filter lists</b><span>for ad blocking, from the lists’ own addresses, as they expire. No cookies, nothing about you.</span></li>
-    <li><b>Extensions</b><span>from the Chrome Web Store, and a daily check for their updates.</span></li>
+    <li><b>Extensions</b><span>from the Chrome Web Store, and at most once a day a check for their updates, which sends their IDs and versions to Google.</span></li>
     <li><b>Updates</b><span>Kavoom’s own, from its GitHub releases.</span></li>
+    <li><b>Setup</b><span>the welcome screens show a few site icons from Google’s icon service and load Wikipedia’s front page as a preview.</span></li>
     <li><b>AI chat</b><span>off until you connect a service with your own key. Nothing is sent until you send a message.</span></li>
+    <li><b>Translation</b><span>runs on your Mac, unless you choose your connected AI service for it.</span></li>
   </ul>
-  <p class="aside">Passwords are Keychain items, so iCloud Keychain syncs them and Touch ID unlocks them. Pictures and PDFs from websites are read in sandboxed helpers with no network and no file access. <a href="https://github.com/mbezruchko/kavoom#privacy">The full privacy notes</a></p>
+  <p class="aside">Passwords are Keychain items, so iCloud Keychain syncs them and Touch ID unlocks them. Pictures and PDFs from websites are read in sandboxed helpers with no network and no file access.</p>
+  <p class="aside aside-link"><a href="https://github.com/mbezruchko/kavoom#privacy">The full privacy notes</a></p>
 </section>
 
 <!-- Open source + questions -->
@@ -235,7 +234,7 @@
 
 <!-- Close: the dome, fully risen -->
 <section class="close" aria-labelledby="close-title">
-  <svg class="dome dome-close" viewBox="0 0 1000 500" aria-hidden="true" preserveAspectRatio="xMidYMax meet">
+  <svg class="dome-close" viewBox="0 0 1000 500" aria-hidden="true" preserveAspectRatio="xMidYMax meet">
     <path d="M0 500a500 500 0 0 1 1000 0z" fill="url(#rindG)"/>
     <path d="M70 500a430 430 0 0 1 860 0z" fill="#E2F3D6"/>
     <path d="M110 500a390 390 0 0 1 780 0z" fill="url(#fleshG)"/>
