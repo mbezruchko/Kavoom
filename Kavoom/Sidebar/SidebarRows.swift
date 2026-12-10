@@ -1240,6 +1240,8 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
 
     /// No tab's wash under the pointer: a band that heads its area, not a row to pick.
     override var washesUnderPointer: Bool { false }
+    /// Told whether it's under the pointer and whether it's pressed, as either changes: its area shows them.
+    var pointerChanged: ((_ hovered: Bool, _ pressed: Bool) -> Void)?
 
     /// Its menu drawn as Kavoom's own (`MenuPanel`), as the sidebar's empty space's is, rather than the system's.
     /// Nil, or no entries: `onRightClick`'s menu.
@@ -1285,19 +1287,28 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         needsLayout = true
     }
 
-    /// Down while the folder is open, right while it's shut, at every depth. Opened or shut with a click, one picture
-    /// melts into the other on the drawer's curve, as the Extensions header's in Site Controls does as its section
-    /// slides: no turn.
+    /// Down while the folder is open, right while it's shut, at every depth. Opened or shut with a click, the new
+    /// picture takes the old one's box and eases into its own on the drawer's curve, as the Extensions header's in
+    /// Site Controls does as its section slides (its image view laid out inside the drawer's animation): no turn.
     private func showChevron(turning: Bool) {
-        if turning, window != nil, !Tokens.Motion.isFromKey, let layer = chevron.layer {
-            let curve = Tokens.Motion.Role.drawer.curve(entering: isOpen)
-            let fade = CATransition()
-            fade.type = .fade
-            fade.duration = curve.duration * Tokens.Motion.debugSlowdown
-            fade.timingFunction = curve.timing
-            layer.add(fade, forKey: "chevronFade")
-        }
-        chevron.image = Tokens.Symbol.image(isOpen ? "chevron.down" : "chevron.right", size: Tokens.Symbol.inline)
+        let image = Tokens.Symbol.image(isOpen ? "chevron.down" : "chevron.right", size: Tokens.Symbol.inline)
+        let old = chevron.image?.size
+        chevron.image = image
+        guard turning, window != nil, !Tokens.Motion.reduceMotion, !Tokens.Motion.isFromKey, let layer = chevron.layer,
+              let old, old.width > 0, old.height > 0, image.size.width > 0, image.size.height > 0 else { return }
+        // Drawn at once in the old picture's box (a "v" narrow and tall, a ">" flat), then eased into its own, about
+        // its middle.
+        let size = chevron.bounds.size
+        let squeeze = CATransform3DConcat(CATransform3DConcat(CATransform3DMakeTranslation(-size.width / 2, -size.height / 2, 0),
+                                                              CATransform3DMakeScale(old.width / image.size.width, old.height / image.size.height, 1)),
+                                          CATransform3DMakeTranslation(size.width / 2, size.height / 2, 0))
+        let curve = Tokens.Motion.Role.drawer.curve(entering: isOpen)
+        let ease = CABasicAnimation(keyPath: "transform")
+        ease.fromValue = squeeze
+        ease.toValue = CATransform3DIdentity
+        ease.duration = curve.duration * Tokens.Motion.debugSlowdown
+        ease.timingFunction = curve.timing
+        layer.add(ease, forKey: "turn")
     }
 
     /// A chevron just redrawn pointing its new way turns there from where it pointed: a quarter turn back, about its
@@ -1358,6 +1369,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         chevron.alphaValue = 1
         chevron.contentTintColor = isHovered || isDropTarget ? Tokens.Color.textSecondary : Tokens.Color.textTertiary
         refreshClose()
+        pointerChanged?(isHovered, isPressed)
     }
 
     private func refreshClose() {

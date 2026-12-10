@@ -1072,6 +1072,7 @@ final class SidebarListView: NSView {
         let view = FolderAreaView(frame: frame)
         view.color = areaColor(item)
         view.isUnderPointer = (rows[item] as? InteractiveView)?.isHovered ?? false
+        view.isPressed = (rows[item] as? InteractiveView)?.isPressed ?? false
         areaBackdrop.addSubview(view)
         areaViews[item] = view
         return view
@@ -1271,7 +1272,11 @@ final class SidebarListView: NSView {
                 if row?.showMenuPanel(at: event) == true { return nil }
                 return self?.delegate?.listMenu(for: item)
             }
-            row.hoverChanged = { [weak self] hovered in self?.areaViews[item]?.isUnderPointer = hovered }
+            row.pointerChanged = { [weak self] hovered, pressed in
+                guard let area = self?.areaViews[item] else { return }
+                area.isUnderPointer = hovered
+                area.isPressed = pressed
+            }
             row.onDragStart = { [weak self, weak row] event in
                 guard let self, let row else { return false }
                 return self.beginDrag(item, view: row, event: event)
@@ -1296,7 +1301,11 @@ final class SidebarListView: NSView {
                 if row?.showMenuPanel(at: event) == true { return nil }
                 return self?.delegate?.listMenu(for: item)
             }
-            row.hoverChanged = { [weak self] hovered in self?.areaViews[item]?.isUnderPointer = hovered }
+            row.pointerChanged = { [weak self] hovered, pressed in
+                guard let area = self?.areaViews[item] else { return }
+                area.isUnderPointer = hovered
+                area.isPressed = pressed
+            }
             row.onDragStart = { [weak self, weak row] event in
                 guard let self, let row else { return false }
                 return self.beginDrag(item, view: row, event: event)
@@ -3356,16 +3365,21 @@ final class FolderAreaView: NSView {
     var color: FolderColor? {
         didSet { if color != oldValue { refresh(animated: true) } }
     }
-    /// A shut folder's or group's color with nothing showing in it: only its name wears the color at rest, and the
-    /// field comes under the pointer (`isUnderPointer`) or as it opens.
+    /// A shut folder's or group's color with nothing showing in it: only its name wears the color at rest; the field
+    /// comes at half strength under the pointer (`isUnderPointer`), whole while pressed (`isPressed`) or open.
     var isQuiet = false {
         didSet { if isQuiet != oldValue { refresh(animated: false) } }
     }
-    /// Its row is under the pointer: a quiet area shows, at once both ways, as hover does.
+    /// Its row is under the pointer: a quiet area shows at half strength, at once both ways, as hover does.
     var isUnderPointer = false {
         didSet { if isUnderPointer != oldValue, isQuiet { refresh(animated: false) } }
     }
-    private var shows: Bool { !isQuiet || isUnderPointer }
+    /// Its row is pressed: a quiet area shows whole, as it will once open.
+    var isPressed = false {
+        didSet { if isPressed != oldValue, isQuiet { refresh(animated: false) } }
+    }
+    /// How much of its fill and edge shows: all of it unless quiet.
+    private var strength: CGFloat { !isQuiet || isPressed ? 1 : isUnderPointer ? 0.5 : 0 }
     private var quietTurn = 0
     /// Goes quiet once a fold has played (`delay`), so a closing folder's field folds back into its row before it
     /// leaves only the name's color; coming back from quiet is at once.
@@ -3400,16 +3414,25 @@ final class FolderAreaView: NSView {
 
     /// A new color washes in, as a row's fill does when it changes on purpose.
     private func refresh(animated: Bool) {
-        guard shows else {
+        let strength = strength
+        guard strength > 0 else {
             layer?.removeAnimation(forKey: "backgroundColor")
+            // No edge at all: a layer's border without a color is drawn black.
             Tokens.Motion.withoutAnimation {
                 layer?.backgroundColor = nil
-                layer?.borderColor = nil
+                layer?.borderWidth = 0
             }
             return
         }
         if !animated { layer?.removeAnimation(forKey: "backgroundColor") }
-        layer?.set(backgroundColor: cgColor(color?.fill ?? Tokens.Chrome.area), animated: animated)
-        Tokens.Motion.withoutAnimation { layer?.borderColor = cgColor(color?.edge ?? Tokens.Chrome.areaEdge) }
+        func part(_ color: NSColor) -> CGColor {
+            let made = cgColor(color)
+            return strength < 1 ? made.copy(alpha: made.alpha * strength) ?? made : made
+        }
+        layer?.set(backgroundColor: part(color?.fill ?? Tokens.Chrome.area), animated: animated)
+        Tokens.Motion.withoutAnimation {
+            layer?.borderWidth = Tokens.Metric.hairline
+            layer?.borderColor = part(color?.edge ?? Tokens.Chrome.areaEdge)
+        }
     }
 }
