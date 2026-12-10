@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kavoom: the Mac browser for life after Arc</title>
+<meta name="description" content="Arc shuts down on December 22. Kavoom keeps its shape: spaces in their own colors, a sidebar of pins and tabs. Free, open source, built in Swift on the WebKit your Mac already has. Bring your Arc setup over in one go.">
+<meta name="theme-color" content="#0E1511">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Kavoom: the Mac browser for life after Arc">
+<meta property="og:description" content="Spaces, colors and a sidebar, native on your Mac. Free and open source. Your Arc setup comes along.">
+<meta property="og:image" content="/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="/icon-512.png">
+<link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script src="/main.js" defer></script>
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <a class="brand" href="/" aria-label="Kavoom home">
+    <svg class="mark" viewBox="0 0 64 34" aria-hidden="true"><path class="rind" d="M2 32a30 30 0 0 1 60 0z"/><path class="band" d="M8 32a24 24 0 0 1 48 0z"/><path class="flesh" d="M12 32a20 20 0 0 1 40 0z"/></svg>
+    <span>Kavoom</span>
+  </a>
+  <nav aria-label="Sections">
+    <a href="#arc">From Arc</a>
+    <a href="#spaces">Spaces</a>
+    <a href="#native">Native</a>
+    <a href="#private">Privacy</a>
+    <a href="https://github.com/mbezruchko/kavoom">GitHub</a>
+  </nav>
+  <a class="btn btn-small" href="https://github.com/mbezruchko/kavoom/releases/latest/download/Kavoom.dmg">Download</a>
+</header>
+
+<main id="main">
+
+<!-- First viewport: the dome rises behind a working Kavoom window -->
+<section class="hero" aria-labelledby="hero-title">
+  <div class="stage">
+  <div class="sky" aria-hidden="true"></div>
+  <svg class="dome" viewBox="0 0 1000 500" aria-hidden="true" preserveAspectRatio="xMidYMax meet">
+    <defs>
+      <linearGradient id="rindG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4CC489"/><stop offset="1" stop-color="#2E8A5B"/></linearGradient>
+      <linearGradient id="fleshG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F45C74"/><stop offset="1" stop-color="#D9546A"/></linearGradient>
+    </defs>
+    <path d="M0 500a500 500 0 0 1 1000 0z" fill="url(#rindG)"/>
+    <path d="M70 500a430 430 0 0 1 860 0z" fill="#E2F3D6"/>
+    <path d="M110 500a390 390 0 0 1 780 0z" fill="url(#fleshG)"/>
+  </svg>
+  <div class="horizon" aria-hidden="true"></div>
+
+  <div class="ground" aria-hidden="true"></div>
+  <div class="hero-copy">
+    <h1 id="hero-title">Arc closes on December&nbsp;22. <span>Your spaces can move&nbsp;in.</span></h1>
+    <p class="lede">Kavoom is a free, open-source browser for the Mac with Arc’s shape: spaces in colors of their own, a sidebar of favorites, pins and tabs. It’s built in Swift on the WebKit your Mac already has, and it brings your Arc setup over in one go.</p>
+    <div class="cta">
+      <a class="btn" href="https://github.com/mbezruchko/kavoom/releases/latest/download/Kavoom.dmg">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10m-4-4 4 4 4-4M4 16h12"/></svg>
+        Download for Mac
+      </a>
+      <p class="fine">macOS 15.4 or later · Apple silicon and Intel · free</p>
+    </div>
+  </div>
+
+  </div>
+
+  <!-- A Kavoom window, drawn. Dots, ⌃1–⌃4 and a sideways swipe over its sidebar switch spaces. -->
+  <figure class="window-wrap">
+    <div class="window" data-window data-space="0" role="group" aria-roledescription="Kavoom window" aria-label="A Kavoom window. Use the space dots to switch spaces.">
+      <aside class="sb" data-sidebar>
+        <div class="sb-top">
+          <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="tools" aria-hidden="true">
+            <svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="2.5"/><path d="M6 2.5v11"/></svg>
+            <svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg>
+            <svg viewBox="0 0 16 16"><path d="M6 3l5 5-5 5"/></svg>
+            <svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3"/></svg>
+          </span>
+        </div>
+        <div class="address" data-address>lisbon-notes.example</div>
+        <div class="favs" aria-hidden="true" data-favs></div>
+        <p class="space-name" data-space-name>Personal</p>
+        <ul class="rows" data-rows></ul>
+        <div class="sb-foot">
+          <div class="dots" role="tablist" aria-label="Spaces" data-dots></div>
+          <svg class="plus" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
+        </div>
+      </aside>
+      <div class="page" data-page aria-live="polite"></div>
+    </div>
+    <figcaption class="hint">Drawn here in HTML: try the dots, <kbd>⌃1</kbd>–<kbd>⌃4</kbd>, or swipe sideways over the sidebar.</figcaption>
+  </figure>
+</section>
+
+<!-- From Arc -->
+<section class="plate arc" id="arc" aria-labelledby="arc-title">
+  <div class="plate-head">
+    <h2 id="arc-title">Move in with everything you had.</h2>
+    <p>Kavoom reads Arc’s own files on your Mac and puts your sidebar back together. Nothing is uploaded, and there’s no account to make. Run it again later and it merges, it doesn’t duplicate.</p>
+  </div>
+  <div class="move">
+    <ol class="moving" aria-label="What comes over from Arc">
+      <li><b>Spaces</b><span>with their names and colors</span></li>
+      <li><b>Pinned tabs</b><span>in the spaces they were pinned to</span></li>
+      <li><b>Favorites</b><span>the icons at the top of the sidebar</span></li>
+      <li><b>Open tabs</b><span>each in its space, loaded only when you click it</span></li>
+      <li><b>Profiles</b><span>each Arc profile becomes one here, with its sign-ins</span></li>
+      <li><b>History</b><span>so the address bar knows your sites on day one</span></li>
+      <li><b>Passwords</b><span>after macOS asks you, into your own Keychain</span></li>
+    </ol>
+    <div class="deadline" aria-live="off">
+      <p class="days"><span data-days>12</span><small data-days-label>days left on Arc</small></p>
+      <p>Arc stops working on December 22, 2026. Kavoom also imports from Dia, Chrome and other Chromium browsers, Safari, Firefox and Orion, so the next move is just as easy.</p>
+      <ol class="steps">
+        <li>Download Kavoom and open it.</li>
+        <li>The welcome asks where you’re coming from. Pick Arc.</li>
+        <li>Choose what comes over. That’s it.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<!-- Spaces -->
+<section class="plate spaces" id="spaces" aria-labelledby="spaces-title">
+  <div class="plate-head">
+    <h2 id="spaces-title">A color for each part of your life.</h2>
+    <p>A space holds its own tabs, pins and favorites, and, if you like, its own profile with separate sign-ins. Its color fills the whole sidebar and frame, soft by day and deep at night. Add a second color for a gradient, some grain, or let the sidebar go see-through.</p>
+  </div>
+  <div class="swatch-stage">
+    <div class="chooser" role="radiogroup" aria-label="Space color" data-swatches></div>
+    <div class="specimen" data-specimen>
+      <div class="spec-bar">
+        <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+        <div class="seg" role="radiogroup" aria-label="Appearance">
+          <button type="button" role="radio" aria-checked="true" data-mode="day">Day</button>
+          <button type="button" role="radio" aria-checked="false" data-mode="night">Night</button>
+        </div>
+      </div>
+      <p class="spec-name" data-spec-name>Rose</p>
+      <ul class="spec-rows" aria-hidden="true">
+        <li class="on"><i></i>Tonight’s dinner, a shortlist</li>
+        <li><i></i>Train times, Sunday</li>
+        <li><i></i>Paperbacks to read next</li>
+        <li><i></i>Bike service booking</li>
+      </ul>
+      <div class="spec-foot" aria-hidden="true"><i></i><i></i><i></i></div>
+    </div>
+  </div>
+  <ul class="facts">
+    <li><b>Switch</b> with the dots, <kbd>⌃1</kbd> to <kbd>⌃9</kbd>, or two fingers sideways over the sidebar. The page fades into the next one in place.</li>
+    <li><b>Split</b> two to four pages on one screen by dragging a tab onto a page’s edge or corner.</li>
+    <li><b>Peek</b> at a link in a floating card, and keep it as a tab with one click.</li>
+  </ul>
+</section>
+
+<!-- Native -->
+<section class="plate native" id="native" aria-labelledby="native-title">
+  <div class="plate-head">
+    <h2 id="native-title">Made of your Mac’s own parts.</h2>
+    <p>There’s no Chromium and no Electron inside: Kavoom is Swift and AppKit around the WebKit that ships with macOS. That’s why it’s small, why it scrolls and swipes like the rest of your Mac, and why its engine’s security fixes arrive with your macOS updates.</p>
+  </div>
+  <div class="weigh">
+    <p class="big"><span>29</span><small>MB to download</small></p>
+    <p class="big"><span>62</span><small>MB installed</small></p>
+  </div>
+  <dl class="index">
+    <div><dt>Tabs that stay light</dt><dd>A tab out of sight goes still, then sleeps, and comes back exactly as you left it. Never while it plays, loads or holds what you typed.</dd></div>
+    <div><dt>Chrome Web Store extensions</dt><dd>1Password and the rest, downloaded from the store and checked before they load.</dd></div>
+    <div><dt>A mini player that follows you</dt><dd>Leave a tab while its video plays and it floats over every window and space.</dd></div>
+    <div><dt>Ad blocking, built in</dt><dd>EasyList, uBlock Origin’s lists and regional ones, plus cookie pop-ups dismissed and dark pages for sites without one.</dd></div>
+    <div><dt>Kavoom Mini</dt><dd>Links from other apps open in a small window, and move into a space when you want to keep them.</dd></div>
+    <div><dt>Web apps</dt><dd>Install a site as an app of its own that still runs with your sign-ins, extensions and blocking.</dd></div>
+    <div><dt>Reader and Translate</dt><dd>Clean reading view, and translation that runs on your Mac.</dd></div>
+    <div><dt>Updates itself</dt><dd>Signed, notarized updates that wait in the sidebar and install when you restart.</dd></div>
+  </dl>
+</section>
+
+<!-- Private -->
+<section class="plate private" id="private" aria-labelledby="private-title">
+  <div class="plate-head">
+    <h2 id="private-title">No account. No analytics. No telemetry.</h2>
+    <p>Nothing about how you browse is sent anywhere. Here is the whole list of connections Kavoom makes on its own, apart from the pages you open:</p>
+  </div>
+  <ul class="ledger">
+    <li><b>Search suggestions</b><span>what you type goes to your search engine, without cookies. Off in Settings › Search.</span></li>
+    <li><b>Site icons</b><span>from each site itself.</span></li>
+    <li><b>Filter lists</b><span>for ad blocking, from the lists’ own addresses, as they expire. No cookies, nothing about you.</span></li>
+    <li><b>Extensions</b><span>from the Chrome Web Store, and a daily check for their updates.</span></li>
+    <li><b>Updates</b><span>Kavoom’s own, from its GitHub releases.</span></li>
+    <li><b>AI chat</b><span>off until you connect a service with your own key. Nothing is sent until you send a message.</span></li>
+  </ul>
+  <p class="aside">Passwords are Keychain items, so iCloud Keychain syncs them and Touch ID unlocks them. Pictures and PDFs from websites are read in sandboxed helpers with no network and no file access. <a href="https://github.com/mbezruchko/kavoom#privacy">The full privacy notes</a></p>
+</section>
+
+<!-- Open source + questions -->
+<section class="plate open" id="open" aria-labelledby="open-title">
+  <div class="plate-head">
+    <h2 id="open-title">Free, and open to read.</h2>
+    <p>Kavoom is Apache 2.0, about 120,000 lines of Swift with more than 2,000 tests. It began as a fork of <a href="https://github.com/ZigaoWang/zigzag">Zigzag</a> by Zigao Wang. Read it, build it, file an issue, send a fix.</p>
+    <p><a class="btn btn-ghost" href="https://github.com/mbezruchko/kavoom">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5 2 10l5 5M13 5l5 5-5 5"/></svg>
+      Source on GitHub</a></p>
+  </div>
+  <div class="faq">
+    <details>
+      <summary>Is it really free?</summary>
+      <p>Yes. No account, no subscription, no paid tier. It’s open source under the Apache License 2.0.</p>
+    </details>
+    <details>
+      <summary>Which Macs does it run on?</summary>
+      <p>macOS 15.4 or later, on Apple silicon and Intel. Some features use what newer macOS offers, such as Liquid Glass on macOS 26 and history search by meaning on Apple silicon.</p>
+    </details>
+    <details>
+      <summary>Will my Arc extensions work?</summary>
+      <p>Most Chrome Web Store extensions do: Kavoom installs them from the store and answers the Chrome APIs WebKit lacks itself. 1Password connects to its app on your Mac.</p>
+    </details>
+    <details>
+      <summary>Does it have passkeys?</summary>
+      <p>Not yet. Passkeys in a browser need an entitlement from Apple that Kavoom doesn’t have yet. Saved passwords and Touch ID work today.</p>
+    </details>
+    <details>
+      <summary>Does it sync between Macs?</summary>
+      <p>Passwords sync through your own iCloud Keychain. Spaces, tabs and settings stay on the Mac for now.</p>
+    </details>
+    <details>
+      <summary>Is it finished?</summary>
+      <p>It’s early and moves fast, with a release most days. Expect rough edges, and tell us about them: Help › Send Feedback in the app, or an issue on GitHub.</p>
+    </details>
+  </div>
+</section>
+
+<!-- Close: the dome, fully risen -->
+<section class="close" aria-labelledby="close-title">
+  <svg class="dome dome-close" viewBox="0 0 1000 500" aria-hidden="true" preserveAspectRatio="xMidYMax meet">
+    <path d="M0 500a500 500 0 0 1 1000 0z" fill="url(#rindG)"/>
+    <path d="M70 500a430 430 0 0 1 860 0z" fill="#E2F3D6"/>
+    <path d="M110 500a390 390 0 0 1 780 0z" fill="url(#fleshG)"/>
+  </svg>
+  <div class="close-copy">
+    <img src="/icon-512.png" width="112" height="112" alt="" loading="lazy">
+    <h2 id="close-title">Bring your spaces home.</h2>
+    <a class="btn btn-ink" href="https://github.com/mbezruchko/kavoom/releases/latest/download/Kavoom.dmg">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10m-4-4 4 4 4-4M4 16h12"/></svg>
+      Download for Mac
+    </a>
+    <p class="fine">macOS 15.4 or later · Apple silicon and Intel · updates itself</p>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <p>Kavoom is made by Michael Bezruchko. It’s based on Zigzag by Zigao Wang and isn’t made or endorsed by Zigzag. Arc and Dia are The Browser Company’s.</p>
+  <nav aria-label="Footer">
+    <a href="https://github.com/mbezruchko/kavoom">Source</a>
+    <a href="https://github.com/mbezruchko/kavoom/releases">Releases</a>
+    <a href="https://github.com/mbezruchko/kavoom/issues/new/choose">Report a problem</a>
+    <a href="https://github.com/mbezruchko/kavoom/blob/main/SECURITY.md">Security</a>
+    <a href="https://github.com/mbezruchko/kavoom/blob/main/LICENSE">License</a>
+  </nav>
+</footer>
+
+</body>
+</html>
