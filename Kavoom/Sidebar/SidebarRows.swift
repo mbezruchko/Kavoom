@@ -1238,8 +1238,12 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     /// A tab group, not a folder; affects VoiceOver and rename text.
     private var isTabGroup = false
 
-    /// No tab's wash under the pointer: a band that heads its area, not a row to pick.
-    override var washesUnderPointer: Bool { false }
+    /// Whether it has a color of its own, which its area shows under the pointer instead of a wash.
+    private var hasColor = false
+
+    /// A folder lays a tab's gray wash under the pointer and a press, unless it has a color of its own (its area
+    /// shows it then). A group's band never does: it heads its tabs, not a row to pick.
+    override var washesUnderPointer: Bool { !isTabGroup && !hasColor }
     /// Told whether it's under the pointer and whether it's pressed, as either changes: its area shows them.
     var pointerChanged: ((_ hovered: Bool, _ pressed: Bool) -> Void)?
 
@@ -1280,7 +1284,11 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         title.textColor = color?.ink ?? Tokens.Color.textPrimary
         folderIcon.contentTintColor = color?.ink ?? Tokens.Color.folderIcon
         isOpen = open
-        isTabGroup = tabGroup
+        if isTabGroup != tabGroup || hasColor != (color != nil) {
+            isTabGroup = tabGroup
+            hasColor = color != nil
+            stateDidChange(animated: false)
+        }
         setAccessibilityLabel(tabGroup ? String(localized: "\(name), group, \(count) tabs", comment: "Accessibility label of a group of tabs in the sidebar: its name, then how many tabs it holds.")
                               : String(localized: "\(name), folder, \(count) pinned", comment: "Accessibility label of a folder in the sidebar: its name, then how many pinned tabs it holds."))
         setAccessibilityValue(open ? 1 : 0)
