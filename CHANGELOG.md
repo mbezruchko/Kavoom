@@ -4,6 +4,18 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+### Fixed
+
+- A long list in the sidebar scrolls without dropping frames: its rows no longer make their close and sound buttons,
+  or a split's second half, until they show.
+- Swiping between spaces keeps up with the fingers: the lists' bottom fade is drawn into their picture while they
+  move, the next page's picture is ready before the next swipe, and the panels out of sight no longer redo their
+  glass on every step.
+- Going from a space with a dark page to one with a light page no longer stutters as you let go: the page changes
+  from its first frame once the switch is ready, rather than partway in.
+- Swiping between spaces of different profiles no longer rebuilds the favorites on the way in.
+- The window turning light or dark redraws far less: site icons and the globe are kept as they were drawn.
+
 ## [0.9.17] - 2026-12-09
 
 ⌘D pins every tab picked in the sidebar at once; a group of tabs closes with one click; a link opened behind the page says "New Tab Created" at the top right.

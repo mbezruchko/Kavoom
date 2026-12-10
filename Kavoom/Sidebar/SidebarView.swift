@@ -1414,6 +1414,7 @@ final class SidebarView: NSView {
     /// Fills a pane's favorites with its space's.
     private func fillFavorites(_ pane: SpacePane, space: UUID) {
         guard let shown = delegate?.sidebarFavorites(of: space) else { return }
+        pane.useFavorites(forProfile: Library.shared.profileID(ofSpace: space))
         pane.favorites.reload(favorites: shown.favorites, selectedID: shown.selectedID, tabs: shown.tabs, animated: false)
     }
 
@@ -1513,7 +1514,12 @@ final class SidebarView: NSView {
         let clear = NSColor.clear.cgColor, solid = NSColor.black.cgColor
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        mask.frame = bounds
+        // On the clip view while the list moves as a picture (`bakeFade`): the same place, in the clip view's terms.
+        if let inner = scrollView.contentView.layer, inner.mask === mask, let outer = scrollView.layer {
+            mask.frame = inner.convert(outer.bounds, from: outer)
+        } else {
+            mask.frame = bounds
+        }
         // Drawn top to bottom in the list's own terms; the gradient's y runs the other way in an unflipped layer.
         mask.colors = [solid, solid, moreBelow ? clear : solid]
         mask.locations = [0, NSNumber(value: Double(1 - fade)), 1]
@@ -2478,7 +2484,39 @@ final class SidebarView: NSView {
             layer.rasterizationScale = view.pixelScale
             layer.shouldRasterize = true
             rasterized.append(view)
+            bakeFade(of: view)
         }
+    }
+
+    /// A list's bottom fade, while it moves as a picture: on its clip view, inside the picture, rather than on the
+    /// list's own layer, where the window server laid it over the whole list again on every frame of a slide or a
+    /// swipe (half of what each frame cost it). Where it shows doesn't change: the list doesn't scroll while it moves.
+    private func bakeFade(of view: NSView) {
+        guard let scroll = view as? NSScrollView, let outer = scroll.layer, let fade = outer.mask,
+              let inner = scroll.contentView.layer else { return }
+        Tokens.Motion.withoutAnimation {
+            outer.mask = nil
+            // The same place on screen, in the clip view's terms (its bounds move with the scroll).
+            fade.frame = inner.convert(outer.bounds, from: outer)
+            inner.mask = fade
+        }
+        bakedFades.append(scroll)
+    }
+
+    /// The lists whose fades are on their clip views for now (`bakeFade`).
+    private var bakedFades: [NSScrollView] = []
+
+    /// Each fade back on its list's own layer, where it stays put as the list scrolls.
+    private func unbakeFades() {
+        Tokens.Motion.withoutAnimation {
+            for scroll in bakedFades {
+                guard let inner = scroll.contentView.layer, let fade = inner.mask, let outer = scroll.layer else { continue }
+                inner.mask = nil
+                fade.frame = outer.bounds
+                outer.mask = fade
+            }
+        }
+        bakedFades = []
     }
 
     /// Whether any layer under `layer` (not `layer` itself, which a slide moves) has an animation that goes on for a
@@ -2504,6 +2542,7 @@ final class SidebarView: NSView {
     private func endRasterizing() {
         for view in rasterized { view.layer?.shouldRasterize = false }
         rasterized = []
+        unbakeFades()
     }
 
     /// The docked sidebar fading as the page slides over it or off it (`BrowserRootView.setSidebarVisible`): the list
@@ -2523,6 +2562,7 @@ final class SidebarView: NSView {
     /// goes.
     private func endHandOff(showing space: UUID?) {
         guard let pending = handOff else { return }
+        perfMark("endHandOff")
         handOff = nil
         pending.work.cancel()
         endRasterizing()
@@ -3484,6 +3524,7 @@ final class SidebarView: NSView {
     #endif
 
     private func startTracking() {
+        perfMark("startTracking")
         #if DEBUG
         swipeMeter.begin("track", in: self)
         #endif
@@ -4006,7 +4047,26 @@ private final class SpacePane {
     /// The favorites of the space it shows, over its list, so they move with its tabs. For show only: no clicks, and
     /// VoiceOver passes them by (the sidebar's own favorites are the ones to use).
     let favoritesHolder = InertView()
-    let favorites = FavoritesView()
+    /// The favorites shown now: one grid per profile, kept (`favorites(forProfile:)`). Spaces either side in different
+    /// profiles had one grid rebuilt for each on every swipe toward them (its tiles set aside and brought back, each
+    /// following its tabs again), a stall just as the fingers started.
+    private(set) var favorites = FavoritesView()
+    private var favoritesByProfile: [UUID: FavoritesView] = [:]
+
+    /// The grid for a profile's favorites in the holder, made the first time.
+    func useFavorites(forProfile profile: UUID) {
+        if favoritesByProfile.isEmpty { favoritesByProfile[profile] = favorites }
+        let grid = favoritesByProfile[profile] ?? {
+            let made = FavoritesView()
+            favoritesByProfile[profile] = made
+            return made
+        }()
+        guard grid !== favorites else { return }
+        grid.frame = favorites.frame
+        favorites.removeFromSuperview()
+        favoritesHolder.addSubview(grid)
+        favorites = grid
+    }
 
     init() {
         SidebarView.setUpScroll(scroll)

@@ -1327,7 +1327,7 @@ final class SidebarListView: NSView {
                 if pages.count > 1 { self?.delegate?.listClose(pages) } else { self?.delegate?.listClose(tab) }
             }
             row.onMiddleClick = row.onClose
-            row.closeButton.hoverChanged = { [weak self, weak row] hovering in
+            row.closeHoverChanged = { [weak self, weak row] hovering in
                 guard let self, let tab = row?.tab, row?.pages.count == 1 else { return }
                 self.delegate?.listHoverClose(tab, hovering: hovering && self.drag == nil)
             }

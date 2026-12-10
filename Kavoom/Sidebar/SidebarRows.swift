@@ -170,11 +170,69 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
     private var attentionToken: SignalToken?
     /// Question count when the dots last drew, so one for another row doesn't redraw every row.
     private var waitingQuestions = 0
-    let closeButton = TabRowView.rowButton("xmark", toolTip: String(localized: "Close Tab", comment: "Tooltip of a button on a tab's row in the sidebar."))
+    // The row's buttons are made the first time one shows: most rows never show any, and three buttons (each a
+    // layer, an image view and a tracking area, laid out and drawn) were half of what making a row cost as a long
+    // list scrolled to it. Until then each stands for a hidden one: nothing reads its look, only `made…` says.
+    private var madeClose: IconButton?
+    private var madeAudio: IconButton?
+    private var madePartnerAudio: IconButton?
+    /// Close (or a pinned page's unload, or remove from pins), made now if it wasn't.
+    var closeButton: IconButton {
+        if let madeClose { return madeClose }
+        let button = makeAccessory("xmark")
+        button.onClick = { [weak self] _ in self?.onClose?() }
+        button.hoverChanged = closeHoverChanged
+        madeClose = button
+        refreshCloseSymbol()
+        refreshCloseTip()
+        placeEndButton(button)
+        return button
+    }
+    /// What pointing at close does, given to the button once it's made.
+    var closeHoverChanged: ((Bool) -> Void)? { didSet { madeClose?.hoverChanged = closeHoverChanged } }
     /// The speaker beside the page that's playing (or muted): this row's own, and in a split, its partner's beside
     /// the partner's half. Clicking one mutes or unmutes that page.
-    let audioButton = TabRowView.rowButton("speaker.wave.2", toolTip: String(localized: "Mute Tab", comment: "Tooltip of a button on a tab's row in the sidebar."))
-    let partnerAudioButton = TabRowView.rowButton("speaker.wave.2", toolTip: String(localized: "Mute Tab", comment: "Tooltip of a button on a tab's row in the sidebar."))
+    var audioButton: IconButton {
+        if let madeAudio { return madeAudio }
+        let button = makeAccessory("speaker.wave.2")
+        button.onClick = { [weak self] _ in
+            guard let tab = self?.tab else { return }
+            tab.setMuted(!tab.isMuted)
+        }
+        madeAudio = button
+        refreshAudioLook()
+        placeEndButton(button)
+        return button
+    }
+    var partnerAudioButton: IconButton {
+        if let madePartnerAudio { return madePartnerAudio }
+        let button = makeAccessory("speaker.wave.2")
+        button.onClick = { [weak self] _ in
+            guard let partner = self?.partner else { return }
+            partner.setMuted(!partner.isMuted)
+        }
+        madePartnerAudio = button
+        refreshPartnerAudioLook()
+        return button
+    }
+
+    /// One of the row's buttons, hidden, under close (which stays on top of the rest), laid out with the row next.
+    private func makeAccessory(_ symbol: String) -> IconButton {
+        let button = TabRowView.rowButton(symbol, toolTip: Self.muteTip)
+        button.isHidden = true
+        if let madeClose { addSubview(button, positioned: .below, relativeTo: madeClose) } else { addSubview(button) }
+        needsLayout = true
+        return button
+    }
+
+    /// A button made after the row was laid out stands at its end, where layout puts close, until it's laid out.
+    private func placeEndButton(_ button: IconButton) {
+        let side = button.frame.width
+        button.frame.origin = NSPoint(x: bounds.width - Self.buttonEdge - side, y: (bounds.height - side) / 2)
+    }
+
+    /// A row button's side: one made's, or the side it'll be made at.
+    private var buttonSide: CGFloat { (madeClose ?? madeAudio)?.frame.width ?? Tokens.Sidebar.rowButton }
 
     // Developer Mode (#141): each page of the row that's in it has the mode's chip on its icon's corner
     // (`FaviconView.developerBadge`), as a sleeping page has its ring, so the site you're building is told from the
@@ -233,7 +291,8 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
     }
     var onToggleNested: (() -> Void)?
     /// The chevron of a tab with tabs nested under it, in the column a folder's sits in.
-    private lazy var nestedButton: IconButton = {
+    private var nestedButton: IconButton {
+        if let madeNested { return madeNested }
         let button = TabRowView.rowButton("chevron.down", toolTip: "")
         button.tint = Tokens.Color.textTertiary
         button.wantsLayer = true
@@ -241,8 +300,10 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
         button.onClick = { [weak self] _ in self?.onToggleNested?() }
         button.isHidden = true
         addSubview(button)
+        madeNested = button
         return button
-    }()
+    }
+    private var madeNested: IconButton?
     private var showsNested: Bool { nestedTabs != nil && renameField == nil }
 
     /// Bookmarks keep their own title; only the icon and state follow the page.
@@ -292,7 +353,7 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
         partTitles[renamingPart].isHidden = false
         // A group's other parts, set aside while one of them had the whole row.
         partViews.flatMap { $0 }.forEach { $0.alphaValue = 1 }
-        ([divider] + (extraViews ?? []).map(\.divider)).forEach { $0.alphaValue = 1 }
+        ((madePartner.map { [$0.divider] } ?? []) + (extraViews ?? []).map(\.divider)).forEach { $0.alphaValue = 1 }
         applyFreshness()
         refreshAccessories()
         if commit { onRename?(name) }
@@ -303,7 +364,8 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
 
     /// Each part's icon and title, in `half(at:)`'s order.
     private var partViews: [[NSView]] {
-        [[icon, title], [partnerIcon, partnerTitle]] + (extraViews ?? []).map { [$0.icon, $0.title] }
+        guard hasPartnerViews else { return [[icon, title]] }
+        return [[icon, title], [partnerIcon, partnerTitle]] + (extraViews ?? []).map { [$0.icon, $0.title] }
     }
     /// A split or group fades as one; while one part is renamed, the others stay hidden.
     override var fadingViews: [NSView] { renameField == nil ? partViews.flatMap { $0 } : super.fadingViews }
@@ -329,7 +391,8 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
     /// A tab's button closes it (×), as does a pinned one's that isn't open, which takes it off the pins; a pinned one
     /// that's open only puts its page away, the pin staying (−), as a window's yellow button only puts it away.
     private func refreshCloseSymbol() {
-        closeButton.symbol = isBookmark && !removesPin ? "minus" : "xmark"
+        let symbol = isBookmark && !removesPin ? "minus" : "xmark"
+        if let madeClose, madeClose.symbol != symbol { madeClose.symbol = symbol }
     }
 
     /// Whether a page's icon wears the ring of a page that isn't running (#205). `loaded`: nil for no page. In the
@@ -389,13 +452,31 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
     /// The partner is on the left of the page, so it's on the left of the row too (a pinned page beside a tab).
     var partnerLeads = false { didSet { if oldValue != partnerLeads { needsLayout = true } } }
     private var partnerToken: SignalToken?
-    private let partnerIcon = FaviconView()
-    private let partnerTitle: Label = {
-        let label = Label("", font: Tokens.Font.sidebarRow(), color: Tokens.Color.textPrimary)
-        label.fadesTail = true
-        return label
-    }()
-    private let divider = ColorView(color: Tokens.Color.separator)
+    /// The partner's half (its icon, title and the hairline before it), made the first time the row shows a split:
+    /// a second icon and title on every row cost a sixth of making one as a long list scrolled.
+    private var madePartner: (icon: FaviconView, title: Label, divider: ColorView)?
+    private var partnerViews: (icon: FaviconView, title: Label, divider: ColorView) {
+        if let madePartner { return madePartner }
+        let icon = FaviconView()
+        let title = Label("", font: Tokens.Font.sidebarRow(), color: Tokens.Color.textPrimary)
+        title.fadesTail = true
+        let divider = ColorView(color: Tokens.Color.separator)
+        // Over the row's own title, under its buttons, as they always stood.
+        var below: NSView = self.title
+        for view in [icon, title, divider] as [NSView] {
+            view.isHidden = true
+            addSubview(view, positioned: .above, relativeTo: below)
+            below = view
+        }
+        madePartner = (icon, title, divider)
+        needsLayout = true
+        return (icon, title, divider)
+    }
+    private var partnerIcon: FaviconView { partnerViews.icon }
+    private var partnerTitle: Label { partnerViews.title }
+    private var divider: ColorView { partnerViews.divider }
+    /// Whether the partner's half has views: a split's row, or one that was.
+    private var hasPartnerViews: Bool { madePartner != nil || isSplit || extraViews != nil }
     /// A tile group's third and fourth pages, after the partner (#160): each its own part of the row, as the
     /// partner's half is, with its icon, its title while there's room for it, and its speaker.
     private(set) var extraPartners: [Tab] = []
@@ -414,9 +495,12 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
                 guard let self, self.extraPages.indices.contains(i), let page = self.extraPages[i] else { return }
                 page.setMuted(!page.isMuted)
             }
-            [icon, title, divider].forEach { $0.isHidden = true; addSubview($0, positioned: .below, relativeTo: closeButton) }
-            audio.isHidden = true
-            addSubview(audio, positioned: .below, relativeTo: closeButton)
+            // Under the row's buttons, made or not yet.
+            let under = [madeAudio, madePartnerAudio, madeClose].compactMap { $0 }.first
+            for view in [icon, title, divider, audio] as [NSView] {
+                view.isHidden = true
+                if let under { addSubview(view, positioned: .below, relativeTo: under) } else { addSubview(view) }
+            }
             return (icon, title, divider, audio)
         }
         extraViews = made
@@ -479,31 +563,12 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
         super.init(frame: frame)
         // Chosen on release, so pressing a row to drag it never switches the page first.
         clicksOnMouseDown = false
-        closeButton.onClick = { [weak self] _ in self?.onClose?() }
-        closeButton.isHidden = true
-        audioButton.onClick = { [weak self] _ in
-            guard let tab = self?.tab else { return }
-            tab.setMuted(!tab.isMuted)
-        }
-        audioButton.isHidden = true
-        partnerAudioButton.onClick = { [weak self] _ in
-            guard let partner = self?.partner else { return }
-            partner.setMuted(!partner.isMuted)
-        }
-        partnerAudioButton.isHidden = true
         dropHalf.wantsLayer = true
         dropHalf.layer?.cornerRadius = Tokens.Sidebar.rowRadius - Tokens.Metric.dropInset
         dropHalf.layer?.cornerCurve = .continuous
         dropHalf.layer?.borderWidth = Tokens.Metric.dropEdge
         dropHalf.alphaValue = 0
         addSubview(dropHalf, positioned: .below, relativeTo: icon)
-        partnerIcon.isHidden = true
-        partnerTitle.isHidden = true
-        divider.isHidden = true
-        [partnerIcon, partnerTitle, divider].forEach { addSubview($0) }
-        addSubview(audioButton)
-        addSubview(partnerAudioButton)
-        addSubview(closeButton)
     }
 
     func configure(partner: Tab?) {
@@ -513,7 +578,7 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
             // `.webView`: it went to sleep or woke, which its icon shows.
             if change == .title || change == .favicon || change == .loading || change == .url || change == .audio || change == .webView || change == .developer { self?.refreshPartner() }
         }
-        [partnerIcon, partnerTitle, divider].forEach { $0.isHidden = !isSplit }
+        if hasPartnerViews { [partnerIcon, partnerTitle, divider].forEach { $0.isHidden = !isSplit } }
         refreshPartner()
     }
 
@@ -572,20 +637,19 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
         // Not a pinned split, and wasn't: nothing to redo.
         guard title != nil || pinnedPartner != nil else { return }
         pinnedPartner = title.map { ($0, icon, unloaded, followsPage) }
-        [partnerIcon, partnerTitle, divider].forEach { $0.isHidden = !isSplit }
+        if hasPartnerViews { [partnerIcon, partnerTitle, divider].forEach { $0.isHidden = !isSplit } }
         refreshPartner()
     }
 
     private func refreshPartner() {
-        let live = pinnedPartner?.followsPage != false ? partner?.displayTitle : nil
-        partnerTitle.stringValue = live ?? pinnedPartner?.title ?? ""
-        partnerIcon.image = partner?.displayIcon ?? pinnedPartner?.icon
-        partnerIcon.isLoading = (partner?.isLoading ?? false) && !(partner?.isSuspended ?? true)
-        partnerIcon.isUnloaded = showsUnloaded(partner)
-        // A symbol set again is drawn again: only when it changes.
-        let partnerSound = partner?.isMuted == true ? "speaker.slash" : "speaker.wave.2"
-        if partnerAudioButton.symbol != partnerSound { partnerAudioButton.symbol = partnerSound }
-        partnerAudioButton.toolTip = partner?.isMuted == true ? String(localized: "Unmute Tab", comment: "Tooltip of a button on a tab's row in the sidebar.") : String(localized: "Mute Tab", comment: "Tooltip of a button on a tab's row in the sidebar.")
+        if hasPartnerViews {
+            let live = pinnedPartner?.followsPage != false ? partner?.displayTitle : nil
+            partnerTitle.stringValue = live ?? pinnedPartner?.title ?? ""
+            partnerIcon.image = partner?.displayIcon ?? pinnedPartner?.icon
+            partnerIcon.isLoading = (partner?.isLoading ?? false) && !(partner?.isSuspended ?? true)
+            partnerIcon.isUnloaded = showsUnloaded(partner)
+        }
+        refreshPartnerAudioLook()
         refreshUnloaded()
         refreshAccessories()
         refreshAccessibilityLabel()
@@ -595,7 +659,8 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
 
     /// A split row reads out both of its pages.
     private func refreshAccessibilityLabel() {
-        let names = [title.stringValue, partnerTitle.stringValue] + extraTitles
+        let partnerName = madePartner?.title.stringValue ?? ""
+        let names = [title.stringValue, partnerName] + extraTitles
         setAccessibilityLabel(!isSplit ? title.stringValue : String(localized: "Split view: \(Words.list(names))", comment: "Accessibility label of a split view's row in the sidebar: its pages' titles, as a list (“Split view: Wikipedia, Example and Google”)."))
         // What VoiceOver says after the name: the tab you're on, and whether either page is playing or muted.
         func sound(_ tab: Tab?, _ name: String?) -> String? {
@@ -610,16 +675,23 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
         let split = partner != nil
         let development = showsDeveloperMode ? DeveloperTool.modeName : nil
         // What its ring shows: its page isn't running.
-        let unloaded = showsUnloaded(tab) ? String(localized: "not loaded", comment: "Spoken by VoiceOver after a tab row's name: the tab's page isn't running (put to sleep, or not loaded yet since Kavoom reopened); it loads when you click it.") : nil
+        let unloaded = showsUnloaded(tab) ? Self.notLoadedWord : nil
         let waiting = ([tab, partner] + extraPages).compactMap { $0 }.contains { PendingQuestions.hasPending(tabID: $0.id) }
-            ? String(localized: "needs your answer", comment: "Spoken by VoiceOver after a tab row's name, and shown in its tooltip: a question is waiting for that page.")
+            ? Self.needsAnswerWord
             : nil
-        let state = ([isSelected ? String(localized: "current tab", comment: "Spoken by VoiceOver after a tab row's name: it's the tab you're on.") : nil, unloaded, development, waiting, sound(tab, split ? title.stringValue : nil), sound(partner, partnerTitle.stringValue)]
+        let state = ([isSelected ? Self.currentTabWord : nil, unloaded, development, waiting, sound(tab, split ? title.stringValue : nil), sound(partner, partnerName)]
             + zip(extraPages, extraTitles).map { sound($0, $1) })
-            .compactMap { $0 }.joined(separator: String(localized: "accessibility.state-separator", defaultValue: ", ", comment: "Separates the states VoiceOver reads after a tab row's name, like “current tab, playing audio”."))
+            .compactMap { $0 }.joined(separator: Self.stateSeparator)
         setAccessibilityValue(state.isEmpty ? nil : state)
         setAccessibilitySelected(isSelected)
     }
+
+    // What VoiceOver says after a row's name, looked up once: every row's label is made again on each change of its
+    // state, and the window turning light or dark changes every row's at once.
+    private static let notLoadedWord = String(localized: "not loaded", comment: "Spoken by VoiceOver after a tab row's name: the tab's page isn't running (put to sleep, or not loaded yet since Kavoom reopened); it loads when you click it.")
+    private static let needsAnswerWord = String(localized: "needs your answer", comment: "Spoken by VoiceOver after a tab row's name, and shown in its tooltip: a question is waiting for that page.")
+    private static let currentTabWord = String(localized: "current tab", comment: "Spoken by VoiceOver after a tab row's name: it's the tab you're on.")
+    private static let stateSeparator = String(localized: "accessibility.state-separator", defaultValue: ", ", comment: "Separates the states VoiceOver reads after a tab row's name, like “current tab, playing audio”.")
 
     /// Which page the point is over: 0 for this row's own, 1 for its partner, 2 and 3 for a tile group's others.
     func half(at point: NSPoint) -> Int {
@@ -642,7 +714,7 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
     }
 
     /// The title labels of the row's parts, in `half(at:)`'s order: its own, the partner's, a group's others.
-    private var partTitles: [Label] { [title, partnerTitle] + (extraViews ?? []).map(\.title) }
+    private var partTitles: [Label] { hasPartnerViews ? [title, partnerTitle] + (extraViews ?? []).map(\.title) : [title] }
 
     /// Pointing at a part of a row of several pages names that page, as its title may be cut short or not shown: one
     /// tooltip rect over each part. `partTipRects` is where they should be, `partTipTags` the ones standing now.
@@ -724,7 +796,7 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
     /// The gap between two of a row's buttons side by side.
     private static let buttonGap: CGFloat = 2
 
-    private var showsClose: Bool { !closeButton.isHidden }
+    private var showsClose: Bool { madeClose?.isHidden == false }
 
     /// While ⌘ is held: the number that goes to this row with ⌘, where its close button sits (which steps aside).
     var number: Int? {
@@ -744,7 +816,7 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
     private var numberHint: NumberHintView?
     private var showsNumber: Bool { number != nil && numberHint != nil }
     /// The close button's place at the row's end, or the number's while it's there.
-    private var endSlot: CGFloat { showsClose ? closeButton.frame.width : showsNumber ? numberHint?.width ?? 0 : 0 }
+    private var endSlot: CGFloat { showsClose ? buttonSide : showsNumber ? numberHint?.width ?? 0 : 0 }
 
     /// The close button (or a pinned tab's unload/back button) shows on hover over the title's faded end, so the title
     /// never shifts. The selected tab keeps it visible, so it reserves the room.
@@ -756,10 +828,10 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
     override var fadesTitleInLayout: Bool { false }
 
     override var trailingAccessoryWidth: CGFloat {
-        let close = closeOverlays ? 0 : reservesClose ? max(endSlot, closeButton.frame.width) : endSlot
+        let close = closeOverlays ? 0 : reservesClose ? max(endSlot, buttonSide) : endSlot
         let nested = showsNested ? Tokens.Sidebar.rowButton + (close > 0 ? Self.buttonGap : 0) : 0
         // In a split each half's speaker sits at that half's end (laid out with the halves).
-        let audio = isSplit ? 0 : showsAudio ? audioButton.frame.width + (close + nested > 0 ? Self.buttonGap : 0) : 0
+        let audio = isSplit ? 0 : showsAudio ? buttonSide + (close + nested > 0 ? Self.buttonGap : 0) : 0
         return close + nested + audio
     }
 
@@ -783,10 +855,7 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
         // (`TabPreviewView`), not a tooltip on top of it.
         let unloaded = showsUnloaded(tab)
         if icon.isUnloaded != unloaded { icon.isUnloaded = unloaded }
-        let sound = tab?.isMuted == true ? "speaker.slash" : "speaker.wave.2"
-        if audioButton.symbol != sound { audioButton.symbol = sound }
-        let audioTip = tab?.isMuted == true ? Self.unmuteTip : Self.muteTip
-        if audioButton.toolTip != audioTip { audioButton.toolTip = audioTip }
+        refreshAudioLook()
         refreshUnloaded()
         refreshAccessibilityLabel()
         refreshTitleColor()
@@ -794,6 +863,23 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
     }
 
     var bookmarkIcon: NSImage?
+
+    /// The speakers' look, mute or not, on those made; a symbol or tooltip set again is drawn or registered again.
+    private func refreshAudioLook() {
+        guard let madeAudio else { return }
+        let sound = tab?.isMuted == true ? "speaker.slash" : "speaker.wave.2"
+        if madeAudio.symbol != sound { madeAudio.symbol = sound }
+        let tip = tab?.isMuted == true ? Self.unmuteTip : Self.muteTip
+        if madeAudio.toolTip != tip { madeAudio.toolTip = tip }
+    }
+
+    private func refreshPartnerAudioLook() {
+        guard let madePartnerAudio else { return }
+        let sound = partner?.isMuted == true ? "speaker.slash" : "speaker.wave.2"
+        if madePartnerAudio.symbol != sound { madePartnerAudio.symbol = sound }
+        let tip = partner?.isMuted == true ? Self.unmuteTip : Self.muteTip
+        if madePartnerAudio.toolTip != tip { madePartnerAudio.toolTip = tip }
+    }
 
     private static let muteTip = String(localized: "Mute Tab", comment: "Tooltip of a button on a tab's row in the sidebar.")
     private static let unmuteTip = String(localized: "Unmute Tab", comment: "Tooltip of a button on a tab's row in the sidebar.")
@@ -807,7 +893,7 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
         func inked(part: Int) -> NSColor { isSplit && isSelected && focusedHalf != part ? theme.quietInk : ink }
         func paint(_ field: NSTextField, _ color: NSColor) { if field.textColor != color { field.textColor = color } }
         paint(title, inked(part: 0))
-        paint(partnerTitle, inked(part: 1))
+        if let madePartner { paint(madePartner.title, inked(part: 1)) }
         extraViews?.enumerated().forEach { paint($1.title, inked(part: $0 + 2)) }
         let drop = Tokens.Color.accent.withAlphaComponent(Tokens.Color.dropAlpha)
         if dropHalf.color != drop { dropHalf.color = drop }
@@ -821,29 +907,35 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
         let showClose = (isHovered || (isSelected && !isBookmark)) && !isLifted && renameField == nil && number == nil
         // What's shown, to lay the row out again only when that changed.
         let shownBefore = shownAccessories
-        if closeButton.isHidden == showClose { closeButton.isHidden = !showClose }
-        let closeTip = removesPin ? String(localized: "Remove from Pinned", comment: "Tooltip of a button on a pinned tab's row in the sidebar, while its page isn't open: takes it off the pinned tabs.")
-            : isBookmark ? String(localized: "Unload Page", comment: "Tooltip of a button on a tab's row in the sidebar. Unloads a pinned tab's page; the pin stays.") : String(localized: "Close Tab", comment: "Tooltip of a button on a tab's row in the sidebar.")
-        if closeButton.toolTip != closeTip { closeButton.toolTip = closeTip }
+        if showClose || madeClose != nil, closeButton.isHidden == showClose { closeButton.isHidden = !showClose }
+        refreshCloseTip()
         let audioHidden = !showsAudio || renameField != nil
-        if audioButton.isHidden != audioHidden { audioButton.isHidden = audioHidden }
+        if !audioHidden || madeAudio != nil, audioButton.isHidden != audioHidden { audioButton.isHidden = audioHidden }
         refreshDeveloperMode()
         refreshAttention()
         let partnerAudioHidden = !isSplit || !partnerShowsAudio || renameField != nil
-        if partnerAudioButton.isHidden != partnerAudioHidden { partnerAudioButton.isHidden = partnerAudioHidden }
+        if !partnerAudioHidden || madePartnerAudio != nil, partnerAudioButton.isHidden != partnerAudioHidden { partnerAudioButton.isHidden = partnerAudioHidden }
         for (i, views) in (extraViews ?? []).enumerated() {
             let page = extraPages.indices.contains(i) ? extraPages[i] : nil
             views.audio.isHidden = page.map { !($0.isPlayingAudio || $0.isMuted) } ?? true || renameField != nil
         }
-        if nestedTabs != nil || renameField != nil { nestedButton.isHidden = !showsNested }
+        if nestedTabs != nil || madeNested != nil { nestedButton.isHidden = !showsNested }
         // Quiet at rest as a folder's is, clear under the pointer or while the tabs are folded away.
         if nestedTabs != nil { nestedButton.alphaValue = isHovered || nestedTabs == .collapsed ? 1 : 0.6 }
         if shownAccessories != shownBefore || !laidOutOnce { needsLayout = true }
     }
 
+    /// What close says it does, on the button once it's made; a tooltip set again registers again.
+    private func refreshCloseTip() {
+        guard let madeClose else { return }
+        let closeTip = removesPin ? String(localized: "Remove from Pinned", comment: "Tooltip of a button on a pinned tab's row in the sidebar, while its page isn't open: takes it off the pinned tabs.")
+            : isBookmark ? String(localized: "Unload Page", comment: "Tooltip of a button on a tab's row in the sidebar. Unloads a pinned tab's page; the pin stays.") : String(localized: "Close Tab", comment: "Tooltip of a button on a tab's row in the sidebar.")
+        if madeClose.toolTip != closeTip { madeClose.toolTip = closeTip }
+    }
+
     /// Which of its buttons the row shows, each a slot its title gives room to.
     private var shownAccessories: [Bool] {
-        [closeButton, audioButton, partnerAudioButton, nestedButton].map(\.isHidden) + (extraViews ?? []).map(\.audio.isHidden)
+        [madeClose, madeAudio, madePartnerAudio, madeNested].map { $0?.isHidden ?? true } + (extraViews ?? []).map(\.audio.isHidden)
     }
     /// Laid out since it was made: a row's first refresh always lays it out.
     private var laidOutOnce = false
@@ -854,8 +946,9 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
         let badged = Set(Self.developerBadges(inMode: developerParts))
         let color = badged.isEmpty ? nil : Brand.Theme.for(self).badge
         let pages = [tab, partner] + extraPages
-        let icons = [icon, partnerIcon] + (extraViews ?? []).map(\.icon)
+        let icons: [FaviconView?] = [icon, madePartner?.icon] + (extraViews ?? []).map(\.icon)
         for (i, view) in icons.enumerated() {
+            guard let view else { continue }
             let on = badged.contains(i)
             view.developerBadge = on ? color : nil
             // A row of several pages names each in its own tooltip; a row of one says it on its icon.
@@ -866,9 +959,10 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
     /// One accent dot on each page with a question that can't show yet (tab in back or window hidden), however many.
     private func refreshAttention() {
         let pages = [tab, partner] + extraPages
-        let icons = [icon, partnerIcon] + (extraViews ?? []).map(\.icon)
+        let icons: [FaviconView?] = [icon, madePartner?.icon] + (extraViews ?? []).map(\.icon)
         let accent = Brand.Theme.for(self).badge
         for (i, view) in icons.enumerated() {
+            guard let view else { continue }
             guard pages.indices.contains(i), let page = pages[i], waitsItself(page) else {
                 view.attentionColor = nil
                 continue
@@ -914,7 +1008,7 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
         }
         // Too narrow for a name: for now the row is this page's alone, its icon where a tab's is, the field after it.
         for (i, part) in views.enumerated() where i != renamingPart { part.forEach { $0.alphaValue = 0 } }
-        ([divider] + (extraViews ?? []).map(\.divider)).forEach { $0.alphaValue = 0 }
+        ((madePartner.map { [$0.divider] } ?? []) + (extraViews ?? []).map(\.divider)).forEach { $0.alphaValue = 0 }
         icon.frame.origin.x = Self.inset
         let x = icon.frame.maxX + Self.titleOffset
         field.frame = NSRect(x: x, y: y, width: max(0, bounds.width - x - Self.inset), height: height)
@@ -946,12 +1040,13 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
     /// The title fades just before the close button while it shows (`closeOverlays`), and at its own end otherwise, with
     /// the same look.
     private func layoutTitleFade() {
-        let covered = closeOverlays && !closeButton.isHidden && title.frame.maxX > closeButton.frame.minX
+        let shownClose = madeClose.flatMap { $0.isHidden ? nil : $0 }
+        let covered = closeOverlays && shownClose != nil && title.frame.maxX > shownClose!.frame.minX
         // Start the fade a little before the button.
-        if !isSplit { title.fadeTail(endingAt: covered ? closeButton.frame.minX - Self.buttonGap - title.frame.minX : nil) }
+        if !isSplit { title.fadeTail(endingAt: covered ? shownClose!.frame.minX - Self.buttonGap - title.frame.minX : nil) }
         // In a split, the last part's title fades before the close button (or ⌘ number).
-        let blocker: NSView? = !isSplit || !overlaysPartEnd ? nil : !closeButton.isHidden ? closeButton : showsNumber ? numberHint : nil
-        for label in [partnerTitle] + (extraViews ?? []).map(\.title) + (isSplit ? [title] : []) {
+        let blocker: NSView? = !isSplit || !overlaysPartEnd ? nil : shownClose ?? (showsNumber ? numberHint : nil)
+        for label in (madePartner.map { [$0.title] } ?? []) + (extraViews ?? []).map(\.title) + (isSplit ? [title] : []) {
             if label === lastPartTitle, let blocker, label.frame.maxX > blocker.frame.minX {
                 label.fadeTail(endingAt: blocker.frame.minX - Self.buttonGap - label.frame.minX)
             } else {
@@ -961,10 +1056,10 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
     }
 
     private func layoutButtonsAndHalves() {
-        let size = closeButton.frame.size
+        let size = NSSize(width: buttonSide, height: buttonSide)
         let edge = Self.buttonEdge
         let y = (bounds.height - size.height) / 2
-        closeButton.frame.origin = NSPoint(x: bounds.width - edge - size.width, y: y)
+        madeClose?.frame.origin = NSPoint(x: bounds.width - edge - size.width, y: y)
         if let hint = numberHint, showsNumber {
             let height = NumberHintView.height
             hint.frame = NSRect(x: bounds.width - edge - hint.width, y: (bounds.height - height) / 2, width: hint.width, height: height)
@@ -987,7 +1082,7 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
             partEdges = []
             // Restore the title hidden for an icon-only split, unless it's being renamed.
             title.isHidden = renameField != nil
-            audioButton.frame.origin = NSPoint(x: end - size.width, y: y)
+            madeAudio?.frame.origin = NSPoint(x: end - size.width, y: y)
             return
         }
         // A split shows its pages in one row, equal parts in screen order with hairlines between: icon, faded title, and a

@@ -1026,6 +1026,10 @@ final class PageCardView: NSView {
 
     /// How long the page leaving in a switch takes to go off the new one: `spaceFade`, or the whole switch if that's
     /// shorter, eased out on the drawer's curve, so the cut is only softened.
+    /// How long the switch's own work takes, about, before what it sets up reaches the screen: its page change starts
+    /// this far ahead, so it starts whole (`slideSpaces`).
+    static let commitLead: TimeInterval = 0.035
+
     static func leavingFade(whole: TimeInterval) -> TimeInterval {
         min(whole, Tokens.Motion.spaceFade * Tokens.Motion.debugSlowdown)
     }
@@ -1165,7 +1169,10 @@ final class PageCardView: NSView {
         let p = Double(min(max(progress, 0), 1))
         let duration = whole * (1 - p)
         let shown = SpacePeek.look(at: progress, onward: slide.direction > 0)
-        let now = CACurrentMediaTime()
+        // A moment ahead (`commitLead`): these reach the screen only with the switch's commit, tens of milliseconds
+        // of work later. Timed from now, the page's fade began already that far in, a jump in light the eye takes for a
+        // freeze, dark page to light; from here each starts at its first frame, holding the page as it is till then.
+        let now = CACurrentMediaTime() + Self.commitLead
 
         /// From `from` to `to`, in `length` starting `delay` in; holding `from` until then.
         func animate(_ view: NSView, _ keyPath: String, from: Any, to: Any, delay: TimeInterval, length: TimeInterval,
@@ -1253,7 +1260,7 @@ final class PageCardView: NSView {
         }
         let landing = DispatchWorkItem { [weak self] in self?.landSpaceSlide() }
         spaceSlide = ([veil, container], old, leavingWebView, container, landing)
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(duration, fade, shadeWhole * (1 - p)), execute: landing)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.commitLead + max(duration, fade, shadeWhole * (1 - p)), execute: landing)
         // The coming page's content, once it's in the card: up to its place from where the look had it.
         return { view in
             guard still, Tokens.Motion.spaceComingMoves else { return }
@@ -1593,7 +1600,17 @@ final class PageCardView: NSView {
         func show(_ image: NSImage?, colorSpace: CGColorSpace?) {
             if image !== shown {
                 shown = image
-                picture.contents = image.flatMap { Self.made.object(forKey: $0)?.image ?? Self.prepared($0, colorSpace: colorSpace) }
+                picture.contents = image.flatMap { image in
+                    if let made = Self.made.object(forKey: image)?.image { return made }
+                    // Not made yet: the picture as it is, shown now, and made off the main thread to take its place.
+                    // Drawn here it held the swipe's first step tens of milliseconds.
+                    guard let source = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+                    Self.prepareAhead([image], colorSpace: colorSpace) { [weak self] done in
+                        guard let self, self.shown === image else { return }
+                        Tokens.Motion.withoutAnimation { self.picture.contents = done }
+                    }
+                    return source
+                }
                 picture.contentsScale = pixelScale
                 needsLayout = true
             }
@@ -1611,16 +1628,29 @@ final class PageCardView: NSView {
 
         /// Makes the pictures of the pages a swipe would bring in next, off the main thread, so its first step finds
         /// them ready instead of drawing one then (tens of milliseconds, a stall just as the fingers start).
-        static func prepareAhead(_ images: [NSImage], colorSpace: CGColorSpace?) {
+        static func prepareAhead(_ images: [NSImage], colorSpace: CGColorSpace?, then: ((CGImage) -> Void)? = nil) {
             for image in images where made.object(forKey: image) == nil {
                 guard let source = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { continue }
+                // Once at a time per picture: a swipe's first step and the switch before it both ask.
+                guard !making.contains(ObjectIdentifier(image)) || then != nil else { continue }
+                making.insert(ObjectIdentifier(image))
                 nonisolated(unsafe) let key = image
-                DispatchQueue.global(qos: .utility).async {
-                    guard let done = draw(source, colorSpace: colorSpace) else { return }
-                    DispatchQueue.main.async { made.setObject(Made(done), forKey: key) }
+                nonisolated(unsafe) let then = then
+                DispatchQueue.global(qos: then == nil ? .utility : .userInitiated).async {
+                    let done = draw(source, colorSpace: colorSpace)
+                    DispatchQueue.main.async {
+                        MainActor.assumeIsolated {
+                            making.remove(ObjectIdentifier(key))
+                            guard let done else { return }
+                            made.setObject(Made(done), forKey: key)
+                            then?(done)
+                        }
+                    }
                 }
             }
         }
+        /// Pictures being made off the main thread now (`prepareAhead`).
+        private static var making: Set<ObjectIdentifier> = []
 
         override func layout() {
             super.layout()
@@ -1635,13 +1665,6 @@ final class PageCardView: NSView {
         }
 
         /// The picture in 32-bit premultiplied pixels in `colorSpace`, as Core Animation draws them as they are.
-        private static func prepared(_ image: NSImage, colorSpace: CGColorSpace?) -> CGImage? {
-            guard let source = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
-            let done = draw(source, colorSpace: colorSpace) ?? source
-            made.setObject(Made(done), forKey: image)
-            return done
-        }
-
         nonisolated private static func draw(_ source: CGImage, colorSpace: CGColorSpace?) -> CGImage? {
             let space = colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!
             guard let context = CGContext(data: nil, width: source.width, height: source.height, bitsPerComponent: 8, bytesPerRow: 0, space: space,

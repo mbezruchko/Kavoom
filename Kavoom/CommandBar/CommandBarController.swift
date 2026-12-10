@@ -302,7 +302,9 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
     }
 
     /// Partway through a swipe between spaces: the bar's ground between the two (nil: its own space's again).
-    func showPanelColor(_ color: NSColor?) { panel.panelColor = color }
+    /// Put away, the bar takes its own space's (nil): working its glass out again on each step of a swipe cost the
+    /// fingers' frames for a bar nobody sees.
+    func showPanelColor(_ color: NSColor?) { panel.panelColor = isVisible ? color : nil }
 
     private func applySpaceTheme() {
         guard let host else { return }

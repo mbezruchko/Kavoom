@@ -179,6 +179,30 @@ enum Brand {
                            plain: NSColor) -> NSColor {
             guard let h = surfaceHue, !inkGrounds.isEmpty else { return plain }
             let grounds = inkGrounds
+            // The same ink for the same frame, as one color: a new one each time told every row's title its color
+            // had changed, so each refresh of a list (every switch's landing) set and drew all its titles again.
+            let key = InkKey(hue: h, day: [day.0, day.1, night.0, night.1, highDay.0, highDay.1, highNight.0, highNight.1])
+            Self.inkLock.lock()
+            defer { Self.inkLock.unlock() }
+            if let made = Self.inks[key]?.first(where: { $0.plain === plain && $0.grounds.count == grounds.count
+                && zip($0.grounds, grounds).allSatisfy { $0 === $1 } }) {
+                return made.color
+            }
+            let color = makeInk(hue: h, grounds: grounds, day: day, night: night, highDay: highDay, highNight: highNight, plain: plain)
+            // A few frames at most (each space's, both ends of a gradient); a long session's color edits don't pile up.
+            var list = Self.inks[key] ?? []
+            if list.count >= 16 { list.removeFirst() }
+            list.append((grounds, plain, color))
+            Self.inks[key] = list
+            return color
+        }
+
+        private struct InkKey: Hashable { let hue: Double; let day: [Double] }
+        nonisolated(unsafe) private static var inks: [InkKey: [(grounds: [NSColor], plain: NSColor, color: NSColor)]] = [:]
+        private static let inkLock = NSLock()
+
+        private func makeInk(hue h: Double, grounds: [NSColor], day: (Double, Double), night: (Double, Double), highDay: (Double, Double),
+                             highNight: (Double, Double), plain: NSColor) -> NSColor {
             let dayInk = SpaceColor.tone(hue: h, lightness: day.0, chroma: day.1)
             let nightInk = SpaceColor.tone(hue: h, lightness: night.0, chroma: night.1)
             let highDayInk = SpaceColor.tone(hue: h, lightness: highDay.0, chroma: highDay.1)

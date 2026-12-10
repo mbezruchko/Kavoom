@@ -618,15 +618,24 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     /// themselves are drawn ahead (`warmSpacesAhead`).
     private func prepareSwipePictures() {
         swipePictureWork?.cancel()
+        // The pictures at once, on the next turn (made off the main thread): paging on through the spaces never
+        // rests the 0.6 s below, and the next swipe's first step then drew the next page's picture itself, a stall
+        // just as the fingers went on.
+        DispatchQueue.main.async { [weak self] in self?.preparePicturesBeside() }
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.warmSpacesAhead()
-            guard !self.tabManager.isPrivate else { return }
-            let pictures = self.spacesBeside().flatMap { self.tabManager.panes(of: $0) }.compactMap(\.snapshot)
-            PageCardView.PeekPicture.prepareAhead(pictures, colorSpace: self.window?.colorSpace?.cgColorSpace)
+            self.preparePicturesBeside()
         }
         swipePictureWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
+    }
+
+    /// The pictures of the pages either side made ahead (`PeekPicture.prepareAhead`); ones made already are kept.
+    private func preparePicturesBeside() {
+        guard !tabManager.isPrivate else { return }
+        let pictures = spacesBeside().flatMap { tabManager.panes(of: $0) }.compactMap(\.snapshot)
+        PageCardView.PeekPicture.prepareAhead(pictures, colorSpace: window?.colorSpace?.cgColorSpace)
     }
 
     /// The tabs the spaces either side show, the next one's first.
@@ -643,9 +652,17 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     /// WebKit has drawn again a page out of the window a while (a few hundred milliseconds for a video site), its
     /// picture standing in meanwhile. Only once the spaces have rested (`MiniPlayer.restAfterSwitch`): a page coming
     /// into the window is WebKit work that would catch a swipe. Not in Low Power Mode, nor for a page held still.
+    #if DEBUG
+    /// Debug (`warmahead off`): no page of the spaces either side drawn ahead, to measure what that drawing costs.
+    static var debugNoWarm = false
+    private var warmsAhead: Bool { !Self.debugNoWarm }
+    #else
+    private var warmsAhead: Bool { true }
+    #endif
+
     private func warmSpacesAhead() {
         warmSpacesWork?.cancel()
-        guard window?.isVisible == true, !desk.isVisible, !PowerSaving.isOn else { warmer.keepForSpaces([]); return }
+        guard window?.isVisible == true, !desk.isVisible, !PowerSaving.isOn, warmsAhead else { warmer.keepForSpaces([]); return }
         let still = sinceSpacesMoved
         guard still >= MiniPlayer.restAfterSwitch, !root.card.isSwitchingSpaces else {
             let work = DispatchWorkItem { [weak self] in self?.warmSpacesAhead() }
@@ -1022,9 +1039,13 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         // A new tab's page and the bar on it too, the whole way.
         root.card.setNewTabGround(SpaceInfo.mix(EmptyPage.ground(for: space, isPrivate: false), EmptyPage.ground(for: next, isPrivate: false), by: share), animated: false)
         paintTopBar()
-        let panel = SpaceInfo.mix(Brand.Theme.of(space).panel, Brand.Theme.of(next).panel, by: share)
-        root.card.newTabPage.field.panelColor = panel
-        root.emptyField.field.panelColor = panel
+        // The fields' panels on the way only where one shows: each one's glass worked out again on every step of
+        // the fingers was most of what a swipe's steps cost. One out of sight takes its own space's color (nil).
+        let fields = [root.card.newTabPage.field, root.emptyField.field]
+        let seen = fields.filter { $0.window != nil && !$0.isHiddenOrHasHiddenAncestor && $0.alphaValue > 0 }
+        let panel = seen.isEmpty && !commandBar.isVisible ? nil
+            : SpaceInfo.mix(Brand.Theme.of(space).panel, Brand.Theme.of(next).panel, by: share)
+        for field in fields { field.panelColor = seen.contains { $0 === field } ? panel : nil }
         commandBar.showPanelColor(panel)
         GuidedTour.followSwipe(in: self, from: space, toward: next, share: share)
     }
@@ -3037,8 +3058,10 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         // does too, even to nil, so it's never set: no document icon.
         let title = tab?.displayTitle ?? Brand.name
         if window?.title != title { window?.title = title }
-        // Lets accessibility clients (1Password, Raycast, Shortcuts) know which page is showing.
-        window?.setAccessibilityDocument(tab?.url?.absoluteString)
+        // Lets accessibility clients (1Password, Raycast, Shortcuts) know which page is showing; only when it changes,
+        // as the title.
+        let document = tab?.url?.absoluteString
+        if window?.accessibilityDocument() != document { window?.setAccessibilityDocument(document) }
     }
 
     private func downloadsChanged() {

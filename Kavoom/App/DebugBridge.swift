@@ -2397,6 +2397,12 @@ enum DebugBridge {
                 }
             }
         case "seedfolders": seedFolders(Int(arg) ?? 2000, in: controller)
+        case "scrollrun":
+            // scrollrun <points a second>: the sidebar's list scrolled down and back up at that steady speed, a step a
+            // display frame, then logged: frames that came late (over 1.5 frames apart) and the longest gap.
+            if let clip = controller.sidebar.list.enclosingScrollView?.contentView, let speed = Double(arg) {
+                ListScrollRun.start(clip: clip, list: controller.sidebar.list, speed: speed)
+            }
         case "scrolllist":
             // scrolllist <y>: scrolls the sidebar's list to that many points from its top, or as far as it goes.
             if let clip = controller.sidebar.list.enclosingScrollView?.contentView, let y = Double(arg) {
@@ -4110,6 +4116,41 @@ enum DebugBridge {
             }
             let info = "drawsBackground=\(webView.value(forKey: "drawsBackground") ?? "?") windowOpaque=\(webView.window?.isOpaque ?? false)\n" + opaque.joined(separator: "\n")
             try? info.write(toFile: path, atomically: true, encoding: .utf8)
+        case "viewcount":
+            // viewcount: how many views and layers the window holds now (hidden ones too), the classes with the most,
+            // and the process's memory footprint: run between batches of switches to see whether anything piles up.
+            guard let frame = controller.window?.contentView?.superview else { break }
+            var views = 0, classes: [String: Int] = [:]
+            var stack: [NSView] = [frame]
+            while let view = stack.popLast() {
+                views += 1
+                classes[String(describing: type(of: view)), default: 0] += 1
+                stack += view.subviews
+            }
+            var layers = 0
+            var layerStack: [CALayer] = frame.layer.map { [$0] } ?? []
+            while let layer = layerStack.popLast() { layers += 1; layerStack += layer.sublayers ?? [] }
+            var info = task_vm_info_data_t()
+            var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+            _ = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) } }
+            let top = classes.sorted { $0.value > $1.value }.prefix(12).map { "\($0.key)=\($0.value)" }.joined(separator: " ")
+            debugLog(String(format: "viewcount views=%d layers=%d footprint=%.0fMB ", views, layers, Double(info.phys_footprint) / 1_048_576) + top)
+        case "inkflip":
+            // inkflip bar|window: the top bar's ink (or the whole window's appearance) turned to the other mode and
+            // committed at once, logged with how long the main thread took; run twice to turn it back.
+            guard let window = controller.window else { break }
+            let view: NSView = arg == "window" ? (window.contentView?.superview ?? window.contentView!) : controller.root.topBar
+            let dark = (arg == "window" ? window.effectiveAppearance : view.effectiveAppearance).isDark
+            let start = CACurrentMediaTime()
+            if arg == "same" {
+                // The window's own look set or cleared, the look on screen staying the same (the Mac's).
+                let name = NSApp.effectiveAppearance.isDark ? NSAppearance.Name.darkAqua : .aqua
+                window.appearance = window.appearance == nil ? NSAppearance(named: name) : nil
+            } else if arg == "window" { window.appearance = NSAppearance(named: dark ? .aqua : .darkAqua) } else { view.appearance = NSAppearance(named: dark ? .aqua : .darkAqua) }
+            window.displayIfNeeded()
+            CATransaction.flush()
+            debugLog(String(format: "inkflip %@ to %@: %.1f ms", arg, dark ? "light" : "dark", (CACurrentMediaTime() - start) * 1000))
+        case "warmahead": BrowserWindowController.debugNoWarm = arg == "off"
         case "cardfx": controller.root.paneCards.forEach { $0.debugEffects(arg) }
         case "pagecorner":
             PageCardView.attachedRadiusOverride = Double(arg).map { CGFloat($0) }; controller.root.paneCards.forEach { $0.needsLayout = true }
@@ -4889,6 +4930,67 @@ final class ColorWatch: NSObject {
             let color = new.map(DarkPages.hex) ?? "nil"
             debugLog(String(format: "topcolorwatch +%.3f %@ = %@", CACurrentMediaTime() - start, keyPath ?? "?", color))
         }
+    }
+}
+#endif
+
+#if DEBUG
+/// `scrollrun`: a list scrolled at a steady speed by a display link, to count the frames row making costs.
+@MainActor
+final class ListScrollRun: NSObject {
+    private static var current: ListScrollRun?
+    private weak var clip: NSClipView?
+    private weak var list: NSView?
+    private let speed: Double
+    private var link: CADisplayLink?
+    private var last: CFTimeInterval?
+    private var direction = 1.0
+    private var gaps: [Double] = []
+
+    private init(clip: NSClipView, list: NSView, speed: Double) {
+        self.clip = clip
+        self.list = list
+        self.speed = speed
+    }
+
+    static func start(clip: NSClipView, list: NSView, speed: Double) {
+        current?.link?.invalidate()
+        let run = ListScrollRun(clip: clip, list: list, speed: speed)
+        current = run
+        clip.scroll(to: .zero)
+        clip.enclosingScrollView?.reflectScrolledClipView(clip)
+        SidebarListView.debugRowsMade = 0
+        SidebarListView.debugFillTime = 0
+        let link = clip.displayLink(target: run, selector: #selector(tick(_:)))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 120, maximum: 120, preferred: 120)
+        link.add(to: .main, forMode: .common)
+        run.link = link
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        guard let clip, let list else { link.invalidate(); return }
+        let now = link.timestamp
+        defer { last = now }
+        guard let last else { return }
+        let dt = now - last
+        gaps.append(dt)
+        let bottom = max(0, list.frame.height - clip.bounds.height)
+        var y = clip.bounds.origin.y + direction * speed * dt
+        if y >= bottom { y = bottom; direction = -1 }
+        if y <= 0, direction < 0 { y = 0; finish(link) }
+        clip.scroll(to: NSPoint(x: 0, y: y))
+        clip.enclosingScrollView?.reflectScrolledClipView(clip)
+    }
+
+    private func finish(_ link: CADisplayLink) {
+        link.invalidate()
+        let frame = 1.0 / 120
+        let late = gaps.filter { $0 > frame * 1.5 }
+        let missed = late.reduce(0) { $0 + Int(($1 / frame).rounded()) - 1 }
+        debugLog(String(format: "scrollrun %.0f pt/s: %d frames, %d late, %d missed, worst %.1f ms; %d rows made, fillNear %.1f ms",
+                        speed, gaps.count, late.count, missed, (gaps.max() ?? 0) * 1000, SidebarListView.debugRowsMade,
+                        SidebarListView.debugFillTime * 1000))
+        Self.current = nil
     }
 }
 #endif

@@ -320,7 +320,7 @@ final class FaviconView: NSView {
             asleepRing.strokeColor = ink
             if fallback.contents == nil || lastGlobeDark != effectiveAppearance.isDark {
                 lastGlobeDark = effectiveAppearance.isDark
-                fallback.contents = Self.tinted(Self.globe, Tokens.Color.textTertiary, appearance: effectiveAppearance)
+                fallback.contents = Self.globePicture(in: effectiveAppearance, scale: pixelScale)
                 fallback.contentsScale = pixelScale
             }
             asleepRing.contentsScale = pixelScale
@@ -329,8 +329,10 @@ final class FaviconView: NSView {
             let side = pictureSquare.width
             // Drawn once at exactly the pixels it fills, with the best filtering, rather than scaled on the fly; again
             // only when the icon, its size or its ink changes.
+            // Light or dark only matters to an icon drawn in the ink: a site's own colors are the same in both, and
+            // drawing every row's icon again as the window turned light or dark held that turn up a long while.
             let key = RenderKey(base: image.map(ObjectIdentifier.init), side: side,
-                                scale: scale, dark: effectiveAppearance.isDark, ink: isInk)
+                                scale: scale, dark: (isInk || isSymbol) && effectiveAppearance.isDark, ink: isInk)
             if key != lastRender || renderedImage !== image {
                 // A site's icon swapping for another (a better one arriving, the page moving on) cross-fades; a
                 // first icon, a new size or a change of ink is simply drawn.
@@ -395,6 +397,29 @@ final class FaviconView: NSView {
 
     /// A template (a chosen symbol) in one color, resolved for the view's light or dark look. Still drawn, not a
     /// bitmap, so it's as sharp at a favorite's size as at a row's.
+    /// The globe in the quiet ink, drawn once per look and pixel scale and shared by every row: each row drawing
+    /// its own, and Core Animation turning that drawing into pixels again in the commit, made the window's turn
+    /// between light and dark a long stall.
+    private static func globePicture(in appearance: NSAppearance, scale: CGFloat) -> CGImage? {
+        let key = "\(appearance.isDark)-\(Tokens.Contrast.isHigh(appearance))-\(scale)"
+        if let made = globes[key] { return made }
+        let tinted = Self.tinted(globe, Tokens.Color.textTertiary, appearance: appearance)
+        let width = Int((tinted.size.width * scale).rounded(.up)), height = Int((tinted.size.height * scale).rounded(.up))
+        guard width > 0, height > 0,
+              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.scaleBy(x: scale, y: scale)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+        tinted.draw(in: NSRect(origin: .zero, size: tinted.size))
+        NSGraphicsContext.restoreGraphicsState()
+        let made = context.makeImage()
+        globes[key] = made
+        return made
+    }
+    private static var globes: [String: CGImage] = [:]
+
     private static func tinted(_ image: NSImage, _ color: NSColor, appearance: NSAppearance) -> NSImage {
         var ink = color.cgColor
         appearance.performAsCurrentDrawingAppearance { ink = color.cgColor }
