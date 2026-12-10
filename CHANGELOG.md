@@ -4,8 +4,20 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+## [0.9.18] - 2026-12-10
+
+A folder's menu is drawn like the sidebar's own, with a symbol on every item; folders and groups open with a quieter chevron, and a colored folder shows its color only under the pointer or while open; the command bar's row after the search is the site you were on last; long sidebar lists and swipes between spaces run smoother.
+
+### New
+
+- A folder's right-click menu is Kavoom's own, like the menu of the sidebar's empty space: a symbol on every item and a soft gray highlight, with the folder's colors and icon on top.
+- The command bar's third row, after the search, is the site you were on last, at the page you opened last there, when it isn't the site the address completes to (still the one you go to most).
+
 ### Fixed
 
+- A shut folder or group with a color of its own and nothing showing in it keeps only its name's color at rest: its colored field shows at half strength under the pointer, and whole while pressed or open.
+- A folder without a color takes the same hover as a tab; a group's band no longer lights up under the pointer like a tab.
+- The chevron of a folder or a group no longer turns when it opens or shuts: the new arrow eases into shape, as Extensions' does in Site Controls.
 - A long list in the sidebar scrolls without dropping frames: its rows no longer make their close and sound buttons,
   or a split's second half, until they show.
 - Swiping between spaces keeps up with the fingers: the lists' bottom fade is drawn into their picture while they
