@@ -357,7 +357,7 @@ h1 span { color: var(--coral); display: block; }
 .ledger b { font-weight: 600; color: var(--mint); }
 .ledger span { color: var(--ink-2); }
 .aside { grid-column: 10 / span 3; grid-row: 1; align-self: end; margin: 0 0 56px; color: var(--ink-2); font-size: 15.5px; }
-.aside-link { grid-row: 2; align-self: start; margin: 0; }
+.aside-link { grid-row: 2; align-self: start; margin: -46px 0 0; }
 .aside:not(.aside-link) { margin-bottom: 56px; }
 .pg-wide { grid-column: 1 / -1; }
 
