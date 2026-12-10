@@ -73,8 +73,8 @@ enum InlineCompletion {
     }
 
     /// The best site whose host starts with what you typed, with or without "www.", or failing that whose host does
-    /// without its subdomains: "wiki" finds en.wikipedia.org as wikipedia.org. The most used wins; on a tie the
-    /// shorter address, so "git" means github.com before gist.github.com.
+    /// without its subdomains: "wiki" finds en.wikipedia.org as wikipedia.org. The highest score wins (the one you
+    /// were on last); on a tie the shorter address, so "git" means github.com before gist.github.com.
     static func best(for typed: String, among sites: [Site]) -> Match? {
         let lower = typed.lowercased()
         let www = lower.hasPrefix("www.")

@@ -278,8 +278,8 @@ final class HistoryStore {
         }
     }
 
-    /// Sites whose host starts with the typed text, for inline completion: the most used first, each with the page
-    /// you visit most there and a score that weighs visits by how recent they are, as `search` does. With
+    /// Sites whose host starts with the typed text, for inline completion: the one you were on last first, each with
+    /// the page you opened last there, its score when that was (seconds since 1970). With
     /// `afterSubdomain`, hosts where it starts a later label instead ("wiki" in en.wikipedia.org); that can't use the
     /// index, so it's only asked when no host starts with it.
     func completionSites(for prefix: String, afterSubdomain: Bool = false, limit: Int = 8) -> [(entry: HistoryEntry, score: Double)] {
@@ -308,8 +308,8 @@ final class HistoryStore {
         guard !lower.isEmpty, !lower.contains(" "), sqlite3_prepare_v2(db, """
         SELECT url, title, visit_count, last_visit, score FROM (
             SELECT url, title, visit_count, last_visit,
-                SUM(visit_count) OVER site * 1.0 / (1 + (strftime('%s','now') - MAX(last_visit) OVER site) / 604800.0) AS score,
-                ROW_NUMBER() OVER (PARTITION BY origin ORDER BY visit_count DESC, last_visit DESC) AS rank
+                MAX(last_visit) OVER site AS score,
+                ROW_NUMBER() OVER (PARTITION BY origin ORDER BY last_visit DESC, visit_count DESC) AS rank
             FROM (
                 -- One site per host and port, with or without "www.": localhost:3000 and localhost:8080 are two.
                 SELECT url, title, visit_count, last_visit,
