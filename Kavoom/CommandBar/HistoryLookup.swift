@@ -85,15 +85,15 @@ final class HistoryLookup {
         return meaning.entries
     }
 
-    /// Sites to complete `prefix` to (the last opened first), or nil until they're read.
+    /// Sites to complete `prefix` to (the most used first), or nil until they're read.
     func completionSites(for prefix: String) -> [(entry: HistoryEntry, score: Double)]? {
-        bothSites(for: prefix)?.recent
+        bothSites(for: prefix)?.used
     }
 
-    /// Sites for `prefix` the most used first, read with `completionSites`: nil until they are.
-    func mostUsedSites(for prefix: String) -> [(entry: HistoryEntry, score: Double)]? {
+    /// Sites for `prefix` the last opened first, read with `completionSites`: nil until they are.
+    func lastOpenedSites(for prefix: String) -> [(entry: HistoryEntry, score: Double)]? {
         guard let sites, sites.prefix == prefix else { return nil }
-        return sites.found.used
+        return sites.found.recent
     }
 
     private func bothSites(for prefix: String) -> HistoryStore.CompletionSites? {
