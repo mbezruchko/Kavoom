@@ -279,19 +279,30 @@ final class HistoryStore {
     }
 
     /// Sites whose host starts with the typed text, for inline completion: the one you were on last first, each with
-    /// the page you opened last there, its score when that was (seconds since 1970). With
+    /// the page you opened last there, its score when that was (seconds since 1970). `byUse`: instead the most used
+    /// first, each with the page you visit most there, its score its visits weighed by how recent they are, as
+    /// `search` does (the command bar's row after its search). With
     /// `afterSubdomain`, hosts where it starts a later label instead ("wiki" in en.wikipedia.org); that can't use the
     /// index, so it's only asked when no host starts with it.
-    func completionSites(for prefix: String, afterSubdomain: Bool = false, limit: Int = 8) -> [(entry: HistoryEntry, score: Double)] {
-        database.sync { Self.runCompletionSites(prefix, afterSubdomain: afterSubdomain, limit: limit, in: $0) }
+    func completionSites(for prefix: String, afterSubdomain: Bool = false, limit: Int = 8, byUse: Bool = false) -> [(entry: HistoryEntry, score: Double)] {
+        database.sync { Self.runCompletionSites(prefix, afterSubdomain: afterSubdomain, limit: limit, byUse: byUse, in: $0) }
+    }
+
+    /// Both readings of the sites for the typed text, in one read: the last opened (`recent`), and the most used.
+    struct CompletionSites: Sendable {
+        let recent: [(entry: HistoryEntry, score: Double)]
+        let used: [(entry: HistoryEntry, score: Double)]
     }
 
     /// The command bar's inline completion, off the main thread: hosts starting with the text, or failing that hosts
     /// where it starts a later label. Nil when a newer lookup from the same `asker` took over.
-    func completionSites(for prefix: String, asker: Int) async -> [(entry: HistoryEntry, score: Double)]? {
-        let lookup: @Sendable (OpaquePointer?) -> [(entry: HistoryEntry, score: Double)] = { db in
-            let found = Self.runCompletionSites(prefix, afterSubdomain: false, limit: 8, in: db)
-            return found.isEmpty ? Self.runCompletionSites(prefix, afterSubdomain: true, limit: 8, in: db) : found
+    func completionSites(for prefix: String, asker: Int) async -> CompletionSites? {
+        let lookup: @Sendable (OpaquePointer?) -> CompletionSites = { db in
+            func read(byUse: Bool) -> [(entry: HistoryEntry, score: Double)] {
+                let found = Self.runCompletionSites(prefix, afterSubdomain: false, limit: 8, byUse: byUse, in: db)
+                return found.isEmpty ? Self.runCompletionSites(prefix, afterSubdomain: true, limit: 8, byUse: byUse, in: db) : found
+            }
+            return CompletionSites(recent: read(byUse: false), used: read(byUse: true))
         }
         guard let reader else { return database.sync { lookup($0) } }
         let ticket = reader.claim(asker)
@@ -299,7 +310,7 @@ final class HistoryStore {
         return await reader.read(asker: asker, ticket: ticket, lookup) { $0 }
     }
 
-    nonisolated fileprivate static func runCompletionSites(_ prefix: String, afterSubdomain: Bool, limit: Int,
+    nonisolated fileprivate static func runCompletionSites(_ prefix: String, afterSubdomain: Bool, limit: Int, byUse: Bool = false,
                                                            in db: OpaquePointer?) -> [(entry: HistoryEntry, score: Double)] {
         let transient = HistoryDatabase.transient
         let lower = prefix.lowercased()
@@ -308,8 +319,8 @@ final class HistoryStore {
         guard !lower.isEmpty, !lower.contains(" "), sqlite3_prepare_v2(db, """
         SELECT url, title, visit_count, last_visit, score FROM (
             SELECT url, title, visit_count, last_visit,
-                MAX(last_visit) OVER site AS score,
-                ROW_NUMBER() OVER (PARTITION BY origin ORDER BY last_visit DESC, visit_count DESC) AS rank
+                \(byUse ? "SUM(visit_count) OVER site * 1.0 / (1 + (strftime('%s','now') - MAX(last_visit) OVER site) / 604800.0)" : "MAX(last_visit) OVER site") AS score,
+                ROW_NUMBER() OVER (PARTITION BY origin ORDER BY \(byUse ? "visit_count DESC, last_visit DESC" : "last_visit DESC, visit_count DESC")) AS rank
             FROM (
                 -- One site per host and port, with or without "www.": localhost:3000 and localhost:8080 are two.
                 SELECT url, title, visit_count, last_visit,

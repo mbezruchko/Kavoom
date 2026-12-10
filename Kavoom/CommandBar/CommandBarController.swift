@@ -1118,6 +1118,13 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
                                     icon: SiteIcons.shownIcon(for: completionURL, privateStore: host.commandBarTabs?.privateStore), symbol: "globe")
             results.removeAll { $0.kind == .open(completionURL) || $0.title == top.title }
             results.insert(top, at: 0)
+            // After the search: the site you go to most, at the page you visit most there, when it isn't the one above.
+            if let used = mostUsedMatch(for: typed)?.url, TabManager.normalize(used) != TabManager.normalize(completionURL) {
+                let row = CommandResult(kind: .open(used), title: CommandRanker.displayURL(used), detail: "",
+                                        icon: SiteIcons.shownIcon(for: used, privateStore: host.commandBarTabs?.privateStore), symbol: "globe")
+                results.removeAll { $0.kind == .open(used) || $0.title == row.title }
+                results.insert(row, at: min(2, results.count))
+            }
         }
         // A short window shows fewer rows rather than letting the list run off its bottom edge.
         return Array(results.prefix(rowsThatFit))
@@ -1458,6 +1465,14 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         guard let sites = history.completionSites(for: bare) else { completionAsked = text; return nil }
         guard let host else { return nil }
         return CommandRanker.inlineCompletion(for: text, manager: host.commandBarTabs, profile: host.commandBarProfile, history: sites)
+    }
+
+    /// The site the text means by use rather than by when: the most used, as completion went before. Read with the
+    /// completion's sites; nil until they are.
+    private func mostUsedMatch(for text: String) -> InlineCompletion.Match? {
+        guard mode != .history, scope == nil, let host, let bare = CommandRanker.completionPrefix(for: text),
+              let sites = history.mostUsedSites(for: bare) else { return nil }
+        return CommandRanker.inlineCompletion(for: text, manager: host.commandBarTabs, profile: host.commandBarProfile, history: sites, byUse: true)
     }
 
     /// What you typed stays as you typed it; the rest of the completion follows, selected, so the next letter replaces it.

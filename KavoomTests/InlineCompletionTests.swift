@@ -191,6 +191,22 @@ struct InlineCompletionTests {
         #expect(InlineCompletion.best(for: "git", among: sites)?.text == "github.com")
     }
 
+    /// The command bar's row after its search: the site used most, at the page visited most there.
+    @Test func historyByUseGivesEachSitesMostVisitedPage() {
+        let store = HistoryStore(path: ":memory:")
+        let now = Date()
+        store.recordVisit(url: URL(string: "https://github.com/mn/app")!, title: "Kavoom", at: now.addingTimeInterval(-86400), count: 9)
+        store.recordVisit(url: URL(string: "https://github.com/")!, title: "GitHub", at: now.addingTimeInterval(-60), count: 3)
+        store.recordVisit(url: URL(string: "https://gist.github.com/")!, title: "Gist", at: now, count: 1)
+        let used = store.completionSites(for: "gi", byUse: true)
+        #expect(used.map { HistoryStore.normalizedHost($0.entry.url) } == ["github.com", "gist.github.com"])
+        #expect(used.first?.entry.url.absoluteString == "https://github.com/mn/app")
+        let sites = used.compactMap { entry, score in InlineCompletion.target(entry.url, wholePage: true).map { InlineCompletion.Site(url: $0, score: score) } }
+        #expect(InlineCompletion.best(for: "gi", among: sites)?.text == "github.com/mn/app")
+        // Read the other way, the one opened last.
+        #expect(store.completionSites(for: "gi").first.map { HistoryStore.normalizedHost($0.entry.url) } == "gist.github.com")
+    }
+
     @Test func historyKeepsPortsApart() {
         let store = HistoryStore(path: ":memory:")
         let now = Date()

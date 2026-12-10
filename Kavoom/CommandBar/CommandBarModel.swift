@@ -177,7 +177,10 @@ enum CommandRanker {
     /// pinned tabs).
     /// `manager`: the browser window whose open tabs count, if there is one. `history`: the sites History has for
     /// `completionPrefix(for: text)`, read off the main thread (`HistoryLookup`).
-    static func inlineCompletion(for text: String, manager: TabManager?, profile: Profile, history: [(entry: HistoryEntry, score: Double)]) -> InlineCompletion.Match? {
+    /// `byUse`: `history` is the most used sites (`HistoryStore.completionSites(byUse:)`), and each place a site is kept
+    /// at hand counts as much as a visit this week: the site you go to most, for the row after the search.
+    static func inlineCompletion(for text: String, manager: TabManager?, profile: Profile, history: [(entry: HistoryEntry, score: Double)],
+                                 byUse: Bool = false) -> InlineCompletion.Match? {
         guard let bare = completionPrefix(for: text) else { return nil }
         var sites: [InlineCompletion.Site] = history.compactMap { entry, score in
             InlineCompletion.target(entry.url, wholePage: true).map { InlineCompletion.Site(url: $0, score: score) }
@@ -189,7 +192,7 @@ enum CommandRanker {
             + Library.shared.allBookmarks.filter { Library.shared.profileID(ofSpace: $0.1.id) == profile.id }.map(\.0.url)
         // Whether its host or a shorter form of it matches is for `best` to say.
         for url in kept where HistoryStore.normalizedHost(url).contains(bare) {
-            if let site = InlineCompletion.target(url, wholePage: false) { sites.append(InlineCompletion.Site(url: site, score: 0)) }
+            if let site = InlineCompletion.target(url, wholePage: false) { sites.append(InlineCompletion.Site(url: site, score: byUse ? 1 : 0)) }
         }
         return InlineCompletion.best(for: text, among: InlineCompletion.merge(sites))
     }
