@@ -19,7 +19,7 @@
 
 :root {
   --field: #0E1511;
-  --field-2: #131D17;
+  --coral-hover: #F4627A;
   --ground: #0A0F0C;
   --deep: #283930;
   --coral: #F0506A;
@@ -90,7 +90,7 @@ kbd {
   transition: transform 180ms var(--ease), box-shadow 180ms var(--ease), background-color 180ms var(--ease);
 }
 .btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.btn:hover { background: #F4627A; transform: translateY(-1px); box-shadow: 0 14px 28px -10px rgba(0, 0, 0, 0.65), 0 2px 4px rgba(0,0,0,0.25); }
+.btn:hover { background: var(--coral-hover); transform: translateY(-1px); box-shadow: 0 14px 28px -10px rgba(0, 0, 0, 0.65), 0 2px 4px rgba(0,0,0,0.25); }
 .btn:active { transform: translateY(0); background: var(--coral-deep); }
 .btn-small { padding: 9px 16px 10px; font-size: 15px; box-shadow: none; }
 .btn-ghost { background: transparent; color: var(--mint); border: 1px solid var(--line-strong); box-shadow: none; }
@@ -378,7 +378,7 @@ h1 span { color: var(--coral); display: block; }
   transform: rotate(45deg); transition: transform 260ms var(--ease);
 }
 .faq details[open] summary::after { transform: rotate(225deg); margin-top: -2px; }
-.faq summary:hover { color: #fff; }
+.faq summary:hover { color: var(--coral); }
 .faq details p { margin: -4px 0 22px; color: var(--ink-2); max-width: 60ch; }
 
 /* Close: the dome has risen */
@@ -396,7 +396,7 @@ h1 span { color: var(--coral); display: block; }
 .close-copy { text-align: center; padding-bottom: clamp(64px, 9vw, 110px); color: var(--on-coral); display: flex; flex-direction: column; align-items: center; }
 .close-copy img { width: 112px; height: 112px; margin-bottom: 18px; filter: drop-shadow(0 16px 24px rgba(80, 10, 25, 0.35)); }
 .close-copy h2 { max-width: 11ch; margin: 0 0 28px; font: 800 clamp(40px, 6vw, 84px)/0.98 var(--display); letter-spacing: -0.04em; color: var(--on-coral); text-wrap: balance; }
-.close-copy .fine { margin-top: 14px; color: #4A1420; }
+.close-copy .fine { margin-top: 14px; color: #3A0C16; }
 
 /* Footer */
 .foot {
