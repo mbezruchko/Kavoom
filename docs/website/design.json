@@ -225,54 +225,6 @@
         "purpose": "Button labels; 15px in the small button."
       }
     },
-    "drawnProduct": {
-      "purpose": "Colours used only inside the drawn Kavoom window, the specimen and chips (Kavoom's curated SpaceColor hues).",
-      "hues": {
-        "Rose": 355,
-        "Peach": 45,
-        "Sand": 80,
-        "Sage": 140,
-        "Mint": 172,
-        "Sky": 240,
-        "Lavender": 300,
-        "White": null,
-        "Graphite": null
-      },
-      "frameDay": "oklch(0.915 0.045 h)",
-      "frameNight": "oklch(0.27 0.04 h)",
-      "frameInk": "oklch(0.28 0.05 h)",
-      "frameQuiet": "oklch(0.46 0.05 h)",
-      "accent": "oklch(0.55 0.13 h)",
-      "fallback": {
-        "frame": "#F1DDE2",
-        "frameInk": "#4A2A33",
-        "frameQuiet": "#7A5A63",
-        "accent": "#B24A64"
-      },
-      "neutralsDay": {
-        "White": "#ffffff",
-        "Graphite": "#E4E4E2"
-      },
-      "neutralsNight": {
-        "Black": "#000000",
-        "Graphite": "#1F1F21"
-      },
-      "domeGradients": {
-        "rind": [
-          "#4CC489",
-          "#2E8A5B"
-        ],
-        "flesh": [
-          "#F45C74",
-          "#D9546A"
-        ],
-        "band": "#E2F3D6"
-      },
-      "domeGlow": {
-        "hero": "radial-gradient(42% 55% at 76% 100%, rgba(240, 80, 106, 0.18), transparent 72%)",
-        "close": "radial-gradient(70% 60% at 50% 100%, rgba(240, 80, 106, 0.14), transparent 70%)"
-      }
-    },
     "shadows": [
       {
         "name": "button-lift",
@@ -291,13 +243,13 @@
       },
       {
         "name": "window-stand",
-        "value": "0 0 0 1px rgba(0,0,0,0.35), 0 40px 80px -24px rgba(0,0,0,0.7), 0 12px 24px -12px rgba(0,0,0,0.5)",
-        "purpose": "The drawn window standing on the horizon."
+        "value": "drop-shadow(0 34px 44px rgba(0,0,0,0.5)) drop-shadow(0 6px 10px rgba(0,0,0,0.35))",
+        "purpose": "A captured window standing on the horizon: drop shadows that follow its transparent corners."
       },
       {
-        "name": "specimen-stand",
-        "value": "0 30px 60px -28px rgba(0,0,0,0.7), 0 0 0 1px rgba(0,0,0,0.3)",
-        "purpose": "The space colour specimen."
+        "name": "gallery-stand",
+        "value": "drop-shadow(0 24px 32px rgba(0,0,0,0.45))",
+        "purpose": "The smaller captioned captures."
       },
       {
         "name": "sticky-bar",
@@ -344,7 +296,7 @@
       {
         "name": "recolour",
         "value": "420ms",
-        "purpose": "Window and specimen recolour; page cross-fade in place (opacity only)."
+        "purpose": "Captures cross-fade in place on a space or day/night switch (opacity only)."
       },
       {
         "name": "dome-rise",
@@ -366,7 +318,55 @@
         "name": "phone",
         "value": "720px"
       }
-    ]
+    ],
+    "productColors": {
+      "purpose": "Kavoom's curated SpaceColor hues, used only for the palette chips and the space buttons' dots; the captures carry the app's own colours.",
+      "hues": {
+        "Rose": 355,
+        "Peach": 45,
+        "Sand": 80,
+        "Sage": 140,
+        "Mint": 172,
+        "Sky": 240,
+        "Lavender": 300,
+        "White": null,
+        "Graphite": null
+      },
+      "frameDay": "oklch(0.915 0.045 h)",
+      "frameNight": "oklch(0.27 0.04 h)",
+      "frameInk": "oklch(0.28 0.05 h)",
+      "frameQuiet": "oklch(0.46 0.05 h)",
+      "accent": "oklch(0.55 0.13 h)",
+      "fallback": {
+        "frame": "#F1DDE2",
+        "frameInk": "#4A2A33",
+        "frameQuiet": "#7A5A63",
+        "accent": "#B24A64"
+      },
+      "neutralsDay": {
+        "White": "#ffffff",
+        "Graphite": "#E4E4E2"
+      },
+      "neutralsNight": {
+        "Black": "#000000",
+        "Graphite": "#1F1F21"
+      },
+      "domeGradients": {
+        "rind": [
+          "#4CC489",
+          "#2E8A5B"
+        ],
+        "flesh": [
+          "#F45C74",
+          "#D9546A"
+        ],
+        "band": "#E2F3D6"
+      },
+      "domeGlow": {
+        "hero": "radial-gradient(42% 55% at 76% 100%, rgba(240, 80, 106, 0.18), transparent 72%)",
+        "close": "radial-gradient(70% 60% at 50% 100%, rgba(240, 80, 106, 0.14), transparent 70%)"
+      }
+    }
   },
   "components": [
     {
@@ -426,12 +426,12 @@
       "css": ":host{--field:#0E1511;--ground:#0A0F0C;--deep:#283930;--coral:#F0506A;--coral-deep:#D9546A;--mint:#E2F3D6;--green:#8CC1A1;--rind:#3FA66F;--ink-2:#A9C7B4;--ink-3:#7FA08C;--on-coral:#1A0A0E;--line:rgba(140,193,161,0.22);--line-strong:rgba(140,193,161,0.42);--ease:cubic-bezier(0.16,1,0.3,1);--text:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif;} .ds-field{background:var(--field);padding:32px;font:400 17px/1.6 var(--text);} .ds-big{margin:0;display:flex;flex-direction:column;} .ds-big span{font:800 112px/0.86 var(--text);letter-spacing:-0.045em;color:var(--coral);font-variant-numeric:tabular-nums;} .ds-big small{margin-top:10px;font-size:15px;color:var(--ink-2);}"
     },
     {
-      "name": "Dome Chip",
+      "name": "Palette chip",
       "kind": "chip",
       "refersTo": null,
-      "description": "Space-colour chooser chip: a half-disc on a hairline; the chosen one rises and takes mint rings.",
-      "html": "<div class=\"ds-row\"><button class=\"ds-chooser\" aria-checked=\"true\"><span class=\"ds-chip\" style=\"--chip:oklch(0.915 0.045 355)\"></span>Rose</button><button class=\"ds-chooser\" aria-checked=\"false\"><span class=\"ds-chip\" style=\"--chip:oklch(0.915 0.045 240)\"></span>Sky</button></div>",
-      "css": ":host{--field:#0E1511;--ground:#0A0F0C;--deep:#283930;--coral:#F0506A;--coral-deep:#D9546A;--mint:#E2F3D6;--green:#8CC1A1;--rind:#3FA66F;--ink-2:#A9C7B4;--ink-3:#7FA08C;--on-coral:#1A0A0E;--line:rgba(140,193,161,0.22);--line-strong:rgba(140,193,161,0.42);--ease:cubic-bezier(0.16,1,0.3,1);--text:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif;} .ds-row{background:var(--field);padding:40px 32px 24px;display:flex;gap:24px;} .ds-chooser{appearance:none;border:0;background:none;padding:0;cursor:pointer;color:var(--ink-2);display:flex;flex-direction:column;align-items:center;gap:10px;font:500 15px/1 var(--text);width:132px;} .ds-chip{width:100%;aspect-ratio:2/1;border-radius:999px 999px 0 0;background:var(--chip);position:relative;transition:transform 260ms var(--ease),box-shadow 260ms var(--ease);} .ds-chip::after{content:'';position:absolute;left:-8px;right:-8px;bottom:-1px;height:1px;background:var(--line-strong);} .ds-chooser:hover .ds-chip{transform:translateY(-4px);} .ds-chooser[aria-checked='true']{color:var(--mint);} .ds-chooser[aria-checked='true'] .ds-chip{transform:translateY(-8px);box-shadow:0 0 0 3px var(--field),0 0 0 5px var(--mint);} .ds-chooser:focus-visible{outline:2px solid var(--mint);outline-offset:6px;border-radius:6px;}"
+      "description": "A curated space colour as a half-disc on a hairline, with its name; static, following Day/Night from lightness 0.915 to 0.27.",
+      "html": "<ul class=\"ds-palette\"><li><span class=\"ds-chip\" style=\"--hue:355\"></span>Rose</li><li><span class=\"ds-chip\" style=\"--hue:240\"></span>Sky</li><li><span class=\"ds-chip\" style=\"--hue:140\"></span>Sage</li></ul>",
+      "css": ":host{--field:#0E1511;--ink-2:#A9C7B4;--line-strong:rgba(140,193,161,0.42);--text:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif;} .ds-palette{list-style:none;margin:0;padding:32px;background:var(--field);display:grid;grid-template-columns:repeat(3,104px);gap:26px 18px;font:400 15px/1.6 var(--text);color:var(--ink-2);} .ds-palette li{display:flex;flex-direction:column;align-items:center;gap:10px;} .ds-chip{width:104px;aspect-ratio:2/1;border-radius:999px 999px 0 0;background:oklch(0.915 0.045 var(--hue));position:relative;} .ds-chip::after{content:\"\";position:absolute;left:-8px;right:-8px;bottom:-1px;height:1px;background:var(--line-strong);}"
     },
     {
       "name": "Key",
@@ -444,24 +444,24 @@
   ],
   "narrative": {
     "northStar": "Dome at Dawn",
-    "overview": "The page is set inside the app icon. The icon's coral dome, ringed by a pale mint band and a green rind, comes up over a near-black green field like a sun over a horizon, and the whole page takes place in that light. In the first viewport the dome stands behind the copy. At the close it fills the width and the final call sits on its coral face. Arc's December 22 shutdown is the sunset the copy refers to, and the dome is Kavoom's sunrise.\n\nThe page is dark and quiet. One sans face carries everything, and all ink comes from the icon. Each section is a plate on a shared 12-column grid, topped by a single hairline keyline. The plates are ruled lists (ledgers), not cards. The only full-colour object is the drawn Kavoom window. It is real HTML, it switches spaces, and the space colours appear only inside it and in the colour specimen. Everywhere else the page keeps to green, coral and mint.\n\nThe page persuades with proof. That means a working window, the real import list, real download and install sizes, the real list of connections, and the source on GitHub. Type sizes are large and confident. Ornament is minimal.",
+    "overview": "The page is set inside the app icon. The icon's coral dome, ringed by a pale mint band and a green rind, comes up over a near-black green field like a sun over a horizon, and the whole page takes place in that light. In the first viewport the dome stands behind the copy. At the close it fills the width and the final call sits on its coral face. Arc's December 22 shutdown is the sunset the copy refers to, and the dome is Kavoom's sunrise.\n\nThe page is dark and quiet. One sans face carries everything, and all ink comes from the icon. Each section is a plate on a shared 12-column grid, topped by a single hairline keyline. The plates are ruled lists (ledgers), not cards. The only full-colour object is Kavoom itself, captured: real windows with public pages open, switched between spaces by real controls. Everywhere else the page keeps to green, coral and mint.\n\nThe page persuades with proof. That means a working window, the real import list, real download and install sizes, the real list of connections, and the source on GitHub. Type sizes are large and confident. Ornament is minimal.",
     "keyCharacteristics": [
       "Dark green field with coral as the single warm voice and mint as the light.",
       "One variable grotesque (Bricolage Grotesque) at every level. Display sizes are tightly tracked.",
       "A horizon rule in the hero and a keyline on every plate. Ledger rows have hairlines above and below.",
       "The coral dome is the signature form. It appears in the hero, at the close, as list bullets and as the colour chips.",
-      "The product is drawn in HTML/CSS, not shown as screenshots, and it responds to input.",
+      "The product is shown as itself: captures of Kavoom with public pages open, switched by real controls.",
       "Motion is slow, eased and in place: fades, a scroll-tied rise, no bounce."
     ],
     "rules": [
       {
         "name": "The Icon's Ink Rule",
-        "body": "Page chrome uses only field, coral, mint and the greens. If a colour is not in the icon, it does not appear outside the drawn product.",
+        "body": "Page chrome uses only field, coral, mint and the greens. If a colour is not in the icon, it does not appear outside the captures.",
         "section": "colors"
       },
       {
         "name": "The Window Holds the Spectrum Rule",
-        "body": "Space colours appear only inside the drawn window, the specimen and the colour chips. They never tint page chrome, headings or buttons.",
+        "body": "Space colours appear only inside the captures, the palette chips and the space buttons’ dots. They never tint page chrome, headings or buttons.",
         "section": "colors"
       },
       {
@@ -471,7 +471,7 @@
       },
       {
         "name": "The One Face Rule",
-        "body": "Bricolage Grotesque is the site's only typeface. System fonts and serifs appear only inside the drawn window, where they stand for the Mac and the web pages it shows.",
+        "body": "Bricolage Grotesque is the site's only typeface. Other type appears only inside the captures, where it is the Mac’s and the pages’ own.",
         "section": "typography"
       },
       {
@@ -481,7 +481,7 @@
       },
       {
         "name": "The Lit-From-Below Rule",
-        "body": "Only standing or interactive objects cast shadows: buttons, the drawn window, the specimen and the closing icon (`drop-shadow(0 16px 24px rgba(80, 10, 25, 0.35))`). Plates, ledgers and text never do.",
+        "body": "Only standing or interactive objects cast shadows: buttons, the captured windows and the closing icon (`drop-shadow(0 16px 24px rgba(80, 10, 25, 0.35))`). Plates, ledgers and text never do.",
         "section": "elevation"
       },
       {
@@ -500,8 +500,8 @@
       "**Do** animate with the house ease, in place, over 180–420ms, and honour reduced motion."
     ],
     "donts": [
-      "**Don't** put space colours (rose, sky, lavender and the others) on page chrome, headings or buttons. They belong inside the drawn window, the specimen and the chips.",
-      "**Don't** wrap content in cards with backgrounds, radii and shadows outside the drawn product. Plates and ledgers are held by hairlines.",
+      "**Don't** put space colours (rose, sky, lavender and the others) on page chrome, headings or buttons. They belong inside the captures, the chips and the space buttons.",
+      "**Don't** wrap content in cards with backgrounds, radii and shadows around anything. The captures stand on their own shadow; plates and ledgers are held by hairlines.",
       "**Don't** number sections or put eyebrow labels over headings.",
       "**Don't** put coral on coral. On the closing dome, use the Ink button and Coral Shadow Ink text.",
       "**Don't** use the category default of a centred headline over a floating screenshot on a gradient blob.",

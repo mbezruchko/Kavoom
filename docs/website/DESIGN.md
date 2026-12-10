@@ -70,8 +70,6 @@ rounded:
   tile: "4px"
   key: "6px"
   row: "9px"
-  window: "14px"
-  specimen: "16px"
   pill: "999px"
 spacing:
   gutter: "clamp(20px, 5vw, 72px)"
@@ -114,12 +112,12 @@ components:
     textColor: "{colors.mint}"
     rounded: "{rounded.key}"
     padding: "0.18em 0.42em 0.22em"
-  drawn-window:
-    rounded: "{rounded.window}"
-    height: "600px"
-  space-specimen:
-    rounded: "{rounded.specimen}"
-    height: "420px"
+  product-capture:
+    width: "1120px"
+    aspectRatio: "1280 / 800"
+  space-switch:
+    rounded: "{rounded.pill}"
+    textColor: "{colors.ink-2}"
 ---
 
 # Design System: Kavoom website
@@ -132,7 +130,7 @@ This is the design system of the marketing site in `site/` only. The macOS app's
 
 The page is set inside the app icon. The icon's coral dome, ringed by a pale mint band and a green rind, comes up over a near-black green field like a sun over a horizon, and the whole page takes place in that light. In the first viewport the dome stands behind the copy. At the close it fills the width and the final call sits on its coral face. Arc's December 22 shutdown is the sunset the copy refers to, and the dome is Kavoom's sunrise.
 
-The page is dark and quiet. One sans face carries everything, and all ink comes from the icon. Each section is a plate on a shared 12-column grid, topped by a single hairline keyline. The plates are ruled lists (ledgers), not cards. The only full-colour object is the drawn Kavoom window. It is real HTML, it switches spaces, and the space colours appear only inside it and in the colour specimen. Everywhere else the page keeps to green, coral and mint.
+The page is dark and quiet. One sans face carries everything, and all ink comes from the icon. Each section is a plate on a shared 12-column grid, topped by a single hairline keyline. The plates are ruled lists (ledgers), not cards. The only full-colour object is Kavoom itself, captured: real windows with public pages open, switched between spaces by real controls. Everywhere else the page keeps to green, coral and mint.
 
 The page persuades with proof. That means a working window, the real import list, real download and install sizes, the real list of connections, and the source on GitHub. Type sizes are large and confident. Ornament is minimal.
 
@@ -141,12 +139,12 @@ The page persuades with proof. That means a working window, the real import list
 - One variable grotesque (Bricolage Grotesque) at every level. Display sizes are tightly tracked.
 - A horizon rule in the hero and a keyline on every plate. Ledger rows have hairlines above and below.
 - The coral dome is the signature form. It appears in the hero, at the close, as list bullets and as the colour chips.
-- The product is drawn in HTML/CSS, not shown as screenshots, and it responds to input.
+- The product is shown as itself: captures of Kavoom with public pages open, switched by real controls.
 - Motion is slow, eased and in place: fades, a scroll-tied rise, no bounce.
 
 ## Colors
 
-The palette is the icon's palette: a green-black field, a coral dome, a mint band and a green rind. Nothing outside the drawn product uses any other hue.
+The palette is the icon's palette: a green-black field, a coral dome, a mint band and a green rind. Nothing outside the captures and the space colour chips uses any other hue.
 
 ### Primary
 - **Dome Coral** (`coral`): The only accent. It is used for primary buttons, the second line of the hero headline, the big figure (the days-left counter), ordered-list markers, the list-bullet domes and text selection. Hover lifts it to a lighter coral (`coral-hover`, #F4627A). Press settles it to **Dome Coral Deep** (`coral-deep`), which is also the lower stop of the dome's flesh gradient.
@@ -165,13 +163,13 @@ The palette is the icon's palette: a green-black field, a coral dome, a mint ban
 - **Dusk Sage** (`ink-3`): Tertiary text: fine print, hints, footer copy.
 - **Keyline** (`line`) and **Keyline Strong** (`line-strong`): Icon Green at 22% and 42%. `line` is for plate keylines and ledger rules. `line-strong` is for the horizon, the ghost button border, the kbd border and the chip baselines.
 
-### The drawn product's colours
-The drawn window and the space specimen take their colours from Kavoom's curated space colours (OKLCH hues: Rose 355, Peach 45, Sand 80, Sage 140, Mint 172, Sky 240, Lavender 300, plus White and Graphite as neutrals). By day the frame is `oklch(0.915 0.045 h)`. At night it is `oklch(0.27 0.04 h)`. Frame ink is `oklch(0.28 0.05 h)`. The page inside the window is white with Apple-grey ink (#1d1d1f, #6e6e73, #86868b).
+### The product's colours
+The captures carry Kavoom's own colours; the palette chips and the space buttons take theirs from Kavoom's curated space colours (OKLCH hues: Rose 355, Peach 45, Sand 80, Sage 140, Mint 172, Sky 240, Lavender 300, plus White and Graphite as neutrals). By day the frame is `oklch(0.915 0.045 h)`. At night it is `oklch(0.27 0.04 h)`. Frame ink is `oklch(0.28 0.05 h)`. The page inside the window is white with Apple-grey ink (#1d1d1f, #6e6e73, #86868b).
 
 ### Named Rules
-**The Icon's Ink Rule.** Page chrome uses only field, coral, mint and the greens. If a colour is not in the icon, it does not appear outside the drawn product.
+**The Icon's Ink Rule.** Page chrome uses only field, coral, mint and the greens. If a colour is not in the icon, it does not appear outside the captures.
 
-**The Window Holds the Spectrum Rule.** Space colours appear only inside the drawn window, the specimen and the colour chips. They never tint page chrome, headings or buttons.
+**The Window Holds the Spectrum Rule.** Space colours appear only inside the captures, the palette chips and the space buttons’ dots. They never tint page chrome, headings or buttons.
 
 **The One Warm Voice Rule.** Coral is the only warm colour and it is kept for action, emphasis and the dome. Never use it for body text.
 
@@ -192,39 +190,39 @@ The drawn window and the space specimen take their colours from Kavoom's curated
 - **Label** (14–15px, ink-3 or ink-2): Fine print, hints, nav links (15px), figure captions (15px).
 
 ### Named Rules
-**The One Face Rule.** Bricolage Grotesque is the site's only typeface. System fonts and serifs appear only inside the drawn window, where they stand for the Mac and the web pages it shows.
+**The One Face Rule.** Bricolage Grotesque is the site's only typeface. Other type appears only inside the captures, where it is the Mac’s and the pages’ own.
 
 **The Tight Display Rule.** Tracking tightens as size grows: -0.03em at headline size, -0.035em to -0.045em at display and figure size. Text sizes keep normal tracking.
 
 ## Layout
 
-The hero stage is capped at 1240px. Plates allow that width plus two gutters. Horizontal padding is the gutter, `clamp(20px, 5vw, 72px)`. Every plate below the hero is a 12-column grid with a 24px column gap and generous vertical padding (`clamp(96px, 12vw, 160px)` above, `clamp(72px, 9vw, 120px)` below). The plate head spans columns 1–7 and sits 56px above the content. Each plate places its content asymmetrically, for example a 7-column list with a 4-column sticky aside from column 9, or a 6-column chooser with a 5-column specimen from column 8. Content is never centred in a single column, except at the close.
+The hero stage is capped at 1240px. Plates allow that width plus two gutters. Horizontal padding is the gutter, `clamp(20px, 5vw, 72px)`. Every plate below the hero is a 12-column grid with a 24px column gap and generous vertical padding (`clamp(96px, 12vw, 160px)` above, `clamp(72px, 9vw, 120px)` below). The plate head spans columns 1–7 and sits 56px above the content. Each plate places its content asymmetrically, for example a 7-column list with a 4-column sticky aside from column 9, or a 4-column palette with the day/night captures from column 6. Content is never centred in a single column, except at the close.
 
-The hero is a stage. The copy sits left over the field. The dome rises from the horizon rule on the right (at most 720px wide, or 51vw). The drawn window, up to 1120px wide, overlaps the horizon by 44px so that it stands on it.
+The hero is a stage. The copy sits left over the field. The dome rises from the horizon rule on the right (at most 720px wide, or 51vw). The captured window, up to 1120px wide, overlaps the horizon by 44px so that it stands on it.
 
 Ledger rows set label and description in two columns (200–220px for the label, the rest for the description) with 16–20px of vertical padding, each row ruled with a hairline.
 
 Breakpoints:
-- **1080px:** the top nav hides, and every plate collapses to full width. The deadline becomes a two-column block, the chooser shows five colours per row, and the feature index becomes one column.
-- **720px:** the dome becomes an in-flow block under the copy, and the drawn window shows only its sidebar. Ledger rows stack and the facts become a single column.
+- **1080px:** the top nav hides, and every plate collapses to full width. The deadline becomes a two-column block, the palette shows five colours per row, and the feature index becomes one column.
+- **720px:** the dome becomes an in-flow block under the copy, and the captured window is cropped to 4:5 from its top left, its sidebar and the start of its page. Ledger rows stack and the facts become a single column.
 
 ## Elevation & Depth
 
-The page itself is flat. Depth comes from tonal light: a coral radial glow (`rgba(240, 80, 106, 0.18)`) behind the dome, a darker ground under the horizon, and the dome's own gradients. Real shadows are kept for objects that stand on the page: the buttons, the drawn window and the specimen. These shadows are soft and drop long and low, as if lit by the dome.
+The page itself is flat. Depth comes from tonal light: a coral radial glow (`rgba(240, 80, 106, 0.18)`) behind the dome, a darker ground under the horizon, and the dome's own gradients. Real shadows are kept for objects that stand on the page: the buttons and the captured windows. These shadows are soft and drop long and low, as if lit by the dome.
 
 ### Shadow Vocabulary
 - **Button lift** (`box-shadow: 0 10px 24px -10px rgba(0,0,0,0.6), 0 2px 4px rgba(0,0,0,0.25)`): Primary buttons at rest. On hover it deepens to `0 14px 28px -10px` at 0.65.
-- **Window stand** (`box-shadow: 0 0 0 1px rgba(0,0,0,0.35), 0 40px 80px -24px rgba(0,0,0,0.7), 0 12px 24px -12px rgba(0,0,0,0.5)`): The drawn window, a heavy object on the horizon.
-- **Specimen stand** (`box-shadow: 0 30px 60px -28px rgba(0,0,0,0.7), 0 0 0 1px rgba(0,0,0,0.3)`): The colour specimen card.
+- **Window stand** (`filter: drop-shadow(0 34px 44px rgba(0,0,0,0.5)) drop-shadow(0 6px 10px rgba(0,0,0,0.35))`): A captured window, a heavy object on the horizon; the drop shadow follows the capture's own rounded, transparent corners.
+- **Gallery stand** (`filter: drop-shadow(0 24px 32px rgba(0,0,0,0.45))`): The smaller captures with captions.
 - **Sticky bar** (`box-shadow: 0 1px 0 var(--line)` with `backdrop-filter: saturate(140%) blur(14px)` over field at 86%): The top bar once the page scrolls.
 - **Dome rings** (`box-shadow: 0 0 0 2px var(--field), 0 0 0 4px var(--mint), 0 0 0 6px var(--rind)`): Stacked spread rings that draw the icon's band and rind around a small coral dome. They are used on list bullets and on the selected chip (3px field, 5px mint).
 
 ### Named Rules
-**The Lit-From-Below Rule.** Only standing or interactive objects cast shadows: buttons, the drawn window, the specimen and the closing icon (`drop-shadow(0 16px 24px rgba(80, 10, 25, 0.35))`). Plates, ledgers and text never do.
+**The Lit-From-Below Rule.** Only standing or interactive objects cast shadows: buttons, the captured windows and the closing icon (`drop-shadow(0 16px 24px rgba(80, 10, 25, 0.35))`). Plates, ledgers and text never do.
 
 ## Shapes
 
-Form follows the icon. Every round shape is a half-disc on a baseline: the hero dome, the closing dome, the logo mark, the 18×10 list bullets, and the colour chips (2:1 with radius `999px 999px 0 0`, each over a strong hairline). Buttons are full pills. Shapes from the drawn product follow macOS: the window at 14px, the specimen at 16px, rows, address field and favourite tiles at 9px, favicon squares at 4px, and the 12px traffic lights. Keys and the focus ring use 6px. Plates and ledgers have no corners at all. They are open bands held by hairlines.
+Form follows the icon. Every round shape is a half-disc on a baseline: the hero dome, the closing dome, the logo mark, the 18×10 list bullets, and the colour chips (2:1 with radius `999px 999px 0 0`, each over a strong hairline). Buttons are full pills. The captures keep macOS’s own window corners, transparent in the file. Keys and the focus ring use 6px. Plates and ledgers have no corners at all. They are open bands held by hairlines.
 
 **The Half-Disc Rule.** A new signature mark on the site is the dome: a half-disc standing on a line. Avoid full circles and blobs.
 
@@ -248,11 +246,11 @@ A plate is a section: a 12-column grid with a single hairline keyline across its
 ### Navigation
 A fixed top bar holds the logo mark (a three-ring half-disc, 34×18) and the wordmark at 700/21px, then Lichen nav links at 15px that turn mint on hover, then the small coral Download button. The bar is transparent over the hero. After scrolling it becomes a blurred field at 86% with a hairline underneath. Below 1080px the links hide and only the brand and Download remain.
 
-### The drawn window (signature)
-A Kavoom window built in HTML, 600px tall (540px at 1080px or less, 520px with the sidebar only at 720px or less). It has a 252px sidebar (traffic lights, toolbar glyphs, address pill, favourite tiles, a 300-weight 26px space name, pinned and tab rows, space dots) and a white page area inset by 8px with a 9px radius. The window's colour comes from a single `--h` hue in OKLCH, with a hex fallback where OKLCH is unsupported. Switching spaces, by dots, ⌃1–⌃4, arrow keys or a sideways swipe, sets a new hue. The frame recolours over 420ms, and the page cross-fades in place (opacity only, 420ms, never sideways, never scaled). The selected space dot widens from 7px to 18px. The window uses the system font because it stands for the Mac, and its inner pages use their own serif and system type because they are drawn websites.
+### The captured window (signature)
+Kavoom itself, captured at 1280×800 pt (2560×1600 px) from a Debug build in an isolated test copy with public pages open, shipped as WebP at 1x and 2x (`site/shots/`, provenance embedded in each file). Four spaces (Personal rose, Work sky, Studio sage, Reading sand) are stacked in one grid cell; one shows at a time and the next fades in over 420ms, in place, as Kavoom's page does on a switch. Pill buttons with a hue dot under the window, ⌃1–⌃4, arrow keys and a sideways swipe switch them (a tab list). The only retouch: an inactive window's grey traffic lights painted in an active window's colours. To refresh the captures, rebuild Debug, rerun the capture scripts and replace the files under the same names.
 
-### Space specimen and chooser
-A row of dome chips (one per curated colour) beside a 420px specimen card showing a space's sidebar. The specimen has a Day/Night segmented control. A hovered chip rises 4px. The chosen chip rises 8px and gains field and mint rings. The specimen recolours by hue, and its Night mode drops lightness to 0.27.
+### Palette and day/night
+A static palette of dome chips, one per curated colour with its name, beside the Personal space captured by day and at night. A Day/Night segmented control (pill, radio group) swaps the captures with a 420ms fade, and the chips follow it from lightness 0.915 to 0.27.
 
 ### Big figures
 A coral display number with a small Lichen caption underneath. It is used once, for the days left on Arc, computed live: one big numeral per page, and sizes stay in running text.
@@ -278,8 +276,8 @@ One curve, `cubic-bezier(0.16, 1, 0.3, 1)`, an ease-out with a long, soft landin
 - **Do** animate with the house ease, in place, over 180–420ms, and honour reduced motion.
 
 ### Don't:
-- **Don't** put space colours (rose, sky, lavender and the others) on page chrome, headings or buttons. They belong inside the drawn window, the specimen and the chips.
-- **Don't** wrap content in cards with backgrounds, radii and shadows outside the drawn product. Plates and ledgers are held by hairlines.
+- **Don't** put space colours (rose, sky, lavender and the others) on page chrome, headings or buttons. They belong inside the captures, the chips and the space buttons.
+- **Don't** wrap content in cards with backgrounds, radii and shadows around anything. The captures stand on their own shadow; plates and ledgers are held by hairlines.
 - **Don't** number sections or put eyebrow labels over headings.
 - **Don't** put coral on coral. On the closing dome, use the Ink button and Coral Shadow Ink text.
 - **Don't** use the category default of a centred headline over a floating screenshot on a gradient blob.

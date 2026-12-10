@@ -68,31 +68,21 @@
 
   </div>
 
-  <!-- A Kavoom window, drawn. Dots, ⌃1–⌃4 and a sideways swipe over its sidebar switch spaces. -->
-  <figure class="window-wrap">
-    <div class="window" data-window data-space="0" role="group" aria-roledescription="Kavoom window" aria-label="A Kavoom window. Use the space dots to switch spaces.">
-      <aside class="sb" data-sidebar>
-        <div class="sb-top">
-          <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
-          <span class="tools" aria-hidden="true">
-            <svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="2.5"/><path d="M6 2.5v11"/></svg>
-            <svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg>
-            <svg viewBox="0 0 16 16"><path d="M6 3l5 5-5 5"/></svg>
-            <svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3"/></svg>
-          </span>
-        </div>
-        <div class="address" data-address>lisbon-notes.example</div>
-        <div class="favs" aria-hidden="true" data-favs></div>
-        <p class="space-name" data-space-name>Personal</p>
-        <ul class="rows" data-rows></ul>
-        <div class="sb-foot">
-          <div class="dots" role="tablist" aria-label="Spaces" data-dots></div>
-          <svg class="plus" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
-        </div>
-      </aside>
-      <div class="page" data-page aria-live="polite"></div>
+  <!-- Kavoom itself, captured: the space buttons, ⌃1–⌃4 and a sideways swipe switch between its spaces. -->
+  <figure class="shot-wrap">
+    <div class="shot" data-shot>
+      <img class="on" src="/shots/personal.webp" srcset="/shots/personal.webp 1280w, /shots/personal@2x.webp 2560w" sizes="(max-width: 1160px) 100vw, 1120px" width="1280" height="800" fetchpriority="high" decoding="async" alt="Kavoom with its Personal space: a rose sidebar holding favorites, the pinned Lisbon trip and Porto, and tabs for Wikipedia’s Lisbon article, OpenStreetMap, Pastel de nata and Sintra; Lisbon is open beside it.">
+      <img src="/shots/work.webp" srcset="/shots/work.webp 1280w, /shots/work@2x.webp 2560w" sizes="(max-width: 1160px) 100vw, 1120px" width="1280" height="800" loading="lazy" decoding="async" alt="Kavoom with its Work space: a sky blue sidebar with pinned Issues and CSS reference, and the WebKit blog open.">
+      <img src="/shots/studio.webp" srcset="/shots/studio.webp 1280w, /shots/studio@2x.webp 2560w" sizes="(max-width: 1160px) 100vw, 1120px" width="1280" height="800" loading="lazy" decoding="async" alt="Kavoom with its Studio space: a sage sidebar with Wikimedia Commons pinned and Wikipedia’s Typography article open.">
+      <img src="/shots/reading.webp" srcset="/shots/reading.webp 1280w, /shots/reading@2x.webp 2560w" sizes="(max-width: 1160px) 100vw, 1120px" width="1280" height="800" loading="lazy" decoding="async" alt="Kavoom with its Reading space: a sand sidebar with Project Gutenberg pinned and Wikipedia’s History of the web browser open.">
     </div>
-    <figcaption class="hint">Drawn here in HTML: try the dots, <kbd>⌃1</kbd>–<kbd>⌃4</kbd>, or swipe sideways over the sidebar.</figcaption>
+    <div class="switch" role="tablist" aria-label="Spaces" data-tabs>
+      <button type="button" role="tab" class="sw-rose"><i aria-hidden="true"></i>Personal</button>
+      <button type="button" role="tab" class="sw-sky"><i aria-hidden="true"></i>Work</button>
+      <button type="button" role="tab" class="sw-sage"><i aria-hidden="true"></i>Studio</button>
+      <button type="button" role="tab" class="sw-sand"><i aria-hidden="true"></i>Reading</button>
+    </div>
+    <figcaption class="hint">Kavoom as it is, with public pages open. Switch spaces here, with <kbd>⌃1</kbd>–<kbd>⌃4</kbd>, or swipe sideways over the window.</figcaption>
   </figure>
 </section>
 
@@ -130,31 +120,44 @@
     <h2 id="spaces-title">A color for each part of your life.</h2>
     <p>A space holds its own tabs, pins and favorites, and, if you like, its own profile with separate sign-ins. Its color fills the whole sidebar and frame, soft by day and deep at night. Add a second color for a gradient, some grain, or let the sidebar go see-through.</p>
   </div>
-  <div class="swatch-stage">
-    <div class="chooser" role="radiogroup" aria-label="Space color" data-swatches></div>
-    <div class="specimen" data-specimen>
-      <div class="spec-bar">
-        <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
-        <div class="seg" role="radiogroup" aria-label="Appearance">
-          <button type="button" role="radio" aria-checked="true" data-mode="day">Day</button>
-          <button type="button" role="radio" aria-checked="false" data-mode="night">Night</button>
-        </div>
+  <div class="swatch-stage" data-daynight>
+    <ul class="palette" aria-label="The space colors Kavoom comes with">
+      <li class="c-rose"><span class="chip" aria-hidden="true"></span>Rose</li>
+      <li class="c-peach"><span class="chip" aria-hidden="true"></span>Peach</li>
+      <li class="c-sand"><span class="chip" aria-hidden="true"></span>Sand</li>
+      <li class="c-sage"><span class="chip" aria-hidden="true"></span>Sage</li>
+      <li class="c-mint"><span class="chip" aria-hidden="true"></span>Mint</li>
+      <li class="c-sky"><span class="chip" aria-hidden="true"></span>Sky</li>
+      <li class="c-lavender"><span class="chip" aria-hidden="true"></span>Lavender</li>
+      <li class="c-white"><span class="chip" aria-hidden="true"></span>White</li>
+      <li class="c-graphite"><span class="chip" aria-hidden="true"></span>Graphite</li>
+    </ul>
+    <figure class="dn">
+      <div class="dn-frame">
+        <img class="on" src="/shots/personal.webp" srcset="/shots/personal.webp 1280w, /shots/personal@2x.webp 2560w" sizes="(max-width: 1160px) 100vw, 1120px" width="1280" height="800" loading="lazy" decoding="async" alt="The Personal space by day: a soft rose sidebar beside a light page.">
+        <img src="/shots/personal-night.webp" srcset="/shots/personal-night.webp 1280w, /shots/personal-night@2x.webp 2560w" sizes="(max-width: 1160px) 100vw, 1120px" width="1280" height="800" loading="lazy" decoding="async" alt="The same Personal space at night: a deep rose sidebar beside the page in dark.">
       </div>
-      <p class="spec-name" data-spec-name>Rose</p>
-      <ul class="spec-rows" aria-hidden="true">
-        <li class="on"><i></i>Tonight’s dinner, a shortlist</li>
-        <li><i></i>Train times, Sunday</li>
-        <li><i></i>Paperbacks to read next</li>
-        <li><i></i>Bike service booking</li>
-      </ul>
-      <div class="spec-foot" aria-hidden="true"><i></i><i></i><i></i></div>
-    </div>
+      <div class="seg" role="radiogroup" aria-label="Appearance">
+        <button type="button" role="radio" aria-checked="true" data-mode="day">Day</button>
+        <button type="button" role="radio" aria-checked="false" data-mode="night">Night</button>
+      </div>
+    </figure>
   </div>
   <ul class="facts">
     <li><b>Switch</b> with the dots, <kbd>⌃1</kbd> to <kbd>⌃9</kbd>, or two fingers sideways over the sidebar. The page fades into the next one in place.</li>
     <li><b>Split</b> two to four pages on one screen by dragging a tab onto a page’s edge or corner.</li>
     <li><b>Peek</b> at a link in a floating card, and keep it as a tab with one click.</li>
   </ul>
+  <div class="gallery">
+    <figure>
+      <img src="/shots/split.webp" srcset="/shots/split.webp 1280w, /shots/split@2x.webp 2560w" sizes="(max-width: 1160px) 100vw, 1120px" width="1280" height="800" loading="lazy" decoding="async" alt="Split view in Kavoom: the WebKit blog and MDN’s oklch() page side by side, each pane with its own back, forward and address.">
+      <figcaption><b>Two pages, one screen.</b> Each pane keeps its own back, forward and address, and the pair is one row in the sidebar.</figcaption>
+    </figure>
+    <figure>
+      <img src="/shots/command-bar.webp" srcset="/shots/command-bar.webp 1280w, /shots/command-bar@2x.webp 2560w" sizes="(max-width: 1160px) 100vw, 1120px" width="1280" height="800" loading="lazy" decoding="async" alt="Kavoom’s command bar over a page, with lisbon typed: a Google search first, then the pinned Lisbon trip and the open Lisbon tab.">
+      <figcaption><b>The command bar, ⌘T or ⌘L.</b> Your pins and open tabs come up under the search as you type.</figcaption>
+    </figure>
+  </div>
 </section>
 
 <!-- Native -->
