@@ -1840,6 +1840,9 @@ final class MenuPanel: FloatingPanelView {
         /// A quiet heading over the items after it ("Save Downloads To").
         case header(String)
         case separator
+        /// A row of its own making, at its own height across the menu's width (a folder's colors): it takes its own
+        /// clicks and closes the menu itself (`MenuPanel.current?.close()`) once one has chosen.
+        case view(NSView)
     }
 
     struct Item {
@@ -1903,7 +1906,9 @@ final class MenuPanel: FloatingPanelView {
     }
 
     /// Its items, straight under the menu for VoiceOver, without the scroll view they're drawn in between.
-    override func accessibilityChildren() -> [Any]? { rows }
+    override func accessibilityChildren() -> [Any]? { customViews + rows }
+    /// The rows of their own making (`Entry.view`), in order.
+    private var customViews: [NSView] = []
     override func accessibilitySelectedChildren() -> [Any]? { highlighted.map { [rows[$0]] } }
     /// The neutral picture for an item whose own is missing (a site with no favicon yet).
     static var placeholder: NSImage { Tokens.Symbol.image("globe", size: Tokens.TypeSize.body) }
@@ -1961,6 +1966,9 @@ final class MenuPanel: FloatingPanelView {
                 list.addSubview(Label.section(text))
             case .separator:
                 list.addSubview(ColorView(color: Tokens.Color.separator))
+            case .view(let view):
+                customViews.append(view)
+                list.addSubview(view)
             }
         }
         setAccessibilityElement(true)
@@ -1975,6 +1983,7 @@ final class MenuPanel: FloatingPanelView {
             case .item: Self.rowHeight
             case .header: Self.headerHeight
             case .separator: Self.separatorHeight
+            case .view(let view): view.frame.height
             }
         }.reduce(0, +)
     }
@@ -1990,6 +1999,7 @@ final class MenuPanel: FloatingPanelView {
                 y += Self.rowHeight
             case .header: y += Self.headerHeight
             case .separator: y += Self.separatorHeight
+            case .view(let view): y += view.frame.height
             }
         }
         return y
@@ -2001,7 +2011,9 @@ final class MenuPanel: FloatingPanelView {
         let icon: CGFloat = rows.first?.reservesIcon == true ? DropdownButton.iconSide + Tokens.Space.x2 : 0
         // The shortcuts share one column at the trailing end, where a check would be.
         let keys = rows.map { $0.item.shortcut.isEmpty ? 0 : ceil(($0.item.shortcut as NSString).size(withAttributes: [.font: font]).width) }.max() ?? 0
-        return Self.pad * 2 + Self.rowInset + icon + widest + Tokens.Space.x6 + max(Row.checkSide, keys) + Self.rowInset
+        let items = Self.pad * 2 + Self.rowInset + icon + widest + Tokens.Space.x6 + max(Row.checkSide, keys) + Self.rowInset
+        // A row of its own making brings its own edges: as wide as it is, edge to edge.
+        return max(items, customViews.map(\.frame.width).max() ?? 0)
     }
 
     // MARK: Showing
@@ -2120,6 +2132,9 @@ final class MenuPanel: FloatingPanelView {
                 row.frame = NSRect(x: Self.pad, y: y, width: width - Self.pad * 2, height: Self.rowHeight)
                 y += Self.rowHeight
                 index += 1
+            } else if customViews.contains(where: { $0 === view }) {
+                view.frame = NSRect(x: 0, y: y, width: width, height: view.frame.height)
+                y += view.frame.height
             } else if let label = view as? Label {
                 label.frame = NSRect(x: Self.pad + Self.rowInset - Label.inset, y: y + Self.headerHeight - Tokens.Space.x1 - label.lineHeight - 2,
                                      width: width - (Self.pad + Self.rowInset) * 2, height: label.lineHeight)

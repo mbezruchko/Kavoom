@@ -4651,10 +4651,14 @@ extension BrowserWindowController: SidebarDelegate {
         case .header: return sidebarSpaceMenu(for: tabManager.currentSpaceID)
         case .tab(let id): return tabManager.tab(with: id).map { SidebarMenus.tabMenu(for: $0, controller: self) }
         case .bookmark(let id): return Library.shared.bookmark(id).map { SidebarMenus.bookmarkMenu(for: $0, controller: self) }
-        case .folder(let id): return Library.shared.folder(id).map { SidebarMenus.folderMenu(for: $0, controller: self) }
         case .tabGroup(let id): return tabManager.group(id).map { SidebarMenus.groupMenu(for: $0, controller: self) }
         default: return nil
         }
+    }
+
+    func listMenuPanel(for item: SidebarItem) -> [MenuPanel.Entry]? {
+        guard case .folder(let id) = item, let folder = Library.shared.folder(id) else { return nil }
+        return SidebarMenus.folderMenu(for: folder, controller: self)
     }
 
     func sidebarOpenCommandBar() { commandBar.show(mode: .editCurrent) }

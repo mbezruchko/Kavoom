@@ -32,6 +32,8 @@ protocol SidebarListDelegate: AnyObject {
     /// The pointer onto or off a tab row's close button.
     func listHoverClose(_ tab: Tab, hovering: Bool)
     func listMenu(for item: SidebarItem) -> NSMenu?
+    /// A row's menu drawn as Kavoom's own (`MenuPanel`), for the rows that have one (a folder's); nil: `listMenu`.
+    func listMenuPanel(for item: SidebarItem) -> [MenuPanel.Entry]?
     /// The menu for several picked rows at once.
     func listMenu(forMarked items: [SidebarItem]) -> NSMenu?
     /// Returns the space under a window point while dragging (the space dots), highlighting it.
@@ -108,6 +110,7 @@ extension SidebarListDelegate {
     func listEditSpace(_ id: UUID, from anchor: NSView) {}
     func listHoverClose(_ tab: Tab, hovering: Bool) {}
     func listCloseGroup(_ id: UUID) {}
+    func listMenuPanel(for item: SidebarItem) -> [MenuPanel.Entry]? { nil }
     func listUnbookmark(_ bookmarkID: UUID, to index: Int) { listUnbookmark(bookmarkID, to: index, under: nil, group: nil) }
 }
 
@@ -1030,6 +1033,17 @@ final class SidebarListView: NSView {
         }
     }
 
+    /// A shut folder or group with nothing showing in it, there only for its color: its field shows only under the
+    /// pointer, its name keeping the color at rest.
+    private func isQuiet(_ area: Area) -> Bool {
+        guard !area.holdsRows else { return false }
+        switch area.item {
+        case .folder(let id): return Library.shared.folder(id)?.isOpen == false
+        case .tabGroup(let id): return manager?.group(id)?.isOpen == false
+        default: return false
+        }
+    }
+
     /// A folder's or a group's color, for its area.
     private func areaColor(_ item: SidebarItem) -> FolderColor? {
         switch item {
@@ -1057,6 +1071,7 @@ final class SidebarListView: NSView {
     private func makeAreaView(_ item: SidebarItem, frame: NSRect) -> FolderAreaView {
         let view = FolderAreaView(frame: frame)
         view.color = areaColor(item)
+        view.isUnderPointer = (rows[item] as? InteractiveView)?.isHovered ?? false
         areaBackdrop.addSubview(view)
         areaViews[item] = view
         return view
@@ -1073,6 +1088,7 @@ final class SidebarListView: NSView {
             if let view = areaViews[area.item] {
                 kept.insert(area.item)
                 view.color = areaColor(area.item)
+                view.setQuiet(isQuiet(area), after: animated ? Tokens.Motion.standard * Tokens.Motion.debugSlowdown : 0)
                 if view.frame == frame { continue }
                 if animated {
                     Tokens.Motion.glide(view, to: frame, duration: Tokens.Motion.standard, timing: Tokens.Motion.drawer, resizes: true)
@@ -1086,6 +1102,7 @@ final class SidebarListView: NSView {
                 // Opening: out of its own row, as the rows in it unfold.
                 let row = NSRect(x: frame.minX, y: frame.minY, width: frame.width, height: min(frame.height, area.item.height))
                 let view = makeAreaView(area.item, frame: animated ? row : frame)
+                view.isQuiet = isQuiet(area)
                 if animated {
                     view.alphaValue = 0
                     fades.append { view.animator().alphaValue = 1 }
@@ -1249,7 +1266,12 @@ final class SidebarListView: NSView {
                 self?.delegate?.listSetFolderOpen(id, !open)
                 if let row, Self.pointer(in: row).map(row.isOnTitle) == true { row.beginRename() }
             }
-            row.onRightClick = { [weak self] _ in self?.delegate?.listMenu(for: item) }
+            row.menuPanel = { [weak self] in self?.delegate?.listMenuPanel(for: item) }
+            row.onRightClick = { [weak self, weak row] event in
+                if row?.showMenuPanel(at: event) == true { return nil }
+                return self?.delegate?.listMenu(for: item)
+            }
+            row.hoverChanged = { [weak self] hovered in self?.areaViews[item]?.isUnderPointer = hovered }
             row.onDragStart = { [weak self, weak row] event in
                 guard let self, let row else { return false }
                 return self.beginDrag(item, view: row, event: event)
@@ -1269,7 +1291,12 @@ final class SidebarListView: NSView {
                 self?.delegate?.listSetGroupOpen(id, !open)
                 if let row, Self.pointer(in: row).map(row.isOnTitle) == true { row.beginRename() }
             }
-            row.onRightClick = { [weak self] _ in self?.delegate?.listMenu(for: item) }
+            row.menuPanel = { [weak self] in self?.delegate?.listMenuPanel(for: item) }
+            row.onRightClick = { [weak self, weak row] event in
+                if row?.showMenuPanel(at: event) == true { return nil }
+                return self?.delegate?.listMenu(for: item)
+            }
+            row.hoverChanged = { [weak self] hovered in self?.areaViews[item]?.isUnderPointer = hovered }
             row.onDragStart = { [weak self, weak row] event in
                 guard let self, let row else { return false }
                 return self.beginDrag(item, view: row, event: event)
@@ -3329,6 +3356,28 @@ final class FolderAreaView: NSView {
     var color: FolderColor? {
         didSet { if color != oldValue { refresh(animated: true) } }
     }
+    /// A shut folder's or group's color with nothing showing in it: only its name wears the color at rest, and the
+    /// field comes under the pointer (`isUnderPointer`) or as it opens.
+    var isQuiet = false {
+        didSet { if isQuiet != oldValue { refresh(animated: false) } }
+    }
+    /// Its row is under the pointer: a quiet area shows, at once both ways, as hover does.
+    var isUnderPointer = false {
+        didSet { if isUnderPointer != oldValue, isQuiet { refresh(animated: false) } }
+    }
+    private var shows: Bool { !isQuiet || isUnderPointer }
+    private var quietTurn = 0
+    /// Goes quiet once a fold has played (`delay`), so a closing folder's field folds back into its row before it
+    /// leaves only the name's color; coming back from quiet is at once.
+    func setQuiet(_ quiet: Bool, after delay: TimeInterval) {
+        quietTurn += 1
+        guard quiet, !isQuiet, delay > 0 else { isQuiet = quiet; return }
+        let turn = quietTurn
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self, self.quietTurn == turn else { return }
+            self.isQuiet = true
+        }
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -3351,6 +3400,15 @@ final class FolderAreaView: NSView {
 
     /// A new color washes in, as a row's fill does when it changes on purpose.
     private func refresh(animated: Bool) {
+        guard shows else {
+            layer?.removeAnimation(forKey: "backgroundColor")
+            Tokens.Motion.withoutAnimation {
+                layer?.backgroundColor = nil
+                layer?.borderColor = nil
+            }
+            return
+        }
+        if !animated { layer?.removeAnimation(forKey: "backgroundColor") }
         layer?.set(backgroundColor: cgColor(color?.fill ?? Tokens.Chrome.area), animated: animated)
         Tokens.Motion.withoutAnimation { layer?.borderColor = cgColor(color?.edge ?? Tokens.Chrome.areaEdge) }
     }

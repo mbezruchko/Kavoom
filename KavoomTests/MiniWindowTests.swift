@@ -446,6 +446,7 @@ struct MiniWindowTests {
             case .header(let name): "# \(name)"
             case .item(let item): item.isChecked ? "\(item.title) ✓" : item.title
             case .separator: "—"
+            case .view: "[view]"
             }
         }
     }

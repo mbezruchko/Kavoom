@@ -317,19 +317,25 @@ enum SidebarMenus {
         return item
     }
 
-    static func folderMenu(for folder: BookmarkFolder, controller: BrowserWindowController) -> NSMenu {
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        menu.addItem(colorPalette(selected: folder.color, icon: folder.icon, chooseIcon: { controller.chooseFolderIcon(folder.id) },
-                                  { controller.setColor($0, forFolder: folder.id) }, custom: { controller.chooseCustomColor(forFolder: folder.id) }))
-        menu.addItem(.separator())
-        menu.addItem(Item(String(localized: "Rename", comment: "Item in a folder's context menu in the sidebar.")) { controller.sidebar.list.renameFolder(folder.id) })
-        menu.addItem(Item(changeIconTitle) { controller.chooseFolderIcon(folder.id) })
-        menu.addItem(Item(folder.isOpen ? String(localized: "Close Folder", comment: "Item in a folder's context menu in the sidebar.") : String(localized: "Open Folder", comment: "Item in a folder's context menu in the sidebar.")) { controller.listSetFolderOpen(folder.id, !folder.isOpen) })
-        menu.addItem(Item(String(localized: "New Folder Inside", comment: "Item in a folder's context menu in the sidebar.")) { controller.newFolder(inside: folder.id) })
+    /// A folder's menu, drawn as Kavoom's own (`MenuPanel`) like the sidebar's empty space's: its colors and icon on
+    /// top, then each item with its symbol.
+    static func folderMenu(for folder: BookmarkFolder, controller: BrowserWindowController) -> [MenuPanel.Entry] {
+        func item(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> MenuPanel.Entry {
+            .item(MenuPanel.Item(title: title, symbol: symbol, action: action))
+        }
+        var entries: [MenuPanel.Entry] = [
+            .view(FolderColorRow(selected: FolderColor(id: folder.color), icon: folder.icon, chooseIcon: { controller.chooseFolderIcon(folder.id) },
+                                 pick: { controller.setColor($0, forFolder: folder.id) }, custom: { controller.chooseCustomColor(forFolder: folder.id) })),
+            .separator,
+            item(String(localized: "Rename", comment: "Item in a folder's context menu in the sidebar."), "pencil") { controller.sidebar.list.renameFolder(folder.id) },
+            item(changeIconTitle, "face.smiling") { controller.chooseFolderIcon(folder.id) },
+            item(folder.isOpen ? String(localized: "Close Folder", comment: "Item in a folder's context menu in the sidebar.") : String(localized: "Open Folder", comment: "Item in a folder's context menu in the sidebar."),
+                 folder.isOpen ? "folder" : "folder.fill") { controller.listSetFolderOpen(folder.id, !folder.isOpen) },
+            item(String(localized: "New Folder Inside", comment: "Item in a folder's context menu in the sidebar."), "folder.badge.plus") { controller.newFolder(inside: folder.id) },
+        ]
         // Out of the folder it's in, to the level above.
         if let parent = folder.parentID {
-            menu.addItem(Item(String(localized: "Move Out of Folder", comment: "Item in a folder's context menu in the sidebar. Moves the folder up a level, out of the folder it's in.")) {
+            entries.append(item(String(localized: "Move Out of Folder", comment: "Item in a folder's context menu in the sidebar. Moves the folder up a level, out of the folder it's in."), "arrow.up.backward") {
                 let up = Library.shared.folder(parent)?.parentID
                 // Just after the folder it leaves, counted without its own pages (as moving a folder counts).
                 let own = Set(Library.shared.allBookmarkIDs(inFolder: folder.id))
@@ -344,12 +350,12 @@ enum SidebarMenus {
                 controller.listMoveFolder(folder.id, to: at, in: controller.tabManager.currentSpaceID, parent: up)
             })
         }
-        menu.addItem(.separator())
+        entries.append(.separator)
         // The folder goes; what was in it stays pinned, where it was.
-        menu.addItem(Item(String(localized: "Remove Folder", comment: "Item in a folder's context menu in the sidebar. The folder goes; its pinned tabs stay.")) {
+        entries.append(item(String(localized: "Remove Folder", comment: "Item in a folder's context menu in the sidebar. The folder goes; its pinned tabs stay."), "trash") {
             controller.libraryChange(String(localized: "Remove Folder", comment: "Undo action name, shown in Edit › Undo.")) { Library.shared.removeFolder(folder.id) }
         })
-        return menu
+        return entries
     }
 
     /// Add to a new or existing tab group (#209), or remove from one.
@@ -954,9 +960,15 @@ final class FolderColorRow: NSView {
         if let i = dot(at: event) { choose(i) }
     }
 
+    /// Closes the menu it's in: the system's (a group's) or Kavoom's own (a folder's, `MenuPanel`).
+    private func closeMenu() {
+        if let menu = enclosingMenuItem?.menu { menu.cancelTracking(); return }
+        if let panel = MenuPanel.current, isDescendant(of: panel) { panel.close() }
+    }
+
     /// The icon choices beside the folder, once the menu has closed.
     private func chooseIconNow() {
-        enclosingMenuItem?.menu?.cancelTracking()
+        closeMenu()
         DispatchQueue.main.async { [chooseIcon] in chooseIcon?() }
     }
 
@@ -964,7 +976,7 @@ final class FolderColorRow: NSView {
         for (i, dot) in dots.enumerated() { dot.isSelected = i == index }
         let choice = choices[index]
         // The menu closes first, as after any item; the folder takes its color, or the wheel opens, once it's gone.
-        enclosingMenuItem?.menu?.cancelTracking()
+        closeMenu()
         DispatchQueue.main.async { [pick, custom] in
             switch choice {
             case .color(let color): pick(color)

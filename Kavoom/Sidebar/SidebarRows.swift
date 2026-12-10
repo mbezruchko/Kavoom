@@ -36,6 +36,10 @@ class SidebarRowView: InteractiveView {
     /// Space reserved at the trailing edge for accessory buttons.
     var trailingAccessoryWidth: CGFloat { 0 }
 
+    /// Whether the pointer or a press lays the row's gray wash under it, as a tab's does. A folder's or a group's
+    /// row says it's under the pointer another way (its chevron and area), not as one more tab.
+    var washesUnderPointer: Bool { true }
+
     /// Whether `layout` fades the title; false when a subclass places and fades it later (tabs, under the close button).
     var fadesTitleInLayout: Bool { true }
 
@@ -79,9 +83,9 @@ class SidebarRowView: InteractiveView {
         } else if isSelected {
             // Waiting for the sliding card: no wash of its own under the pointer, so one card arrives, not a second box.
             base = nil
-        } else if isPressed {
+        } else if isPressed, washesUnderPointer {
             base = Tokens.Chrome.pressed
-        } else if isHovered {
+        } else if isHovered, washesUnderPointer {
             base = Tokens.Chrome.hover
         } else {
             base = nil
@@ -1234,6 +1238,34 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     /// A tab group, not a folder; affects VoiceOver and rename text.
     private var isTabGroup = false
 
+    /// No tab's wash under the pointer: a band that heads its area, not a row to pick.
+    override var washesUnderPointer: Bool { false }
+
+    /// Its menu drawn as Kavoom's own (`MenuPanel`), as the sidebar's empty space's is, rather than the system's.
+    /// Nil, or no entries: `onRightClick`'s menu.
+    var menuPanel: (() -> [MenuPanel.Entry]?)?
+
+    /// Opens `menuPanel`'s menu under the pointer (or the row's middle, from the keyboard). False when it has none.
+    @discardableResult
+    func showMenuPanel(at event: NSEvent) -> Bool {
+        if let open = MenuPanel.current, open.anchor === self { return true }
+        guard let entries = menuPanel?(), !entries.isEmpty else { return false }
+        MenuPanel.show(entries, from: self, placement: .at(event.locationInWindow))
+        return true
+    }
+
+    // Shown here, the click goes no further: the sidebar under it would open its own menu in its place.
+    override func rightMouseDown(with event: NSEvent) {
+        if showMenuPanel(at: event) { return }
+        super.rightMouseDown(with: event)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        // Control-click is a right-click: the menu, not a fold.
+        if event.modifierFlags.contains(.control), showMenuPanel(at: event) { return }
+        super.mouseDown(with: event)
+    }
+
     /// `pageIcon`: a group links made shows the icon of the page they came from, as a tab does, in the stack's place.
     func configure(name: String, open: Bool, count: Int, icon: String? = nil, color: FolderColor? = nil, pageIcon: NSImage? = nil,
                    tabGroup: Bool = false) {
@@ -1253,13 +1285,19 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         needsLayout = true
     }
 
-    /// Down while the folder is open, right while it's shut, at every depth: the chevron is drawn pointing that way
-    /// rather than kept turned, since AppKit can put a view's layer back as it was when it lays the view out. Opened
-    /// or shut with a click, it turns there from where it pointed.
+    /// Down while the folder is open, right while it's shut, at every depth. Opened or shut with a click, one picture
+    /// melts into the other on the drawer's curve, as the Extensions header's in Site Controls does as its section
+    /// slides: no turn.
     private func showChevron(turning: Bool) {
+        if turning, window != nil, !Tokens.Motion.isFromKey, let layer = chevron.layer {
+            let curve = Tokens.Motion.Role.drawer.curve(entering: isOpen)
+            let fade = CATransition()
+            fade.type = .fade
+            fade.duration = curve.duration * Tokens.Motion.debugSlowdown
+            fade.timingFunction = curve.timing
+            layer.add(fade, forKey: "chevronFade")
+        }
         chevron.image = Tokens.Symbol.image(isOpen ? "chevron.down" : "chevron.right", size: Tokens.Symbol.inline)
-        guard turning, window != nil else { return }
-        Self.turn(chevron.layer, opening: isOpen, size: chevron.bounds.size)
     }
 
     /// A chevron just redrawn pointing its new way turns there from where it pointed: a quarter turn back, about its
