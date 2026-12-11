@@ -204,7 +204,7 @@ Ledger rows set label and description in two columns (200–220px for the label,
 
 Breakpoints:
 - **1080px:** the top nav hides, and every plate collapses to full width. The deadline becomes a two-column block, the palette shows five colours per row, and the feature index becomes one column.
-- **720px:** the dome becomes an in-flow block under the copy, and the captured window is cropped to 4:5 from its top left, its sidebar and the start of its page. Ledger rows stack and the facts become a single column.
+- **720px:** the dome becomes an in-flow block under the copy, and the window keeps its size inside a sideways-scrolling strip. Ledger rows stack and the facts become a single column.
 
 ## Elevation & Depth
 
@@ -246,8 +246,17 @@ A plate is a section: a 12-column grid with a single hairline keyline across its
 ### Navigation
 A fixed top bar holds the logo mark (a three-ring half-disc, 34×18) and the wordmark at 700/21px, then Lichen nav links at 15px that turn mint on hover, then the small coral Download button. The bar is transparent over the hero. After scrolling it becomes a blurred field at 86% with a hairline underneath. Below 1080px the links hide and only the brand and Download remain.
 
-### The captured window (signature)
-Kavoom itself, captured at 1280×800 pt (2560×1600 px) from a Debug build in an isolated test copy with public pages open, shipped as WebP at 1x and 2x (`site/shots/`, provenance embedded in each file). Four spaces (Personal rose, Work sky, Studio sage, Reading sand) are stacked in one grid cell; one shows at a time and the next fades in over 420ms, in place, as Kavoom's page does on a switch. Pill buttons with a hue dot under the window, ⌃1–⌃4, arrow keys and a sideways swipe switch them (a tab list). The only retouch: an inactive window's grey traffic lights painted in an active window's colours. To refresh the captures, rebuild Debug, rerun the capture scripts and replace the files under the same names.
+### The app (signature)
+Kavoom itself, every state captured from a Debug build in an isolated test copy (address bar above the page, English, public pages only) and put back together in the page as layers, so a space switch moves as it does in the app:
+
+- **The sidebar and the page are separate pictures.** The window is 1280×800 pt, captured at 2x and cut at the page card's left edge (240 pt): a sidebar picture and a page picture, each WebP at 1x and 2x under `site/ui/`, with their origin embedded. The frame's color lives in both, so the color change is a cross-fade, as in the app.
+- **A switch is two layers fading together.** The next sidebar slides 16px in from the side it comes from while it fades in over 380ms; the next page fades in place over 420ms, never sideways and never scaled. Each layer is two stacked pictures: the next is decoded off screen, both fades start once both are ready, and the old one stays whole beneath until it is covered, so no frame is ever empty. Choosing a row or a favorite fades the page over 280ms and the sidebar's highlight over 220ms; opening a folder or group fades the sidebar alone over 220ms. Reduce Motion makes every fade 1ms.
+- **Every control of the picture is a button over it.** Rows (pinned, in folders and groups, tabs), folder and group headers, favorites, the space dots, New Tab, Back, Forward, Reload, the address, and the app's own icons sit at the places `layout` reported for each captured state (`site/ui/states.json`), as percentages of the window. Hover washes a row with a 32% white. Back and Forward walk the pages visited; a folder opening is not a page. Reload dips the page to 55% and back. The address and New Tab open the command bar, captured per space with a query that finds that space's pages: the panel's own crop, 1.05cqw corners, closed by Escape or a click outside. Anything that has no captured state (the sidebar toggle, Downloads, Settings, the menu, a new space) says so in a pill: "That part is in the app. Download Kavoom to try it."
+- **Four spaces, one of each kind of thing.** Personal (rose): pinned pages, a folder of day trips, tabs. Work (sky): pinned pages, a folder of docs, a group of color pages, a tab. Studio (sage): a pinned page, a group of type pages, a tab. Reading (sand): a pinned page, a folder of books, tabs. All combinations of open and shut folders and groups, with each page selected, were captured.
+- **Space buttons and keys.** Pill buttons with a hue dot under the window (a tab list), ⌃1–⌃4, and a sideways swipe over the sidebar switch spaces; on phones the window scrolls sideways at 880px and a swipe over its sidebar switches.
+- **Prefetch.** After each state, the pictures one click away are fetched and decoded while the pointer rests.
+
+To refresh the pictures after the app changes, follow `docs/website/capture/README.md`.
 
 ### Palette and day/night
 A static palette of dome chips, one per curated colour with its name, beside the Personal space captured by day and at night. A Day/Night segmented control (pill, radio group) swaps the captures with a 420ms fade, and the chips follow it from lightness 0.915 to 0.27.

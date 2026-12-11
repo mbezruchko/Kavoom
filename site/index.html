@@ -68,21 +68,36 @@
 
   </div>
 
-  <!-- Kavoom itself, captured: the space buttons, ⌃1–⌃4 and a sideways swipe switch between its spaces. -->
-  <figure class="shot-wrap">
-    <div class="shot" data-shot>
-      <img class="on" src="/shots/personal.webp" srcset="/shots/personal.webp 1280w, /shots/personal@2x.webp 2560w" sizes="(max-width: 1160px) 100vw, 1120px" width="1280" height="800" fetchpriority="high" decoding="async" alt="Kavoom with its Personal space: a rose sidebar holding favorites, the pinned Lisbon trip and Porto, and tabs for Wikipedia’s Lisbon article, OpenStreetMap, Pastel de nata and Sintra; Lisbon is open beside it.">
-      <img src="/shots/work.webp" srcset="/shots/work.webp 1280w, /shots/work@2x.webp 2560w" sizes="(max-width: 1160px) 100vw, 1120px" width="1280" height="800" loading="lazy" decoding="async" alt="Kavoom with its Work space: a sky blue sidebar with pinned Issues and CSS reference, and the WebKit blog open.">
-      <img src="/shots/studio.webp" srcset="/shots/studio.webp 1280w, /shots/studio@2x.webp 2560w" sizes="(max-width: 1160px) 100vw, 1120px" width="1280" height="800" loading="lazy" decoding="async" alt="Kavoom with its Studio space: a sage sidebar with Wikimedia Commons pinned and Wikipedia’s Typography article open.">
-      <img src="/shots/reading.webp" srcset="/shots/reading.webp 1280w, /shots/reading@2x.webp 2560w" sizes="(max-width: 1160px) 100vw, 1120px" width="1280" height="800" loading="lazy" decoding="async" alt="Kavoom with its Reading space: a sand sidebar with Project Gutenberg pinned and Wikipedia’s History of the web browser open.">
+  <!-- Kavoom itself, captured state by state: the sidebar and the page are separate layers, so a space switch
+       moves as it does in the app. Every row, folder, group, favorite and dot is a real button over the picture. -->
+  <figure class="app" data-app>
+    <div class="app-scroll">
+      <div class="win" data-win role="group" aria-label="Kavoom, in screenshots. Tabs, folders, groups, favorites and spaces all work.">
+        <div class="win-shadow" aria-hidden="true"></div>
+        <div class="lay lay-sb" data-sb aria-hidden="true">
+          <img data-base="sb/Personal-11" src="/ui/sb/Personal-11.webp" srcset="/ui/sb/Personal-11.webp 1x, /ui/sb/Personal-11@2x.webp 2x" width="240" height="800" alt="" fetchpriority="high" decoding="async">
+          <img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" width="240" height="800" alt="" decoding="async">
+        </div>
+        <div class="lay lay-pg" data-pg aria-hidden="true">
+          <img data-base="pg/Personal-r5" src="/ui/pg/Personal-r5.webp" srcset="/ui/pg/Personal-r5.webp 1x, /ui/pg/Personal-r5@2x.webp 2x" width="1040" height="800" alt="" fetchpriority="high" decoding="async">
+          <img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" width="1040" height="800" alt="" decoding="async">
+        </div>
+        <div class="cmd" data-cmd hidden>
+          <button type="button" class="cmd-back" data-cmd-back aria-label="Close the command bar"></button>
+          <img class="cmd-panel" data-cmd-img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Kavoom’s command bar, open over the page">
+        </div>
+        <div class="hot" data-hot></div>
+        <p class="tip" data-tip hidden></p>
+      </div>
     </div>
+    <p class="sr-only" data-live aria-live="polite"></p>
     <div class="switch" role="tablist" aria-label="Spaces" data-tabs>
       <button type="button" role="tab" class="sw-rose"><i aria-hidden="true"></i>Personal</button>
       <button type="button" role="tab" class="sw-sky"><i aria-hidden="true"></i>Work</button>
       <button type="button" role="tab" class="sw-sage"><i aria-hidden="true"></i>Studio</button>
       <button type="button" role="tab" class="sw-sand"><i aria-hidden="true"></i>Reading</button>
     </div>
-    <figcaption class="hint">Kavoom as it is, with public pages open. Switch spaces here, with <kbd>⌃1</kbd>–<kbd>⌃4</kbd>, or swipe sideways over the window.</figcaption>
+    <figcaption class="hint">Kavoom itself, with public pages open. Click anything: tabs, folders, groups, favorites and spaces, or press <kbd>⌃1</kbd>–<kbd>⌃4</kbd>.</figcaption>
   </figure>
 </section>
 
