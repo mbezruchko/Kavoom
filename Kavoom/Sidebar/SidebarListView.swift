@@ -321,14 +321,15 @@ final class SidebarListView: NSView {
         guard let manager else { return [] }
         var result: [SidebarItem] = [.header]
         let spaceID = spaceOverride ?? manager.currentSpaceID
-        let bookmarks = Library.shared.bookmarks(in: spaceID)
+        // A private window starts clean: none of the space's pinned pages or folders.
+        let bookmarks = manager.isPrivate ? [] : Library.shared.bookmarks(in: spaceID)
         let collapsed = Self.isCollapsed(spaceID)
         // Collapsed, the section still shows the pinned page you're on, so where you are never disappears.
-        let folders = Library.shared.folders(in: spaceID)
+        let folders = manager.isPrivate ? [] : Library.shared.folders(in: spaceID)
         rowDepth = [:]
         folderPageCounts = [:]
         // The right page of a pinned split rides in its left page's row, as a split among tabs does.
-        let riders = Set(Library.shared.pinnedSplits(in: spaceID).flatMap(\.riders))
+        let riders = manager.isPrivate ? [] : Set(Library.shared.pinnedSplits(in: spaceID).flatMap(\.riders))
         let current = manager.selectedTab?.bookmarkID.map(Self.rowID)
         // A pinned page that's open shows even inside a shut folder or a collapsed section, as in Arc: you see what's
         // open without opening every folder on the way to it. The page you're on is always open.

@@ -4,6 +4,10 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+### Changed
+
+- A private window starts clean: its sidebar shows only New Tab, without your favorites, pinned pages or folders.
+
 ## [0.9.18] - 2026-12-10
 
 A folder's menu is drawn like the sidebar's own, with a symbol on every item; folders and groups open with a quieter chevron, and a colored folder shows its color only under the pointer or while open; the command bar's row after the search is the site you were on last; long sidebar lists and swipes between spaces run smoother.

@@ -829,6 +829,7 @@ final class TabManager {
 
     /// Favorites, bookmarks, then tabs, in sidebar order: what Cmd+Option+Up/Down walk.
     var navigableTabs: [Tab] {
+        if isPrivate { return currentTabs }
         let favoriteLive = Library.shared.favorites(in: profile.id).compactMap { bookmarkTabs[$0.id] }
         let bookmarkLive = Library.shared.bookmarks(in: currentSpaceID).compactMap { bookmarkTabs[$0.id] }
         return favoriteLive + bookmarkLive + currentTabs

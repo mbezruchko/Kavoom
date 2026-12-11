@@ -812,6 +812,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     /// A space's favorites: its profile's tiles, the one chosen there, and their tabs.
     func favorites(of space: UUID) -> SidebarFavorites? {
+        // A private window shows no favorites.
+        if tabManager.isPrivate { return SidebarFavorites(favorites: [], selectedID: nil, tabs: [:]) }
         let profile = Library.shared.profileID(ofSpace: space)
         let favorites = Library.shared.favorites(in: profile)
         let tabs = Dictionary(uniqueKeysWithValues: favorites.compactMap { favorite in tabManager.bookmarkTab(for: favorite.id).map { (favorite.id, $0) } })
