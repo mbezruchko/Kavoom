@@ -8,6 +8,8 @@
 
 <p align="center">
   <a href="https://github.com/mbezruchko/kavoom/releases/latest/download/Kavoom.dmg"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/macos-dark.svg"><img src=".github/readme/macos-light.svg" width="20" height="16" align="absmiddle" alt=""></picture><b>Download for macOS</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://kavoom.pages.dev"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/link-dark.svg"><img src=".github/readme/link-light.svg" width="20" height="16" align="absmiddle" alt=""></picture>kavoom.app</a>
   <br>
   <sub>macOS 15.4 or later · Apple silicon and Intel · free and open source</sub>
 </p>
