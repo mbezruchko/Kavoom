@@ -8,11 +8,62 @@
   // switching spaces moves as it does in the app: the sidebar's color and lists give way to the next, the page fades
   // into the next in place. Over the pictures lie real buttons at the places the app has its own.
   // ---------------------------------------------------------------------------------------------------------------
+  // A layer: two pictures stacked. The next one is decoded off screen, then fades in over the one showing, which
+  // stays whole beneath until it is covered: never a frame with nothing in it.
+  function layer(el) {
+    const imgs = [...el.querySelectorAll("img")];
+    let top = 0, base = imgs[0].dataset.base, token = 0, timer = 0;
+    imgs.forEach((i) => { i.style.opacity = i === imgs[0] ? "1" : "0"; });
+    const url = (b) => [`/ui/${b}.webp`, `/ui/${b}@2x.webp`];
+    function apply(img, b) { const [a, c] = url(b); img.srcset = `${a} 1x, ${c} 2x`; img.src = a; img.dataset.base = b; }
+    function settle() {
+      clearTimeout(timer); timer = 0;
+      const shown = imgs[top], other = imgs[1 - top];
+      shown.style.transition = "none"; shown.style.opacity = "1"; shown.style.transform = "none"; shown.style.zIndex = "1";
+      other.style.transition = "none"; other.style.opacity = "0"; other.style.zIndex = "0";
+    }
+    return {
+      // Resolves, once the next picture is ready, to the function that starts its fade.
+      async prepare(b, ms, drift = 0) {
+        if (b === base) return null;
+        base = b;
+        const mine = ++token;
+        if (timer) settle();
+        const inc = imgs[1 - top];
+        apply(inc, b);
+        try { await inc.decode(); } catch { /* shown as soon as it arrives */ }
+        if (mine !== token) return null;
+        return () => {
+          if (mine !== token) return;
+          const old = imgs[top];
+          old.style.zIndex = "1";
+          inc.style.transition = "none"; inc.style.zIndex = "2"; inc.style.opacity = "0";
+          inc.style.transform = drift ? `translateX(${drift}px)` : "none";
+          void inc.offsetWidth;
+          const dur = reduce.matches ? 1 : ms;
+          inc.style.transition = `opacity ${dur}ms ${EASE}, transform ${dur}ms ${EASE}`;
+          inc.style.opacity = "1"; inc.style.transform = "none";
+          top = 1 - top;
+          timer = setTimeout(settle, dur + 40);
+        };
+      },
+      // A reload: the page dips and comes back, only the one showing.
+      flash() {
+        if (reduce.matches) return;
+        imgs[top].animate([{ opacity: 1 }, { opacity: 0.55, offset: 0.3 }, { opacity: 1 }], { duration: 440, easing: EASE });
+      },
+    };
+  }
+
+  // The captured states, fetched once for every demo on the page.
+  let statesOnce;
+  const states = () => (statesOnce ||= fetch("/ui/states.json").then((r) => r.json()));
+
   const app = document.querySelector("[data-app]");
   if (app) startApp(app).catch(() => {});
 
   async function startApp(root) {
-    const data = await (await fetch("/ui/states.json")).json();
+    const data = await states();
     const [W, H] = data.meta.window;
     const spaces = data.meta.spaces;
     const byName = Object.fromEntries(spaces.map((s, i) => [s.name, i]));
@@ -25,52 +76,6 @@
     const cmdImg = root.querySelector("[data-cmd-img]");
     const wide = () => win.clientWidth > 1000 || devicePixelRatio >= 1.5;
 
-    // A layer: two pictures stacked. The next one is decoded off screen, then fades in over the one showing, which
-    // stays whole beneath until it is covered: never a frame with nothing in it.
-    function layer(el) {
-      const imgs = [...el.querySelectorAll("img")];
-      let top = 0, base = imgs[0].dataset.base, token = 0, timer = 0;
-      imgs.forEach((i) => { i.style.opacity = i === imgs[0] ? "1" : "0"; });
-      const url = (b) => [`/ui/${b}.webp`, `/ui/${b}@2x.webp`];
-      function apply(img, b) { const [a, c] = url(b); img.srcset = `${a} 1x, ${c} 2x`; img.src = a; img.dataset.base = b; }
-      function settle() {
-        clearTimeout(timer); timer = 0;
-        const shown = imgs[top], other = imgs[1 - top];
-        shown.style.transition = "none"; shown.style.opacity = "1"; shown.style.transform = "none"; shown.style.zIndex = "1";
-        other.style.transition = "none"; other.style.opacity = "0"; other.style.zIndex = "0";
-      }
-      return {
-        // Resolves, once the next picture is ready, to the function that starts its fade.
-        async prepare(b, ms, drift = 0) {
-          if (b === base) return null;
-          base = b;
-          const mine = ++token;
-          if (timer) settle();
-          const inc = imgs[1 - top];
-          apply(inc, b);
-          try { await inc.decode(); } catch { /* shown as soon as it arrives */ }
-          if (mine !== token) return null;
-          return () => {
-            if (mine !== token) return;
-            const old = imgs[top];
-            old.style.zIndex = "1";
-            inc.style.transition = "none"; inc.style.zIndex = "2"; inc.style.opacity = "0";
-            inc.style.transform = drift ? `translateX(${drift}px)` : "none";
-            void inc.offsetWidth;
-            const dur = reduce.matches ? 1 : ms;
-            inc.style.transition = `opacity ${dur}ms ${EASE}, transform ${dur}ms ${EASE}`;
-            inc.style.opacity = "1"; inc.style.transform = "none";
-            top = 1 - top;
-            timer = setTimeout(settle, dur + 40);
-          };
-        },
-        // A reload: the page dips and comes back, only the one showing.
-        flash() {
-          if (reduce.matches) return;
-          imgs[top].animate([{ opacity: 1 }, { opacity: 0.55, offset: 0.3 }, { opacity: 1 }], { duration: 440, easing: EASE });
-        },
-      };
-    }
     const sb = layer(root.querySelector("[data-sb]"));
     const pg = layer(root.querySelector("[data-pg]"));
 
@@ -276,6 +281,76 @@
     tabs.forEach((t, i) => { t.setAttribute("aria-selected", String(i === 0)); t.tabIndex = i === 0 ? 0 : -1; });
     draw(data.states[key(cur)]);
     prefetch();
+  }
+
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // A small demo: the Work space's sidebar alone. Its folder and its group open and shut by themselves while it's in
+  // view (not under the pointer, not with Reduce Motion), until the first click; every row and header is a button.
+  // ---------------------------------------------------------------------------------------------------------------
+  const miniRoot = document.querySelector("[data-mini]");
+  if (miniRoot) startMini(miniRoot).catch(() => {});
+
+  async function startMini(root) {
+    const data = await states();
+    const sp = data.meta.spaces.find((x) => x.name === "Work");
+    if (!sp) return;
+    const pictures = layer(root.querySelector("[data-mini-sb]"));
+    const hot = root.querySelector("[data-mini-hot]");
+    const SW = data.meta.sidebar, H = data.meta.window[1];
+    let sel = sp.default, flags = "1".repeat(sp.containers.length), auto = true, timer = 0, visible = false, hovering = false;
+    const flip = (f, j) => f.slice(0, j) + (f[j] === "1" ? "0" : "1") + f.slice(j + 1);
+    function place(el, [x, y, w, h]) {
+      el.style.left = `${(x / SW) * 100}%`; el.style.top = `${(y / H) * 100}%`;
+      el.style.width = `${(w / SW) * 100}%`; el.style.height = `${(h / H) * 100}%`;
+    }
+    function draw() {
+      const st = data.states[`Work|${sel}|${flags}`];
+      if (!st) return;
+      const keep = root.contains(document.activeElement) ? document.activeElement.dataset.keep : null;
+      hot.replaceChildren();
+      for (const h of [...st.hot].sort((a, b) => a.r[1] - b.r[1])) {
+        if (h.t !== "row" && h.t !== "tog") continue;
+        const b = document.createElement("button");
+        b.type = "button"; b.className = h.t === "tog" ? "hs hs-row hs-tog" : "hs hs-row";
+        b.dataset.t = h.t; b.dataset.id = h.id; b.dataset.keep = `${h.t}:${h.id}`;
+        b.setAttribute("aria-label", h.t === "tog" ? `${h.l}, ${sp.containers[h.id].kind}` : h.l);
+        if (h.t === "tog") b.setAttribute("aria-expanded", String(flags[h.id] === "1"));
+        if (h.t === "row" && h.id === sel) b.setAttribute("aria-current", "true");
+        place(b, h.r);
+        hot.append(b);
+      }
+      if (keep) hot.querySelector(`[data-keep="${keep}"]`)?.focus({ preventScroll: true });
+    }
+    function go(nextSel, nextFlags) {
+      const st = data.states[`Work|${nextSel}|${nextFlags}`];
+      if (!st) return;
+      sel = nextSel; flags = nextFlags;
+      pictures.prepare(st.sb, 240).then((start) => start && start());
+      draw();
+    }
+    const stop = () => { auto = false; clearInterval(timer); };
+    hot.addEventListener("click", (e) => {
+      const b = e.target.closest(".hs");
+      if (!b) return;
+      stop();
+      if (b.dataset.t === "tog") go(sel, flip(flags, Number(b.dataset.id)));
+      else go(b.dataset.id, flags);
+    });
+    root.addEventListener("focusin", stop);
+    // Shut the folder, then the group, open the folder, open the group: and again.
+    const order = [0, 1, 0, 1];
+    let step = 0;
+    const run = () => {
+      clearInterval(timer);
+      if (auto && visible && !hovering && !reduce.matches) {
+        timer = setInterval(() => go(sel, flip(flags, order[step++ % order.length] % sp.containers.length)), 1900);
+      }
+    };
+    new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; run(); }, { threshold: 0.4 }).observe(root);
+    root.addEventListener("pointerenter", () => { hovering = true; run(); });
+    root.addEventListener("pointerleave", () => { hovering = false; run(); });
+    draw();
   }
 
   // The same space by day and at night; the palette beside it follows.

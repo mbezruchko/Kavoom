@@ -337,7 +337,7 @@ h1 span { color: var(--coral); display: block; }
   transform: rotate(45deg); transition: transform 260ms var(--ease);
 }
 .faq details[open] summary::after { transform: rotate(225deg); margin-top: -2px; }
-.faq summary:hover { color: var(--coral); }
+.faq summary:hover { color: #B8304A; }
 .faq details p { margin: -4px 0 22px; color: var(--ink-2); max-width: 60ch; }
 
 /* Close: the dome has risen */
@@ -411,4 +411,117 @@ h1 span { color: var(--coral); display: block; }
 
 @media (prefers-reduced-motion: reduce) {
   .cmd.in .cmd-panel, .tip { animation: none; }
+}
+
+/* ------------------------------------------------------------------------------------------------------------------
+   Bands: one heading, one line, and the app showing the rest
+   ------------------------------------------------------------------------------------------------------------------ */
+.band {
+  max-width: calc(var(--max) + 2 * var(--gutter));
+  margin: 0 auto;
+  padding: clamp(96px, 12vw, 168px) var(--gutter) 0;
+}
+.band-head h2 {
+  margin: 0 0 16px; max-width: 15ch;
+  font: 700 clamp(38px, 4.8vw, 66px)/1 var(--display);
+  letter-spacing: -0.035em; text-wrap: balance; color: var(--hi);
+}
+.band-head p { margin: 0; max-width: 44ch; color: var(--ink-2); font-size: clamp(18px, 1.4vw, 20px); text-wrap: pretty; }
+.band-head p + p { margin-top: 28px; }
+
+/* A panel: a band laid on a wash of one space's color */
+.panel {
+  max-width: min(var(--max), calc(100% - 2 * var(--gutter)));
+  margin: clamp(96px, 12vw, 168px) auto 0;
+  padding: clamp(40px, 6vw, 88px);
+  border-radius: 36px;
+  background: var(--tint);
+}
+.split-band { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(32px, 6vw, 96px); align-items: center; }
+.split-band.reverse { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+.split-band.reverse .band-head { order: 2; }
+
+.chips { list-style: none; display: flex; flex-wrap: wrap; gap: 10px; margin: 32px 0 0; padding: 0; max-width: 640px; }
+.chips li {
+  padding: 9px 16px 10px; border-radius: 999px; background: #fff; color: var(--hi);
+  font: 500 16px/1 var(--text); box-shadow: 0 0 0 1px var(--line), 0 6px 14px -10px rgba(18, 48, 31, 0.25);
+}
+.chips-big { max-width: none; gap: 12px; }
+.chips-big li { padding: 14px 20px 15px; font-size: 17px; color: var(--ink-2); }
+.chips-big li b { color: var(--hi); font-weight: 700; }
+
+/* From Arc: what comes over, and the days left */
+.arc { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 48px; }
+.countdown { text-align: right; }
+.countdown .days { align-items: flex-end; }
+.countdown .also { margin: 14px 0 0; color: var(--ink-3); font-size: 15px; }
+
+/* Spaces: four sidebars side by side, each its own color */
+.fan {
+  list-style: none; margin: 64px 0 0; padding: 0;
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(14px, 2.2vw, 32px);
+}
+.strip-item { --y: 0px; display: flex; flex-direction: column; align-items: center; gap: 18px; transform: translateY(var(--y)); transition: transform 500ms var(--ease); }
+.strip {
+  position: relative; overflow: hidden; aspect-ratio: 240 / 600; width: 100%; border-radius: 22px; background: #fff;
+  box-shadow: 0 34px 54px -30px rgba(18, 48, 31, 0.4), 0 0 0 1px rgba(18, 48, 31, 0.08);
+}
+.strip-item:nth-child(2) { --y: 36px; } .strip-item:nth-child(3) { --y: 14px; } .strip-item:nth-child(4) { --y: 50px; }
+.strip-item:hover { transform: translateY(calc(var(--y) - 10px)); }
+.strip img { display: block; width: 100%; height: auto; }
+.strip-item span { display: inline-flex; align-items: center; gap: 8px; color: var(--hi); font: 600 16px/1 var(--text); }
+.strip-item span::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: oklch(0.86 0.07 var(--hue)); box-shadow: inset 0 0 0 1px rgba(18, 48, 31, 0.12); }
+
+/* Folders and groups: the Work space's sidebar, alive */
+.folders { --tint: oklch(0.955 0.022 240); }
+.mini { margin: 0; justify-self: center; width: min(380px, 100%); }
+.mini-crop {
+  position: relative; overflow: hidden; aspect-ratio: 240 / 600; border-radius: 26px; background: #fff;
+  box-shadow: 0 40px 70px -34px rgba(18, 48, 31, 0.45), 0 0 0 1px rgba(18, 48, 31, 0.08);
+}
+.mini-inner { position: relative; width: 100%; aspect-ratio: 240 / 800; container-type: inline-size; }
+.lay-mini { position: absolute; inset: 0; width: 100%; }
+.mini .hs-row, .mini .hs-fav { border-radius: 3.6cqw; }
+
+/* Day and night */
+.daynight { --tint: oklch(0.955 0.022 355); }
+.daynight .dn { grid-column: auto; margin: 0; display: block; }
+.daynight .seg { margin-top: 32px; background: rgba(255, 255, 255, 0.6); }
+
+/* Two pictures side by side */
+.duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(20px, 3vw, 40px); }
+.duo figure { margin: 0; }
+.duo img { display: block; width: 100%; height: auto; filter: drop-shadow(0 26px 36px rgba(18, 48, 31, 0.22)); }
+.duo figcaption { margin-top: 22px; color: var(--ink-2); font-size: 17px; }
+.duo figcaption b { color: var(--hi); font-weight: 600; }
+
+/* Small, native and private */
+.facts-band .chips-big { margin-top: 40px; }
+.connections { margin-top: 32px; }
+.connections summary {
+  list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 10px;
+  padding: 11px 18px 12px; border-radius: 999px; border: 1px solid var(--line-strong);
+  color: var(--hi); font: 600 16px/1 var(--text); transition: background-color 160ms var(--ease);
+}
+.connections summary::-webkit-details-marker { display: none; }
+.connections summary::after { content: "+"; font-weight: 500; color: var(--rind); }
+.connections[open] summary::after { content: "–"; }
+.connections summary:hover { background: #fff; }
+.connections .ledger { max-width: 860px; margin-top: 28px; }
+.connections .aside-link { margin: 18px 0 0; }
+
+/* Free and open, a few questions */
+.open .faq { grid-column: auto; }
+.open .band-head .btn { margin-top: 4px; }
+
+@media (max-width: 960px) {
+  .split-band, .arc, .duo { grid-template-columns: 1fr; }
+  .split-band.reverse .band-head { order: 0; }
+  .countdown { text-align: left; }
+  .countdown .days { align-items: flex-start; }
+  .fan { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .strip-item:nth-child(n) { --y: 0px; }
+  .strip-item:nth-child(even) { --y: 28px; }
+  .split-band.reverse { grid-template-columns: 1fr; }
+  .mini { width: min(320px, 100%); }
 }

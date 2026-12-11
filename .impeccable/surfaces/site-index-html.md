@@ -15,7 +15,7 @@ Audience: Mac people who live in the browser, first of all Arc users who must le
 
 THESIS: Arc sets on December 22; Kavoom rises. The icon's coral dome is the sunrise the page lives in. Refuses the category default of a centred headline over a floating screenshot on a gradient blob, and refuses mocking Arc.
 
-OWN-WORLD: near-black green field (#0E1511 → #283930), coral dome (#F0506A), pale mint band (#E2F3D6), icon green (#8CC1A1). Ink only from these; space colours exist only inside the drawn window. One horizon rule organises every section; each section is a plate with a keyline on one shared grid, no visible numerals (raise from Ornament Plate Book). Total ink commitment (raise from Risograph).
+OWN-WORLD: light: the icon's pale band as the ground (#F4FAEF), its deep green for words (#12301F), coral dome and accent (#F0506A), icon greens; the dome flat, never glossy (the owner rejected glass twice). Sections are demonstrations: one heading, one line, real captures. Ink only from these; space colours exist only inside the drawn window. One horizon rule organises every section; each section is a plate with a keyline on one shared grid, no visible numerals (raise from Ornament Plate Book). Total ink commitment (raise from Risograph).
 
 STORY: visitor understands Arc's shape lives on here, natively; believes the move is one click and nothing is sent anywhere; downloads the DMG.
 
