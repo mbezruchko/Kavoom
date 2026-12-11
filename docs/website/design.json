@@ -1,224 +1,288 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-10T00:00:00Z",
+  "generatedAt": "2026-12-11T00:00:00Z",
   "title": "Design System: Kavoom website",
   "extensions": {
     "colorMeta": {
       "field": {
         "role": "neutral",
-        "displayName": "Night Field",
+        "displayName": "Day Field",
+        "canonical": "oklch(0.98 0.015 132)",
         "tonalRamp": [
-          "oklch(0.15 0.008 155)",
-          "oklch(0.26 0.011 155)",
-          "oklch(0.37 0.014 155)",
-          "oklch(0.48 0.017 155)",
-          "oklch(0.59 0.020 155)",
-          "oklch(0.70 0.017 155)",
-          "oklch(0.82 0.014 155)",
-          "oklch(0.95 0.011 155)"
+          "oklch(0.15 0.015 132)",
+          "oklch(0.26 0.020 132)",
+          "oklch(0.37 0.026 132)",
+          "oklch(0.48 0.030 132)",
+          "oklch(0.59 0.030 132)",
+          "oklch(0.70 0.026 132)",
+          "oklch(0.82 0.021 132)",
+          "oklch(0.95 0.015 132)"
         ]
       },
       "ground": {
         "role": "neutral",
         "displayName": "Under-ground",
+        "canonical": "oklch(0.95 0.025 135)",
         "tonalRamp": [
-          "oklch(0.15 0.006 155)",
-          "oklch(0.26 0.008 155)",
-          "oklch(0.37 0.010 155)",
-          "oklch(0.48 0.013 155)",
-          "oklch(0.59 0.015 155)",
-          "oklch(0.70 0.013 155)",
-          "oklch(0.82 0.011 155)",
-          "oklch(0.95 0.008 155)"
+          "oklch(0.15 0.020 135)",
+          "oklch(0.26 0.027 135)",
+          "oklch(0.37 0.034 135)",
+          "oklch(0.48 0.040 135)",
+          "oklch(0.59 0.040 135)",
+          "oklch(0.70 0.035 135)",
+          "oklch(0.82 0.028 135)",
+          "oklch(0.95 0.020 135)"
         ]
       },
-      "deep": {
+      "hi": {
         "role": "neutral",
-        "displayName": "Deep Moss",
+        "displayName": "Deep Green",
+        "canonical": "oklch(0.29 0.05 155)",
         "tonalRamp": [
-          "oklch(0.15 0.012 160)",
-          "oklch(0.26 0.016 160)",
-          "oklch(0.37 0.021 160)",
-          "oklch(0.48 0.025 160)",
-          "oklch(0.59 0.030 160)",
-          "oklch(0.70 0.026 160)",
-          "oklch(0.82 0.021 160)",
-          "oklch(0.95 0.016 160)"
+          "oklch(0.15 0.030 155)",
+          "oklch(0.26 0.041 155)",
+          "oklch(0.37 0.052 155)",
+          "oklch(0.48 0.060 155)",
+          "oklch(0.59 0.060 155)",
+          "oklch(0.70 0.053 155)",
+          "oklch(0.82 0.042 155)",
+          "oklch(0.95 0.030 155)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Deep Green (body)",
+        "canonical": "oklch(0.29 0.05 155)",
+        "tonalRamp": [
+          "oklch(0.15 0.030 155)",
+          "oklch(0.26 0.041 155)",
+          "oklch(0.37 0.052 155)",
+          "oklch(0.48 0.060 155)",
+          "oklch(0.59 0.060 155)",
+          "oklch(0.70 0.053 155)",
+          "oklch(0.82 0.042 155)",
+          "oklch(0.95 0.030 155)"
+        ]
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Fern",
+        "canonical": "oklch(0.44 0.045 155)",
+        "tonalRamp": [
+          "oklch(0.15 0.025 155)",
+          "oklch(0.26 0.034 155)",
+          "oklch(0.37 0.043 155)",
+          "oklch(0.48 0.050 155)",
+          "oklch(0.59 0.050 155)",
+          "oklch(0.70 0.044 155)",
+          "oklch(0.82 0.035 155)",
+          "oklch(0.95 0.025 155)"
+        ]
+      },
+      "ink-3": {
+        "role": "neutral",
+        "displayName": "Lichen",
+        "canonical": "oklch(0.53 0.04 155)",
+        "tonalRamp": [
+          "oklch(0.15 0.022 155)",
+          "oklch(0.26 0.031 155)",
+          "oklch(0.37 0.039 155)",
+          "oklch(0.48 0.045 155)",
+          "oklch(0.59 0.045 155)",
+          "oklch(0.70 0.040 155)",
+          "oklch(0.82 0.032 155)",
+          "oklch(0.95 0.022 155)"
         ]
       },
       "coral": {
         "role": "primary",
         "displayName": "Dome Coral",
+        "canonical": "oklch(0.66 0.19 12)",
         "tonalRamp": [
-          "oklch(0.15 0.076 12)",
-          "oklch(0.26 0.104 12)",
-          "oklch(0.37 0.132 12)",
-          "oklch(0.48 0.160 12)",
-          "oklch(0.59 0.187 12)",
-          "oklch(0.70 0.165 12)",
-          "oklch(0.82 0.134 12)",
-          "oklch(0.95 0.101 12)"
+          "oklch(0.15 0.095 12)",
+          "oklch(0.26 0.129 12)",
+          "oklch(0.37 0.163 12)",
+          "oklch(0.48 0.190 12)",
+          "oklch(0.59 0.190 12)",
+          "oklch(0.70 0.167 12)",
+          "oklch(0.82 0.133 12)",
+          "oklch(0.95 0.095 12)"
+        ]
+      },
+      "coral-hover": {
+        "role": "primary",
+        "displayName": "Coral Hover",
+        "canonical": "oklch(0.69 0.17 12)",
+        "tonalRamp": [
+          "oklch(0.15 0.085 12)",
+          "oklch(0.26 0.116 12)",
+          "oklch(0.37 0.146 12)",
+          "oklch(0.48 0.170 12)",
+          "oklch(0.59 0.170 12)",
+          "oklch(0.70 0.150 12)",
+          "oklch(0.82 0.119 12)",
+          "oklch(0.95 0.085 12)"
         ]
       },
       "coral-deep": {
         "role": "primary",
         "displayName": "Dome Coral Deep",
+        "canonical": "oklch(0.63 0.16 10)",
         "tonalRamp": [
-          "oklch(0.15 0.060 10)",
-          "oklch(0.26 0.082 10)",
-          "oklch(0.37 0.104 10)",
-          "oklch(0.48 0.126 10)",
-          "oklch(0.59 0.148 10)",
-          "oklch(0.70 0.130 10)",
-          "oklch(0.82 0.106 10)",
+          "oklch(0.15 0.080 10)",
+          "oklch(0.26 0.109 10)",
+          "oklch(0.37 0.138 10)",
+          "oklch(0.48 0.160 10)",
+          "oklch(0.59 0.160 10)",
+          "oklch(0.70 0.141 10)",
+          "oklch(0.82 0.112 10)",
           "oklch(0.95 0.080 10)"
-        ]
-      },
-      "mint": {
-        "role": "secondary",
-        "displayName": "Band Mint",
-        "tonalRamp": [
-          "oklch(0.15 0.020 135)",
-          "oklch(0.26 0.027 135)",
-          "oklch(0.37 0.035 135)",
-          "oklch(0.48 0.042 135)",
-          "oklch(0.59 0.049 135)",
-          "oklch(0.70 0.043 135)",
-          "oklch(0.82 0.035 135)",
-          "oklch(0.95 0.027 135)"
-        ]
-      },
-      "green": {
-        "role": "secondary",
-        "displayName": "Icon Green",
-        "tonalRamp": [
-          "oklch(0.15 0.028 158)",
-          "oklch(0.26 0.038 158)",
-          "oklch(0.37 0.049 158)",
-          "oklch(0.48 0.059 158)",
-          "oklch(0.59 0.069 158)",
-          "oklch(0.70 0.061 158)",
-          "oklch(0.82 0.049 158)",
-          "oklch(0.95 0.037 158)"
-        ]
-      },
-      "rind": {
-        "role": "secondary",
-        "displayName": "Rind Green",
-        "tonalRamp": [
-          "oklch(0.15 0.052 155)",
-          "oklch(0.26 0.071 155)",
-          "oklch(0.37 0.090 155)",
-          "oklch(0.48 0.109 155)",
-          "oklch(0.59 0.128 155)",
-          "oklch(0.70 0.113 155)",
-          "oklch(0.82 0.092 155)",
-          "oklch(0.95 0.069 155)"
-        ]
-      },
-      "ink-2": {
-        "role": "neutral",
-        "displayName": "Lichen",
-        "tonalRamp": [
-          "oklch(0.15 0.016 158)",
-          "oklch(0.26 0.022 158)",
-          "oklch(0.37 0.028 158)",
-          "oklch(0.48 0.034 158)",
-          "oklch(0.59 0.039 158)",
-          "oklch(0.70 0.035 158)",
-          "oklch(0.82 0.028 158)",
-          "oklch(0.95 0.021 158)"
-        ]
-      },
-      "ink-3": {
-        "role": "neutral",
-        "displayName": "Dusk Sage",
-        "tonalRamp": [
-          "oklch(0.15 0.016 158)",
-          "oklch(0.26 0.022 158)",
-          "oklch(0.37 0.028 158)",
-          "oklch(0.48 0.034 158)",
-          "oklch(0.59 0.039 158)",
-          "oklch(0.70 0.035 158)",
-          "oklch(0.82 0.028 158)",
-          "oklch(0.95 0.021 158)"
         ]
       },
       "on-coral": {
         "role": "primary",
         "displayName": "Coral Shadow Ink",
+        "canonical": "oklch(0.17 0.025 5)",
         "tonalRamp": [
-          "oklch(0.15 0.012 5)",
-          "oklch(0.26 0.016 5)",
-          "oklch(0.37 0.021 5)",
-          "oklch(0.48 0.025 5)",
+          "oklch(0.15 0.015 5)",
+          "oklch(0.26 0.020 5)",
+          "oklch(0.37 0.026 5)",
+          "oklch(0.48 0.030 5)",
           "oklch(0.59 0.030 5)",
           "oklch(0.70 0.026 5)",
           "oklch(0.82 0.021 5)",
-          "oklch(0.95 0.016 5)"
+          "oklch(0.95 0.015 5)"
+        ]
+      },
+      "ink-hover": {
+        "role": "neutral",
+        "displayName": "Ink Hover",
+        "canonical": "oklch(0.36 0.06 155)",
+        "tonalRamp": [
+          "oklch(0.15 0.030 155)",
+          "oklch(0.26 0.041 155)",
+          "oklch(0.37 0.052 155)",
+          "oklch(0.48 0.060 155)",
+          "oklch(0.59 0.060 155)",
+          "oklch(0.70 0.053 155)",
+          "oklch(0.82 0.042 155)",
+          "oklch(0.95 0.030 155)"
+        ]
+      },
+      "mint": {
+        "role": "secondary",
+        "displayName": "Band Mint",
+        "canonical": "oklch(0.95 0.035 135)",
+        "tonalRamp": [
+          "oklch(0.15 0.025 135)",
+          "oklch(0.26 0.034 135)",
+          "oklch(0.37 0.043 135)",
+          "oklch(0.48 0.050 135)",
+          "oklch(0.59 0.050 135)",
+          "oklch(0.70 0.044 135)",
+          "oklch(0.82 0.035 135)",
+          "oklch(0.95 0.025 135)"
+        ]
+      },
+      "rind": {
+        "role": "secondary",
+        "displayName": "Rind Green",
+        "canonical": "oklch(0.64 0.13 155)",
+        "tonalRamp": [
+          "oklch(0.15 0.065 155)",
+          "oklch(0.26 0.088 155)",
+          "oklch(0.37 0.112 155)",
+          "oklch(0.48 0.130 155)",
+          "oklch(0.59 0.130 155)",
+          "oklch(0.70 0.114 155)",
+          "oklch(0.82 0.091 155)",
+          "oklch(0.95 0.065 155)"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "oklch(1 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0.000 0)",
+          "oklch(0.26 0.000 0)",
+          "oklch(0.37 0.000 0)",
+          "oklch(0.48 0.000 0)",
+          "oklch(0.59 0.000 0)",
+          "oklch(0.70 0.000 0)",
+          "oklch(0.82 0.000 0)",
+          "oklch(0.95 0.000 0)"
         ]
       },
       "line": {
         "role": "neutral",
-        "displayName": "Keyline",
+        "displayName": "Hairline",
         "tonalRamp": [
-          "oklch(0.15 0.028 158)",
-          "oklch(0.26 0.038 158)",
-          "oklch(0.37 0.049 158)",
-          "oklch(0.48 0.059 158)",
-          "oklch(0.59 0.069 158)",
-          "oklch(0.70 0.061 158)",
-          "oklch(0.82 0.049 158)",
-          "oklch(0.95 0.037 158)"
+          "oklch(0.15 0.030 155)",
+          "oklch(0.26 0.041 155)",
+          "oklch(0.37 0.052 155)",
+          "oklch(0.48 0.060 155)",
+          "oklch(0.59 0.060 155)",
+          "oklch(0.70 0.053 155)",
+          "oklch(0.82 0.042 155)",
+          "oklch(0.95 0.030 155)"
         ]
       },
       "line-strong": {
         "role": "neutral",
-        "displayName": "Keyline Strong",
+        "displayName": "Hairline Strong",
         "tonalRamp": [
-          "oklch(0.15 0.028 158)",
-          "oklch(0.26 0.038 158)",
-          "oklch(0.37 0.049 158)",
-          "oklch(0.48 0.059 158)",
-          "oklch(0.59 0.069 158)",
-          "oklch(0.70 0.061 158)",
-          "oklch(0.82 0.049 158)",
-          "oklch(0.95 0.037 158)"
+          "oklch(0.15 0.030 155)",
+          "oklch(0.26 0.041 155)",
+          "oklch(0.37 0.052 155)",
+          "oklch(0.48 0.060 155)",
+          "oklch(0.59 0.060 155)",
+          "oklch(0.70 0.053 155)",
+          "oklch(0.82 0.042 155)",
+          "oklch(0.95 0.030 155)"
         ]
       }
     },
     "typographyMeta": {
       "display": {
         "displayName": "Display",
-        "purpose": "Hero headline only; second line in coral."
+        "purpose": "Hero heading only; second line in coral."
       },
       "display-close": {
         "displayName": "Display Close",
-        "purpose": "Closing line on the coral dome, in Coral Shadow Ink."
+        "purpose": "Closing line on the coral dome, in Coral Shadow Ink, at most 11ch."
       },
       "figure": {
         "displayName": "Figure",
-        "purpose": "True numbers as coral monuments (days left; MB sizes at clamp(72px, 8vw, 112px))."
+        "purpose": "The one coral numeral: days left on Arc, computed live."
       },
       "headline": {
         "displayName": "Headline",
-        "purpose": "One mint headline per plate."
+        "purpose": "One per band, at most 15ch, balanced."
+      },
+      "band-line": {
+        "displayName": "Band line",
+        "purpose": "The single Fern line under a band heading, at most 44ch."
       },
       "title": {
         "displayName": "Title",
-        "purpose": "Ledger row heads: 24px import list, 20px FAQ, 19px feature index."
+        "purpose": "FAQ questions; bold caption leads are 600 at caption size."
       },
       "body": {
         "displayName": "Body",
-        "purpose": "Running text, 16px under 720px; paragraphs capped at 60ch."
+        "purpose": "Running text, 16px under 720px."
       },
       "lede": {
         "displayName": "Lede",
-        "purpose": "Hero lede in Lichen, 46ch."
+        "purpose": "Hero lede in Fern, 46ch."
+      },
+      "chip": {
+        "displayName": "Chip",
+        "purpose": "Chip labels; 17px in big chips with a 700 lead word."
       },
       "label": {
         "displayName": "Label",
-        "purpose": "Fine print, hints, footer; nav and captions at 15px."
+        "purpose": "Fine print, hints, footer; nav, switch and segment labels at 15px."
       },
       "button": {
         "displayName": "Button",
@@ -228,48 +292,73 @@
     "shadows": [
       {
         "name": "button-lift",
-        "value": "0 10px 24px -10px rgba(0,0,0,0.6), 0 2px 4px rgba(0,0,0,0.25)",
+        "value": "0 12px 24px -12px rgba(214, 64, 92, 0.55), 0 2px 4px rgba(18, 48, 31, 0.12)",
         "purpose": "Primary buttons at rest."
       },
       {
         "name": "button-lift-hover",
-        "value": "0 14px 28px -10px rgba(0,0,0,0.65), 0 2px 4px rgba(0,0,0,0.25)",
+        "value": "0 16px 28px -12px rgba(214, 64, 92, 0.6), 0 2px 4px rgba(18, 48, 31, 0.12)",
         "purpose": "Primary buttons on hover."
       },
       {
-        "name": "ink-button",
-        "value": "0 12px 30px -14px rgba(0,0,0,0.6)",
+        "name": "ink-lift",
+        "value": "0 12px 28px -14px rgba(18, 48, 31, 0.5)",
         "purpose": "Ink button on the closing dome."
       },
       {
         "name": "window-stand",
-        "value": "drop-shadow(0 34px 44px rgba(0,0,0,0.5)) drop-shadow(0 6px 10px rgba(0,0,0,0.35))",
-        "purpose": "A captured window standing on the horizon: drop shadows that follow its transparent corners."
+        "value": "0 40px 70px -30px rgba(18, 48, 31, 0.34), 0 10px 22px -10px rgba(18, 48, 31, 0.18), 0 0 0 1px rgba(18, 48, 31, 0.1)",
+        "purpose": "The live hero window: box-shadow on a rounded layer under its pictures."
       },
       {
-        "name": "gallery-stand",
-        "value": "drop-shadow(0 24px 32px rgba(0,0,0,0.45))",
-        "purpose": "The smaller captioned captures."
+        "name": "capture-stand",
+        "value": "drop-shadow(0 30px 40px rgba(18, 48, 31, 0.22)) drop-shadow(0 6px 10px rgba(18, 48, 31, 0.12))",
+        "purpose": "filter on the day/night captures; follows their transparent corners."
+      },
+      {
+        "name": "duo-stand",
+        "value": "drop-shadow(0 26px 36px rgba(18, 48, 31, 0.22))",
+        "purpose": "filter on the two captioned captures."
+      },
+      {
+        "name": "strip-stand",
+        "value": "0 34px 54px -30px rgba(18, 48, 31, 0.4), 0 0 0 1px rgba(18, 48, 31, 0.08)",
+        "purpose": "The fan's sidebar crops."
+      },
+      {
+        "name": "mini-stand",
+        "value": "0 40px 70px -34px rgba(18, 48, 31, 0.45), 0 0 0 1px rgba(18, 48, 31, 0.08)",
+        "purpose": "The live Work sidebar on its panel."
+      },
+      {
+        "name": "chip-rest",
+        "value": "0 0 0 1px rgba(31, 84, 55, 0.14), 0 6px 14px -10px rgba(18, 48, 31, 0.25)",
+        "purpose": "White chips: hairline plus a breath of shadow."
+      },
+      {
+        "name": "switch-selected",
+        "value": "0 4px 12px -6px rgba(18, 48, 31, 0.25)",
+        "purpose": "Selected space button under the window."
+      },
+      {
+        "name": "segment-selected",
+        "value": "0 1px 3px rgba(18, 48, 31, 0.16)",
+        "purpose": "Chosen Day/Night segment."
+      },
+      {
+        "name": "tip",
+        "value": "0 14px 28px -12px rgba(18, 48, 31, 0.3), 0 0 0 1px rgba(31, 84, 55, 0.3)",
+        "purpose": "The 'That part is in the app' pill."
       },
       {
         "name": "sticky-bar",
-        "value": "0 1px 0 rgba(140, 193, 161, 0.22)",
-        "purpose": "Top bar after scrolling, with backdrop-filter saturate(140%) blur(14px) over field at 86%."
-      },
-      {
-        "name": "dome-rings",
-        "value": "0 0 0 2px #0E1511, 0 0 0 4px #E2F3D6, 0 0 0 6px #3FA66F",
-        "purpose": "Icon band and rind drawn around small coral domes (list bullets)."
-      },
-      {
-        "name": "chip-selected",
-        "value": "0 0 0 3px #0E1511, 0 0 0 5px #E2F3D6",
-        "purpose": "Chosen colour chip."
+        "value": "0 1px 0 rgba(31, 84, 55, 0.14)",
+        "purpose": "Top bar after scrolling, with backdrop-filter saturate(140%) blur(14px) over the field at 86%."
       },
       {
         "name": "icon-drop",
         "value": "drop-shadow(0 16px 24px rgba(80, 10, 25, 0.35))",
-        "purpose": "filter on the app icon over the closing dome (not a box-shadow)."
+        "purpose": "filter on the app icon over the closing dome."
       }
     ],
     "motion": [
@@ -279,24 +368,54 @@
         "purpose": "The only easing: long soft landing, no overshoot."
       },
       {
+        "name": "hotspot",
+        "value": "140ms",
+        "purpose": "Row and control hover washes over the captures."
+      },
+      {
         "name": "button",
         "value": "180ms",
         "purpose": "Button lift, colour and shadow."
       },
       {
         "name": "control",
-        "value": "200-320ms",
-        "purpose": "Space dots, colour chips (260ms), FAQ chevron (260ms)."
+        "value": "200-260ms",
+        "purpose": "Space switch buttons (200ms), command bar (220ms), tip and FAQ chevron (260ms)."
       },
       {
         "name": "bar",
         "value": "240ms",
-        "purpose": "Top bar gaining its blurred background."
+        "purpose": "Top bar gaining its blurred ground."
+      },
+      {
+        "name": "sidebar-fade",
+        "value": "220-240ms",
+        "purpose": "Folder or group opening: the sidebar picture alone fades."
+      },
+      {
+        "name": "page-fade",
+        "value": "280ms",
+        "purpose": "Choosing a row or favorite: the page fades in place."
+      },
+      {
+        "name": "space-switch",
+        "value": "380ms sidebar (16px drift) + 420ms page",
+        "purpose": "Two layers fading together; the page never slides or scales."
       },
       {
         "name": "recolour",
         "value": "420ms",
-        "purpose": "Captures cross-fade in place on a space or day/night switch (opacity only)."
+        "purpose": "Day/night cross-fade."
+      },
+      {
+        "name": "fan-lift",
+        "value": "500ms",
+        "purpose": "A fan strip rising 10px on hover."
+      },
+      {
+        "name": "mini-cycle",
+        "value": "1900ms",
+        "purpose": "The live sidebar toggles folder, group, folder, group while 40% in view; stops on hover, click, focus, Reduce Motion."
       },
       {
         "name": "dome-rise",
@@ -306,7 +425,7 @@
       {
         "name": "reduced-motion",
         "value": "1ms",
-        "purpose": "All transitions collapse; smooth scroll off; dome static."
+        "purpose": "All transitions and animations collapse; smooth scroll off; dome and live sidebar still."
       }
     ],
     "breakpoints": [
@@ -315,12 +434,16 @@
         "value": "1080px"
       },
       {
+        "name": "stack",
+        "value": "960px"
+      },
+      {
         "name": "phone",
         "value": "720px"
       }
     ],
     "productColors": {
-      "purpose": "Kavoom's curated SpaceColor hues, used only for the palette chips and the space buttons' dots; the captures carry the app's own colours.",
+      "purpose": "Kavoom's curated SpaceColor hues, used on the page only for the space dots, the fan's name dots and the panel washes; the captures carry the app's own colours.",
       "hues": {
         "Rose": 355,
         "Peach": 45,
@@ -328,44 +451,26 @@
         "Sage": 140,
         "Mint": 172,
         "Sky": 240,
-        "Lavender": 300,
-        "White": null,
-        "Graphite": null
+        "Lavender": 300
       },
-      "frameDay": "oklch(0.915 0.045 h)",
-      "frameNight": "oklch(0.27 0.04 h)",
-      "frameInk": "oklch(0.28 0.05 h)",
-      "frameQuiet": "oklch(0.46 0.05 h)",
-      "accent": "oklch(0.55 0.13 h)",
-      "fallback": {
-        "frame": "#F1DDE2",
-        "frameInk": "#4A2A33",
-        "frameQuiet": "#7A5A63",
-        "accent": "#B24A64"
+      "switchDot": "oklch(0.915 0.045 h)",
+      "fanDot": "oklch(0.86 0.07 h)",
+      "panelTint": "oklch(0.955 0.022 h)",
+      "panels": {
+        "Folders and groups": "Sky 240",
+        "Day and night": "Rose 355"
       },
-      "neutralsDay": {
-        "White": "#ffffff",
-        "Graphite": "#E4E4E2"
-      },
-      "neutralsNight": {
-        "Black": "#000000",
-        "Graphite": "#1F1F21"
-      },
-      "domeGradients": {
-        "rind": [
-          "#4CC489",
-          "#2E8A5B"
-        ],
-        "flesh": [
-          "#F45C74",
-          "#D9546A"
-        ],
-        "band": "#E2F3D6"
+      "dome": {
+        "rind": "#3FA66F",
+        "band": "#E2F3D6",
+        "flesh": "#F0506A",
+        "flat": true
       },
       "domeGlow": {
         "hero": "radial-gradient(42% 55% at 76% 100%, rgba(240, 80, 106, 0.18), transparent 72%)",
         "close": "radial-gradient(70% 60% at 50% 100%, rgba(240, 80, 106, 0.14), transparent 70%)"
-      }
+      },
+      "heroGround": "linear-gradient(180deg, #E4F0DA 0, #F4FAEF 900px)"
     }
   },
   "components": [
@@ -375,93 +480,110 @@
       "refersTo": "button-primary",
       "description": "Coral pill for the one main action: Download for Mac.",
       "html": "<div class=\"ds-field\"><a class=\"ds-btn\" href=\"#\"><svg viewBox=\"0 0 20 20\" aria-hidden=\"true\"><path d=\"M10 3v10m-4-4 4 4 4-4M4 16h12\"/></svg>Download for Mac</a></div>",
-      "css": ":host{--field:#0E1511;--ground:#0A0F0C;--deep:#283930;--coral:#F0506A;--coral-deep:#D9546A;--mint:#E2F3D6;--green:#8CC1A1;--rind:#3FA66F;--ink-2:#A9C7B4;--ink-3:#7FA08C;--on-coral:#1A0A0E;--line:rgba(140,193,161,0.22);--line-strong:rgba(140,193,161,0.42);--ease:cubic-bezier(0.16,1,0.3,1);--text:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif;} .ds-field{background:var(--field);padding:32px;font:400 17px/1.6 var(--text);} .ds-btn{display:inline-flex;align-items:center;gap:10px;padding:14px 24px 15px 20px;border-radius:999px;border:0;background:var(--coral);color:var(--on-coral);font:600 17px/1 var(--text);text-decoration:none;cursor:pointer;box-shadow:0 10px 24px -10px rgba(0,0,0,0.6),0 2px 4px rgba(0,0,0,0.25);transition:transform 180ms var(--ease),box-shadow 180ms var(--ease),background-color 180ms var(--ease);} .ds-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;} .ds-btn:hover{background:#F4627A;transform:translateY(-1px);box-shadow:0 14px 28px -10px rgba(0,0,0,0.65),0 2px 4px rgba(0,0,0,0.25);} .ds-btn:active{transform:translateY(0);background:var(--coral-deep);} .ds-btn:focus-visible{outline:2px solid var(--mint);outline-offset:3px;}"
+      "css": ":host{--field:#F4FAEF;--ground:#E6F1DE;--hi:#12301F;--ink:#12301F;--ink-2:#3E5C4A;--ink-3:#587262;--coral:#F0506A;--coral-hover:#F4627A;--coral-deep:#D9546A;--on-coral:#1A0A0E;--mint:#E2F3D6;--rind:#3FA66F;--line:rgba(31,84,55,0.14);--line-strong:rgba(31,84,55,0.3);--ease:cubic-bezier(0.16,1,0.3,1);--text:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif;} .ds-field{background:var(--field);padding:32px;font:400 17px/1.6 var(--text);color:var(--ink);} .ds-btn{display:inline-flex;align-items:center;gap:10px;padding:14px 24px 15px 20px;border-radius:999px;border:0;background:var(--coral);color:var(--on-coral);font:600 17px/1 var(--text);text-decoration:none;cursor:pointer;box-shadow:0 12px 24px -12px rgba(214,64,92,0.55),0 2px 4px rgba(18,48,31,0.12);transition:transform 180ms var(--ease),box-shadow 180ms var(--ease),background-color 180ms var(--ease);} .ds-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;} .ds-btn:hover{background:var(--coral-hover);transform:translateY(-1px);box-shadow:0 16px 28px -12px rgba(214,64,92,0.6),0 2px 4px rgba(18,48,31,0.12);} .ds-btn:active{transform:translateY(0);background:var(--coral-deep);} .ds-btn:focus-visible{outline:2px solid var(--hi);outline-offset:3px;} "
     },
     {
       "name": "Ghost Button",
       "kind": "button",
       "refersTo": "button-ghost",
-      "description": "Outlined mint pill for secondary links such as Source on GitHub.",
+      "description": "Outlined Deep Green pill for secondary links such as Source on GitHub; white on hover.",
       "html": "<div class=\"ds-field\"><a class=\"ds-btn ds-btn-ghost\" href=\"#\"><svg viewBox=\"0 0 20 20\" aria-hidden=\"true\"><path d=\"M7 5 2 10l5 5M13 5l5 5-5 5\"/></svg>Source on GitHub</a></div>",
-      "css": ":host{--field:#0E1511;--ground:#0A0F0C;--deep:#283930;--coral:#F0506A;--coral-deep:#D9546A;--mint:#E2F3D6;--green:#8CC1A1;--rind:#3FA66F;--ink-2:#A9C7B4;--ink-3:#7FA08C;--on-coral:#1A0A0E;--line:rgba(140,193,161,0.22);--line-strong:rgba(140,193,161,0.42);--ease:cubic-bezier(0.16,1,0.3,1);--text:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif;} .ds-field{background:var(--field);padding:32px;font:400 17px/1.6 var(--text);} .ds-btn{display:inline-flex;align-items:center;gap:10px;padding:14px 24px 15px 20px;border-radius:999px;border:0;background:var(--coral);color:var(--on-coral);font:600 17px/1 var(--text);text-decoration:none;cursor:pointer;box-shadow:0 10px 24px -10px rgba(0,0,0,0.6),0 2px 4px rgba(0,0,0,0.25);transition:transform 180ms var(--ease),box-shadow 180ms var(--ease),background-color 180ms var(--ease);} .ds-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;} .ds-btn:hover{background:#F4627A;transform:translateY(-1px);box-shadow:0 14px 28px -10px rgba(0,0,0,0.65),0 2px 4px rgba(0,0,0,0.25);} .ds-btn:active{transform:translateY(0);background:var(--coral-deep);} .ds-btn:focus-visible{outline:2px solid var(--mint);outline-offset:3px;} .ds-btn-ghost{background:transparent;color:var(--mint);border:1px solid var(--line-strong);box-shadow:none;} .ds-btn-ghost:hover{background:rgba(226,243,214,0.06);border-color:var(--green);box-shadow:none;}"
+      "css": ":host{--field:#F4FAEF;--ground:#E6F1DE;--hi:#12301F;--ink:#12301F;--ink-2:#3E5C4A;--ink-3:#587262;--coral:#F0506A;--coral-hover:#F4627A;--coral-deep:#D9546A;--on-coral:#1A0A0E;--mint:#E2F3D6;--rind:#3FA66F;--line:rgba(31,84,55,0.14);--line-strong:rgba(31,84,55,0.3);--ease:cubic-bezier(0.16,1,0.3,1);--text:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif;} .ds-field{background:var(--field);padding:32px;font:400 17px/1.6 var(--text);color:var(--ink);} .ds-btn{display:inline-flex;align-items:center;gap:10px;padding:14px 24px 15px 20px;border-radius:999px;border:0;background:var(--coral);color:var(--on-coral);font:600 17px/1 var(--text);text-decoration:none;cursor:pointer;box-shadow:0 12px 24px -12px rgba(214,64,92,0.55),0 2px 4px rgba(18,48,31,0.12);transition:transform 180ms var(--ease),box-shadow 180ms var(--ease),background-color 180ms var(--ease);} .ds-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;} .ds-btn:hover{background:var(--coral-hover);transform:translateY(-1px);box-shadow:0 16px 28px -12px rgba(214,64,92,0.6),0 2px 4px rgba(18,48,31,0.12);} .ds-btn:active{transform:translateY(0);background:var(--coral-deep);} .ds-btn:focus-visible{outline:2px solid var(--hi);outline-offset:3px;} .ds-btn-ghost{background:transparent;color:var(--hi);border:1px solid var(--line-strong);box-shadow:none;} .ds-btn-ghost:hover{background:#fff;border-color:var(--rind);box-shadow:none;}"
     },
     {
       "name": "Ink Button",
       "kind": "button",
       "refersTo": "button-ink",
-      "description": "Field-coloured pill used on the coral closing dome, where a coral button would vanish.",
+      "description": "Deep Green pill with Day Field text on the coral closing dome, where a coral button would vanish.",
       "html": "<div class=\"ds-coral\"><a class=\"ds-btn ds-btn-ink\" href=\"#\"><svg viewBox=\"0 0 20 20\" aria-hidden=\"true\"><path d=\"M10 3v10m-4-4 4 4 4-4M4 16h12\"/></svg>Download for Mac</a></div>",
-      "css": ":host{--field:#0E1511;--ground:#0A0F0C;--deep:#283930;--coral:#F0506A;--coral-deep:#D9546A;--mint:#E2F3D6;--green:#8CC1A1;--rind:#3FA66F;--ink-2:#A9C7B4;--ink-3:#7FA08C;--on-coral:#1A0A0E;--line:rgba(140,193,161,0.22);--line-strong:rgba(140,193,161,0.42);--ease:cubic-bezier(0.16,1,0.3,1);--text:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif;} .ds-coral{background:var(--coral);padding:32px;} .ds-btn{display:inline-flex;align-items:center;gap:10px;padding:14px 24px 15px 20px;border-radius:999px;border:0;background:var(--coral);color:var(--on-coral);font:600 17px/1 var(--text);text-decoration:none;cursor:pointer;box-shadow:0 10px 24px -10px rgba(0,0,0,0.6),0 2px 4px rgba(0,0,0,0.25);transition:transform 180ms var(--ease),box-shadow 180ms var(--ease),background-color 180ms var(--ease);} .ds-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;} .ds-btn:hover{background:#F4627A;transform:translateY(-1px);box-shadow:0 14px 28px -10px rgba(0,0,0,0.65),0 2px 4px rgba(0,0,0,0.25);} .ds-btn:active{transform:translateY(0);background:var(--coral-deep);} .ds-btn:focus-visible{outline:2px solid var(--mint);outline-offset:3px;} .ds-btn-ink{background:var(--field);color:var(--mint);box-shadow:0 12px 30px -14px rgba(0,0,0,0.6);} .ds-btn-ink:hover{background:var(--deep);}"
+      "css": ":host{--field:#F4FAEF;--ground:#E6F1DE;--hi:#12301F;--ink:#12301F;--ink-2:#3E5C4A;--ink-3:#587262;--coral:#F0506A;--coral-hover:#F4627A;--coral-deep:#D9546A;--on-coral:#1A0A0E;--mint:#E2F3D6;--rind:#3FA66F;--line:rgba(31,84,55,0.14);--line-strong:rgba(31,84,55,0.3);--ease:cubic-bezier(0.16,1,0.3,1);--text:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif;} .ds-coral{background:var(--coral);padding:32px;} .ds-btn{display:inline-flex;align-items:center;gap:10px;padding:14px 24px 15px 20px;border-radius:999px;border:0;background:var(--coral);color:var(--on-coral);font:600 17px/1 var(--text);text-decoration:none;cursor:pointer;box-shadow:0 12px 24px -12px rgba(214,64,92,0.55),0 2px 4px rgba(18,48,31,0.12);transition:transform 180ms var(--ease),box-shadow 180ms var(--ease),background-color 180ms var(--ease);} .ds-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;} .ds-btn:hover{background:var(--coral-hover);transform:translateY(-1px);box-shadow:0 16px 28px -12px rgba(214,64,92,0.6),0 2px 4px rgba(18,48,31,0.12);} .ds-btn:active{transform:translateY(0);background:var(--coral-deep);} .ds-btn:focus-visible{outline:2px solid var(--hi);outline-offset:3px;} .ds-btn-ink{background:var(--hi);color:var(--field);box-shadow:0 12px 28px -14px rgba(18,48,31,0.5);} .ds-btn-ink:hover{background:#1E4630;box-shadow:0 12px 28px -14px rgba(18,48,31,0.5);} .ds-btn-ink:focus-visible{outline-color:var(--on-coral);}"
     },
     {
       "name": "Top Bar",
       "kind": "nav",
       "refersTo": null,
-      "description": "Fixed bar: dome mark and wordmark, Lichen links, small coral Download.",
-      "html": "<header class=\"ds-top\"><a class=\"ds-brand\" href=\"#\"><svg class=\"ds-mark\" viewBox=\"0 0 64 34\" aria-hidden=\"true\"><path fill=\"#3FA66F\" d=\"M2 32a30 30 0 0 1 60 0z\"/><path fill=\"#E2F3D6\" d=\"M8 32a24 24 0 0 1 48 0z\"/><path fill=\"#F0506A\" d=\"M12 32a20 20 0 0 1 40 0z\"/></svg>Kavoom</a><nav class=\"ds-nav\"><a href=\"#\">From Arc</a><a href=\"#\">Spaces</a><a href=\"#\">Native</a><a href=\"#\">Privacy</a></nav><a class=\"ds-btn ds-btn-small\" href=\"#\">Download</a></header>",
-      "css": ":host{--field:#0E1511;--ground:#0A0F0C;--deep:#283930;--coral:#F0506A;--coral-deep:#D9546A;--mint:#E2F3D6;--green:#8CC1A1;--rind:#3FA66F;--ink-2:#A9C7B4;--ink-3:#7FA08C;--on-coral:#1A0A0E;--line:rgba(140,193,161,0.22);--line-strong:rgba(140,193,161,0.42);--ease:cubic-bezier(0.16,1,0.3,1);--text:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif;} .ds-btn{display:inline-flex;align-items:center;gap:10px;padding:14px 24px 15px 20px;border-radius:999px;border:0;background:var(--coral);color:var(--on-coral);font:600 17px/1 var(--text);text-decoration:none;cursor:pointer;box-shadow:0 10px 24px -10px rgba(0,0,0,0.6),0 2px 4px rgba(0,0,0,0.25);transition:transform 180ms var(--ease),box-shadow 180ms var(--ease),background-color 180ms var(--ease);} .ds-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;} .ds-btn:hover{background:#F4627A;transform:translateY(-1px);box-shadow:0 14px 28px -10px rgba(0,0,0,0.65),0 2px 4px rgba(0,0,0,0.25);} .ds-btn:active{transform:translateY(0);background:var(--coral-deep);} .ds-btn:focus-visible{outline:2px solid var(--mint);outline-offset:3px;} .ds-top{display:flex;align-items:center;gap:28px;padding:14px 32px;background:rgba(14,21,17,0.86);box-shadow:0 1px 0 var(--line);backdrop-filter:saturate(140%) blur(14px);} .ds-brand{display:inline-flex;align-items:center;gap:10px;color:var(--mint);text-decoration:none;font:700 21px/1 var(--text);letter-spacing:-0.02em;} .ds-mark{width:34px;height:18px;} .ds-nav{display:flex;gap:22px;margin-left:auto;} .ds-nav a{color:var(--ink-2);text-decoration:none;font:400 15px/1.6 var(--text);} .ds-nav a:hover{color:var(--mint);} .ds-btn-small{padding:9px 16px 10px;font-size:15px;box-shadow:none;}"
+      "description": "Fixed bar, here in its scrolled state: flat dome mark and wordmark, Fern links, small coral Download.",
+      "html": "<header class=\"ds-top\"><a class=\"ds-brand\" href=\"#\"><svg class=\"ds-mark\" viewBox=\"0 0 64 34\" aria-hidden=\"true\"><path fill=\"#3FA66F\" d=\"M2 32a30 30 0 0 1 60 0z\"/><path fill=\"#E2F3D6\" d=\"M8 32a24 24 0 0 1 48 0z\"/><path fill=\"#F0506A\" d=\"M12 32a20 20 0 0 1 40 0z\"/></svg>Kavoom</a><nav class=\"ds-nav\"><a href=\"#\">From Arc</a><a href=\"#\">Spaces</a><a href=\"#\">Features</a><a href=\"#\">Privacy</a><a href=\"#\">GitHub</a></nav><a class=\"ds-btn ds-btn-small\" href=\"#\">Download</a></header>",
+      "css": ":host{--field:#F4FAEF;--ground:#E6F1DE;--hi:#12301F;--ink:#12301F;--ink-2:#3E5C4A;--ink-3:#587262;--coral:#F0506A;--coral-hover:#F4627A;--coral-deep:#D9546A;--on-coral:#1A0A0E;--mint:#E2F3D6;--rind:#3FA66F;--line:rgba(31,84,55,0.14);--line-strong:rgba(31,84,55,0.3);--ease:cubic-bezier(0.16,1,0.3,1);--text:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif;} .ds-btn{display:inline-flex;align-items:center;gap:10px;padding:14px 24px 15px 20px;border-radius:999px;border:0;background:var(--coral);color:var(--on-coral);font:600 17px/1 var(--text);text-decoration:none;cursor:pointer;box-shadow:0 12px 24px -12px rgba(214,64,92,0.55),0 2px 4px rgba(18,48,31,0.12);transition:transform 180ms var(--ease),box-shadow 180ms var(--ease),background-color 180ms var(--ease);} .ds-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;} .ds-btn:hover{background:var(--coral-hover);transform:translateY(-1px);box-shadow:0 16px 28px -12px rgba(214,64,92,0.6),0 2px 4px rgba(18,48,31,0.12);} .ds-btn:active{transform:translateY(0);background:var(--coral-deep);} .ds-btn:focus-visible{outline:2px solid var(--hi);outline-offset:3px;} .ds-top{display:flex;align-items:center;gap:28px;padding:14px 32px;background:rgba(244,250,239,0.86);box-shadow:0 1px 0 var(--line);backdrop-filter:saturate(140%) blur(14px);} .ds-brand{display:inline-flex;align-items:center;gap:10px;color:var(--hi);text-decoration:none;font:700 21px/1 var(--text);letter-spacing:-0.02em;} .ds-mark{width:34px;height:18px;} .ds-nav{display:flex;gap:22px;margin-left:auto;} .ds-nav a{color:var(--ink-2);text-decoration:none;font:400 15px/1.6 var(--text);} .ds-nav a:hover{color:var(--hi);} .ds-btn-small{padding:9px 16px 10px;font-size:15px;box-shadow:none;}"
     },
     {
-      "name": "Ledger",
-      "kind": "custom",
-      "refersTo": null,
-      "description": "Ruled two-column list: the site's card substitute.",
-      "html": "<div class=\"ds-field\"><ul class=\"ds-ledger\"><li><b>Search suggestions</b><span>what you type goes to your search engine, without cookies.</span></li><li><b>Site icons</b><span>from each site itself.</span></li><li><b>Updates</b><span>Kavoom’s own, from its GitHub releases.</span></li></ul></div>",
-      "css": ":host{--field:#0E1511;--ground:#0A0F0C;--deep:#283930;--coral:#F0506A;--coral-deep:#D9546A;--mint:#E2F3D6;--green:#8CC1A1;--rind:#3FA66F;--ink-2:#A9C7B4;--ink-3:#7FA08C;--on-coral:#1A0A0E;--line:rgba(140,193,161,0.22);--line-strong:rgba(140,193,161,0.42);--ease:cubic-bezier(0.16,1,0.3,1);--text:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif;} .ds-field{background:var(--field);padding:32px;font:400 17px/1.6 var(--text);} .ds-ledger{list-style:none;margin:0;padding:0;} .ds-ledger li{display:grid;grid-template-columns:220px 1fr;gap:20px;padding:16px 0;border-top:1px solid var(--line);} .ds-ledger li:last-child{border-bottom:1px solid var(--line);} .ds-ledger b{font-weight:600;color:var(--mint);} .ds-ledger span{color:var(--ink-2);}"
-    },
-    {
-      "name": "Dome List",
-      "kind": "custom",
-      "refersTo": null,
-      "description": "Import list rows whose bullet is the icon's dome with its mint and rind rings.",
-      "html": "<div class=\"ds-field\"><ol class=\"ds-moving\"><li><b>Spaces</b><span>with their names and colors</span></li><li><b>Pinned tabs</b><span>in the spaces they were pinned to</span></li></ol></div>",
-      "css": ":host{--field:#0E1511;--ground:#0A0F0C;--deep:#283930;--coral:#F0506A;--coral-deep:#D9546A;--mint:#E2F3D6;--green:#8CC1A1;--rind:#3FA66F;--ink-2:#A9C7B4;--ink-3:#7FA08C;--on-coral:#1A0A0E;--line:rgba(140,193,161,0.22);--line-strong:rgba(140,193,161,0.42);--ease:cubic-bezier(0.16,1,0.3,1);--text:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif;} .ds-field{background:var(--field);padding:32px;font:400 17px/1.6 var(--text);} .ds-moving{list-style:none;margin:0;padding:0;} .ds-moving li{display:grid;grid-template-columns:200px 1fr;align-items:baseline;gap:20px;padding:18px 0;border-top:1px solid var(--line);} .ds-moving li:last-child{border-bottom:1px solid var(--line);} .ds-moving b{font:600 24px/1.2 var(--text);letter-spacing:-0.015em;color:var(--mint);position:relative;padding-left:36px;} .ds-moving b::before{content:'';position:absolute;left:6px;top:0.32em;width:18px;height:10px;background:var(--coral);border-radius:18px 18px 0 0;box-shadow:0 0 0 2px var(--field),0 0 0 4px var(--mint),0 0 0 6px var(--rind);} .ds-moving span{color:var(--ink-2);}"
-    },
-    {
-      "name": "Big Figure",
-      "kind": "custom",
-      "refersTo": null,
-      "description": "A true number set in coral at display size, with a small caption.",
-      "html": "<div class=\"ds-field\"><p class=\"ds-big\"><span>29</span><small>MB to download</small></p></div>",
-      "css": ":host{--field:#0E1511;--ground:#0A0F0C;--deep:#283930;--coral:#F0506A;--coral-deep:#D9546A;--mint:#E2F3D6;--green:#8CC1A1;--rind:#3FA66F;--ink-2:#A9C7B4;--ink-3:#7FA08C;--on-coral:#1A0A0E;--line:rgba(140,193,161,0.22);--line-strong:rgba(140,193,161,0.42);--ease:cubic-bezier(0.16,1,0.3,1);--text:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif;} .ds-field{background:var(--field);padding:32px;font:400 17px/1.6 var(--text);} .ds-big{margin:0;display:flex;flex-direction:column;} .ds-big span{font:800 112px/0.86 var(--text);letter-spacing:-0.045em;color:var(--coral);font-variant-numeric:tabular-nums;} .ds-big small{margin-top:10px;font-size:15px;color:var(--ink-2);}"
-    },
-    {
-      "name": "Palette chip",
+      "name": "Chips",
       "kind": "chip",
+      "refersTo": "chip",
+      "description": "White pills with a hairline: what comes over from Arc. Static, no hover.",
+      "html": "<div class=\"ds-field\"><ul class=\"ds-chips\"><li>Spaces</li><li>Their colors</li><li>Pinned tabs</li><li>Folders</li><li>Favorites</li><li>Open tabs</li><li>Profiles</li><li>History</li><li>Passwords</li></ul></div>",
+      "css": ":host{--field:#F4FAEF;--ground:#E6F1DE;--hi:#12301F;--ink:#12301F;--ink-2:#3E5C4A;--ink-3:#587262;--coral:#F0506A;--coral-hover:#F4627A;--coral-deep:#D9546A;--on-coral:#1A0A0E;--mint:#E2F3D6;--rind:#3FA66F;--line:rgba(31,84,55,0.14);--line-strong:rgba(31,84,55,0.3);--ease:cubic-bezier(0.16,1,0.3,1);--text:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif;} .ds-field{background:var(--field);padding:32px;font:400 17px/1.6 var(--text);color:var(--ink);} .ds-chips{list-style:none;display:flex;flex-wrap:wrap;gap:10px;margin:0;padding:0;max-width:640px;} .ds-chips li{padding:9px 16px 10px;border-radius:999px;background:#fff;color:var(--hi);font:500 16px/1 var(--text);box-shadow:0 0 0 1px var(--line),0 6px 14px -10px rgba(18,48,31,0.25);} "
+    },
+    {
+      "name": "Big Chips",
+      "kind": "chip",
+      "refersTo": "chip-big",
+      "description": "The facts as larger chips, each leading with a bold Deep Green word.",
+      "html": "<div class=\"ds-field\"><ul class=\"ds-chips ds-chips-big\"><li><b>29 MB</b> download</li><li><b>Swift</b> and AppKit</li><li><b>WebKit</b>, no Chromium</li><li><b>Ad blocking</b> built in</li></ul></div>",
+      "css": ":host{--field:#F4FAEF;--ground:#E6F1DE;--hi:#12301F;--ink:#12301F;--ink-2:#3E5C4A;--ink-3:#587262;--coral:#F0506A;--coral-hover:#F4627A;--coral-deep:#D9546A;--on-coral:#1A0A0E;--mint:#E2F3D6;--rind:#3FA66F;--line:rgba(31,84,55,0.14);--line-strong:rgba(31,84,55,0.3);--ease:cubic-bezier(0.16,1,0.3,1);--text:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif;} .ds-field{background:var(--field);padding:32px;font:400 17px/1.6 var(--text);color:var(--ink);} .ds-chips{list-style:none;display:flex;flex-wrap:wrap;gap:10px;margin:0;padding:0;max-width:640px;} .ds-chips li{padding:9px 16px 10px;border-radius:999px;background:#fff;color:var(--hi);font:500 16px/1 var(--text);box-shadow:0 0 0 1px var(--line),0 6px 14px -10px rgba(18,48,31,0.25);} .ds-chips-big{max-width:none;gap:12px;} .ds-chips-big li{padding:14px 20px 15px;font-size:17px;color:var(--ink-2);} .ds-chips-big li b{color:var(--hi);font-weight:700;}"
+    },
+    {
+      "name": "Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "A band on a 36px rounded wash of one space's colour (here Sky): one heading, one line, then the demonstration.",
+      "html": "<section class=\"ds-panel\"><h2>Folders and groups, the way you keep them.</h2><p>Go ahead, click one.</p></section>",
+      "css": ":host{--field:#F4FAEF;--ground:#E6F1DE;--hi:#12301F;--ink:#12301F;--ink-2:#3E5C4A;--ink-3:#587262;--coral:#F0506A;--coral-hover:#F4627A;--coral-deep:#D9546A;--on-coral:#1A0A0E;--mint:#E2F3D6;--rind:#3FA66F;--line:rgba(31,84,55,0.14);--line-strong:rgba(31,84,55,0.3);--ease:cubic-bezier(0.16,1,0.3,1);--text:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif;} .ds-panel{--tint:oklch(0.955 0.022 240);background:var(--tint);border-radius:36px;padding:56px;font-family:var(--text);} .ds-panel h2{margin:0 0 16px;max-width:15ch;font:700 52px/1 var(--text);letter-spacing:-0.035em;color:var(--hi);text-wrap:balance;} .ds-panel p{margin:0;max-width:44ch;color:var(--ink-2);font-size:19px;line-height:1.6;}"
+    },
+    {
+      "name": "Day/Night Toggle",
+      "kind": "custom",
       "refersTo": null,
-      "description": "A curated space colour as a half-disc on a hairline, with its name; static, following Day/Night from lightness 0.915 to 0.27.",
-      "html": "<ul class=\"ds-palette\"><li><span class=\"ds-chip\" style=\"--hue:355\"></span>Rose</li><li><span class=\"ds-chip\" style=\"--hue:240\"></span>Sky</li><li><span class=\"ds-chip\" style=\"--hue:140\"></span>Sage</li></ul>",
-      "css": ":host{--field:#0E1511;--ink-2:#A9C7B4;--line-strong:rgba(140,193,161,0.42);--text:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif;} .ds-palette{list-style:none;margin:0;padding:32px;background:var(--field);display:grid;grid-template-columns:repeat(3,104px);gap:26px 18px;font:400 15px/1.6 var(--text);color:var(--ink-2);} .ds-palette li{display:flex;flex-direction:column;align-items:center;gap:10px;} .ds-chip{width:104px;aspect-ratio:2/1;border-radius:999px 999px 0 0;background:oklch(0.915 0.045 var(--hue));position:relative;} .ds-chip::after{content:\"\";position:absolute;left:-8px;right:-8px;bottom:-1px;height:1px;background:var(--line-strong);}"
+      "description": "Pill radio group on 60% white; the chosen segment white, Deep Green, lightly shadowed.",
+      "html": "<div class=\"ds-rose\"><div class=\"ds-seg\" role=\"radiogroup\" aria-label=\"Appearance\"><button type=\"button\" role=\"radio\" aria-checked=\"true\">Day</button><button type=\"button\" role=\"radio\" aria-checked=\"false\">Night</button></div></div>",
+      "css": ":host{--field:#F4FAEF;--ground:#E6F1DE;--hi:#12301F;--ink:#12301F;--ink-2:#3E5C4A;--ink-3:#587262;--coral:#F0506A;--coral-hover:#F4627A;--coral-deep:#D9546A;--on-coral:#1A0A0E;--mint:#E2F3D6;--rind:#3FA66F;--line:rgba(31,84,55,0.14);--line-strong:rgba(31,84,55,0.3);--ease:cubic-bezier(0.16,1,0.3,1);--text:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif;} .ds-rose{background:oklch(0.955 0.022 355);padding:32px;} .ds-seg{display:inline-flex;padding:3px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,0.6);} .ds-seg button{appearance:none;border:0;background:none;color:var(--ink-2);font:500 15px/1 var(--text);padding:8px 16px 9px;border-radius:999px;cursor:pointer;} .ds-seg button:hover{color:var(--hi);} .ds-seg button[aria-checked=\"true\"]{background:#fff;color:var(--hi);box-shadow:0 1px 3px rgba(18,48,31,0.16);} .ds-seg button:focus-visible{outline:2px solid var(--hi);outline-offset:3px;}"
+    },
+    {
+      "name": "Countdown",
+      "kind": "custom",
+      "refersTo": null,
+      "description": "The page's one coral figure: days left on Arc, with its caption and the other sources.",
+      "html": "<div class=\"ds-field\"><div class=\"ds-count\"><p class=\"ds-days\"><span>11</span><small>days left on Arc</small></p><p class=\"ds-also\">Also from Dia, Chrome, Safari, Firefox and Orion.</p></div></div>",
+      "css": ":host{--field:#F4FAEF;--ground:#E6F1DE;--hi:#12301F;--ink:#12301F;--ink-2:#3E5C4A;--ink-3:#587262;--coral:#F0506A;--coral-hover:#F4627A;--coral-deep:#D9546A;--on-coral:#1A0A0E;--mint:#E2F3D6;--rind:#3FA66F;--line:rgba(31,84,55,0.14);--line-strong:rgba(31,84,55,0.3);--ease:cubic-bezier(0.16,1,0.3,1);--text:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif;} .ds-field{background:var(--field);padding:32px;font:400 17px/1.6 var(--text);color:var(--ink);} .ds-count{text-align:right;} .ds-days{margin:0;display:flex;flex-direction:column;align-items:flex-end;} .ds-days span{font:800 140px/0.86 var(--text);letter-spacing:-0.045em;color:var(--coral);font-variant-numeric:tabular-nums;} .ds-days small{margin-top:10px;font-size:15px;color:var(--ink-2);} .ds-also{margin:14px 0 0;color:var(--ink-3);font-size:15px;}"
+    },
+    {
+      "name": "Connections Disclosure",
+      "kind": "custom",
+      "refersTo": null,
+      "description": "A pill that opens the full ledger of every connection the app makes on its own.",
+      "html": "<div class=\"ds-field\"><details class=\"ds-conn\" open><summary>Every connection it makes on its own</summary><ul class=\"ds-ledger\"><li><b>Search suggestions</b><span>what you type goes to your search engine, without cookies.</span></li><li><b>Site icons</b><span>from each site itself.</span></li><li><b>Updates</b><span>Kavoom’s own, from its GitHub releases.</span></li></ul></details></div>",
+      "css": ":host{--field:#F4FAEF;--ground:#E6F1DE;--hi:#12301F;--ink:#12301F;--ink-2:#3E5C4A;--ink-3:#587262;--coral:#F0506A;--coral-hover:#F4627A;--coral-deep:#D9546A;--on-coral:#1A0A0E;--mint:#E2F3D6;--rind:#3FA66F;--line:rgba(31,84,55,0.14);--line-strong:rgba(31,84,55,0.3);--ease:cubic-bezier(0.16,1,0.3,1);--text:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif;} .ds-field{background:var(--field);padding:32px;font:400 17px/1.6 var(--text);color:var(--ink);} .ds-conn summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:10px;padding:11px 18px 12px;border-radius:999px;border:1px solid var(--line-strong);color:var(--hi);font:600 16px/1 var(--text);transition:background-color 160ms var(--ease);} .ds-conn summary::-webkit-details-marker{display:none;} .ds-conn summary::after{content:\"+\";font-weight:500;color:var(--rind);} .ds-conn[open] summary::after{content:\"–\";} .ds-conn summary:hover{background:#fff;} .ds-conn summary:focus-visible{outline:2px solid var(--hi);outline-offset:3px;} .ds-ledger{list-style:none;margin:28px 0 0;padding:0;max-width:860px;} .ds-ledger li{display:grid;grid-template-columns:220px 1fr;gap:20px;padding:16px 0;border-top:1px solid var(--line);} .ds-ledger li:last-child{border-bottom:1px solid var(--line);} .ds-ledger b{font-weight:600;color:var(--hi);} .ds-ledger span{color:var(--ink-2);}"
     },
     {
       "name": "Key",
       "kind": "chip",
       "refersTo": "kbd",
-      "description": "Inline keyboard shortcut.",
-      "html": "<p class=\"ds-p\">Switch with <kbd class=\"ds-kbd\">⌃1</kbd> to <kbd class=\"ds-kbd\">⌃9</kbd>.</p>",
-      "css": ":host{--field:#0E1511;--ground:#0A0F0C;--deep:#283930;--coral:#F0506A;--coral-deep:#D9546A;--mint:#E2F3D6;--green:#8CC1A1;--rind:#3FA66F;--ink-2:#A9C7B4;--ink-3:#7FA08C;--on-coral:#1A0A0E;--line:rgba(140,193,161,0.22);--line-strong:rgba(140,193,161,0.42);--ease:cubic-bezier(0.16,1,0.3,1);--text:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif;} .ds-p{background:var(--field);color:var(--ink-2);padding:24px 32px;margin:0;font:400 16px/1.6 var(--text);} .ds-kbd{font:500 0.82em/1 var(--text);padding:0.18em 0.42em 0.22em;border:1px solid var(--line-strong);background:rgba(226,243,214,0.05);border-radius:6px;color:var(--mint);white-space:nowrap;}"
+      "description": "Inline keyboard shortcut, white with a strong hairline.",
+      "html": "<p class=\"ds-p\"><b>Everything is a keystroke away.</b> <kbd class=\"ds-kbd\">⌘T</kbd> finds your tabs, pins and history.</p>",
+      "css": ":host{--field:#F4FAEF;--ground:#E6F1DE;--hi:#12301F;--ink:#12301F;--ink-2:#3E5C4A;--ink-3:#587262;--coral:#F0506A;--coral-hover:#F4627A;--coral-deep:#D9546A;--on-coral:#1A0A0E;--mint:#E2F3D6;--rind:#3FA66F;--line:rgba(31,84,55,0.14);--line-strong:rgba(31,84,55,0.3);--ease:cubic-bezier(0.16,1,0.3,1);--text:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif;} .ds-p{background:var(--field);color:var(--ink-2);padding:24px 32px;margin:0;font:400 17px/1.6 var(--text);} .ds-p b{color:var(--hi);font-weight:600;} .ds-kbd{font:500 0.82em/1 var(--text);padding:0.18em 0.42em 0.22em;border:1px solid var(--line-strong);background:#fff;border-radius:6px;color:var(--ink);white-space:nowrap;}"
     }
   ],
   "narrative": {
     "northStar": "Dome at Dawn",
-    "overview": "The page is set inside the app icon. The icon's coral dome, ringed by a pale mint band and a green rind, comes up over a near-black green field like a sun over a horizon, and the whole page takes place in that light. In the first viewport the dome stands behind the copy. At the close it fills the width and the final call sits on its coral face. Arc's December 22 shutdown is the sunset the copy refers to, and the dome is Kavoom's sunrise.\n\nThe page is dark and quiet. One sans face carries everything, and all ink comes from the icon. Each section is a plate on a shared 12-column grid, topped by a single hairline keyline. The plates are ruled lists (ledgers), not cards. The only full-colour object is Kavoom itself, captured: real windows with public pages open, switched between spaces by real controls. Everywhere else the page keeps to green, coral and mint.\n\nThe page persuades with proof. That means a working window, the real import list, real download and install sizes, the real list of connections, and the source on GitHub. Type sizes are large and confident. Ornament is minimal.",
+    "overview": "**Creative North Star: \"Dome at Dawn\"**\n\nThe page is set inside the app icon, by daylight. The ground is the icon's pale mint band, and the icon's dome (green rind, mint band, coral face) comes up over a horizon behind the hero copy like a sun. At the close the dome fills the width and the final call sits on its coral face. Arc's December 22 shutdown is the sunset the copy refers to, and the dome is Kavoom's sunrise.\n\nThe page is light and quiet. One sans face carries everything, words are a deep green, and coral is the one warm voice. Below the hero the page does not explain: it demonstrates. Each section is a band with one short heading and at most one line, and the rest is Kavoom showing itself: chips of what comes over from Arc, a fan of real sidebars, a live sidebar whose folders open by themselves, the same window by day and at night, two captioned captures, and the facts as chips with the full list of connections one click away.\n\nThe page persuades with proof: a working window made of real captures, the real import list, the real download size, every connection the app makes, and the source on GitHub. Type is large and confident. Ornament is minimal, and the dome is flat.",
     "keyCharacteristics": [
-      "Dark green field with coral as the single warm voice and mint as the light.",
+      "A pale mint field (#F4FAEF) with deep green words (#12301F) and coral as the single warm voice.",
       "One variable grotesque (Bricolage Grotesque) at every level. Display sizes are tightly tracked.",
-      "A horizon rule in the hero and a keyline on every plate. Ledger rows have hairlines above and below.",
-      "The coral dome is the signature form. It appears in the hero, at the close, as list bullets and as the colour chips.",
-      "The product is shown as itself: captures of Kavoom with public pages open, switched by real controls.",
+      "The flat coral dome is the signature form: hero, close and logo mark. Three bands, each with only a gentle top-to-bottom shade, never glossy.",
+      "Below the hero, every band is one heading and at most one line; the app does the rest of the talking.",
+      "Panels: rounded 36px bands washed in one space's colour, holding a live demonstration.",
+      "The product is shown as itself: captures of Kavoom with public pages open, every control a real button.",
       "Motion is slow, eased and in place: fades, a scroll-tied rise, no bounce."
     ],
     "rules": [
       {
         "name": "The Icon's Ink Rule",
-        "body": "Page chrome uses only field, coral, mint and the greens. If a colour is not in the icon, it does not appear outside the captures.",
+        "body": "Page chrome uses only the field, the deep greens, coral, mint and rind. If a colour is not in the icon, it does not appear outside the captures, the space dots and the panel washes.",
         "section": "colors"
       },
       {
         "name": "The Window Holds the Spectrum Rule",
-        "body": "Space colours appear only inside the captures, the palette chips and the space buttons’ dots. They never tint page chrome, headings or buttons.",
+        "body": "Space colours stay inside the captures, appear on page chrome only as small dots, and as whole-panel washes at lightness 0.955 and chroma 0.022, one hue per panel. They never colour headings, text or buttons.",
         "section": "colors"
       },
       {
@@ -470,38 +592,53 @@
         "section": "colors"
       },
       {
+        "name": "The Green Shadow Rule",
+        "body": "Shadows on the light page are a soft deep green (rgba(18, 48, 31, …)), never black. Coral buttons cast a coral-tinted shadow.",
+        "section": "colors"
+      },
+      {
         "name": "The One Face Rule",
-        "body": "Bricolage Grotesque is the site's only typeface. Other type appears only inside the captures, where it is the Mac’s and the pages’ own.",
+        "body": "Bricolage Grotesque is the site's only typeface. Other type appears only inside the captures, where it is the Mac's and the pages' own.",
         "section": "typography"
       },
       {
         "name": "The Tight Display Rule",
-        "body": "Tracking tightens as size grows: -0.03em at headline size, -0.035em to -0.045em at display and figure size. Text sizes keep normal tracking.",
+        "body": "Tracking tightens as size grows: -0.035em at headline and display size, -0.04em to -0.045em at the close and the figure. Text sizes keep normal tracking.",
         "section": "typography"
       },
       {
         "name": "The Lit-From-Below Rule",
-        "body": "Only standing or interactive objects cast shadows: buttons, the captured windows and the closing icon (`drop-shadow(0 16px 24px rgba(80, 10, 25, 0.35))`). Plates, ledgers and text never do.",
+        "body": "Only standing or interactive objects cast shadows: buttons, chips, the captures, the live window and the closing icon (`drop-shadow(0 16px 24px rgba(80, 10, 25, 0.35))`). Bands, panels and text never do.",
         "section": "elevation"
       },
       {
         "name": "The Half-Disc Rule",
-        "body": "A new signature mark on the site is the dome: a half-disc standing on a line. Avoid full circles and blobs.",
+        "body": "The site's one mark is the dome: a half-disc standing on a line. Avoid full circles and blobs as marks (the small space dots are the app's own).",
+        "section": "shapes"
+      },
+      {
+        "name": "The Flat Dome Rule",
+        "body": "The dome is flat: three solid bands, rind green, pale mint, coral, each with only a gentle top-to-bottom shade (rind #4CC489 to #2E8A5B, flesh #F45C74 to #D9546A in the hero and close; solid in the logo mark) and no highlight, gloss, rim light or glass. The owner rejected a glossy or glassy dome twice; do not propose it again.",
         "section": "shapes"
       }
     ],
     "dos": [
-      "**Do** take every colour of page chrome from the icon: field, coral, mint, and the greens (Rind, Icon Green, Lichen, Dusk Sage).",
-      "**Do** put each new section on a plate: the 12-column grid, a keyline on top, a mint headline, and an asymmetric placement of its content.",
-      "**Do** list things as ruled ledger rows with a mint label and a Lichen description.",
-      "**Do** use the half-disc dome (with its field, mint and rind rings) as the site's only mark and as the only bullet for unordered lists. Ordered lists use coral numeric markers.",
-      "**Do** show the product by drawing it in HTML/CSS, with colours from Kavoom's curated OKLCH hues, and make it respond to input.",
-      "**Do** set real numbers as coral figures with a small caption, and only when the number is true.",
+      "**Do** take every colour of page chrome from the icon by day: the field, the deep greens (Deep Green, Fern, Lichen), coral, mint and rind.",
+      "**Do** give each new section one heading of at most 15ch and at most one line, then show the thing: a capture, chips, a live demo.",
+      "**Do** list facts as white chips, and keep long lists (like the connections) behind a disclosure.",
+      "**Do** lay a demonstration that is a piece of the app on a panel washed in its space's colour, one hue per panel.",
+      "**Do** show the product with real captures of Kavoom, and make its controls real buttons where the picture has them.",
+      "**Do** keep the dome flat: three bands, rind, mint, coral, shaded only gently top to bottom.",
+      "**Do** cast shadows in soft deep green, and only under objects that stand on the page.",
+      "**Do** let a demonstration move by itself only while in view, and stop it on hover, click, focus and under Reduce Motion.",
       "**Do** animate with the house ease, in place, over 180–420ms, and honour reduced motion."
     ],
     "donts": [
-      "**Don't** put space colours (rose, sky, lavender and the others) on page chrome, headings or buttons. They belong inside the captures, the chips and the space buttons.",
-      "**Don't** wrap content in cards with backgrounds, radii and shadows around anything. The captures stand on their own shadow; plates and ledgers are held by hairlines.",
+      "**Don't** put space colours on headings, text or buttons. They belong in the captures, the dots and the panel washes.",
+      "**Don't** write paragraphs, ledgers or feature lists as the body of a section; the old plate grid with keylines and long ledgers is gone.",
+      "**Don't** add more big figures. The days-left numeral is the only one; sizes go in chips.",
+      "**Don't** make the dome glossy, glassy, gradient-lit or highlighted. The owner rejected it twice.",
+      "**Don't** use black shadows on the light page.",
       "**Don't** number sections or put eyebrow labels over headings.",
       "**Don't** put coral on coral. On the closing dome, use the Ink button and Coral Shadow Ink text.",
       "**Don't** use the category default of a centred headline over a floating screenshot on a gradient blob.",
