@@ -73,6 +73,8 @@ $c renamepin "Frankenstein|Frankenstein"
 $c open https://en.wikipedia.org/wiki/Tab_(interface); w 2
 $c open https://en.wikipedia.org/wiki/History_of_the_web_browser; w 6
 
+$c gospace 1; w 3; $c groupname 0 Color; w 2
+$c gospace 2; w 3; $c groupname 0 Type; w 2
 $c gospace 0; w 2
 $c save
 echo done

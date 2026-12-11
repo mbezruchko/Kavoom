@@ -130,7 +130,7 @@ def save_webp(img, path, quality):
 
 def label_of(name):
     s = name.split(':', 1)[1]
-    return s.replace('|', ' + ')
+    return s
 
 def rect(r):
     return [round(r['x'] * 2) / 2, round(r['y'] * 2) / 2, round(r['w'] * 2) / 2, round(r['h'] * 2) / 2]
