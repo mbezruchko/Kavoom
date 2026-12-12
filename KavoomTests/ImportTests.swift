@@ -673,6 +673,156 @@ struct DiaExportTests {
         #expect(groups.map { $0.items.map { $0.0.lastPathComponent } } == [["0", "1"], ["2"]])
     }
 
+    /// Arc's export as Arc 1.176 writes it: `## Favorites` is the profile's Favorites, then the space's pinned and Today
+    /// tabs; every other `##` is a pinned folder, its subfolders deeper, an empty one listed bare.
+    static let arcSample = """
+    # Work
+
+    ## Favorites
+    - https://mail.example.com/
+    - https://cal.example.com/
+    - https://docs.example.com/
+    - https://news.example.com/story
+
+    ## Projects
+    - https://example.com/board
+
+    ### Specs
+    - https://example.com/spec
+
+    #### Drafts
+    - https://example.com/draft
+
+    ## Pull Requests
+
+    # Home
+
+    ## Favorites
+    - https://mail.example.com/
+    - https://cal.example.com/
+    - https://shop.example.com/
+
+    # Code
+
+    ## Favorites
+    - https://mail.example.com/u/2/
+    - https://github.com/
+    - arc://flags
+
+    ## Tools
+    - http://localhost:5173/
+    """
+
+    /// Only what a space's list shares with another's from its start stays a Favorite; the rest is pinned ahead of its
+    /// folders, which keep their nesting. A space alone on its profile has all of its pinned.
+    @Test func readsArcsExport() throws {
+        let export = try #require(DiaExport.parse(Self.arcSample, name: "Arc Data Export"))
+        #expect(export.isArc)
+        #expect(export.spaces.map(\.name) == ["Work", "Home", "Code"])
+        #expect(export.spaces.map { $0.favorites.map(\.url.absoluteString) } == [
+            ["https://mail.example.com/", "https://cal.example.com/"], ["https://mail.example.com/", "https://cal.example.com/"], []])
+        let work = export.spaces[0]
+        #expect(work.folders.map(\.name) == ["Projects", "Specs", "Drafts", "Pull Requests"])
+        #expect(work.folders.map(\.parent) == [nil, 0, 1, nil])
+        #expect(work.pages.map(\.url.absoluteString) == ["https://docs.example.com/", "https://news.example.com/story",
+                                                        "https://example.com/board", "https://example.com/spec", "https://example.com/draft"])
+        #expect(work.pages.map(\.folder) == [nil, nil, 0, 1, 2])
+        #expect(export.spaces[1].pages.map(\.url.absoluteString) == ["https://shop.example.com/"])
+        let code = export.spaces[2]
+        #expect(code.pages.map(\.url.absoluteString) == ["https://mail.example.com/u/2/", "https://github.com/", "http://localhost:5173/"])
+        #expect(code.pages.map(\.folder) == [nil, nil, 0])
+
+        // Everything on the profile chosen: no space is a profile of its own. The empty folder doesn't come over.
+        let sidebar = DiaExport.sidebar(export)
+        #expect(sidebar.profilesInUse.isEmpty)
+        #expect(sidebar.favoriteGroups.map(\.profile) == [nil])
+        #expect(try #require(sidebar.spaces[0].folders).map(\.name) == ["Projects", "Specs", "Drafts"])
+    }
+
+    /// Named neither, a file without Dia's `## Tabs` is read as Arc's; Dia's, by name or by its `## Tabs`, keeps every
+    /// Favorite.
+    @Test func tellsArcsExportFromDias() throws {
+        #expect(try #require(DiaExport.parse(Self.arcSample, name: "Sidebar")).isArc)
+        let dia = try #require(DiaExport.parse(Self.arcSample, name: "Dia Data Export"))
+        #expect(!dia.isArc)
+        #expect(dia.spaces[0].favorites.count == 4)
+        #expect(try !#require(DiaExport.parse(Self.sample, name: "Export")).isArc)
+    }
+
+    /// A library of two profiles, one with nested folders and a page outside them, the other with only a folder.
+    static func library() -> [DiaExport.Written] {
+        let mail = Bookmark(url: URL(string: "https://mail.example.com/")!, title: "Mail")
+        let loose = Bookmark(url: URL(string: "https://example.com/loose")!, title: "Loose [one](two)\nline")
+        let board = Bookmark(url: URL(string: "https://example.com/board")!, title: "Board")
+        let spec = Bookmark(url: URL(string: "https://example.com/spec")!, title: "")
+        let deep = Bookmark(url: URL(string: "https://example.com/deep")!, title: "Deep")
+        var work = SpaceInfo(name: "Work", color: .sky)
+        work.bookmarks = [loose, board, spec, deep]
+        var projects = BookmarkFolder(name: "Projects"); projects.bookmarkIDs = [board.id]
+        var specs = BookmarkFolder(name: "Specs"); specs.parentID = projects.id; specs.bookmarkIDs = [spec.id]
+        // Five levels in: deeper than headings go.
+        var chain = [projects, specs]
+        for n in 0..<3 {
+            var folder = BookmarkFolder(name: "Level \(n)"); folder.parentID = chain.last!.id
+            if n == 2 { folder.bookmarkIDs = [deep.id] }
+            chain.append(folder)
+        }
+        work.folders = chain
+        let shop = Bookmark(url: URL(string: "https://shop.example.com/")!, title: "Shop")
+        var home = SpaceInfo(name: "Home", color: .rose)
+        home.bookmarks = [shop]
+        var errands = BookmarkFolder(name: "Errands"); errands.bookmarkIDs = [shop.id]
+        home.folders = [errands]
+        let news = Bookmark(url: URL(string: "https://news.example.com/")!, title: "News")
+        return [DiaExport.Written(space: work, profile: "Default", favorites: [mail]),
+                DiaExport.Written(space: SpaceInfo(name: "Notes", color: .sky), profile: "Default", favorites: [mail]),
+                DiaExport.Written(space: home, profile: "Family", favorites: [news])]
+    }
+
+    /// Kavoom's own export comes back as it was: each space on its profile, its Favorites, its pinned pages in their
+    /// folders, nested as deep as headings go.
+    @Test func kavoomsExportComesBack() throws {
+        let text = DiaExport.markdown(Self.library())
+        #expect(text.hasPrefix(DiaExport.marker + "\n"))
+        #expect(text.contains("\n# Work\n<!-- profile: Default -->\n\n## Favorites\n- [Mail](https://mail.example.com/)\n\n## Tabs\n- [Loose [one] (two) line](https://example.com/loose)\n\n### Projects\n"))
+        #expect(text.contains("\n#### Specs\n- <https://example.com/spec>\n"))
+        // A space with a folder and nothing outside it still says `## Tabs`, so the folder isn't read as Favorites.
+        #expect(text.contains("\n## Tabs\n\n### Errands\n- [Shop](https://shop.example.com/)\n"))
+
+        // Whatever the file is called.
+        let export = try #require(DiaExport.parse(text, name: "Backup"))
+        #expect(export.kind == .kavoom)
+        #expect(export.spaces.map(\.name) == ["Work", "Notes", "Home"])
+        #expect(export.spaces.map(\.profile) == ["Default", "Default", "Family"])
+        let work = export.spaces[0]
+        #expect(work.favorites.map(\.title) == ["Mail"])
+        #expect(work.pages.map(\.title) == ["Loose [one] (two) line", "Board", "example.com", "Deep"])
+        #expect(work.folders.map(\.name) == ["Projects", "Specs", "Level 0", "Level 1", "Level 2"])
+        // Headings stop at six: Level 2, a level deeper than that, sits beside Level 1.
+        #expect(work.folders.map(\.parent) == [nil, 0, 1, 2, 2])
+        #expect(work.pages.map(\.folder) == [nil, 0, 1, 4])
+
+        let sidebar = DiaExport.sidebar(export)
+        #expect(sidebar.profilesInUse == ["Default", "Family"])
+        #expect(sidebar.names == ["Default": "Default", "Family": "Family"])
+        #expect(sidebar.favoriteGroups.map(\.profile) == ["Default", "Family"])
+        #expect(sidebar.favoriteGroups.map { $0.favorites.map(\.title) } == [["Mail", "Mail"], ["News"]])
+        #expect(try #require(sidebar.spaces[2].folders).map(\.name) == ["Errands"])
+    }
+
+    /// With one profile, no profile is named and everything goes to the one chosen; named so, a file of Favorites
+    /// alone is still Kavoom's, its Favorites kept.
+    @Test func kavoomsExportWithOneProfile() throws {
+        let one = Self.library().map { DiaExport.Written(space: $0.space, favorites: $0.favorites) }
+        let text = DiaExport.markdown(one)
+        #expect(!text.contains(DiaExport.profilePrefix))
+        let export = try #require(DiaExport.parse(text, name: DiaExport.fileName))
+        #expect(DiaExport.sidebar(export).profilesInUse.isEmpty)
+        let favorites = try #require(DiaExport.parse("# Work\n## Favorites\n- https://a.example.com/\n- https://b.example.com/", name: "Kavoom Data Export"))
+        #expect(favorites.kind == .kavoom)
+        #expect(favorites.spaces[0].favorites.count == 2)
+    }
+
     /// A picked Markdown file is read as Dia's export and offers its bookmarks; Choose File… takes one.
     @Test func aMarkdownFileIsOffered() {
         let file = ImportCoordinator.fileSource(URL(fileURLWithPath: "/tmp/Dia Data Export.md"))
@@ -682,3 +832,4 @@ struct DiaExportTests {
         #expect(ImportCoordinator.fileTypes.contains { md?.conforms(to: $0) == true })
     }
 }
+

@@ -311,7 +311,7 @@ enum ArcImporter {
         }
     }
 
-    private static func readSidebar() throws -> Sidebar {
+    static func readSidebar() throws -> Sidebar {
         try readSidebar(Data(contentsOf: arcSupport.appendingPathComponent("StorableSidebar.json")))
     }
 

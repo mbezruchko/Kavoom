@@ -538,8 +538,8 @@ final class ImportView: NSView {
     private func pickFile() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = ImportCoordinator.fileTypes
-        panel.message = String(localized: "Choose a password export (a .csv file), a bookmarks export (an .html file), Safari’s browsing data export (a .zip file) or Dia’s data export (an .md file).",
-                               comment: "Message of the open panel from the Import window's Choose File… button. Dia is a browser's name.")
+        panel.message = String(localized: "Choose a password export (a .csv file), a bookmarks export (an .html file), Safari’s browsing data export (a .zip file) or Arc’s or Dia’s data export (an .md file).",
+                               comment: "Message of the open panel from the Import window's Choose File… button. Arc and Dia are browsers' names.")
         panel.prompt = String(localized: "Import", comment: "Main button in the Import window.")
         let handle: (NSApplication.ModalResponse) -> Void = { [weak self] response in
             guard response == .OK, let url = panel.url, let self else { return }
@@ -1130,8 +1130,8 @@ private final class ImportHero: NSView {
 /// come over from a file.
 final class ImportEmptyState: NSView {
     private let heading = NSTextField(wrappingLabelWithString: String(localized: "No other browsers found on this Mac", comment: "Import window, when no other browser was found."))
-    private let note = NSTextField(wrappingLabelWithString: String(localized: "You can still bring passwords from an exported .csv file, bookmarks from an exported .html file, bookmarks and history from Safari’s export (a .zip file), or spaces and pinned tabs from Dia’s export (an .md file).",
-                                                                   comment: "Import window, under “No other browsers found on this Mac”: what can still come over from a file. Dia is a browser's name."))
+    private let note = NSTextField(wrappingLabelWithString: String(localized: "You can still bring passwords from an exported .csv file, bookmarks from an exported .html file, bookmarks and history from Safari’s export (a .zip file), or spaces and pinned tabs from Arc’s or Dia’s export (an .md file).",
+                                                                   comment: "Import window, under “No other browsers found on this Mac”: what can still come over from a file. Arc and Dia are browsers' names."))
 
     override init(frame: NSRect) {
         super.init(frame: frame)

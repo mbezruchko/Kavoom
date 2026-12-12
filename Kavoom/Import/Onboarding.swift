@@ -6,13 +6,18 @@ final class OnboardingView: NSView {
     var onFinish: (() -> Void)?
 
     /// The space's color comes later, in the browser itself, where you can see it on the real thing.
-    enum Step: Int, CaseIterable { case hello, bring, sites, ads, ready }
+    enum Step: Int, CaseIterable { case hello, bring, merge, sites, ads, ready }
     private(set) var step = Step.hello
     /// The import brought pinned pages or favorites of its own (Arc's sidebar, a browser's bookmarks): picking sites
     /// to pin is left out, they're there already.
     private var importBroughtSites = false
+    /// What several browsers' sidebars would bring, read by the import step and put together on the merge step,
+    /// which shows only for two or more.
+    private var mergeSources: [ImportMerge.Source] = []
     /// The steps after the hello, as they go now.
-    var steps: [Step] { Step.allCases.filter { $0 != .hello && !($0 == .sites && importBroughtSites) } }
+    var steps: [Step] {
+        Step.allCases.filter { $0 != .hello && !($0 == .sites && importBroughtSites) && !($0 == .merge && mergeSources.count < 2) }
+    }
 
     /// The icon's green under every page, over frosted glass, as the slid-out sidebar is.
     private let backdrop = WelcomeBackdrop()
@@ -59,6 +64,11 @@ final class OnboardingView: NSView {
     func debugBack() { _ = shell?.pressBack() }
     var debugState: String { "step=\(step) steps=\(steps) dots=\(shell?.debugDots ?? 0) index=\(shell?.debugIndex ?? -1) glass=\(backdrop.showsGlass)" }
     func debugChoose(_ name: String, on: Bool) { (shell?.debugContent as? BringPicker)?.debugChoose(name, on: on) }
+    func debugMerge(_ sources: [ImportMerge.Source]) {
+        mergeSources = sources
+        show(.merge, animated: false)
+    }
+    func debugMergeGo(_ index: Int) { (shell?.debugContent as? MergePicker)?.debugGo(index) }
     #endif
 
     private func handleKey(_ event: NSEvent) -> Bool {
@@ -75,6 +85,7 @@ final class OnboardingView: NSView {
     func show(_ next: Step, animated: Bool) {
         let forward = next.rawValue >= step.rawValue
         step = next
+        fitWindow(to: next)
         window?.makeFirstResponder(nil)
         if next == .hello {
             let hello = HelloPage()
@@ -92,9 +103,20 @@ final class OnboardingView: NSView {
         let title: String, body: String
         switch next {
         case .bring:
-            content = BringPicker()
+            let picker = BringPicker()
+            picker.onHeld = { [weak self] sources in
+                guard let self else { return }
+                self.mergeSources = sources
+                self.shell?.setCount(self.steps.count)
+            }
+            content = picker
             title = String(localized: "Bring your stuff over", comment: "Title of the welcome window’s import step.")
             body = String(localized: "Passwords, bookmarks and history. Your old browser stays as it is.", comment: "Line under the title of the welcome window’s import step.")
+        case .merge:
+            content = MergePicker(sources: mergeSources)
+            title = String(localized: "Put your spaces together", comment: "Title of the welcome window’s step that merges what several browsers brought into one sidebar.")
+            body = String(localized: "Everything is merged on the left. Drag pages where you want them, take out what you don’t need, or start from one browser.",
+                          comment: "Line under the title of the welcome window’s merge step.")
         case .sites:
             content = SitesPicker()
             title = String(localized: "Pin the sites you use", comment: "Title of the welcome window’s step that picks favorite sites.")
@@ -121,7 +143,7 @@ final class OnboardingView: NSView {
         }
         stepPage.onNext = { [weak self] in
             guard let self else { return }
-            if next == .bring { self.importBroughtSites = Self.libraryHasSitesOfItsOwn() }
+            if next == .bring || next == .merge { self.importBroughtSites = Self.libraryHasSitesOfItsOwn() }
             let at = self.steps.firstIndex(of: next) ?? 0
             if at + 1 < self.steps.count { self.show(self.steps[at + 1], animated: true) } else { self.onFinish?() }
         }
@@ -131,13 +153,41 @@ final class OnboardingView: NSView {
             stepPage.frame = bounds
             stepPage.autoresizingMask = [.width, .height]
             addSubview(stepPage)
-            stepPage.present(title: title, body: body, content: content, index: index, showsSkip: next != .ready,
+            stepPage.present(title: title, body: body, content: content, index: index, showsSkip: next != .ready && next != .merge,
                              forward: forward, animated: false)
             if animated, let old { arrive(from: old, to: stepPage) } else { old?.removeFromSuperview() }
         } else {
-            stepPage.present(title: title, body: body, content: content, index: index, showsSkip: next != .ready,
+            stepPage.present(title: title, body: body, content: content, index: index, showsSkip: next != .ready && next != .merge,
                              forward: forward, animated: animated)
         }
+    }
+
+    /// The window's size on every other step, kept while the merge step has it larger.
+    private var usualSize: NSSize?
+
+    /// The merge step lays several sidebars side by side, each as tall as in the browser: the window grows for it, as
+    /// far as the screen allows, and goes back to its size on the other steps.
+    private func fitWindow(to step: Step) {
+        guard let window else { return }
+        let usual = usualSize ?? window.frame.size
+        let size: NSSize
+        if step == .merge, let screen = (window.screen ?? NSScreen.main)?.visibleFrame {
+            usualSize = usual
+            // Yours and each browser's, a sidebar's width each, with the gaps and the margins around them.
+            let count = CGFloat(mergeSources.count)
+            // As tall as the screen, so each sidebar is as long as in the browser.
+            let wanted = MergePicker.width(sources: Int(count)) + 2 * (StepPage.cardPad + 60)
+            size = NSSize(width: max(usual.width, min(wanted, screen.width - 40)), height: max(usual.height, screen.height - 24))
+        } else {
+            size = usual
+        }
+        guard window.frame.size != size else { return }
+        var frame = NSRect(x: window.frame.midX - size.width / 2, y: window.frame.midY - size.height / 2, width: size.width, height: size.height)
+        if let screen = (window.screen ?? NSScreen.main)?.visibleFrame {
+            frame.origin.x = min(max(frame.minX, screen.minX + 20), screen.maxX - 20 - frame.width)
+            frame.origin.y = min(max(frame.minY, screen.minY + 12), screen.maxY - 12 - frame.height)
+        }
+        window.setFrame(frame, display: true, animate: !Tokens.Motion.reduceMotion && window.isVisible)
     }
 
     /// Pinned pages or favorites in the library that weren't picked on the sites step: an import's.
@@ -205,6 +255,10 @@ class StepContent: NSView {
     func preferredHeight(for width: CGFloat) -> CGFloat { 300 }
     /// A yes-or-no step: two answers on the green, without the card; Continue goes with the one picked.
     var isQuestion: Bool { false }
+    /// A step with panels of its own lays them on the green, with no white card under them.
+    var drawsCard: Bool { true }
+    /// A step that needs more room than the card's width: as wide as this, within the window.
+    var cardWidth: CGFloat? { nil }
     /// Called by a question once it's answered.
     var onAnswer: (() -> Void)?
     nonisolated override var isFlipped: Bool { true }
@@ -299,7 +353,7 @@ private final class StepPage: NSView {
         newContent.onChange = { [weak self] in self?.refresh() }
         newContent.onAnswer = { [weak self] in self?.onNext?() }
         // A question answers itself: its buttons sit on the green, without the card or Continue.
-        let question = newContent.isQuestion
+        let question = newContent.isQuestion || !newContent.drawsCard
         card.color = question ? .clear : Onboard.paper
         card.layer?.shadowOpacity = question ? 0 : 1
         skip.isHidden = !showsSkip
@@ -342,7 +396,7 @@ private final class StepPage: NSView {
 
     override func layout() {
         super.layout()
-        let width = Self.cardWidth
+        let width = min(content.cardWidth ?? Self.cardWidth, bounds.width - 80)
         let x = round((bounds.width - width) / 2)
         // Progress at the top: dots, the step you're on drawn long, like the space dots in the sidebar.
         let dotY: CGFloat = 22
@@ -364,16 +418,19 @@ private final class StepPage: NSView {
         let want = head + content.preferredHeight(for: width - Self.cardPad * 2) + Self.cardPad * 2
         // The title sits at the same height on every step, so going from one to the next only changes what's under
         // it; a step with a tall card starts a little higher to make room, never under the progress.
-        var y = max(76, min(Self.titleTop, round(footY - 28 - want)))
+        // A step of panels on the green (the merge step) gives them all the height it can: its title just under the
+        // progress, its panels close under the title and down to the buttons.
+        let roomy = !content.drawsCard && !content.isQuestion
+        var y = roomy ? 56 : max(76, min(Self.titleTop, round(footY - 28 - want)))
         title.frame = NSRect(x: x, y: y, width: width, height: th)
         y = title.frame.maxY + 10
         let bh = ceil(body.sizeThatFits(NSSize(width: width - 80, height: 200)).height)
         body.frame = NSRect(x: x + 40, y: y, width: width - 80, height: bh)
-        y = body.frame.maxY + 28
+        y = body.frame.maxY + (roomy ? 20 : 28)
         let h = Tokens.Space.x10
         let fy = bounds.height - 40 - h
         let inner = width - Self.cardPad * 2
-        let room = fy - 28 - y
+        let room = fy - (roomy ? 12 : 28) - y
         let ch = min(room, content.preferredHeight(for: inner) + Self.cardPad * 2)
         card.frame = NSRect(x: x, y: y, width: width, height: ch)
         content.frame = NSRect(x: Self.cardPad, y: Self.cardPad, width: inner, height: ch - Self.cardPad * 2)
@@ -1061,6 +1118,8 @@ private final class BringPicker: StepContent {
     private let signIns = OptionRow(String(localized: "Stay signed in to your sites", comment: "Row with a checkbox in the welcome window’s import step: bring over the sites you’re signed in to."),
                                     detail: String(localized: "Brings over your sign-ins from this Mac. Nothing leaves it.", comment: "Under Stay signed in to your sites, in the welcome window’s import step."))
     private var isImporting = false
+    /// Several browsers imported at once: their sidebars, read and not yet written, for the merge step.
+    var onHeld: (([ImportMerge.Source]) -> Void)?
     /// Many browsers or profiles: the list scrolls inside its box instead of running into the buttons.
     private let scroll = NSScrollView()
 
@@ -1236,6 +1295,8 @@ private final class BringPicker: StepContent {
         refresh()
         let choice = only ?? self.choice
         let started = Date()
+        // Several browsers at once: their spaces and bookmarks wait for the merge step, everything else comes now.
+        let merging = only == nil && rows.count >= 2 && (choice.contains(.bookmarks) || choice.contains(.tabs))
         Task { @MainActor in
             for row in rows {
                 row.state = .working
@@ -1245,7 +1306,7 @@ private final class BringPicker: StepContent {
                 // Safari's passwords live in the Passwords app, Orion's in its own Keychain, which only they can
                 // read; the row says how to bring them.
                 if isSafari || isOrion { wanted.remove(.passwords) }
-                let summary = await ImportCoordinator.run(row.source, wanted)
+                let summary = await ImportCoordinator.run(row.source, wanted, sidebarLater: merging)
                 row.state = .done(summary)
                 if isSafari, choice.contains(.passwords), summary.problems.isEmpty {
                     row.note(String(localized: "Safari’s passwords are in the Passwords app. Export them there, then use Import from a file.", comment: "Under Safari in the welcome window. Passwords is Apple’s app; Import from a file is a link here."))
@@ -1256,6 +1317,7 @@ private final class BringPicker: StepContent {
                 }
                 self.needsLayout = true
             }
+            if merging { self.hold(rows, choice) }
             // A quick import still shows the wave for two full rounds, so it reads as work done, not a flicker.
             let shortest = IntoKavoom.wave * 2
             let elapsed = Date().timeIntervalSince(started)
@@ -1264,6 +1326,36 @@ private final class BringPicker: StepContent {
             let failed = rows.contains { if case .done(let s) = $0.state { !s.problems.isEmpty } else { false } }
             self.arrow.set(failed ? .idle : .done)
             self.refresh()
+        }
+    }
+
+    /// What the browsers imported with their sidebars held back would bring: two or more go to the merge step, one
+    /// is written as it is.
+    private func hold(_ rows: [BrowserRow], _ choice: ImportCoordinator.Choice) {
+        let library = Library.shared
+        let pristine = Set(ImportCoordinator.pristineStarter().map(\.id))
+        var sources: [ImportMerge.Source] = []
+        for row in rows {
+            guard case .done(let summary) = row.state else { continue }
+            let source = row.source
+            if case .chromium(let browser) = source.kind, browser.name == "Arc" {
+                guard var sidebar = try? ArcImporter.readSidebar() else { continue }
+                if !choice.contains(.tabs) { sidebar.spaces = [] }
+                if !choice.contains(.bookmarks) { sidebar.favorites = [] }
+                sources.append(ImportMerge.source(arc: sidebar, id: source.id, name: source.name, icon: source.icon))
+            } else if !summary.heldBookmarks.isEmpty {
+                let names = summary.heldProfiles.compactMapValues { id in library.profiles.first { $0.id == id }?.displayName }
+                sources.append(ImportMerge.source(bookmarks: summary.heldBookmarks, id: source.id, name: source.name, icon: source.icon,
+                                                  existing: library.spaces.filter { !pristine.contains($0.id) }, on: Profiles.shared.default.id,
+                                                  profiles: names, profileOf: library.profileID(ofSpace:)))
+            }
+        }
+        sources = ImportMerge.colored(sources.filter { $0.pageCount > 0 },
+                                      used: library.spaces.filter { !pristine.contains($0.id) }.map(\.color))
+        if sources.count >= 2 {
+            onHeld?(sources)
+        } else if !sources.isEmpty {
+            ImportMerge.apply(ImportMerge.merge(sources, ImportMerge.State()), sources: sources, state: ImportMerge.State(), into: Profiles.shared.default.id)
         }
     }
 
@@ -1344,8 +1436,8 @@ private final class BringPicker: StepContent {
         guard let window, !isImporting else { return }
         let panel = NSOpenPanel()
         panel.allowedContentTypes = ImportCoordinator.fileTypes
-        panel.message = String(localized: "Choose a password export (a .csv file), a bookmarks export (an .html file), Safari’s exported browsing data (a .zip file) or Dia’s exported data (an .md file).",
-                               comment: "Message of the open panel from the welcome window’s Import from a file… link. Dia is a browser's name.")
+        panel.message = String(localized: "Choose a password export (a .csv file), a bookmarks export (an .html file), Safari’s exported browsing data (a .zip file) or Arc’s or Dia’s exported data (an .md file).",
+                               comment: "Message of the open panel from the welcome window’s Import from a file… link. Arc and Dia are browsers' names.")
         panel.prompt = String(localized: "Import", comment: "Main button in the Import window.")
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url, let self else { return }

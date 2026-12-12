@@ -289,6 +289,10 @@ enum ImportCoordinator {
         var problems: [ImportProblem] = []
         /// Worth saying, with nothing to fix: the import still went fine.
         var notes: [String] = []
+        /// Imported with `sidebarLater`: the bookmarks read and not yet written, and the browser profile folders whose
+        /// bookmarks go to a profile of their own (Dia's), for `ImportMerge`.
+        var heldBookmarks: [ImportBatch.Bookmark] = []
+        var heldProfiles: [String: UUID] = [:]
 
         /// Something came over: anything counted above.
         var broughtAny: Bool { passwords + updatedPasswords + bookmarks + history + spaces + tabs + signedInSites + extensions > 0 }
@@ -335,7 +339,11 @@ enum ImportCoordinator {
     /// `into` (default: the first profile) gets history, sign-ins, and the new spaces and favorites. Passwords go into
     /// the shared vault. From multi-profile Arc, `into` gets the default profile and the rest map by name
     /// (`ArcImporter.importSidebar`); from Dia, whose spaces are its profiles, the same (`diaProfiles`).
-    static func run(_ source: Source, _ choice: Choice, primaryPassword: String = "", into target: Profile? = nil) async -> Summary {
+    /// `sidebarLater`: its spaces, pinned tabs, Favorites and bookmarks are left for `ImportMerge` to write, with
+    /// other browsers' (the welcome's merge step); the profiles they'd go to are still made, so history and sign-ins
+    /// go there now.
+    static func run(_ source: Source, _ choice: Choice, primaryPassword: String = "", into target: Profile? = nil,
+                    sidebarLater: Bool = false) async -> Summary {
         let choice = choice.intersection(source.offers)
         let profile = target ?? Profiles.shared.default
         var summary = Summary(source: source.name)
@@ -377,8 +385,10 @@ enum ImportCoordinator {
         // Only the parts you chose, each on its own: the sidebar for spaces, Favorites (Arc's bookmarks) and open
         // tabs, history for history.
         if isArc {
-            let parts = ArcImporter.Parts(choice)
-            if !parts.isEmpty {
+            let parts = sidebarLater ? [] : ArcImporter.Parts(choice)
+            if sidebarLater, choice.contains(.bookmarks) || choice.contains(.tabs) {
+                arcProfiles = (try? ArcImporter.readSidebar()).map { ArcImporter.profiles(for: $0, create: true) } ?? [:]
+            } else if !parts.isEmpty {
                 let result = ArcImporter.importSidebar(into: profile.id, parts: parts).result
                 summary.spaces = result.spaces
                 summary.bookmarks = result.bookmarks
@@ -443,8 +453,12 @@ enum ImportCoordinator {
         // Browser profile folders whose bookmarks, history and sign-ins go to a profile of their own: Arc's, and Dia's.
         var apart = isArc ? arcProfiles : [:]
         if let dia { apart = holding(diaProfiles(dia, batch: batch, create: choice.contains(.bookmarks))) }
+        if sidebarLater, choice.contains(.bookmarks) {
+            summary.heldBookmarks = batch.bookmarks
+            summary.heldProfiles = apart
+        }
         if choice.contains(.passwords) { await savePasswords(batch.logins, into: &summary) }
-        if choice.contains(.bookmarks), !batch.bookmarks.isEmpty {
+        if choice.contains(.bookmarks), !sidebarLater, !batch.bookmarks.isEmpty {
             let added = addBookmarks(batch.bookmarks, from: source.name, into: profile.id, apart: apart)
             summary.bookmarks += added.bookmarks
             summary.spaces += added.spaces
@@ -486,13 +500,13 @@ enum ImportCoordinator {
             return (DiaExport.read(url), first)
         }.value
         guard let export = read.0 else {
-            summary.problems.append(ImportProblem(message: String(localized: "Kavoom found no pages in \(url.lastPathComponent). Choose the .md file Dia exported.",
-                                                                  comment: "Problem in the Import window, when a chosen Markdown file lists no pages. The placeholder is the file's name; Dia is a browser's name."),
+            summary.problems.append(ImportProblem(message: String(localized: "Kavoom found no pages in \(url.lastPathComponent). Choose the .md file Arc or Dia exported.",
+                                                                  comment: "Problem in the Import window, when a chosen Markdown file lists no pages. The placeholder is the file's name; Arc and Dia are browsers' names."),
                                                   fix: .none))
             return
         }
         let sidebar = DiaExport.sidebar(export, colors: Library.shared.spaces.map(\.color), first: read.1)
-        let result = ArcImporter.importSidebar(sidebar, into: profile.id, parts: [.spaces, .favorites], from: "Dia").result
+        let result = ArcImporter.importSidebar(sidebar, into: profile.id, parts: [.spaces, .favorites], from: "\(export.kind) export").result
         summary.spaces += result.spaces
         summary.bookmarks += result.bookmarks
         summary.problems += result.problems

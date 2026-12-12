@@ -9738,6 +9738,53 @@
         }
       }
     },
+    "A Markdown file of links, in folders as in the sidebar. Kavoom can import it again, here or on another Mac." : {
+      "comment" : "Explanation under “Export spaces and pinned tabs” in Settings › General.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Markdown-Datei mit Links, in Ordnern wie in der Seitenleiste. Kavoom kann sie wieder importieren, hier oder auf einem anderen Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un archivo Markdown de enlaces, en carpetas como en la barra lateral. Kavoom puede volver a importarlo, aquí o en otro Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un fichier Markdown de liens, rangés en dossiers comme dans la barre latérale. Kavoom peut l’importer à nouveau, ici ou sur un autre Mac."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um arquivo Markdown de links, em pastas como na barra lateral. O Kavoom pode importá-lo de novo, aqui ou em outro Mac."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл Markdown со ссылками, разложенными по папкам, как в боковой панели. Kavoom может импортировать его обратно, здесь или на другом Mac."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл Markdown із посиланнями, розкладеними по папках, як на бічній панелі. Kavoom може імпортувати його знову, тут або на іншому Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一个包含链接的 Markdown 文件，按边栏中的文件夹排列。Kavoom 可以再次导入它，在这台 Mac 或另一台 Mac 上。"
+          }
+        }
+      }
+    },
     "A blocker stopped this page" : {
       "comment" : "Title of the page Kavoom shows when a content blocker kept a page from loading.",
       "localizations" : {
@@ -19756,6 +19803,100 @@
         }
       }
     },
+    "Choose a password export (a .csv file), a bookmarks export (an .html file), Safari’s browsing data export (a .zip file) or Arc’s or Dia’s data export (an .md file)." : {
+      "comment" : "Message of the open panel from the Import window's Choose File… button. Arc and Dia are browsers' names.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle einen Passwortexport (eine .csv-Datei), einen Lesezeichenexport (eine .html-Datei), den Export der Browsingdaten von Safari (eine .zip-Datei) oder den Datenexport von Arc oder Dia (eine .md-Datei)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige una exportación de contraseñas (un archivo .csv), una exportación de marcadores (un archivo .html), la exportación de datos de navegación de Safari (un archivo .zip) o la exportación de datos de Arc o Dia (un archivo .md)."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez une exportation de mots de passe (fichier .csv), une exportation de signets (fichier .html), l’exportation des données de navigation de Safari (fichier .zip) ou l’exportation des données d’Arc ou de Dia (fichier .md)."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha uma exportação de senhas (um arquivo .csv), uma exportação de marcadores (um arquivo .html), a exportação de dados de navegação do Safari (um arquivo .zip) ou a exportação de dados do Arc ou do Dia (um arquivo .md)."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите экспорт паролей (файл .csv), экспорт закладок (файл .html), экспорт данных браузера Safari (файл .zip) или экспорт данных Arc или Dia (файл .md)."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Виберіть експорт паролів (файл .csv), експорт закладок (файл .html), експорт даних перегляду Safari (файл .zip) або експорт даних Arc чи Dia (файл .md)."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选取一个密码导出文件（.csv 文件）、书签导出文件（.html 文件）、Safari 的浏览数据导出文件（.zip 文件）或 Arc 或 Dia 的数据导出文件（.md 文件）。"
+          }
+        }
+      }
+    },
+    "Choose a password export (a .csv file), a bookmarks export (an .html file), Safari’s exported browsing data (a .zip file) or Arc’s or Dia’s exported data (an .md file)." : {
+      "comment" : "Message of the open panel from the welcome window’s Import from a file… link. Arc and Dia are browsers' names.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle einen Passwortexport (eine .csv-Datei), einen Lesezeichenexport (eine .html-Datei), die exportierten Browsingdaten von Safari (eine .zip-Datei) oder die exportierten Daten von Arc oder Dia (eine .md-Datei)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige una exportación de contraseñas (un archivo .csv), una exportación de marcadores (un archivo .html), los datos de navegación exportados de Safari (un archivo .zip) o los datos exportados de Arc o Dia (un archivo .md)."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez une exportation de mots de passe (fichier .csv), une exportation de signets (fichier .html), les données de navigation exportées de Safari (fichier .zip) ou les données exportées d’Arc ou de Dia (fichier .md)."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha uma exportação de senhas (um arquivo .csv), uma exportação de marcadores (um arquivo .html), os dados de navegação exportados do Safari (um arquivo .zip) ou os dados exportados do Arc ou do Dia (um arquivo .md)."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите экспорт паролей (файл .csv), экспорт закладок (файл .html), экспортированные данные браузера Safari (файл .zip) или экспортированные данные Arc или Dia (файл .md)."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Виберіть експорт паролів (файл .csv), експорт закладок (файл .html), експортовані дані перегляду Safari (файл .zip) або експортовані дані Arc чи Dia (файл .md)."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选取一个密码导出文件（.csv 文件）、书签导出文件（.html 文件）、Safari 导出的浏览数据（.zip 文件）或 Arc 或 Dia 导出的数据（.md 文件）。"
+          }
+        }
+      }
+    },
     "Choose a picture for this profile." : {
       "comment" : "Message of the panel that picks a picture for a profile, from the last swatch in its editor.",
       "localizations" : {
@@ -19991,6 +20132,241 @@
         }
       }
     },
+    "Everything is merged on the left. Drag pages where you want them, take out what you don’t need, or start from one browser." : {
+      "comment" : "Line under the title of the welcome window’s merge step.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Links ist alles zusammengeführt. Zieh Seiten dorthin, wo du sie willst, nimm heraus, was du nicht brauchst, oder fang mit einem Browser an."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A la izquierda está todo combinado. Arrastra las páginas donde quieras, quita lo que no necesites o empieza desde un navegador."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tout est fusionné à gauche. Faites glisser les pages où vous voulez, retirez ce dont vous n’avez pas besoin ou partez d’un seul navigateur."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "À esquerda está tudo mesclado. Arraste as páginas para onde quiser, tire o que não precisar ou comece a partir de um navegador."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Слева все уже объединено. Перетащите страницы куда нужно, уберите лишнее или начните с одного браузера."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ліворуч усе вже обʼєднано. Перетягніть сторінки куди потрібно, приберіть зайве або почніть з одного браузера."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左侧已将所有内容合并。把网页拖到你想要的位置，移除不需要的，或从一个浏览器开始。"
+          }
+        }
+      }
+    },
+    "Export spaces and pinned tabs" : {
+      "comment" : "A setting in Settings › General: saves every space with its Favorites and pinned tabs, in their folders, to a Markdown file.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spaces und fixierte Tabs exportieren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exportar espacios y pestañas fijadas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exporter les espaces et les onglets épinglés"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exportar espaços e abas fixadas"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Экспорт пространств и закрепленных вкладок"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Експорт просторів і закріплених вкладок"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导出空间和固定标签页"
+          }
+        }
+      }
+    },
+    "Exported your spaces" : {
+      "comment" : "Toast in Settings after Export… wrote the file.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spaces exportiert"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Espacios exportados"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Espaces exportés"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Espaços exportados"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пространства экспортированы"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Простори експортовано"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已导出空间"
+          }
+        }
+      }
+    },
+    "Export…" : {
+      "comment" : "Button in Settings › General that saves your spaces, Favorites and pinned tabs to a file.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exportieren …"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exportar…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exporter…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exportar…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Экспортировать…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Експортувати…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导出…"
+          }
+        }
+      }
+    },
+    "Favorites" : {
+      "comment" : "Name shown in the welcome window’s merge step when only Favorites are left, no space.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Favoriten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Favoritos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Favoris"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Favoritos"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Избранное"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Улюблені"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "收藏"
+          }
+        }
+      }
+    },
     "Icons" : {
       "comment" : "Choice under the icon choices of a space, a folder or a page: shows the icons to pick from.",
       "localizations" : {
@@ -20034,6 +20410,335 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "图标"
+          }
+        }
+      }
+    },
+    "In Kavoom" : {
+      "comment" : "Toggle over a browser’s column in the welcome window’s merge step: whether its pages are in your sidebar.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Kavoom"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En Kavoom"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans Kavoom"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Kavoom"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В Kavoom"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У Kavoom"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "放入 Kavoom"
+          }
+        }
+      }
+    },
+    "Kavoom found no pages in %@. Choose the .md file Arc or Dia exported." : {
+      "comment" : "Problem in the Import window, when a chosen Markdown file lists no pages. The placeholder is the file's name; Arc and Dia are browsers' names.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kavoom hat in „%@“ keine Seiten gefunden. Wähle die .md-Datei, die Arc oder Dia exportiert hat."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kavoom no ha encontrado páginas en %@. Elige el archivo .md que ha exportado Arc o Dia."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kavoom n’a trouvé aucune page dans %@. Choisissez le fichier .md exporté par Arc ou Dia."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Kavoom não encontrou páginas em %@. Escolha o arquivo .md exportado pelo Arc ou pelo Dia."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kavoom не нашел страниц в файле «%@». Выберите файл .md, экспортированный из Arc или Dia."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kavoom не знайшов сторінок у файлі «%@». Виберіть файл .md, експортований з Arc або Dia."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kavoom 在 %@ 中没有找到任何网页。请选取 Arc 或 Dia 导出的 .md 文件。"
+          }
+        }
+      }
+    },
+    "Keep as Its Own Space" : {
+      "comment" : "Menu item of the chain button beside a browser’s space in the welcome window’s merge step: the space stays a space of its own.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als eigenen Space behalten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantener como espacio propio"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Garder comme espace distinct"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manter como espaço próprio"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оставить отдельным пространством"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Залишити окремим простором"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保留为独立空间"
+          }
+        }
+      }
+    },
+    "Merge All Again" : {
+      "comment" : "Button under your sidebar in the welcome window’s merge step: undoes every change, back to all browsers merged.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wieder alles zusammenführen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Combinar todo de nuevo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tout fusionner à nouveau"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mesclar tudo de novo"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Снова объединить все"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Знову обʼєднати все"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新全部合并"
+          }
+        }
+      }
+    },
+    "Merge Into" : {
+      "comment" : "Heading in the menu of the chain button beside a browser’s space in the welcome window’s merge step, over the names of your spaces it can go into.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zusammenführen mit"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Combinar con"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fusionner avec"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mesclar com"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Объединить с"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обʼєднати з"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "合并到"
+          }
+        }
+      }
+    },
+    "Merge the Others Back" : {
+      "comment" : "Button under a browser’s column in the welcome window’s merge step, while only that browser is used: brings the other browsers back in.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die anderen wieder dazunehmen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volver a añadir los demás"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réintégrer les autres"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trazer os outros de volta"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вернуть остальные"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повернути інші"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新加入其他浏览器"
+          }
+        }
+      }
+    },
+    "Merge with Another Space" : {
+      "comment" : "Tooltip of the chain button beside a browser’s space in the welcome window’s merge step: puts the space into another of yours.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit anderem Space zusammenführen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Combinar con otro espacio"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fusionner avec un autre espace"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mesclar com outro espaço"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Объединить с другим пространством"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обʼєднати з іншим простором"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "与其他空间合并"
           }
         }
       }
@@ -20085,6 +20790,100 @@
         }
       }
     },
+    "Nothing from %@ in %@." : {
+      "comment" : "In a browser’s column in the welcome window’s merge step, when none of its spaces goes into the space picked. The placeholders are the browser’s and the space’s names.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nichts aus %@ in „%@“."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nada de %@ en %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rien de %@ dans %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nada do %@ em %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Из %@ в «%@» ничего нет."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "З %@ у «%@» нічого немає."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 没有内容放入“%@”。"
+          }
+        }
+      }
+    },
+    "Nothing here yet. Drag pages in from the browsers on the right." : {
+      "comment" : "In your sidebar in the welcome window’s merge step, when a space has nothing in it.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hier ist noch nichts. Zieh Seiten aus den Browsern rechts hierher."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún no hay nada. Arrastra páginas desde los navegadores de la derecha."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rien pour l’instant. Faites glisser des pages depuis les navigateurs à droite."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ainda não há nada aqui. Arraste páginas dos navegadores à direita."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Здесь пока пусто. Перетащите страницы из браузеров справа."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тут поки порожньо. Перетягніть сторінки з браузерів праворуч."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这里还没有内容。请从右侧的浏览器中拖入网页。"
+          }
+        }
+      }
+    },
     "Output" : {
       "comment" : "Placeholder of the second field of “Price per million tokens” in Settings › AI Features: what a million tokens the AI wrote cost, in dollars.",
       "localizations" : {
@@ -20128,6 +20927,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "输出"
+          }
+        }
+      }
+    },
+    "Put your spaces together" : {
+      "comment" : "Title of the welcome window’s step that merges what several browsers brought into one sidebar.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Füge deine Spaces zusammen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Junta tus espacios"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rassemblez vos espaces"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Junte seus espaços"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Соберите свои пространства"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зберіть свої простори"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "整合你的空间"
           }
         }
       }
@@ -20222,6 +21068,241 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在文章页面的地址旁显示阅读器按钮。阅读器始终在“显示”菜单中。"
+          }
+        }
+      }
+    },
+    "Use Only %@" : {
+      "comment" : "Button under a browser’s column in the welcome window’s merge step: your sidebar from this browser alone. The placeholder is the browser’s name.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur %@ verwenden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar solo %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utiliser seulement %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar só o %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лише %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅使用 %@"
+          }
+        }
+      }
+    },
+    "You can still bring passwords from an exported .csv file, bookmarks from an exported .html file, bookmarks and history from Safari’s export (a .zip file), or spaces and pinned tabs from Arc’s or Dia’s export (an .md file)." : {
+      "comment" : "Import window, under “No other browsers found on this Mac”: what can still come over from a file. Arc and Dia are browsers' names.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du kannst trotzdem Passwörter aus einer exportierten .csv-Datei übernehmen, Lesezeichen aus einer exportierten .html-Datei, Lesezeichen und Verlauf aus einem Safari-Export (eine .zip-Datei) oder Spaces und fixierte Tabs aus einem Arc- oder Dia-Export (eine .md-Datei)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún puedes traer contraseñas desde un archivo .csv exportado, marcadores desde un archivo .html exportado, marcadores e historial desde la exportación de Safari (un archivo .zip) o espacios y pestañas fijadas desde la exportación de Arc o Dia (un archivo .md)."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vous pouvez toujours importer des mots de passe depuis un fichier .csv exporté, des signets depuis un fichier .html exporté, des signets et l’historique depuis l’exportation de Safari (un fichier .zip), ou des espaces et des onglets épinglés depuis l’exportation d’Arc ou de Dia (un fichier .md)."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Você ainda pode trazer senhas de um arquivo .csv exportado, marcadores de um arquivo .html exportado, marcadores e histórico da exportação do Safari (um arquivo .zip) ou espaços e abas fixadas da exportação do Arc ou do Dia (um arquivo .md)."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Можно также перенести пароли из экспортированного файла .csv, закладки из экспортированного файла .html, закладки и историю из экспорта Safari (файл .zip) или пространства и закрепленные вкладки из экспорта Arc или Dia (файл .md)."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ви ще можете перенести паролі з експортованого файлу .csv, закладки з експортованого файлу .html, закладки й історію з експорту Safari (файл .zip) або простори й закріплені вкладки з експорту Arc чи Dia (файл .md)."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你仍然可以从导出的 .csv 文件导入密码，从导出的 .html 文件导入书签，从 Safari 导出的 .zip 文件导入书签和历史记录，或从 Arc 或 Dia 导出的 .md 文件导入空间和固定标签页。"
+          }
+        }
+      }
+    },
+    "Your Kavoom" : {
+      "comment" : "Over your sidebar in the welcome window’s merge step: what the import will make.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Kavoom"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu Kavoom"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre Kavoom"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seu Kavoom"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш Kavoom"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш Kavoom"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的 Kavoom"
+          }
+        }
+      }
+    },
+    "Your spaces, Favorites and pinned tabs, in their folders, as a list of links. Import it to bring them back." : {
+      "comment" : "Message of the save panel from Export… in Settings › General.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Spaces, Favoriten und fixierten Tabs, in ihren Ordnern, als Liste von Links. Importiere sie, um alles zurückzuholen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus espacios, Favoritos y pestañas fijadas, en sus carpetas, como una lista de enlaces. Impórtala para recuperarlos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vos espaces, favoris et onglets épinglés, dans leurs dossiers, sous forme de liste de liens. Importez-la pour les retrouver."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seus espaços, Favoritos e abas fixadas, em suas pastas, como uma lista de links. Importe-a para trazê-los de volta."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваши пространства, избранное и закрепленные вкладки, по папкам, в виде списка ссылок. Импортируйте его, чтобы вернуть их."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваші простори, улюблені та закріплені вкладки, по папках, у вигляді списку посилань. Імпортуйте його, щоб повернути їх."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的空间、收藏和固定标签页（按文件夹排列），以链接列表的形式保存。导入它即可恢复。"
+          }
+        }
+      }
+    },
+    "export backup save bookmarks favorites pinned spaces markdown file move" : {
+      "comment" : "Words that find the Export spaces and pinned tabs setting with Find a setting in Settings. Not shown.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "export exportieren sicherung backup speichern lesezeichen favoriten fixiert spaces markdown datei umziehen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "export exportar copia seguridad guardar marcadores favoritos fijadas espacios markdown archivo mover"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "export exporter sauvegarde enregistrer signets favoris épinglés espaces markdown fichier déménager"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "export exportar backup salvar marcadores favoritos fixadas espaços markdown arquivo mover"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "export экспорт резервная копия бэкап сохранить закладки избранное закрепленные пространства markdown файл перенос"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "export експорт резервна копія бекап зберегти закладки улюблені закріплені простори markdown файл перенесення"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导出 备份 保存 书签 收藏 固定 空间 markdown 文件 迁移 export"
           }
         }
       }
@@ -23566,53 +24647,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "提前载入网页"
-          }
-        }
-      }
-    },
-    "Kavoom found no pages in %@. Choose the .md file Dia exported." : {
-      "comment" : "Problem in the Import window, when a chosen Markdown file lists no pages. The placeholder is the file's name; Dia is a browser's name.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kavoom hat in „%@“ keine Seiten gefunden. Wähle die .md-Datei, die Dia exportiert hat."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kavoom no ha encontrado páginas en %@. Elige el archivo .md que ha exportado Dia."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kavoom n’a trouvé aucune page dans %@. Choisissez le fichier .md exporté par Dia."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O Kavoom não encontrou páginas em %@. Escolha o arquivo .md exportado pelo Dia."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kavoom не нашел страниц в файле «%@». Выберите файл .md, экспортированный из Dia."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kavoom не знайшов сторінок у файлі «%@». Виберіть файл .md, експортований із Dia."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kavoom 在 %@ 中没有找到任何网页。请选取 Dia 导出的 .md 文件。"
           }
         }
       }
@@ -30389,100 +31423,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "选择文件夹…"
-          }
-        }
-      }
-    },
-    "Choose a password export (a .csv file), a bookmarks export (an .html file), Safari’s browsing data export (a .zip file) or Dia’s data export (an .md file)." : {
-      "comment" : "Message of the open panel from the Import window's Choose File… button. Dia is a browser's name.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wähle einen Passwortexport (eine .csv-Datei), einen Lesezeichenexport (eine .html-Datei), den Export der Browsingdaten von Safari (eine .zip-Datei) oder den Datenexport von Dia (eine .md-Datei)."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Elige una exportación de contraseñas (un archivo .csv), una exportación de marcadores (un archivo .html), la exportación de datos de navegación de Safari (un archivo .zip) o la exportación de datos de Dia (un archivo .md)."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choisissez une exportation de mots de passe (fichier .csv), une exportation de signets (fichier .html), l’exportation des données de navigation de Safari (fichier .zip) ou l’exportation des données de Dia (fichier .md)."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escolha uma exportação de senhas (um arquivo .csv), uma exportação de marcadores (um arquivo .html), a exportação de dados de navegação do Safari (um arquivo .zip) ou a exportação de dados do Dia (um arquivo .md)."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Выберите экспорт паролей (файл .csv), экспорт закладок (файл .html), экспорт данных браузера Safari (файл .zip) или экспорт данных Dia (файл .md)."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Виберіть експорт паролів (файл .csv), експорт закладок (файл .html), експорт даних перегляду Safari (файл .zip) або експорт даних Dia (файл .md)."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "选取一个密码导出文件（.csv 文件）、书签导出文件（.html 文件）、Safari 的浏览数据导出文件（.zip 文件）或 Dia 的数据导出文件（.md 文件）。"
-          }
-        }
-      }
-    },
-    "Choose a password export (a .csv file), a bookmarks export (an .html file), Safari’s exported browsing data (a .zip file) or Dia’s exported data (an .md file)." : {
-      "comment" : "Message of the open panel from the welcome window’s Import from a file… link. Dia is a browser's name.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wähle einen Passwortexport (eine .csv-Datei), einen Lesezeichenexport (eine .html-Datei), die exportierten Browsingdaten von Safari (eine .zip-Datei) oder die exportierten Daten von Dia (eine .md-Datei)."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Elige una exportación de contraseñas (un archivo .csv), una exportación de marcadores (un archivo .html), los datos de navegación exportados de Safari (un archivo .zip) o los datos exportados de Dia (un archivo .md)."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choisissez une exportation de mots de passe (fichier .csv), une exportation de signets (fichier .html), les données de navigation exportées de Safari (fichier .zip) ou les données exportées de Dia (fichier .md)."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escolha uma exportação de senhas (um arquivo .csv), uma exportação de marcadores (um arquivo .html), os dados de navegação exportados do Safari (um arquivo .zip) ou os dados exportados do Dia (um arquivo .md)."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Выберите экспорт паролей (файл .csv), экспорт закладок (файл .html), экспортированные данные браузера Safari (файл .zip) или экспортированные данные Dia (файл .md)."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Виберіть експорт паролів (файл .csv), експорт закладок (файл .html), експортовані дані перегляду Safari (файл .zip) або експортовані дані Dia (файл .md)."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "选取一个密码导出文件（.csv 文件）、书签导出文件（.html 文件）、Safari 导出的浏览数据（.zip 文件）或 Dia 导出的数据（.md 文件）。"
           }
         }
       }
@@ -106556,53 +107496,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "昨天上午"
-          }
-        }
-      }
-    },
-    "You can still bring passwords from an exported .csv file, bookmarks from an exported .html file, bookmarks and history from Safari’s export (a .zip file), or spaces and pinned tabs from Dia’s export (an .md file)." : {
-      "comment" : "Import window, under “No other browsers found on this Mac”: what can still come over from a file. Dia is a browser's name.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Du kannst trotzdem Passwörter aus einer exportierten .csv-Datei übernehmen, Lesezeichen aus einer exportierten .html-Datei, Lesezeichen und Verlauf aus einem Safari-Export (eine .zip-Datei) oder Spaces und fixierte Tabs aus einem Dia-Export (eine .md-Datei)."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aún puedes traer contraseñas desde un archivo .csv exportado, marcadores desde un archivo .html exportado, marcadores e historial desde la exportación de Safari (un archivo .zip) o espacios y pestañas fijadas desde la exportación de Dia (un archivo .md)."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vous pouvez toujours importer des mots de passe depuis un fichier .csv exporté, des signets depuis un fichier .html exporté, des signets et l’historique depuis l’exportation de Safari (un fichier .zip), ou des espaces et des onglets épinglés depuis l’exportation de Dia (un fichier .md)."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Você ainda pode trazer senhas de um arquivo .csv exportado, marcadores de um arquivo .html exportado, marcadores e histórico da exportação do Safari (um arquivo .zip) ou espaços e abas fixadas da exportação do Dia (um arquivo .md)."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Можно также перенести пароли из экспортированного файла .csv, закладки из экспортированного файла .html, закладки и историю из экспорта Safari (файл .zip) или пространства и закрепленные вкладки из экспорта Dia (файл .md)."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ви ще можете перенести паролі з експортованого файлу .csv, закладки з експортованого файлу .html, закладки й історію з експорту Safari (файл .zip) або простори й закріплені вкладки з експорту Dia (файл .md)."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你仍然可以从导出的 .csv 文件导入密码，从导出的 .html 文件导入书签，从 Safari 导出的 .zip 文件导入书签和历史记录，或从 Dia 导出的 .md 文件导入空间和固定标签页。"
           }
         }
       }

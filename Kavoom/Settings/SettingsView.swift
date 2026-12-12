@@ -1599,6 +1599,13 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         generalGroup.add(FormRow(title: String(localized: "Import from another browser", comment: "A setting in Settings › General."),
                                  detail: String(localized: "Passwords, bookmarks and history. The other browser isn’t changed.", comment: "Explanation under “Import from another browser” in Settings › General."),
                                  control: importButton))
+        let exportButton = PillButton(title: String(localized: "Export…", comment: "Button in Settings › General that saves your spaces, Favorites and pinned tabs to a file."))
+        exportButton.onClick = { [weak self] _ in if let self { DiaExport.saveExport(from: self) } }
+        let exportRow = FormRow(title: String(localized: "Export spaces and pinned tabs", comment: "A setting in Settings › General: saves every space with its Favorites and pinned tabs, in their folders, to a Markdown file."),
+                                detail: String(localized: "A Markdown file of links, in folders as in the sidebar. Kavoom can import it again, here or on another Mac.", comment: "Explanation under “Export spaces and pinned tabs” in Settings › General."),
+                                control: exportButton)
+        exportRow.keywords = String(localized: "export backup save bookmarks favorites pinned spaces markdown file move", comment: "Words that find the Export spaces and pinned tabs setting with Find a setting in Settings. Not shown.")
+        generalGroup.add(exportRow)
         layoutToggle.onChange = { on in LayoutAutoFix.isOn = on }
         let layoutRow = FormRow(title: String(localized: "Fix keyboard layout as you type", comment: "A setting in Settings › General: a word typed with the wrong keyboard layout on is retyped in the right one, as Punto Switcher does."),
                                 detail: String(localized: "A word typed with the wrong layout on, like “ghbdtn” for “привет”, is retyped when you type a space after it, and the layout switches. Delete right after puts it back.", comment: "Explanation under “Fix keyboard layout as you type” in Settings › General. Keep the example words as they are: “ghbdtn” is “привет” typed with English on."),

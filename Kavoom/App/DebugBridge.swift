@@ -2926,8 +2926,29 @@ enum DebugBridge {
             debugLog("arc import: spaces=\(r.result.spaces) bookmarks=\(r.result.bookmarks) history=\(r.result.historyEntries)")
             if let first = r.firstSpace { controller.tabManager.switchToSpace(first) }
         case "welcome": WelcomeWindowController.show {}
+        case "onboardmerge":
+            // onboardmerge <path.md>|<path.md>…: the welcome's merge step with these Arc, Dia or Kavoom exports as the
+            // browsers, nothing imported until Import. Only in a test copy.
+            guard isTestCopy else { debugLog("onboardmerge refused"); break }
+            let sources = arg.split(separator: "|").map(String.init).enumerated().compactMap { i, path -> ImportMerge.Source? in
+                let url = URL(fileURLWithPath: path)
+                guard let export = DiaExport.read(url) else { return nil }
+                let name = url.deletingPathExtension().lastPathComponent.components(separatedBy: " ").first ?? "Browser"
+                let icon = ChromiumImporter.browsers.first { $0.name == name }
+                    .flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.bundleID) }
+                    .map { NSWorkspace.shared.icon(forFile: $0.path) }
+                return ImportMerge.source(arc: DiaExport.sidebar(export), id: "\(name)-\(i)", name: name, icon: icon)
+            }
+            WelcomeWindowController.show {}
+            (WelcomeWindowController.shared?.window?.contentView as? OnboardingView)?.debugMerge(sources)
+            debugLog("onboardmerge \(sources.map { "\($0.name): \($0.spaces.count) spaces, \($0.pageCount) pages" })")
+        case "onboardmergego":
+            // onboardmergego <n>: your sidebar in the merge step to its nth space, the browsers' following.
+            guard isTestCopy, let index = Int(arg) else { break }
+            (WelcomeWindowController.shared?.window?.contentView as? OnboardingView)?.debugMergeGo(index)
+            debugLog("onboardmergego \(index)")
         case "onboardstep":
-            // onboardstep <0-4>: hello, bring, sites, ads, ready
+            // onboardstep <0-5>: hello, bring, merge, sites, ads, ready
             WelcomeWindowController.show {}
             if let view = WelcomeWindowController.shared?.window?.contentView as? OnboardingView,
                let step = Int(arg.prefix(1)).flatMap(OnboardingView.Step.init(rawValue:)) { view.show(step, animated: arg.hasSuffix("a")) }
@@ -4018,6 +4039,13 @@ enum DebugBridge {
             // capture <path>: this window as it shows on screen, web pages and all, by its own window number (so never
             // another app's or another copy's window), as a PNG.
             guard let number = controller.window?.windowNumber else { break }
+            let shot = Process()
+            shot.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+            shot.arguments = ["-x", "-o", "-l", "\(number)", arg]
+            try? shot.run()
+        case "capturewelcome":
+            // capturewelcome <path>: the welcome window as it shows on screen, as `capture` does a browser window.
+            guard let number = WelcomeWindowController.shared?.window?.windowNumber else { debugLog("capturewelcome: no welcome"); break }
             let shot = Process()
             shot.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
             shot.arguments = ["-x", "-o", "-l", "\(number)", arg]
