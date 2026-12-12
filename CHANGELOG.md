@@ -4,9 +4,30 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
-### Changed
+## [0.9.19] - 2026-12-12
 
+Bringing over several browsers at once, the welcome window puts their sidebars together in one you can shape before
+anything is written; Kavoom's own spaces can be exported from Settings; an Arc Data Export file imports as Arc had it.
+
+### New
+
+- Importing from two or more browsers, the welcome window shows your Kavoom sidebar on the left with everything merged,
+  and each browser's beside it on the space yours shows. Take out a page, a folder or a whole space with its check,
+  start from one browser only, or drag pages and folders where you want them, between rows, into a folder, into
+  Favorites or onto another space's dot. Swipe between your spaces as in the sidebar; collapse and open folders.
+- A browser's space can go into one of yours of another name: with the chain beside its name, by dragging its name
+  onto your sidebar, or one of your spaces' dots onto another.
+- In your merged sidebar each page, favorite and folder shows the icon of the browser it came from, and folders sit at
+  the top, as in the sidebar.
+- Settings › General › Export saves your spaces, pinned pages, folders and favorites to a Markdown file, which Kavoom
+  can import again.
 - A private window starts clean: its sidebar shows only New Tab, without your favorites, pinned pages or folders.
+
+### Fixed
+
+- An Arc Data Export file imports as Arc had it: only Arc's favorites become favorites, the pinned tabs come after them,
+  and folders keep their folders inside them. The file picker and its messages name Arc's export too.
+- A page that differs only by a tracking part of its address (Gmail's `?pli=1`, `utm_` tags) comes over once.
 
 ## [0.9.18] - 2026-12-10
 
