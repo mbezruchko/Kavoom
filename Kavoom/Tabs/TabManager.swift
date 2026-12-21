@@ -1050,8 +1050,9 @@ final class TabManager {
         // Unused: whole nests, newest first by their newest tab, past the activity break. Your nest counts as yours.
         let age = { (unit: [UUID]) in unit.map { ages[$0, default: 0] }.min() ?? 0 }
         let nests = units(tabs, groups: groups, parents: parents).filter { !isYours($0) && !held($0) }
-        let newestFirst = nests.sorted { age($0) < age($1) }
-        let unused = Set(newestFirst.dropFirst(keptByActivity(newestFirst.map(age))).joined())
+        // Each nest's age once, not again for every pair compared: the sidebar asks this on each change to its list.
+        let newestFirst = nests.map { (unit: $0, age: age($0)) }.sorted { $0.age < $1.age }
+        let unused = Set(newestFirst.dropFirst(keptByActivity(newestFirst.map(\.age))).map(\.unit).joined())
         guard unused.isEmpty else { return (unused, .unused) }
         return (Set(others.filter { !held($0) }.joined()), .others)
     }

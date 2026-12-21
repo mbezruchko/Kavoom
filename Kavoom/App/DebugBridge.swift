@@ -2397,6 +2397,22 @@ enum DebugBridge {
                 }
             }
         case "seedfolders": seedFolders(Int(arg) ?? 2000, in: controller)
+        case "seedtabs":
+            // seedtabs <n>: that many tabs, none loaded, in the space on show; only in a test copy.
+            guard isTestCopy else { debugLog("seedtabs refused: not a test copy"); break }
+            let space = controller.tabManager.currentSpaceID
+            controller.tabManager.adopt((0..<(Int(arg) ?? 40)).map { i in
+                Tab(url: URL(string: "https://site\(i * 2 % 300).com/tab/\(i)"), title: "Seeded tab number \(i)", spaceID: space)
+            }, in: space)
+            controller.tabManager.structureChanged()
+        case "sidebarload":
+            // sidebarload <changes a second> [structure changes a second] [address changes a second] [tabs a second] | off:
+            // the pages of the space on show busy at once, for timing the sidebar under load: titles, icons, loads and
+            // sound changing on its tabs in turn, the list rebuilt, the shown page rewriting its address, tabs coming
+            // and going at the top of the list.
+            let f = arg.split(separator: " ").compactMap { Double($0) }
+            SidebarLoad.current?.stop()
+            if !f.isEmpty { SidebarLoad.start(controller, tabs: f[0], structure: f.count > 1 ? f[1] : 0, address: f.count > 2 ? f[2] : 0, churn: f.count > 3 ? f[3] : 0) }
         case "scrollrun":
             // scrollrun <points a second>: the sidebar's list scrolled down and back up at that steady speed, a step a
             // display frame, then logged: frames that came late (over 1.5 frames apart) and the longest gap.
@@ -4974,6 +4990,10 @@ final class ListScrollRun: NSObject {
     private var last: CFTimeInterval?
     private var direction = 1.0
     private var gaps: [Double] = []
+    /// Steps that came to rows with no view (what the pointer would see as blank), and how little was ever made ahead of
+    /// the screen's edge: a real scroll goes on without the main thread, over what's made.
+    private var blank = 0
+    private var least = CGFloat.infinity
 
     private init(clip: NSClipView, list: NSView, speed: Double) {
         self.clip = clip
@@ -5006,6 +5026,11 @@ final class ListScrollRun: NSObject {
         var y = clip.bounds.origin.y + direction * speed * dt
         if y >= bottom { y = bottom; direction = -1 }
         if y <= 0, direction < 0 { y = 0; finish(link) }
+        if let list = list as? SidebarListView {
+            let ahead = list.debugMadeAhead(from: y, height: clip.bounds.height, down: direction > 0)
+            if ahead < 0 { blank += 1 }
+            least = min(least, ahead)
+        }
         clip.scroll(to: NSPoint(x: 0, y: y))
         clip.enclosingScrollView?.reflectScrolledClipView(clip)
     }
@@ -5015,10 +5040,62 @@ final class ListScrollRun: NSObject {
         let frame = 1.0 / 120
         let late = gaps.filter { $0 > frame * 1.5 }
         let missed = late.reduce(0) { $0 + Int(($1 / frame).rounded()) - 1 }
-        debugLog(String(format: "scrollrun %.0f pt/s: %d frames, %d late, %d missed, worst %.1f ms; %d rows made, fillNear %.1f ms",
+        debugLog(String(format: "scrollrun %.0f pt/s: %d frames, %d late, %d missed, worst %.1f ms; %d rows made, fillNear %.1f ms, blank %d, least ahead %.0f pt",
                         speed, gaps.count, late.count, missed, (gaps.max() ?? 0) * 1000, SidebarListView.debugRowsMade,
-                        SidebarListView.debugFillTime * 1000))
+                        SidebarListView.debugFillTime * 1000, blank, Double(least)))
         Self.current = nil
     }
+}
+#endif
+
+#if DEBUG
+/// `sidebarload`: a busy browser made up, a steady stream of changes to the tabs of the space on show.
+@MainActor
+final class SidebarLoad {
+    static var current: SidebarLoad?
+    private var timers: [Timer] = []
+    private var turn = 0
+    private var made: Tab?
+
+    static func start(_ controller: BrowserWindowController, tabs: Double, structure: Double, address: Double, churn: Double) {
+        let load = SidebarLoad()
+        current = load
+        let manager = controller.tabManager
+        load.every(tabs) { [weak manager, weak load] in
+            guard let manager, let load else { return }
+            let all = manager.tabs(in: manager.currentSpaceID)
+            guard !all.isEmpty else { return }
+            load.turn += 1
+            let tab = all[load.turn % all.count]
+            switch load.turn / all.count % 4 {
+            case 0: tab.customTitle = "Busy page \(load.turn)"
+            case 1: tab.changed.send(.loading)
+            case 2: tab.changed.send(.favicon)
+            default: tab.changed.send(.audio)
+            }
+        }
+        load.every(structure) { [weak manager] in manager?.structureChanged() }
+        load.every(churn) { [weak manager, weak load] in
+            guard let manager, let load else { return }
+            if let tab = load.made { load.made = nil; manager.close(tab); return }
+            let tab = Tab(url: URL(string: "https://site2.com/new"), title: "New arrival", spaceID: manager.currentSpaceID)
+            load.made = tab
+            // Never picked, so never loaded.
+            manager.together {
+                manager.adopt([tab], in: manager.currentSpaceID)
+                manager.move(tab, to: 0, in: manager.currentSpaceID)
+            }
+        }
+        load.every(address) { [weak manager] in manager?.selectedTab?.changed.send(.url) }
+    }
+
+    private func every(_ rate: Double, _ work: @escaping @MainActor () -> Void) {
+        guard rate > 0 else { return }
+        let timer = Timer(timeInterval: 1 / rate, repeats: true) { _ in MainActor.assumeIsolated { work() } }
+        RunLoop.main.add(timer, forMode: .common)
+        timers.append(timer)
+    }
+
+    func stop() { timers.forEach { $0.invalidate() }; Self.current = nil }
 }
 #endif

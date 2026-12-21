@@ -2,7 +2,7 @@ import AppKit
 
 /// The curated set of space tints. One color per space colors the whole window frame.
 /// Light values are pale enough for dark text, dark values deep enough for light text.
-enum SpaceColor: String, Codable, CaseIterable {
+enum SpaceColor: String, nonisolated Codable, CaseIterable {
     case snow, graphite, ink, sky, sage, sand, rose, lavender, mint, peach
 
     /// The color a new space or profile gets: the first with a hue that none has yet, else, once all are taken,
@@ -17,7 +17,7 @@ enum SpaceColor: String, Codable, CaseIterable {
 
     /// A colour this version doesn't know (saved by a newer one) reads as graphite, rather than making the whole
     /// library unreadable.
-    init(from decoder: Decoder) throws {
+    nonisolated init(from decoder: Decoder) throws {
         self = SpaceColor(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .graphite
     }
 

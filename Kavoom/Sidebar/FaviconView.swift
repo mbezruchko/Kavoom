@@ -6,7 +6,29 @@ final class FaviconView: NSView {
     /// them at once.
     private let body = CALayer()
     private let imageLayer = CALayer()
-    private let spinner = RibbonView()
+    /// The loader, made the first time the page loads: most rows of a long list never load anything while they're on
+    /// screen, and a view each with a layer of its own was a good part of what a row cost as a scroll came to it.
+    private var madeSpinner: RibbonView?
+    private var spinner: RibbonView {
+        if let madeSpinner { return madeSpinner }
+        let spinner = RibbonView()
+        madeSpinner = spinner
+        spinner.weight = 0.16
+        // A page that never says it's done (long polling, a hung load) would keep it flowing forever: after a
+        // while it rests as the still ribbon, which reads as loading just the same.
+        spinner.loopLimit = 10
+        spinner.alphaValue = 0
+        spinner.color = Tokens.Color.icon
+        Tokens.Motion.withoutAnimation {
+            addSubview(spinner)
+            layoutSpinner()
+        }
+        return spinner
+    }
+    private func layoutSpinner() {
+        madeSpinner?.frame = bounds
+        madeSpinner?.ribbonWidth = bounds.width * 0.62
+    }
     /// The globe for a site without an icon.
     private let fallback = CALayer()
     /// One-color icons (GitHub, X, Vercel) come in black or white, often whichever the page was in, so either can
@@ -117,6 +139,8 @@ final class FaviconView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
+        // Drawn by layers of its own, never by the view.
+        layerContentsRedrawPolicy = .never
         layer?.addSublayer(body)
         imageLayer.contentsGravity = .resizeAspect
         imageLayer.minificationFilter = .trilinear
@@ -134,13 +158,6 @@ final class FaviconView: NSView {
         attentionDot.isHidden = true
         layer?.addSublayer(attentionDot)
 
-        spinner.weight = 0.16
-        // A page that never says it's done (long polling, a hung load) would keep it flowing forever: after a
-        // while it rests as the still ribbon, which reads as loading just the same.
-        spinner.loopLimit = 10
-        spinner.alphaValue = 0
-        addSubview(spinner)
-
         fallback.contentsGravity = .center
         body.addSublayer(fallback)
         refreshImage()
@@ -153,8 +170,7 @@ final class FaviconView: NSView {
         Tokens.Motion.withoutAnimation {
             body.frame = bounds
             layoutAsleep()
-            spinner.frame = bounds
-            spinner.ribbonWidth = bounds.width * 0.62
+            layoutSpinner()
             fallback.frame = bounds
             layoutBadge()
             layoutAttention()
@@ -314,7 +330,7 @@ final class FaviconView: NSView {
 
     private func refreshColors() {
         Tokens.Motion.withoutAnimation {
-            spinner.color = Tokens.Color.icon
+            madeSpinner?.color = Tokens.Color.icon
             var ink = Tokens.Color.textTertiary.cgColor
             effectiveAppearance.performAsCurrentDrawingAppearance { ink = Tokens.Color.textTertiary.cgColor }
             asleepRing.strokeColor = ink
@@ -460,7 +476,9 @@ final class FaviconView: NSView {
         Tokens.Motion.withoutAnimation { fallback.isHidden = image != nil || isLoading }
         let toSpinner: Float = showSpinner ? 1 : 0
         let toImage: Float = showSpinner ? 0 : 1
-        for (layer, target) in [(spinner.layer!, toSpinner), (imageLayer, toImage)] {
+        let loader = showSpinner ? spinner : madeSpinner
+        for (layer, target) in [(loader?.layer, toSpinner), (imageLayer, toImage)] {
+            guard let layer else { continue }
             let fade = CABasicAnimation(keyPath: "opacity")
             fade.fromValue = layer.presentation()?.opacity ?? layer.opacity
             fade.toValue = target
@@ -471,7 +489,7 @@ final class FaviconView: NSView {
         }
         if showSpinner {
             startSpinning()
-        } else if spinner.isLooping {
+        } else if loader?.isLooping == true {
             // Keeps flowing while it fades, then stops out of sight.
             DispatchQueue.main.asyncAfter(deadline: .now() + Tokens.Motion.state + 0.05) { [weak self] in
                 MainActor.assumeIsolated { if let self, !self.isLoading { self.spinner.stopLooping() } }

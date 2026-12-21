@@ -1,6 +1,6 @@
 import AppKit
 
-struct Bookmark: Codable, Identifiable, Equatable {
+struct Bookmark: nonisolated Codable, Identifiable, Equatable {
     var id = UUID()
     var url: URL
     var title: String
@@ -16,7 +16,7 @@ struct Bookmark: Codable, Identifiable, Equatable {
 
 /// A named group of a space's pinned pages, folded open or shut in the sidebar. Its pages stay in the space's own list
 /// (kept next to each other, its subfolders' with them); the folder only says which ones it holds directly.
-struct BookmarkFolder: Codable, Identifiable, Equatable {
+struct BookmarkFolder: nonisolated Codable, Identifiable, Equatable {
     var id = UUID()
     var name: String
     var bookmarkIDs: [UUID] = []
@@ -179,7 +179,7 @@ extension PinnedSplit: Equatable {
     static func == (a: PinnedSplit, b: PinnedSplit) -> Bool { a.ids == b.ids }
 }
 
-struct SpaceInfo: Codable, Identifiable, Equatable {
+struct SpaceInfo: nonisolated Codable, Identifiable, Equatable {
     var id = UUID()
     var name: String
     var color: SpaceColor
@@ -624,7 +624,7 @@ struct SpaceInfo: Codable, Identifiable, Equatable {
     }
 }
 
-enum SearchEngine: String, Codable, CaseIterable {
+enum SearchEngine: String, nonisolated Codable, CaseIterable {
     case google, duckDuckGo, brave, bing, kagi, ecosia, startpage, perplexity, yahoo, baidu, yandex, custom
     /// The one an extension gives ("ChatGPT search"), while it's on: see ExtensionSearchProvider.
     case fromExtension
@@ -634,7 +634,7 @@ enum SearchEngine: String, Codable, CaseIterable {
 
     /// An engine this version doesn't know (saved by a newer one) reads as Google, rather than making the whole
     /// library unreadable and losing every space with it.
-    init(from decoder: Decoder) throws {
+    nonisolated init(from decoder: Decoder) throws {
         self = SearchEngine(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .google
     }
 
@@ -762,7 +762,7 @@ enum SearchEngine: String, Codable, CaseIterable {
 final class Library {
     static let shared = Library()
 
-    private struct Stored: Codable {
+    private struct Stored: nonisolated Codable, Sendable {
         var spaces: [SpaceInfo]
         var favorites: [Bookmark]?
         var favoriteSplits: [PinnedSplit]?
@@ -821,13 +821,31 @@ final class Library {
     private let saveDebouncer = Debouncer(delay: 0.5, maxWait: 5)
 
     func save() {
-        saveDebouncer.call { [self] in saveNow() }
+        saveDebouncer.call { [self] in saveSoon() }
     }
 
+    private var stored: Stored {
+        Stored(spaces: spaces, favorites: favorites, favoriteSplits: favoriteSplits.isEmpty ? nil : favoriteSplits,
+               searchEngine: searchEngine, importedFromArc: importedFromArc)
+    }
+
+    /// One writer at a time, in order, so an older library never lands over a newer one.
+    private let writer = DispatchQueue(label: "Kavoom.library", qos: .utility)
+
+    /// The save a moment after a change (a folder opened, a page pinned), encoded and written off the main thread: with
+    /// thousands of pinned pages that took over 10 ms, a hitch in whatever moved just then. A change to the profiles
+    /// is rare and is written with it, at once.
+    private func saveSoon() {
+        guard directory == savedDirectory else { saveNow(); return }
+        let stored = stored, file = Paths.library
+        writer.async { JSONStore.save(stored, to: file) }
+    }
+
+    /// Written when this returns, after any save on its way.
     func saveNow() {
         saveDebouncer.cancel()
-        JSONStore.save(Stored(spaces: spaces, favorites: favorites, favoriteSplits: favoriteSplits.isEmpty ? nil : favoriteSplits,
-                              searchEngine: searchEngine, importedFromArc: importedFromArc), to: Paths.library)
+        let stored = stored, file = Paths.library
+        writer.sync { _ = JSONStore.save(stored, to: file) }
         // Only what reached the disk counts as saved: a write that failed is tried again with the next save.
         if directory != savedDirectory, JSONStore.save(directory, to: Paths.profiles) { savedDirectory = directory }
     }

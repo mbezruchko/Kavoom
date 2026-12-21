@@ -21,6 +21,9 @@ class SidebarRowView: InteractiveView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
+        // Its look is all its layer's own (fill, edge, shadow) and its parts': nothing for AppKit to draw, which it
+        // otherwise tried for every row a scroll came to.
+        layerContentsRedrawPolicy = .never
         layer?.cornerRadius = Tokens.Sidebar.rowRadius
         layer?.cornerCurve = .continuous
         title.font = Tokens.Font.sidebarRow()
@@ -311,7 +314,9 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
     private var showsNested: Bool { nestedTabs != nil && renameField == nil }
 
     /// Bookmarks keep their own title; only the icon and state follow the page.
-    var fixedTitle: String? { didSet { if fixedTitle != oldValue { refresh() } } }
+    var fixedTitle: String? { didSet { if fixedTitle != oldValue, !isTakingPage { refresh() } } }
+    /// While `configure(tab:fixedTitle:)` sets the title: the refresh that comes with the page shows both.
+    private var isTakingPage = false
     /// A pinned page's row: its button unloads the page (−) or, with none open, takes the pin away (×).
     var isBookmark = false { didSet { if oldValue != isBookmark { refreshCloseSymbol() } } }
     /// Called with the new name when a rename is committed (empty: go back to the page's own title).
@@ -546,11 +551,26 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
     /// How many parts the row is split into: one, two halves, or a tile group's three or four.
     private var segmentCount: Int { isSplit ? 2 + extraCount : 1 }
     /// While another tab is dragged over this row's right half: where it would open.
-    private let dropHalf = ColorView()
+    /// Made the first time one is, as the row's buttons are.
+    private var madeDropHalf: ColorView?
+    private var dropHalf: ColorView {
+        if let madeDropHalf { return madeDropHalf }
+        let half = ColorView()
+        madeDropHalf = half
+        half.wantsLayer = true
+        half.layer?.cornerRadius = Tokens.Sidebar.rowRadius - Tokens.Metric.dropInset
+        half.layer?.cornerCurve = .continuous
+        half.layer?.borderWidth = Tokens.Metric.dropEdge
+        half.alphaValue = 0
+        // Under everything else in the row, the zoomed part's light too.
+        addSubview(half, positioned: .below, relativeTo: nil)
+        return half
+    }
     /// 0 = would open on the left, 1 = on the right, nil = not a drop target.
     var splitDropSide: Int? {
         didSet {
             guard oldValue != splitDropSide else { return }
+            paintDropHalf()
             layoutDropHalf()
             Tokens.Motion.animate(Tokens.Motion.feedback) { self.dropHalf.animator().alphaValue = self.splitDropSide == nil ? 0 : 1 }
         }
@@ -560,6 +580,7 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
         let inset = Tokens.Metric.dropInset
         let width = bounds.width / 2 - inset
         let x = splitDropSide == 0 ? inset : bounds.midX
+        guard let dropHalf = madeDropHalf else { return }
         Tokens.Motion.withoutAnimation { dropHalf.frame = NSRect(x: x, y: inset, width: width, height: bounds.height - inset * 2) }
     }
 
@@ -567,12 +588,6 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
         super.init(frame: frame)
         // Chosen on release, so pressing a row to drag it never switches the page first.
         clicksOnMouseDown = false
-        dropHalf.wantsLayer = true
-        dropHalf.layer?.cornerRadius = Tokens.Sidebar.rowRadius - Tokens.Metric.dropInset
-        dropHalf.layer?.cornerCurve = .continuous
-        dropHalf.layer?.borderWidth = Tokens.Metric.dropEdge
-        dropHalf.alphaValue = 0
-        addSubview(dropHalf, positioned: .below, relativeTo: icon)
     }
 
     func configure(partner: Tab?) {
@@ -773,6 +788,14 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    /// A pinned page's own title and its page, shown with one refresh.
+    func configure(tab: Tab?, fixedTitle: String?) {
+        isTakingPage = true
+        self.fixedTitle = fixedTitle
+        isTakingPage = false
+        configure(tab: tab)
+    }
+
     func configure(tab: Tab?) {
         guard tab !== self.tab || token == nil else { refresh(); return }
         self.tab = tab
@@ -899,6 +922,13 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
         paint(title, inked(part: 0))
         if let madePartner { paint(madePartner.title, inked(part: 1)) }
         extraViews?.enumerated().forEach { paint($1.title, inked(part: $0 + 2)) }
+        paintDropHalf()
+    }
+
+    /// The drop highlight's colors, worked out only while it shows: every row's are asked for on each refresh of the
+    /// list, and two colors made and resolved for a highlight no one sees were half of what that cost.
+    private func paintDropHalf() {
+        guard splitDropSide != nil else { return }
         let drop = Tokens.Color.accent.withAlphaComponent(Tokens.Color.dropAlpha)
         if dropHalf.color != drop { dropHalf.color = drop }
         let edge = cgColor(Tokens.Color.accent.withAlphaComponent(Tokens.Color.dropEdgeAlpha))
@@ -964,14 +994,13 @@ final class TabRowView: SidebarRowView, NSTextFieldDelegate {
     private func refreshAttention() {
         let pages = [tab, partner] + extraPages
         let icons: [FaviconView?] = [icon, madePartner?.icon] + (extraViews ?? []).map(\.icon)
-        let accent = Brand.Theme.for(self).badge
         for (i, view) in icons.enumerated() {
             guard let view else { continue }
             guard pages.indices.contains(i), let page = pages[i], waitsItself(page) else {
                 view.attentionColor = nil
                 continue
             }
-            view.attentionColor = accent
+            view.attentionColor = Brand.Theme.for(self).badge
         }
         waitingQuestions = pendingForRow
     }
@@ -1202,7 +1231,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     private let folderIcon = NSImageView()
     var isOpen = true { didSet { if oldValue != isOpen { showChevron(turning: true) } } }
     /// While a pinned page or tab is dragged over it: it lights up to say it will take it.
-    var isDropTarget = false { didSet { stateDidChange(animated: true) } }
+    var isDropTarget = false { didSet { if oldValue != isDropTarget { stateDidChange(animated: true) } } }
     var onRename: ((String) -> Void)?
     private var renameField: PlainTextField?
     /// A group of tabs closes all its tabs from the end of its row, as a tab's row closes it: the button comes with the
@@ -1241,6 +1270,12 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     /// Whether it has a color of its own, which its area shows under the pointer instead of a wash.
     private var hasColor = false
 
+    /// What `configure` last set it up to show.
+    private struct Look: Equatable {
+        var name: String, open: Bool, count: Int, icon: String?, color: FolderColor?, pageIcon: ObjectIdentifier?, tabGroup: Bool
+    }
+    private var shownLook: Look?
+
     /// A folder lays a tab's gray wash under the pointer and a press, unless it has a color of its own (its area
     /// shows it then). A group's band never does: it heads its tabs, not a row to pick.
     override var washesUnderPointer: Bool { !isTabGroup && !hasColor }
@@ -1275,6 +1310,11 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     /// `pageIcon`: a group links made shows the icon of the page they came from, as a tab does, in the stack's place.
     func configure(name: String, open: Bool, count: Int, icon: String? = nil, color: FolderColor? = nil, pageIcon: NSImage? = nil,
                    tabGroup: Bool = false) {
+        // Every folder's row is set up again each time the list is: one that shows the same is left alone, neither
+        // measured, laid out nor drawn again.
+        let look = Look(name: name, open: open, count: count, icon: icon, color: color, pageIcon: pageIcon.map(ObjectIdentifier.init), tabGroup: tabGroup)
+        guard look != shownLook || isOpen != open else { return }
+        shownLook = look
         title.stringValue = name
         folderIcon.image = IconChoice.folder(icon, size: Tokens.Sidebar.favicon)
         self.icon.image = pageIcon
@@ -1450,8 +1490,11 @@ final class SpaceHeaderView: InteractiveView {
     /// How tall the name's row is for the style in use.
     static var rowHeight: CGFloat { isLarge ? Tokens.Sidebar.spaceNameHeight : Tokens.Sidebar.rowHeight }
     let label = Label("", font: Tokens.Font.spaceName(), color: Tokens.Color.textPrimary)
-    /// After the space's color changes: the name takes its new ink.
-    func refreshInk() { stateDidChange(animated: false) }
+    /// After the space's color changes, or the names' style: the name takes its new ink and font. Set again only when
+    /// either did change: the name is set up with every change to the list, and text set again is measured and drawn again.
+    func refreshInk() { if shownTheme != Brand.Theme.for(self) || label.font != Self.nameFont { stateDidChange(animated: false) } }
+    /// The theme its inks were last taken from.
+    private var shownTheme: Brand.Theme?
     /// The space's name, set large and light, a little tight, in the space's own ink.
     var name = "" {
         didSet {
@@ -1495,7 +1538,7 @@ final class SpaceHeaderView: InteractiveView {
     }
     var isCollapsed = false { didSet { if isCollapsed != oldValue { stateDidChange(animated: false) } } }
     /// Only spaces with bookmarks can fold.
-    var canCollapse = false { didSet { stateDidChange(animated: false) } }
+    var canCollapse = false { didSet { if canCollapse != oldValue { stateDidChange(animated: false) } } }
     /// Folds or opens the pinned tabs, for VoiceOver (a click on the chevron does too).
     var onToggleCollapsed: (() -> Void)?
 
@@ -1590,7 +1633,9 @@ final class SpaceHeaderView: InteractiveView {
 
     override func stateDidChange(animated: Bool) {
         // The name in light type and the space's own ink, quietly fuller under the pointer; its icon a step back.
-        let ink = Brand.Theme.for(self).ink
+        let theme = Brand.Theme.for(self)
+        shownTheme = theme
+        let ink = theme.ink
         let color = isHovered ? ink : ink.withAlphaComponent(0.86)
         // The label measures by its own font, so it follows the style in use.
         if label.font != Self.nameFont { label.font = Self.nameFont; needsLayout = true }
@@ -1598,7 +1643,7 @@ final class SpaceHeaderView: InteractiveView {
             : NSAttributedString(string: label.stringValue, attributes: [.font: Self.nameFont, .foregroundColor: color])
         // A symbol takes the name's own ink; an emoji keeps its colors.
         iconView.contentTintColor = ink.withAlphaComponent(0.86)
-        profileLabel.textColor = Brand.Theme.for(self).quietInk
+        profileLabel.textColor = theme.quietInk
         chevron.image = Tokens.Symbol.image(isCollapsed ? "chevron.right" : "chevron.down", size: Tokens.TypeSize.body)
         // The chevron shows on hover, and stays while folded so you know something is tucked away.
         chevron.isHidden = !canCollapse || !(isHovered || isCollapsed)
@@ -1633,9 +1678,18 @@ final class SeparatorRowView: NSView {
     }
     /// The line and Clear in the space's quiet ink.
     func refreshInk() {
-        line.color = Brand.Theme.for(self).quietInk.withAlphaComponent(0.35)
+        let theme = Brand.Theme.for(self)
+        // The line's see-through ink is made for light or dark as it's set.
+        let look = effectiveAppearance.name
+        guard theme != shownTheme || look != shownAppearance else { return }
+        shownTheme = theme
+        shownAppearance = look
+        line.color = theme.quietInk.withAlphaComponent(0.35)
         clearButton.stateDidChange(animated: false)
     }
+    /// The theme and appearance those inks were last taken from.
+    private var shownTheme: Brand.Theme?
+    private var shownAppearance: NSAppearance.Name?
     /// The pointer on the line (or on Clear): Clear shows.
     private var isPointerOver = false { didSet { if isPointerOver != oldValue { refreshClear() } } }
     private var tracking: NSTrackingArea?
@@ -1807,6 +1861,7 @@ final class ClearTabsButton: InteractiveView {
     }
     var step = Step(kind: .others, pages: 0) {
         didSet {
+            guard step != oldValue || toolTip == nil else { return }
             toolTip = Self.tooltip(for: step)
             setAccessibilityLabel(toolTip)
         }

@@ -2408,8 +2408,9 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             if change == .url {
                 refreshExtensionActions()
                 updateHandoff()
-                // A pinned tab that moved on shows it right away.
-                if tab.bookmarkID != nil { sidebar.list.refreshRows() }
+                // A pinned tab that moved on shows it right away. Only its own row: a page may rewrite its address many
+                // times a second as it's scrolled.
+                if tab.bookmarkID != nil { sidebar.list.refreshRow(of: tab) }
                 // Remove the translation offer for the previous page.
                 withdrawStaleTranslationOffer()
                 mediaOffer.update()

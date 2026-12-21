@@ -522,9 +522,9 @@ final class SidebarListView: NSView {
         return (rows, placed)
     }
 
-    var contentHeight: CGFloat {
-        (frames(for: items).last?.1.maxY ?? 0) + Tokens.Space.x2
-    }
+    var contentHeight: CGFloat { Self.height(of: frames(for: items)) }
+
+    private static func height(of rows: [(SidebarItem, NSRect)]) -> CGFloat { (rows.last?.1.maxY ?? 0) + Tokens.Space.x2 }
 
     /// The space a sidebar list around `view` shows, when it isn't the window's (`spaceOverride`); a few levels up at
     /// most, as a row's parts sit.
@@ -562,6 +562,8 @@ final class SidebarListView: NSView {
         shownLayout = layout
         shownFrames = Dictionary(layout, uniquingKeysWith: { a, _ in a })
         shownWidth = bounds.width
+        // With rows parted for something carried, the list is as tall as without it.
+        let height = displayed == items ? Self.height(of: layout) : contentHeight
         let near = nearRect, inSight = sightRect
 
         // A page that changes kind (a tab pinned with ⌘D, or a pinned page made a tab again) keeps one row that
@@ -583,7 +585,7 @@ final class SidebarListView: NSView {
         // Consecutive closing rows (a folder closing) collapse as one block, accordion-style: each slides up as the rows above
         // it close, keeping the block's bottom on the rows below, onto the row above the block.
         var foldTo: [ObjectIdentifier: CGFloat] = [:]
-        if animated, !Tokens.Motion.reduceMotion {
+        if animated, !Tokens.Motion.reduceMotion, rows.contains(where: { $1 !== liftedView && $0 != .header && !visible.contains($0) }) {
             var above: (item: SidebarItem, oldMaxY: CGFloat)?
             var anchor: CGFloat?
             // Skip the space name; it's pinned to the top while scrolled.
@@ -620,6 +622,7 @@ final class SidebarListView: NSView {
 
         var changes: [() -> Void] = []
         var moves: [(NSView, NSRect)] = []
+        let facts = tabFacts()
         // Start point for consecutive arriving rows (a folder opening): just below the row above them. The reverse of
         // `collapse`, so rows below never pass over the block.
         var unfoldFrom: CGFloat?
@@ -633,7 +636,7 @@ final class SidebarListView: NSView {
                     unfoldFrom = nil
                     continue
                 }
-                configure(view, for: item)
+                configure(view, for: item, facts: facts)
                 // Skip the space name; it's pinned to the top while scrolled.
                 unfoldFrom = view === liftedView || item == .header ? nil : view.frame.maxY + (item == .separator ? 0 : rowGap)
                 // `pinHeader` places the space name while scrolled.
@@ -677,7 +680,7 @@ final class SidebarListView: NSView {
         if carriedRowShown, drag?.keepsRow == false { for item in drag?.faint ?? [] { rows[item]?.alphaValue = CarriedCopy.faint } }
         shownPages = [:]
         for item in displayed { if let id = pageID(item) { shownPages[item] = id } }
-        updateDocumentHeight()
+        updateDocumentHeight(height)
         pinHeader()
         slideCard()
         fillSoon()
@@ -770,18 +773,40 @@ final class SidebarListView: NSView {
     /// Rows made as the lists scrolled, and the time `fillNear` took making and dropping them (`listscroll`).
     static var debugRowsMade = 0
     static var debugFillTime: CFTimeInterval = 0
+    /// How far past the screen's edge rows have their views, were the list scrolled to `y`; below zero: some on screen don't.
+    func debugMadeAhead(from y: CGFloat, height: CGFloat, down: Bool) -> CGFloat {
+        let edge = down ? y + height : y
+        let missing = shownLayout.filter { rows[$0.0] == nil && (down ? $0.1.maxY > y : $0.1.minY < y + height) }
+        let nearest = down ? missing.map(\.1.minY).min().map { $0 - edge } : missing.map(\.1.maxY).max().map { edge - $0 }
+        return nearest ?? height
+    }
     #endif
 
     /// The rows a screenful either side get their views on the next turn, once what's on screen has shown.
-    private func fillSoon() {
+    private func fillSoon(after wait: TimeInterval = 0) {
         guard !fillPending else { return }
         fillPending = true
-        DispatchQueue.main.async { [weak self] in
+        let fill: @Sendable () -> Void = { [weak self] in
             MainActor.assumeIsolated {
                 self?.fillPending = false
                 self?.fillNear()
             }
         }
+        if wait > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: fill) } else { DispatchQueue.main.async(execute: fill) }
+    }
+
+    /// The most of a frame spent making rows still out of sight; the rest of them wait for the next one (`fillPause`).
+    /// Two screenfuls made in one go held the main thread for several frames, just as a folder opened or a list changed.
+    private static let fillBudget: CFTimeInterval = 0.003
+    private static let fillPause: TimeInterval = 1.0 / 120
+
+    /// Whether every row near the screen is made in one go: for VoiceOver, which walks them all; while something is
+    /// carried; in a list out of sight, made ahead while nothing moves; and while the list slides as a picture of
+    /// itself, which each new row would have drawn again.
+    private var fillsAtOnce: Bool {
+        guard let scroll = enclosingScrollView else { return true }
+        return NSWorkspace.shared.isVoiceOverEnabled || drag != nil || external != nil || scroll.isHiddenOrHasHiddenAncestor
+            || scroll.layer?.shouldRasterize == true
     }
 
     /// Only up and down counts: a row's width can be nothing yet before the list is laid out.
@@ -837,7 +862,19 @@ final class SidebarListView: NSView {
         let began = CACurrentMediaTime()
         defer { Self.debugFillTime += CACurrentMediaTime() - began }
         #endif
-        for (item, frame) in shownLayout where rows[item] == nil && (Self.overlaps(frame, near) || Self.alwaysMade(item)) {
+        var missing = shownLayout.filter { rows[$0.0] == nil && (Self.overlaps($0.1, near) || Self.alwaysMade($0.0)) }
+        let sight = sightRect, atOnce = missing.count < 2 || fillsAtOnce
+        // Nearest the screen first.
+        if !atOnce {
+            func away(_ frame: NSRect) -> CGFloat { max(frame.minY - sight.maxY, sight.minY - frame.maxY, 0) }
+            missing.sort { away($0.1) < away($1.1) }
+        }
+        let start = CACurrentMediaTime()
+        for (item, frame) in missing {
+            if !atOnce, !Self.overlaps(frame, sight), !Self.alwaysMade(item), CACurrentMediaTime() - start > Self.fillBudget {
+                fillSoon(after: Self.fillPause)
+                break
+            }
             let view = makeRow(item)
             view.frame = NSRect(x: frame.minX, y: frame.minY, width: rowWidth(frame), height: frame.height)
             #if DEBUG
@@ -899,9 +936,9 @@ final class SidebarListView: NSView {
         Tokens.Motion.glide(view, to: frame, duration: Tokens.Motion.standard, timing: Tokens.Motion.drawer)
     }
 
-    private func updateDocumentHeight() {
+    private func updateDocumentHeight(_ content: CGFloat) {
         guard let clip = enclosingScrollView?.contentView else { return }
-        let height = max(contentHeight, clip.bounds.height)
+        let height = max(content, clip.bounds.height)
         if frame.height != height { setFrameSize(NSSize(width: clip.bounds.width, height: height)) }
     }
 
@@ -1436,7 +1473,23 @@ final class SidebarListView: NSView {
         }
     }
 
-    private func configure(_ view: NSView, for item: SidebarItem) {
+    /// What every tab's row asks of the space's tabs, looked up once for a pass over all of them: each row looking
+    /// through every tab made a pass cost the square of how many there are.
+    private struct TabFacts {
+        /// The space's tabs by id.
+        var tabs: [UUID: Tab] = [:]
+        /// The ones with tabs nested under them.
+        var parents: Set<UUID> = []
+    }
+
+    private func tabFacts() -> TabFacts? {
+        guard let manager else { return nil }
+        let tabs = manager.tabs(in: shownSpaceID ?? manager.currentSpaceID)
+        return TabFacts(tabs: Dictionary(tabs.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }), parents: Set(tabs.compactMap(\.parentID)))
+    }
+
+    /// `facts`: from `tabFacts`, for a pass over many rows; a row on its own looks for itself.
+    private func configure(_ view: NSView, for item: SidebarItem, facts: TabFacts? = nil) {
         guard let manager else { return }
         let selected = manager.selectedTab(in: shownSpaceID ?? manager.currentSpaceID)
         switch item {
@@ -1452,7 +1505,6 @@ final class SidebarListView: NSView {
             // Which profile, only once there's more than one; a private window is on none.
             (view as? SpaceHeaderView)?.profileName = privateLabel ? nil : Library.shared.directory.shownName(ofSpace: spaceID, spaceName: spaceName)
             (view as? SpaceHeaderView)?.showsProfile = !headerInTopRow
-            view.needsLayout = true
 
         case .separator:
             // For the space this list shows: the neighbor sliding in during a swipe has its own tabs.
@@ -1467,7 +1519,8 @@ final class SidebarListView: NSView {
             if clearPreview != nil, Set(closing.map(\.id)) != clearPreview { previewClear(true) }
 
         case .tab(let id):
-            guard let row = view as? TabRowView, let tab = manager.tab(with: id) else { return }
+            let known = facts?.tabs[id]
+            guard let row = view as? TabRowView, let tab = known ?? manager.tab(with: id) else { return }
             row.configure(tab: tab)
             // Both halves of a split show as open, and every page of a tile group.
             let partners = manager.partners(of: tab)
@@ -1485,7 +1538,8 @@ final class SidebarListView: NSView {
             row.isMarked = marked.contains(item)
             showClearPreview(row)
             // A tab with tabs nested under it carries the folder's chevron, to fold them away.
-            row.nestedTabs = manager.hasNestedTabs(tab) ? (tab.isCollapsed ? .collapsed : .expanded) : nil
+            let hasNested = facts.flatMap { known == nil ? nil : $0.parents.contains(id) } ?? manager.hasNestedTabs(tab)
+            row.nestedTabs = hasNested ? (tab.isCollapsed ? .collapsed : .expanded) : nil
             row.setAccessibilityDisclosureLevel(tabLevels[id] ?? 0)
         case .folder(let id):
             guard let row = view as? FolderRowView, let folder = Library.shared.folder(id) else { return }
@@ -1513,8 +1567,7 @@ final class SidebarListView: NSView {
             if row.bookmarkIcon == nil { FaviconStore.shared.prefetch(for: bookmark.url) }
             // Open, the row is named as any tab is, by its page's own title, wherever the page has gone, never the
             // pin's name beside it; a name you gave the pin stays. Not open, the pin's name.
-            row.fixedTitle = tab == nil || bookmark.named == true ? bookmark.title : nil
-            row.configure(tab: tab)
+            row.configure(tab: tab, fixedTitle: tab == nil || bookmark.named == true ? bookmark.title : nil)
             // A pinned split or group shows all its pages, open or not, the way a split among tabs does.
             let riders = Library.shared.pinnedSplit(containing: id).flatMap { $0.left == id ? $0.riders.compactMap(Library.shared.bookmark) : nil } ?? []
             for mark in riders where mark.displayIcon == nil { FaviconStore.shared.prefetch(for: mark.url) }
@@ -1698,9 +1751,16 @@ final class SidebarListView: NSView {
         return delegate?.listMenu(for: item)
     }
 
+    /// Refreshes the one row a tab shows in.
+    func refreshRow(of tab: Tab) {
+        guard let item = rowItem(for: tab), let view = rows[item] else { return }
+        configure(view, for: item)
+    }
+
     /// Refreshes selection, fading and content without changing layout.
     func refreshRows() {
-        for (item, view) in rows { configure(view, for: item) }
+        let facts = tabFacts()
+        for (item, view) in rows { configure(view, for: item, facts: facts) }
         slideCard()
     }
 
