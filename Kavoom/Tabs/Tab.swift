@@ -1788,7 +1788,7 @@ final class Tab: NSObject {
 
     /// Retakes the page's picture. `keep: false` only refreshes it in memory (a preview being watched, every second)
     /// and leaves the disk alone until `keepSnapshot()`.
-    func captureSnapshot(keep: Bool = true, _ completion: (() -> Void)? = nil) {
+    func captureSnapshot(keep: Bool = true, forSwipe: Bool = false, _ completion: (() -> Void)? = nil) {
         // In the mini player its page shows only its video, on black: its picture stays as it was when you left it.
         guard let webView, webView.isInSight, webView.bounds.width > 0, hasLoadedOnce, !isInMiniPlayer else { completion?(); return }
         // A PDF's picture is of Kavoom's viewer, as you see it (dark pages and all), not WebKit's underneath.
@@ -1806,10 +1806,13 @@ final class Tab: NSObject {
         let config = WKSnapshotConfiguration()
         config.afterScreenUpdates = false
         config.snapshotWidth = NSNumber(value: Double(min(shown.bounds.width, 1280)))
+        let colorSpace = shown.window?.colorSpace?.cgColorSpace
         shown.takeSnapshot(with: config) { [weak self] image, _ in
             guard let self else { return }
             if let image {
                 self.snapshot = image
+                // Its space just left: a swipe straight back to it finds its picture ready.
+                if forSwipe { PageCardView.PeekPicture.prepareAhead([image], colorSpace: colorSpace) }
                 if keep, !self.isPrivate { SnapshotStore.save(image, for: self.id) }
                 self.changed.send(.snapshot)
             }

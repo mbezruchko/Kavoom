@@ -978,7 +978,7 @@ final class TabManager {
         // Making a space switches to it on its own; going somewhere after that is the guide's last step.
         if !isPrivate, Tutorial.done.contains("space") { Tutorial.complete("switch") }
         let left = selectedTab
-        left?.captureSnapshot()
+        left?.captureSnapshot(forSwipe: true)
         left?.markActivated()
         currentSpaceID = id
         changed.send(.space)

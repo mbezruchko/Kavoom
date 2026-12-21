@@ -515,6 +515,8 @@ final class MiniPlayer {
         let parking = parking && !onScreen
         lostWait?.cancel()
         lostWait = nil
+        goesAlong?.cancel()
+        goesAlong = nil
         tokens = []
         // In a swipe's picture still: landed, it stays there for its page card to take, drawn whole already (`show`);
         // otherwise back into the card, under its still, for the card to let go of as ever.
@@ -616,6 +618,8 @@ final class MiniPlayer {
             guard followsSwipe, !isOnScreen(tab) else { return }
             debugLog("mini swipe called off, page=\(hostsPage)")
             followsSwipe = false
+            goesAlong?.cancel()
+            goesAlong = nil
             bringPageBack()
             Tokens.Motion.animate(Tokens.Motion.snap, evenFromKeyboard: true) { panel.animator().alphaValue = 1 }
             return
@@ -623,7 +627,7 @@ final class MiniPlayer {
         if !followsSwipe {
             followsSwipe = true
             if tucked == nil { takePageAlong(card: card, into: controller.root.card) }
-            debugLog("mini swipe toward its page, page=\(hostsPage)")
+            debugLog("mini swipe toward its page")
         }
         panel.alphaValue = CGFloat(PageCardView.SpacePeek.look(at: share, onward: true).leaving.opacity)
     }
@@ -638,8 +642,26 @@ final class MiniPlayer {
             pageCard.peekVideoFrame((video, rect), pageWidth: webView.bounds.width)
         }
         guard let frame = currentFrame, frame.isMain else { return }
+        // The page itself a few frames on: its layers all go to the other window at once, some 10 ms for a big page, on
+        // top of the swipe's own first step. The picture has the video's frame meanwhile.
+        let work = DispatchWorkItem { [weak self, weak card, weak pageCard, weak webView] in
+            guard let self, let card, let pageCard, let webView else { return }
+            self.goesAlong = nil
+            guard self.followsSwipe, !self.hostsPage, self.card === card, self.webView === webView, self.tucked == nil,
+                  webView.isDescendant(of: card), self.currentFrame?.id == frame.id else { return }
+            self.hostPage(frame, still: picture, card: card, into: pageCard, of: webView, at: rect)
+        }
+        goesAlong = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.alongAfter, execute: work)
+    }
+
+    /// The page on its way into the swipe's picture (`takePageAlong`), and how long after the swipe's first step it goes.
+    private var goesAlong: DispatchWorkItem?
+    private static let alongAfter: TimeInterval = 0.025
+
+    private func hostPage(_ frame: PageVideos.Frame, still picture: NSImage, card: MiniPlayerView, into pageCard: PageCardView, of webView: WKWebView, at rect: NSRect) {
         let still = card.still(picture)
-        guard let holder = card.release() else { still.removeFromSuperview(); return }
+        guard let holder = card.release(staysInPlace: true) else { still.removeFromSuperview(); return }
         guard pageCard.hostVideo(holder, of: webView, at: rect) else {
             card.adopt(holder)
             still.removeFromSuperview()
@@ -1421,11 +1443,14 @@ final class MiniPlayerView: NSView {
 
     /// Lets the page go, unless something else has already taken it (its tab shown in another window), and says
     /// which it let go of.
+    ///
+    /// `staysInPlace`: it's still in the card's window until whoever takes it moves it on (`PageCardView.hostVideo`), so it
+    /// never leaves the screen for WebKit.
     @discardableResult
-    func release() -> PageHolder? {
+    func release(staysInPlace: Bool = false) -> PageHolder? {
         guard let holder, holder.superview === host else { return nil }
         perfMark("miniplayer release")
-        holder.removeFromSuperview()
+        if !staysInPlace { holder.removeFromSuperview() }
         holder.autoresizingMask = [.width, .height]
         self.holder = nil
         return holder

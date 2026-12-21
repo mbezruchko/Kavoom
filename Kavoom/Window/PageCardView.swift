@@ -389,6 +389,8 @@ final class PageCardView: NSView {
             ambient.shadowOpacity = off.contains("shadow") ? 0 : castsShadow && isAttached ? 1 : 0
             edge.isHidden = off.contains("edge")
             surface.layer?.allowsEdgeAntialiasing = !off.contains("aa")
+            // The page fading as one picture, or each of its layers by itself: to measure what the first costs.
+            clip.layer?.allowsGroupOpacity = !off.contains("group")
         }
     }
 
@@ -1508,9 +1510,12 @@ final class PageCardView: NSView {
                                            width: rect.width * scale, height: rect.height * scale), flipped: holder.isFlipped)
         host.wantsLayer = true
         host.layer?.masksToBounds = true
-        host.isHidden = true
+        // Out of sight by its opacity, and in the window before the page moves in, straight from the card: a page out of a
+        // window or in a hidden view, even for a moment, is hidden to WebKit, which then sent all of it anew (a big
+        // page some 30 ms of the main thread, just as the fingers set off).
+        host.alphaValue = 0
+        picture.addSubview(host)
         let size = holder.frame.size
-        holder.removeFromSuperview()
         holder.autoresizingMask = []
         host.addSubview(holder)
         holder.frame = NSRect(origin: .zero, size: size)
@@ -1518,9 +1523,11 @@ final class PageCardView: NSView {
         // is in the screen's (`ActualSizeView`), more or fewer than the card's at another interface size. The holder
         // keeps undoing only that, so the page is drawn scaled into the picture, never laid out again.
         host.bounds = host.convert(rect, from: webView)
-        picture.addSubview(host)
         videoHost = host
-        let shown: @MainActor () -> Void = { [weak host] in host?.isHidden = false }
+        let shown: @MainActor () -> Void = { [weak host] in
+            guard let host else { return }
+            Tokens.Motion.withoutAnimation { host.alphaValue = 1 }
+        }
         if !webView.afterNextPresentation(shown) { shown() }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.coverWait, execute: shown)
         return true
@@ -1603,10 +1610,13 @@ final class PageCardView: NSView {
                 picture.contents = image.flatMap { image in
                     if let made = Self.made.object(forKey: image)?.image { return made }
                     // Not made yet: the picture as it is, shown now, and made off the main thread to take its place.
-                    // Drawn here it held the swipe's first step tens of milliseconds.
+                    // Core Animation turns it into the screen's colors as it's committed, over 10 ms of the main thread
+                    // for a big page: made ahead (`prepareAhead`), a swipe never comes to this.
                     guard let source = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+                    perfMark("peek picture waits")
                     Self.prepareAhead([image], colorSpace: colorSpace) { [weak self] done in
                         guard let self, self.shown === image else { return }
+                        perfMark("peek picture in")
                         Tokens.Motion.withoutAnimation { self.picture.contents = done }
                     }
                     return source
@@ -1631,26 +1641,29 @@ final class PageCardView: NSView {
         static func prepareAhead(_ images: [NSImage], colorSpace: CGColorSpace?, then: ((CGImage) -> Void)? = nil) {
             for image in images where made.object(forKey: image) == nil {
                 guard let source = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { continue }
-                // Once at a time per picture: a swipe's first step and the switch before it both ask.
-                guard !making.contains(ObjectIdentifier(image)) || then != nil else { continue }
-                making.insert(ObjectIdentifier(image))
+                // Once per picture: a swipe's first step and the switch before it both ask, and share the one made.
+                let id = ObjectIdentifier(image)
+                if making[id] != nil {
+                    if let then { making[id]?.append(then) }
+                    continue
+                }
+                making[id] = then.map { [$0] } ?? []
                 nonisolated(unsafe) let key = image
-                nonisolated(unsafe) let then = then
-                DispatchQueue.global(qos: then == nil ? .utility : .userInitiated).async {
+                DispatchQueue.global(qos: .userInitiated).async {
                     let done = draw(source, colorSpace: colorSpace)
                     DispatchQueue.main.async {
                         MainActor.assumeIsolated {
-                            making.remove(ObjectIdentifier(key))
-                            guard let done else { return }
-                            made.setObject(Made(done), forKey: key)
-                            then?(done)
+                            let waiting = making.removeValue(forKey: ObjectIdentifier(key)) ?? []
+                            if let done { made.setObject(Made(done), forKey: key) }
+                            // One that couldn't be made shows as it was taken, rather than not at all.
+                            waiting.forEach { $0(done ?? source) }
                         }
                     }
                 }
             }
         }
-        /// Pictures being made off the main thread now (`prepareAhead`).
-        private static var making: Set<ObjectIdentifier> = []
+        /// Pictures being made off the main thread now (`prepareAhead`), and who waits for each.
+        private static var making: [ObjectIdentifier: [(CGImage) -> Void]] = [:]
 
         override func layout() {
             super.layout()
