@@ -1838,15 +1838,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
                                     control: motionToggle))
 
         // Tabs
-        newTabPlace.options = TabManager.NewTabPlace.allCases.map { place in
-            let title = switch place {
-            case .next: String(localized: "Next to the Current Tab", comment: "A choice for “New tabs open” in Settings › Tabs: just below the tab you're on, or the page a link came from.")
-            case .top: String(localized: "At the Top", comment: "A choice for “New tabs open” in Settings › Tabs: above the other tabs.")
-            case .bottom: String(localized: "At the Bottom", comment: "A choice for “New tabs open” in Settings › Tabs: below the other tabs.")
-            case .sameSite: String(localized: "Next to Tabs from the Same Site", comment: "A choice for “New tabs open” in Settings › Tabs: a page goes right after the tabs already open from its website, like other github.com pages.")
-            }
-            return DropdownButton.Option(title: title)
-        }
+        newTabPlace.options = TabManager.NewTabPlace.allCases.map { DropdownButton.Option(title: $0.title) }
         newTabPlace.onSelect = { [weak self] index in
             TabManager.newTabPlace = TabManager.NewTabPlace.allCases[index]
             self?.refreshNewTabPlace()

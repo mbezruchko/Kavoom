@@ -41,7 +41,9 @@ import WebKit
             }
         }
         for (shot, url) in Self.urls {
-            let view = makeView()
+            // Wikipedia comes whole without its scripts, which only add its notices: the yearly fundraiser
+            // filled half the picture.
+            let view = makeView(scripts: false)
             views[shot] = view
             view.load(URLRequest(url: url, timeoutInterval: 20))
             _ = shot
@@ -53,10 +55,11 @@ import WebKit
         }
     }
 
-    private func makeView() -> WKWebView {
+    private func makeView(scripts: Bool = true) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.mediaTypesRequiringUserActionForPlayback = .all
+        configuration.defaultWebpagePreferences.allowsContentJavaScript = scripts
         let view = WKWebView(frame: NSRect(origin: .zero, size: Self.size), configuration: configuration)
         view.navigationDelegate = self
         let occlusion = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")

@@ -6,7 +6,24 @@ final class OnboardingView: NSView {
     var onFinish: (() -> Void)?
 
     /// The space's color comes later, in the browser itself, where you can see it on the real thing.
-    enum Step: Int, CaseIterable { case hello, bring, merge, sites, ads, ready }
+    enum Step: Int, CaseIterable {
+        case hello, bring, merge, sites, ads
+        /// The offer to set Kavoom up your way, then its questions, there only once it's taken up.
+        case tailor, address, side, frame, newTabs, archive
+        case ready
+
+        /// The question a step of that branch asks.
+        var question: Tailoring? {
+            switch self {
+            case .address: .address
+            case .side: .side
+            case .frame: .frame
+            case .newTabs: .newTabs
+            case .archive: .archive
+            default: nil
+            }
+        }
+    }
     private(set) var step = Step.hello
     /// The import brought pinned pages or favorites of its own (Arc's sidebar, a browser's bookmarks): picking sites
     /// to pin is left out, they're there already.
@@ -14,9 +31,20 @@ final class OnboardingView: NSView {
     /// What several browsers' sidebars would bring, read by the import step and put together on the merge step,
     /// which shows only for two or more.
     private var mergeSources: [ImportMerge.Source] = []
+    /// Whether you asked to set Kavoom up your way.
+    private var tailors = false
     /// The steps after the hello, as they go now.
-    var steps: [Step] {
-        Step.allCases.filter { $0 != .hello && !($0 == .sites && importBroughtSites) && !($0 == .merge && mergeSources.count < 2) }
+    var steps: [Step] { Self.steps(broughtSites: importBroughtSites, merges: mergeSources.count >= 2, tailors: tailors) }
+
+    static func steps(broughtSites: Bool, merges: Bool, tailors: Bool) -> [Step] {
+        Step.allCases.filter { step in
+            switch step {
+            case .hello: false
+            case .sites: !broughtSites
+            case .merge: merges
+            default: step.question == nil || tailors
+            }
+        }
     }
 
     /// The icon's green under every page, over frosted glass, as the slid-out sidebar is.
@@ -67,6 +95,15 @@ final class OnboardingView: NSView {
     func debugMerge(_ sources: [ImportMerge.Source]) {
         mergeSources = sources
         show(.merge, animated: false)
+    }
+    /// Straight to a step, the questions' too, and an answer picked on one of them.
+    func debugShow(_ step: Step, animated: Bool) {
+        if step.question != nil { tailors = true }
+        show(step, animated: animated)
+    }
+    func debugPick(_ index: Int) {
+        (shell?.shown as? TailorPicker)?.debugPick(index)
+        (shell?.shown as? TailorOffer)?.debugPick(index)
     }
     func debugMergeGo(_ index: Int) { (shell?.debugContent as? MergePicker)?.debugGo(index) }
     #endif
@@ -125,6 +162,19 @@ final class OnboardingView: NSView {
             content = AdsPicker()
             title = String(localized: "Block ads?", comment: "Title of the welcome window’s ad blocking step.")
             body = String(localized: "Kavoom has a blocker built in. Pages load faster, with fewer trackers.", comment: "Line under the title of the welcome window’s ad blocking step.")
+        case .tailor:
+            content = TailorOffer(wants: tailors) { [weak self] in self?.tailors = $0 }
+            title = String(localized: "Set Kavoom up your way?", comment: "Title of the welcome window’s step that offers a few more steps with choices about how the browser looks and works.")
+            body = String(localized: "A few quick choices, each with a picture. You can change them later in Settings.", comment: "Line under “Set Kavoom up your way?” in the welcome window.")
+        case .address, .side, .frame, .newTabs, .archive:
+            let question = next.question ?? .address
+            // From question to question the card stays, its picture with it.
+            let asking = shell?.shown as? TailorPicker
+            let picker = asking ?? TailorPicker()
+            picker.ask(question, animated: animated && asking != nil)
+            content = picker
+            title = question.title
+            body = question.body
         default:
             content = ReadyPicker()
             title = String(localized: "Make Kavoom your default browser?", comment: "Title of the welcome window’s last step.")
@@ -135,6 +185,8 @@ final class OnboardingView: NSView {
         let stepPage = shell ?? StepPage(count: steps.count)
         shell = stepPage
         stepPage.setCount(steps.count)
+        // The offer asks for an answer, so there's nothing to skip there.
+        let showsSkip = ![.ready, .merge, .tailor].contains(next)
         let index = steps.firstIndex(of: next) ?? 0
         stepPage.onBack = { [weak self] in
             guard let self else { return }
@@ -153,11 +205,11 @@ final class OnboardingView: NSView {
             stepPage.frame = bounds
             stepPage.autoresizingMask = [.width, .height]
             addSubview(stepPage)
-            stepPage.present(title: title, body: body, content: content, index: index, showsSkip: next != .ready && next != .merge,
+            stepPage.present(title: title, body: body, content: content, index: index, showsSkip: showsSkip,
                              forward: forward, animated: false)
             if animated, let old { arrive(from: old, to: stepPage) } else { old?.removeFromSuperview() }
         } else {
-            stepPage.present(title: title, body: body, content: content, index: index, showsSkip: next != .ready && next != .merge,
+            stepPage.present(title: title, body: body, content: content, index: index, showsSkip: showsSkip,
                              forward: forward, animated: animated)
         }
     }
@@ -278,6 +330,8 @@ private final class StepPage: NSView {
     private let next = Onboard.light(String(localized: "Continue", comment: "Main button of a step in the welcome window."))
     private let skip = Onboard.quietLight(String(localized: "Skip", comment: "Button of a step in the welcome window: go on without choosing."))
     private var content = StepContent()
+    /// The step's content on the card now.
+    var shown: StepContent { content }
     private var index = 0
 
     static let cardWidth: CGFloat = 560
@@ -343,13 +397,15 @@ private final class StepPage: NSView {
                  showsSkip: Bool, forward: Bool, animated: Bool) {
         let old = (title: title, body: body, content: content)
         let first = old.content.superview == nil
-        let oldCard = card.frame
+        let oldCard = card.frame, oldBack = back.frame, oldNext = next.frame
         title = Onboard.title(text)
         body = Onboard.subtitle(bodyText)
         content = newContent
         index = newIndex
         [title, body].forEach { addSubview($0) }
-        card.addSubview(newContent)
+        // The same content turned to its next question stays on the card as it is.
+        let stays = old.content === newContent && newContent.superview === card
+        if !stays { card.addSubview(newContent) }
         newContent.onChange = { [weak self] in self?.refresh() }
         newContent.onAnswer = { [weak self] in self?.onNext?() }
         // A question answers itself: its buttons sit on the green, without the card or Continue.
@@ -369,8 +425,12 @@ private final class StepPage: NSView {
         // Quiet: the card eases to its new size while the old step fades out and the new one fades in.
         Motion.easeFrame(card, from: oldCard, to: card.frame)
         for (i, view) in dots.enumerated() where oldDots.indices.contains(i) { Motion.easeFrame(view, from: oldDots[i], to: view.frame) }
-        for view in [old.title, old.body, old.content] { Motion.fade(view, from: 1, to: 0, duration: Tokens.Motion.selection, remove: true) }
-        for view in [title, body, newContent] as [NSView] { Motion.fade(view, from: 0, to: 1, duration: Tokens.Motion.standard, delay: 0.1) }
+        // Back and Continue keep to the card's sides, and go with them.
+        for (view, frame) in [(back as NSView, oldBack), (next, oldNext)] { Motion.easeFrame(view, from: frame, to: view.frame) }
+        let leaving: [NSView] = stays ? [old.title, old.body] : [old.title, old.body, old.content]
+        let arriving: [NSView] = stays ? [title, body] : [title, body, newContent]
+        for view in leaving { Motion.fade(view, from: 1, to: 0, duration: Tokens.Motion.selection, remove: true) }
+        for view in arriving { Motion.fade(view, from: 0, to: 1, duration: Tokens.Motion.standard, delay: 0.1) }
     }
 
     /// Return and Esc: the main button, and Back, as a click on them would.
@@ -488,7 +548,7 @@ private extension CALayer {
 }
 
 /// Colors and controls for the steps (dark on the light left side) and the welcome (light on green).
-private enum Onboard {
+enum Onboard {
     static let paper = Tokens.Color.dynamic(light: .white, dark: Tokens.Color.hex(0x1A211D))
     static let ink = Tokens.Color.textPrimary
     static let accent = Brand.Theme.icon.accent
@@ -548,11 +608,10 @@ private enum Onboard {
         // outline, so there's no doubt which Continue goes with.
         chosen.customFill = Brand.mint
         chosen.customInk = Brand.mintInk
-        chosen.layer?.borderWidth = 0
+        chosen.customOutline = nil
         other.customFill = .clear
         other.customInk = Brand.mint.withAlphaComponent(0.85)
-        other.layer?.borderWidth = 1
-        other.layer?.borderColor = Brand.mint.withAlphaComponent(0.45).cgColor
+        other.customOutline = Brand.mint.withAlphaComponent(0.45)
     }
 
     /// A question's answers, side by side in the middle, the same width.

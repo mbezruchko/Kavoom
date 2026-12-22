@@ -169,12 +169,16 @@ Must keep:
 ### Welcome and getting started
 
 First launch is its own window in the icon's green with slowly roaming lights, over clear glass where the Mac has it,
-then a few steps: import, pin the sites you use (skipped when the import brought them), ad blocking. Getting started
+then a few steps: import, pin the sites you use (skipped when the import brought them), ad blocking, and an offer to
+set Kavoom up your way. Taken up, it asks five things (where the address bar goes, the sidebar's side, the frame, new
+tabs, the archive), each beside a small window that changes with the answer. Getting started
 then shows one step at a time on your own tabs. Settings › General › Start over goes back to the welcome. Details:
-DESIGN.md › Materials, The voice. Tests: `WelcomeGlassTests`, `TutorialTests`, `StartOverTests`.
+DESIGN.md › Materials, The voice. Tests: `WelcomeGlassTests`, `TailoringTests`, `TutorialTests`, `StartOverTests`.
 
 Must keep:
 - Onboarding is done only when finished or closed by you; quit midway, it comes back at the next launch.
+- Setting Kavoom up your way is an offer with Not Now picked: Continue goes past it. Each question starts from the
+  setting as it is and saves on Continue alone; Skip and Back change nothing.
 - Solid with Reduce Transparency, Increase Contrast or Low Power Mode and before macOS 26; still with Reduce Motion.
 
 ### Your data, import and protection

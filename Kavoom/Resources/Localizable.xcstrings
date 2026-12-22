@@ -9738,6 +9738,100 @@
         }
       }
     },
+    "A few quick choices, each with a picture. You can change them later in Settings." : {
+      "comment" : "Line under “Set Kavoom up your way?” in the welcome window.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein paar schnelle Fragen, jede mit Bild. Du kannst alles später in den Einstellungen ändern."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unas pocas opciones rápidas, cada una con su imagen. Puedes cambiarlas después en Ajustes."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quelques choix rapides, chacun avec une image. Vous pourrez les modifier plus tard dans Réglages."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Algumas escolhas rápidas, cada uma com uma imagem. Você pode mudá-las depois nos Ajustes."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Несколько быстрых вопросов, каждый с картинкой. Потом все можно изменить в настройках."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кілька швидких запитань, кожне з картинкою. Потім усе можна змінити в параметрах."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "几个简单的选择，每个都配有图示。以后可以在“设置”中更改。"
+          }
+        }
+      }
+    },
+    "A frame around the page?" : {
+      "comment" : "Title of a step in the welcome window that sets Kavoom up your way: whether the window's color shows around the page. The answers: With a Frame, Edge to Edge.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Rahmen um die Seite?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Un marco alrededor de la página?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un cadre autour de la page ?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uma moldura em volta da página?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рамка вокруг страницы?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рамка навколо сторінки?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "页面四周要边框吗？"
+          }
+        }
+      }
+    },
     "A Markdown file of links, in folders as in the sidebar. Kavoom can import it again, here or on another Mac." : {
       "comment" : "Explanation under “Export spaces and pinned tabs” in Settings › General.",
       "localizations" : {
@@ -11512,6 +11606,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "用错键盘布局输入的词（例如把“привет”打成了“ghbdtn”）会在你输入其后的空格时重新输入，键盘布局也会随之切换。紧接着按删除键可以改回原样。"
+          }
+        }
+      }
+    },
+    "Above the Page" : {
+      "comment" : "An answer to “Where should the address bar be?” in the welcome window.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Über der Seite"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sobre la página"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Au-dessus de la page"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acima da Página"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Над страницей"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Над сторінкою"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "页面上方"
           }
         }
       }
@@ -19004,6 +19145,53 @@
         }
       }
     },
+    "Back, forward and reload go with it." : {
+      "comment" : "Line under “Where should the address bar be?” in the welcome window: the buttons sit beside the address bar.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zurück, Vorwärts und Neu laden sind immer daneben."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los botones de atrás, adelante y recargar van con ella."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les boutons précédent, suivant et recharger l’accompagnent."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os botões de voltar, avançar e recarregar vão junto."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кнопки «Назад», «Вперед» и «Перезагрузить» будут рядом с ней."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кнопки «Назад», «Вперед» і «Перезавантажити» будуть поруч із ним."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "后退、前进和重新载入按钮会跟着它。"
+          }
+        }
+      }
+    },
     "Back, forward, reload and the address move from the sidebar to a bar above the page, and stay in view with the sidebar hidden." : {
       "comment" : "Explanation under “Address bar above the page” in Settings › Appearance.",
       "localizations" : {
@@ -20132,6 +20320,100 @@
         }
       }
     },
+    "Customize" : {
+      "comment" : "Answer in the welcome window to “Set Kavoom up your way?”: shows a few steps with choices.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anpassen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personalizar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personnaliser"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personalizar"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настроить"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Налаштувати"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自定义"
+          }
+        }
+      }
+    },
+    "Edge to Edge" : {
+      "comment" : "An answer to “A frame around the page?” in the welcome window: the page meets the window's edges.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bis zum Rand"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De borde a borde"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bord à bord"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De Ponta a Ponta"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "От края до края"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Від краю до краю"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无边框"
+          }
+        }
+      }
+    },
     "Emoji" : {
       "comment" : "Choice under the icon choices of a space, a folder or a page: shows every emoji to pick from.",
       "localizations" : {
@@ -20504,6 +20786,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "放入 Kavoom"
+          }
+        }
+      }
+    },
+    "In the Sidebar" : {
+      "comment" : "An answer to “Where should the address bar be?” in the welcome window.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In der Seitenleiste"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En la barra lateral"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans la barre latérale"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Na Barra Lateral"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На боковой панели"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На бічній панелі"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "边栏中"
           }
         }
       }
@@ -20931,6 +21260,100 @@
         }
       }
     },
+    "On the Left" : {
+      "comment" : "An answer to “Which side for the sidebar?” in the welcome window.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Links"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A la izquierda"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "À gauche"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "À Esquerda"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Слева"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ліворуч"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左侧"
+          }
+        }
+      }
+    },
+    "On the Right" : {
+      "comment" : "An answer to “Which side for the sidebar?” in the welcome window.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechts"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A la derecha"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "À droite"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "À Direita"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Справа"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Праворуч"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右侧"
+          }
+        }
+      }
+    },
     "Output" : {
       "comment" : "Placeholder of the second field of “Price per million tokens” in Settings › AI Features: what a million tokens the AI wrote cost, in dollars.",
       "localizations" : {
@@ -20974,6 +21397,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "输出"
+          }
+        }
+      }
+    },
+    "Put away tabs you don’t use?" : {
+      "comment" : "Title of a step in the welcome window that sets Kavoom up your way. The answers: Never, After 12 Hours, After a Day, After a Week.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unbenutzte Tabs wegräumen?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Guardar las pestañas que no usas?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ranger les onglets inutilisés ?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardar as abas que você não usa?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Убирать неиспользуемые вкладки?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прибирати вкладки, якими не користуєтеся?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "收起不用的标签页？"
           }
         }
       }
@@ -21072,6 +21542,53 @@
         }
       }
     },
+    "Set Kavoom up your way?" : {
+      "comment" : "Title of the welcome window’s step that offers a few more steps with choices about how the browser looks and works.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kavoom nach deinem Geschmack einrichten?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Configurar Kavoom a tu manera?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configurer Kavoom à votre façon ?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configurar o Kavoom do seu jeito?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настроить Kavoom под себя?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Налаштувати Kavoom під себе?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按你的习惯设置 Kavoom？"
+          }
+        }
+      }
+    },
     "Shows Reader’s button by the address on articles. Reader is always in the View menu." : {
       "comment" : "Explanation under “Reader button” in Settings › Appearance.",
       "localizations" : {
@@ -21119,6 +21636,147 @@
         }
       }
     },
+    "The space’s color can show all around the page, or only in the sidebar." : {
+      "comment" : "Line under “A frame around the page?” in the welcome window.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Farbe des Space kann rund um die Seite zu sehen sein oder nur in der Seitenleiste."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El color del espacio puede verse alrededor de toda la página o solo en la barra lateral."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La couleur de l’espace peut entourer la page ou n’apparaître que dans la barre latérale."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A cor do espaço pode aparecer em volta de toda a página ou só na barra lateral."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цвет пространства может быть виден вокруг всей страницы или только на боковой панели."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Колір простору може бути видно навколо всієї сторінки або лише на бічній панелі."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "空间的颜色可以环绕整个页面，也可以只显示在边栏中。"
+          }
+        }
+      }
+    },
+    "They move to the archive. The address bar still finds them." : {
+      "comment" : "Line under “Put away tabs you don’t use?” in the welcome window: typing in the address bar finds archived tabs.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sie kommen ins Archiv. Über die Adressleiste findest du sie weiterhin."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pasan al archivo. La barra de direcciones las sigue encontrando."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ils passent dans les archives. La barre d’adresse les retrouve toujours."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elas vão para o arquivo. A barra de endereço ainda as encontra."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Они перейдут в архив. Их по-прежнему можно найти через адресную строку."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вони перейдуть до архіву. Їх і далі можна знайти через адресний рядок."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它们会移到归档中，仍可通过地址栏找到。"
+          }
+        }
+      }
+    },
+    "This is their place in the sidebar’s list." : {
+      "comment" : "Line under “Where should new tabs go?” in the welcome window.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das ist ihr Platz in der Liste der Seitenleiste."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este es su lugar en la lista de la barra lateral."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "C’est leur place dans la liste de la barre latérale."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este é o lugar delas na lista da barra lateral."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Это их место в списке на боковой панели."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Це їхнє місце в списку на бічній панелі."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这是它们在边栏列表中的位置。"
+          }
+        }
+      }
+    },
     "Use Only %@" : {
       "comment" : "Button under a browser’s column in the welcome window’s merge step: your sidebar from this browser alone. The placeholder is the browser’s name.",
       "localizations" : {
@@ -21162,6 +21820,194 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "仅使用 %@"
+          }
+        }
+      }
+    },
+    "Where should new tabs go?" : {
+      "comment" : "Title of a step in the welcome window that sets Kavoom up your way. The answers: At the Top, At the Bottom, Next to the Current Tab, Next to Tabs from the Same Site.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wo sollen neue Tabs erscheinen?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Dónde van las pestañas nuevas?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Où placer les nouveaux onglets ?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Onde devem ficar as novas abas?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Где открывать новые вкладки?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Де відкривати нові вкладки?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新标签页放在哪里？"
+          }
+        }
+      }
+    },
+    "Where should the address bar be?" : {
+      "comment" : "Title of a step in the welcome window that sets Kavoom up your way. The answers: Above the Page, In the Sidebar.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wo soll die Adressleiste sein?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Dónde quieres la barra de direcciones?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Où placer la barre d’adresse ?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Onde deve ficar a barra de endereço?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Где разместить адресную строку?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Де розмістити адресний рядок?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "地址栏放在哪里？"
+          }
+        }
+      }
+    },
+    "Which side for the sidebar?" : {
+      "comment" : "Title of a step in the welcome window that sets Kavoom up your way. The answers: On the Left, On the Right.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf welcher Seite soll die Seitenleiste sein?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿De qué lado va la barra lateral?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De quel côté placer la barre latérale ?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De que lado fica a barra lateral?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С какой стороны боковая панель?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "З якого боку бічна панель?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "边栏放在哪一侧？"
+          }
+        }
+      }
+    },
+    "With a Frame" : {
+      "comment" : "An answer to “A frame around the page?” in the welcome window: the window's color shows around the page.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit Rahmen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con marco"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avec un cadre"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Com Moldura"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С рамкой"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "З рамкою"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有边框"
           }
         }
       }
@@ -28153,6 +28999,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "整个播放列表（仅音频）"
+          }
+        }
+      }
+    },
+    "Your tabs, favorites and spaces are there." : {
+      "comment" : "Line under “Which side for the sidebar?” in the welcome window.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dort sind deine Tabs, Favoriten und Spaces."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ahí están tus pestañas, favoritos y espacios."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vos onglets, favoris et espaces s’y trouvent."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "É onde ficam suas abas, favoritos e espaços."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На ней вкладки, избранное и пространства."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На ній вкладки, улюблені та простори."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的标签页、收藏和空间都在那里。"
           }
         }
       }

@@ -4,6 +4,16 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+### New
+
+- The welcome can set Kavoom up your way: where the address bar and the sidebar go, a frame around the page or none,
+  where new tabs open and when unused tabs are put away, each with a small window that shows your answer. It's
+  optional, and everything is in Settings too.
+
+### Fixed
+
+- In the welcome's questions, the answer that isn't picked keeps its outline.
+
 ## [0.9.22] - 2026-12-22
 
 The trackpad taps as a swipe reaches the next space.

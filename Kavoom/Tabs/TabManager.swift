@@ -372,7 +372,18 @@ final class TabManager {
     /// New Tab, not below whatever you were on); next to the current tab, as Chrome and Safari do, and the bottom are
     /// choices. Next to tabs from the same site (#188) puts a page with the tabs already open from its site, and one
     /// from a site with none open where the choice before it put tabs (`otherNewTabPlace`).
-    enum NewTabPlace: String, CaseIterable { case next, top, bottom, sameSite }
+    enum NewTabPlace: String, CaseIterable {
+        case next, top, bottom, sameSite
+
+        var title: String {
+            switch self {
+            case .next: String(localized: "Next to the Current Tab", comment: "A choice for “New tabs open” in Settings › Tabs: just below the tab you're on, or the page a link came from.")
+            case .top: String(localized: "At the Top", comment: "A choice for “New tabs open” in Settings › Tabs: above the other tabs.")
+            case .bottom: String(localized: "At the Bottom", comment: "A choice for “New tabs open” in Settings › Tabs: below the other tabs.")
+            case .sameSite: String(localized: "Next to Tabs from the Same Site", comment: "A choice for “New tabs open” in Settings › Tabs: a page goes right after the tabs already open from its website, like other github.com pages.")
+            }
+        }
+    }
     static var newTabPlace: NewTabPlace {
         get { UserDefaults.standard.string(forKey: "NewTabPlace").flatMap(NewTabPlace.init(rawValue:)) ?? .top }
         set {

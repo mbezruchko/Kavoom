@@ -2980,10 +2980,14 @@ enum DebugBridge {
             (WelcomeWindowController.shared?.window?.contentView as? OnboardingView)?.debugMergeGo(index)
             debugLog("onboardmergego \(index)")
         case "onboardstep":
-            // onboardstep <0-5>: hello, bring, merge, sites, ads, ready
+            // onboardstep <0-11>[a]: hello, bring, merge, sites, ads, tailor, address, side, frame, newTabs, archive,
+            // ready; with an a, moving there as Continue does.
             WelcomeWindowController.show {}
             if let view = WelcomeWindowController.shared?.window?.contentView as? OnboardingView,
-               let step = Int(arg.prefix(1)).flatMap(OnboardingView.Step.init(rawValue:)) { view.show(step, animated: arg.hasSuffix("a")) }
+               let step = Int(arg.prefix { $0.isNumber }).flatMap(OnboardingView.Step.init(rawValue:)) { view.debugShow(step, animated: arg.hasSuffix("a")) }
+        case "onboardpick":
+            // onboardpick <n>: the nth answer, from 0, on the welcome's offer to set Kavoom up your way or its questions.
+            if let index = Int(arg) { (WelcomeWindowController.shared?.window?.contentView as? OnboardingView)?.debugPick(index) }
         case "importwindow": ImportWindowController.show()
         case "importfile":
             // importfile <profile name> <path>: brings a chosen file (a Safari export, a passwords CSV) into that
