@@ -174,6 +174,41 @@ struct SelectionTranslatorTests {
         #expect(alone.choices.map(\.id) == ["ru"] && alone.chosen == 0)
     }
 
+    // MARK: The language it's in
+
+    /// The menu of what the selection is in has each language once, whatever its countries, without the one it's
+    /// translated into.
+    @Test func theLanguageItsInIsChosenFromEachLanguageOnce() {
+        let dutch = Self.listed + [("nl", "Dutch")]
+        let made = SelectionTranslator.sourceChoices(dutch, target: Self.russian, current: Locale.Language(identifier: "nl"), name: "Dutch")
+        #expect(made.choices.map(\.id) == ["zh", "zh-TW", "en", "de", "nl"])
+        #expect(made.choices[made.chosen].id == "nl")
+        // The country listed first gives way to the language alone.
+        let british = SelectionTranslator.sourceChoices([("en-GB", "English (United Kingdom)"), ("en", "English")], target: Self.russian,
+                                                        current: Locale.Language(identifier: "en-US"), name: "English")
+        #expect(british.choices.map(\.id) == ["en"] && british.chosen == 0)
+    }
+
+    @Test func aLanguageFoundThatTheListDoesntHaveIsChosenStill() {
+        let made = SelectionTranslator.sourceChoices(Self.listed, target: Self.russian, current: Locale.Language(identifier: "lb"), name: "Luxembourgish")
+        #expect(made.chosen == 0 && made.choices.first?.id == "lb")
+        #expect(made.choices.contains { $0.id == "de" })
+    }
+
+    @Test func aCountryIsntAnotherLanguageButAScriptIs() {
+        #expect(SelectionTranslator.sameWriting(Locale.Language(identifier: "pt"), Locale.Language(identifier: "pt-PT")))
+        #expect(!SelectionTranslator.sameWriting(Locale.Language(identifier: "zh"), Locale.Language(identifier: "zh-TW")))
+        #expect(!SelectionTranslator.sameWriting(Self.german, Locale.Language(identifier: "nl")))
+    }
+
+    /// Long names share the heading's line; a short one keeps its own width.
+    @Test func theTwoMenusShareTheLine() {
+        #expect(SelectionTranslationCard.menuWidths(80, 90, in: 260) == (80, 90))
+        #expect(SelectionTranslationCard.menuWidths(80, 240, in: 260) == (80, 180))
+        #expect(SelectionTranslationCard.menuWidths(240, 80, in: 260) == (180, 80))
+        #expect(SelectionTranslationCard.menuWidths(240, 200, in: 260) == (130, 130))
+    }
+
     /// Chosen in the card, a language is kept as Settings keeps it; the Mac's own follows the Mac again.
     @Test func theMacsOwnLanguageFollowsTheMacAgain() {
         #expect(SelectionTranslator.setting(choosing: "ru", system: "ru-RU") == nil)

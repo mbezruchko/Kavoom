@@ -4,6 +4,11 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+### New
+
+- In the card that translates selected text, choose the language the text is in when it was taken for another (Dutch
+  for German). The rest of the page's selections follow.
+
 ### Fixed
 
 - Going from an empty space to one with a page, the address above the page comes in with the swipe, as it goes off the

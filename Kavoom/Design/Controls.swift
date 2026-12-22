@@ -1701,6 +1701,8 @@ final class DropdownButton: InteractiveView {
     static let iconSide: CGFloat = Tokens.Space.x4
     /// From the button's edge to its icon or title: the menu's items line up with it.
     static let textInset: CGFloat = Tokens.Space.x3
+    /// The same for this one: less where it sits in a tight line (the heading of a selection's translation).
+    var textInset: CGFloat = DropdownButton.textInset { didSet { refresh() } }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -1749,8 +1751,8 @@ final class DropdownButton: InteractiveView {
     var naturalWidth: CGFloat {
         let widest = options.map { ($0.title as NSString).size(withAttributes: [.font: Tokens.Font.control()]).width }.max() ?? 0
         let iconWidth: CGFloat = options.contains { $0.image != nil } ? Self.iconSide + Tokens.Space.x2 : 0
-        if showsPictureOnly { return ceil(Self.textInset + iconWidth + 10 + Self.textInset) }
-        return ceil(Self.textInset + iconWidth + widest + Tokens.Space.x3 + 10 + Self.textInset)
+        if showsPictureOnly { return ceil(textInset + iconWidth + 10 + textInset) }
+        return ceil(textInset + iconWidth + widest + Tokens.Space.x3 + 10 + textInset)
     }
 
     override var intrinsicContentSize: NSSize {
@@ -1761,12 +1763,12 @@ final class DropdownButton: InteractiveView {
     override func layout() {
         super.layout()
         updateButtonShadowPath()
-        var x = Self.textInset
+        var x = textInset
         if !icon.isHidden {
             icon.frame = NSRect(x: x, y: (bounds.height - Self.iconSide) / 2, width: Self.iconSide, height: Self.iconSide)
             x = icon.frame.maxX + Tokens.Space.x2
         }
-        chevron.frame = NSRect(x: bounds.width - Self.textInset - 10, y: (bounds.height - 14) / 2, width: 10, height: 14)
+        chevron.frame = NSRect(x: bounds.width - textInset - 10, y: (bounds.height - 14) / 2, width: 10, height: 14)
         label.frame = NSRect(x: x - Label.inset, y: label.centeredY(in: bounds.height), width: max(0, chevron.frame.minX - x - Tokens.Space.x1), height: label.lineHeight)
         // A choice cut short (a long profile name) shows whole under the pointer (#189).
         if !showsPictureOnly, isEnabled { toolTip = label.frame.width < label.textWidth - Tokens.Space.x1 ? current?.title : nil }
@@ -1787,7 +1789,7 @@ final class DropdownButton: InteractiveView {
         }
         openedAt = ProcessInfo.processInfo.systemUptime
         menuOpen = true
-        MenuPanel.show(items, from: self, placement: .over(selectedIndex, textInset: Self.textInset), minWidth: bounds.width,
+        MenuPanel.show(items, from: self, placement: .over(selectedIndex, textInset: textInset), minWidth: bounds.width,
                        appearance: menuTakesOwnLook ? effectiveAppearance : nil) { [weak self] in
             self?.menuOpen = false
         }
