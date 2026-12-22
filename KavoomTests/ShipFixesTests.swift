@@ -476,6 +476,28 @@ struct BookmarkFolderTests {
         #expect(SpaceSwipe.landing(offset: 200, velocity: -900, width: 300) == 0)
     }
 
+    /// The offsets, of a width of 100, at which a swipe followed by the fingers taps.
+    private func spaceTaps(_ offsets: [CGFloat], hasLeft: Bool = true, hasRight: Bool = true) -> [CGFloat] {
+        var tap = SpaceSwipe.Tap()
+        return offsets.filter { tap.moved(to: $0, width: 100, hasNext: $0 > 0 ? hasLeft : hasRight) }
+    }
+
+    @Test func swipeBetweenSpacesTapsWhereLettingGoLands() {
+        // Once, as it comes far enough, either way; not on the way there nor further on.
+        #expect(spaceTaps([5, 20, 34, 36, 60, 100]) == [36])
+        #expect(spaceTaps([-5, -34, -35, -80]) == [-35])
+        // Nothing on the way back; over the mark again, it taps again.
+        #expect(spaceTaps([40, 20, 0]) == [40])
+        #expect(spaceTaps([40, 20, 40]) == [40, 40])
+        // Fingers trembling on the mark don't rattle.
+        #expect(spaceTaps([34, 36, 33, 36, 34, 36]) == [36])
+        // Through home to the space on the other side: that one taps too, even in one long step.
+        #expect(spaceTaps([50, -50]) == [50, -50])
+        // No space there: nothing to land on.
+        #expect(spaceTaps([20, 40, 49], hasLeft: false).isEmpty)
+        #expect(spaceTaps([-40], hasRight: false).isEmpty)
+    }
+
     @Test func swipeHoldsBackAtTheEnds() {
         // No space on the left: the list gives less and less, and never past half the width.
         let small = SpaceSwipe.offset(forTravel: 30, width: 300, hasLeft: false, hasRight: true)

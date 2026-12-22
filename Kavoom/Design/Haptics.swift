@@ -16,14 +16,18 @@ enum Haptics {
     }
 
     /// A page's two-finger gesture reached the point where letting go acts: a pull reloads, a swipe goes back or
-    /// forward. Only these: nothing else in a scroll taps.
-    ///
+    /// forward. Only these and a swipe between spaces (`spaceSwipe`): nothing else in a scroll taps.
+    static func pageGesture() { if pageGesturesTap { gesture() } }
+
+    /// A swipe over the sidebar reached the point where letting go lands on another space.
+    static func spaceSwipe() { if spaceSwipesTap { gesture() } }
+
     /// Played on the trackpad's own actuator (MultitouchSupport's `MTActuator`, as Force Click is): AppKit's performer
     /// stays silent during a two-finger scroll. AppKit's where no actuator can be reached. Off with the system's
     /// "Force Click and haptic feedback".
-    static func pageGesture() {
-        guard pageGesturesTap, !suppressed else { return }
-        if !TrackpadActuators.shared.tap(actuation) {
+    private static func gesture() {
+        guard !suppressed else { return }
+        TrackpadActuators.shared.tap(actuation) {
             NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
         }
     }
@@ -46,14 +50,21 @@ enum Haptics {
         set { UserDefaults.standard.set(newValue, forKey: pageGesturesKey) }
     }
 
+    private static let spaceSwipesKey = "SpaceSwipeHaptics"
+    /// Settings › Tabs: a swipe between spaces taps where letting go lands. On unless turned off.
+    static var spaceSwipesTap: Bool {
+        get { UserDefaults.standard.object(forKey: spaceSwipesKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: spaceSwipesKey) }
+    }
+
     private static var suppressed: Bool {
         CFPreferencesCopyAppValue("ForceSuppressed" as CFString, "com.apple.AppleMultitouchTrackpad" as CFString) as? Bool == true
     }
 }
 
-/// Every Force Touch trackpad attached, opened for taps.
-@MainActor
-private final class TrackpadActuators {
+/// Every Force Touch trackpad attached, opened for taps. All of it on a queue of its own: finding them takes 6 to 11 ms and
+/// a tap 3, which on the main thread came out of the very swipe that taps.
+nonisolated private final class TrackpadActuators: @unchecked Sendable {
     static let shared = TrackpadActuators()
 
     private typealias Create = @convention(c) (UInt64) -> Unmanaged<CFTypeRef>?
@@ -63,6 +74,8 @@ private final class TrackpadActuators {
     private let open: Use?
     private let close: Use?
     private let actuate: Actuate?
+    private let queue = DispatchQueue(label: "app.mn.haptics", qos: .userInteractive)
+    /// Only on `queue`, as `lookedAt`.
     private var actuators: [CFTypeRef] = []
     /// Looked for again now and then: a trackpad connects or goes away without a word to the app.
     private var lookedAt: CFTimeInterval = -.infinity
@@ -79,11 +92,17 @@ private final class TrackpadActuators {
         actuate = symbol("MTActuatorActuate", as: Actuate.self)
     }
 
-    /// Plays one tap on each; false if none could.
-    func tap(_ actuation: Int32) -> Bool {
+    /// Plays one tap on each; `otherwise`, on the main thread, if none could.
+    func tap(_ actuation: Int32, otherwise: @escaping @MainActor () -> Void) {
+        queue.async { [self] in
+            if !play(actuation) { DispatchQueue.main.async { otherwise() } }
+        }
+    }
+
+    private func play(_ actuation: Int32) -> Bool {
         guard let actuate else { return false }
         let now = CACurrentMediaTime()
-        if actuators.isEmpty || now - lookedAt > 30 { look(); lookedAt = now }
+        if now - lookedAt > 30 { look(); lookedAt = now }
         var played = false
         for actuator in actuators where actuate(actuator, actuation, 0, 0, 0) == 0 { played = true }
         return played

@@ -4,6 +4,11 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+### New
+
+- Swiping between spaces, the trackpad taps lightly as you reach the point where letting go takes you to the next one.
+  Settings › Tabs › Haptic feedback between spaces turns it off.
+
 ## [0.9.21] - 2026-12-22
 
 The address reads from the first moment of a swipe from an empty space to a light page.

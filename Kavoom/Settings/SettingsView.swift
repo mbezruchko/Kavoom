@@ -1253,6 +1253,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private let pullToggle = Toggle()
     private let switcherSpaceToggle = Toggle()
     private let hapticToggle = Toggle()
+    private let spaceHapticToggle = Toggle()
     private let miniToggle = Toggle()
     private let energyToggle = Toggle()
     private let languagePicker = DropdownButton()
@@ -1950,6 +1951,13 @@ final class SettingsView: NSView, NSTextFieldDelegate {
                                 control: hapticToggle)
         hapticRow.keywords = String(localized: "haptic vibration tap click trackpad force touch feedback pull to refresh reload swipe", comment: "Words that find the Haptic feedback setting with Find a setting in Settings. Not shown.")
         tabsGroup.add(hapticRow)
+        spaceHapticToggle.onChange = { on in Haptics.spaceSwipesTap = on }
+        let spaceHapticRow = FormRow(title: String(localized: "Haptic feedback between spaces", comment: "A setting in Settings › Tabs, under Haptic feedback: the trackpad taps in a swipe between spaces."),
+                                     detail: String(localized: "A light tap on the trackpad as a swipe over the sidebar reaches the point where letting go takes you to the next space.",
+                                                    comment: "Explanation under “Haptic feedback between spaces” in Settings › Tabs."),
+                                     control: spaceHapticToggle)
+        spaceHapticRow.keywords = String(localized: "haptic vibration tap click trackpad force touch feedback swipe switch space sidebar", comment: "Words that find the Haptic feedback between spaces setting with Find a setting in Settings. Not shown.")
+        tabsGroup.add(spaceHapticRow)
         pinOfferToggle.onChange = { on in BrowserWindowController.offersToPinWanderedPage = on }
         tabsGroup.add(FormRow(title: String(localized: "Offer to pin the page you moved to", comment: "A setting in Settings › Tabs."),
                               detail: String(localized: "After you close a pinned tab that went to another page, like a new chat.", comment: "Explanation under “Offer to pin the page you moved to” in Settings › Tabs."),
@@ -4486,6 +4494,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         pullToggle.isOn = PullToRefresh.isOn
         switcherSpaceToggle.isOn = TabSwitcher.staysInSpace
         hapticToggle.isOn = Haptics.pageGesturesTap
+        spaceHapticToggle.isOn = Haptics.spaceSwipesTap
         miniToggle.isOn = MiniWindowController.opensExternalLinks
         miniKeys.keys = Shortcuts.allItems.first { $0.action == #selector(AppDelegate.newMiniWindow(_:)) }.map(Shortcuts.caps) ?? []
         energyToggle.isOn = EnergyWatch.sleepsBusyTabs

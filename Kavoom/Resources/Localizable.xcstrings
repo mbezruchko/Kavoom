@@ -10067,6 +10067,53 @@
         }
       }
     },
+    "A light tap on the trackpad as a swipe over the sidebar reaches the point where letting go takes you to the next space." : {
+      "comment" : "Explanation under “Haptic feedback between spaces” in Settings › Tabs.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Trackpad gibt ein leichtes Feedback, sobald du beim Streichen über die Seitenleiste nur noch loslassen musst, um in den nächsten Space zu wechseln."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El trackpad da un toque suave cuando, al deslizar sobre la barra lateral, llegas al punto en que basta con soltar para pasar al siguiente espacio."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un léger retour sur le trackpad lorsqu’un balayage sur la barre latérale atteint le point où il suffit de relâcher pour passer à l’espace suivant."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um toque leve no trackpad quando um deslize sobre a barra lateral chega ao ponto em que basta soltar para ir ao próximo espaço."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Трекпад отвечает легким толчком, когда вы смахиваете по боковой панели и доходите до места, где достаточно отпустить пальцы, чтобы перейти в соседнее пространство."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Легкий відгук трекпеда, коли жест гортання по бічній панелі доходить до місця, де досить відпустити пальці, щоб перейти до сусіднього простору."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在边栏上轻扫，到达松手即会切换到相邻空间的位置时，触控板轻轻一震。"
+          }
+        }
+      }
+    },
     "A link you open in a new tab goes where New tabs open says." : {
       "comment" : "Explanation under “⌘-clicked links open” in Settings › Tabs when Where New Tabs Open is chosen.",
       "localizations" : {
@@ -24463,6 +24510,53 @@
         }
       }
     },
+    "Haptic feedback between spaces" : {
+      "comment" : "A setting in Settings › Tabs, under Haptic feedback: the trackpad taps in a swipe between spaces.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Haptisches Feedback zwischen Spaces"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Respuesta háptica entre espacios"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retour haptique entre les espaces"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retorno tátil entre espaços"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тактильный отклик между пространствами"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тактильний відгук між просторами"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "空间之间的触感反馈"
+          }
+        }
+      }
+    },
     "Icon from a Link" : {
       "comment" : "Title of the sheet From Link… opens under the icon choices: it asks for a website whose own icon to use.",
       "localizations" : {
@@ -27354,6 +27448,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "触感 震动 轻点 触控板 力度触控 反馈 下拉重新载入 轻扫"
+          }
+        }
+      }
+    },
+    "haptic vibration tap click trackpad force touch feedback swipe switch space sidebar" : {
+      "comment" : "Words that find the Haptic feedback between spaces setting with Find a setting in Settings. Not shown.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "haptisch Vibration tippen klicken Trackpad Force Touch Feedback streichen wechseln Space Seitenleiste"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "háptica háptico vibración toque clic trackpad force touch respuesta deslizar cambiar espacio barra lateral"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "haptique vibration tapotement clic trackpad force touch retour balayer balayage changer espace barre latérale"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tátil retorno vibração toque clique trackpad force touch feedback haptic deslizar swipe trocar espaço barra lateral"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "тактильный отклик вибрация толчок щелчок трекпад force touch haptic свайп смахивание переключение пространство боковая панель"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "тактильний відгук вібрація поштовх клацання трекпед force touch haptic свайп гортання перемикання простір бічна панель"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "触感 反馈 震动 轻点 点按 触控板 force touch 轻扫 切换 空间 边栏"
           }
         }
       }

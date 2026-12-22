@@ -3481,6 +3481,8 @@ final class SidebarView: NSView {
     /// How far the list is drawn from home right now (stays 0 with Reduce Motion, where nothing moves until it lands).
     private var swipeOffset: CGFloat = 0
     private var swipeSamples: [(time: TimeInterval, dx: CGFloat)] = []
+    /// When the trackpad taps, as the fingers bring the list far enough to land.
+    private var swipeTap = SpaceSwipe.Tap()
     /// The spaces on either side of the one this gesture started in.
     private var swipeNeighbors: (left: UUID?, right: UUID?) = (nil, nil)
     /// Set while a swipe lands, so the new list carries on at the fingers' speed.
@@ -3545,12 +3547,29 @@ final class SidebarView: NSView {
         swipeGhost?.removeFromSuperview()
         swipeTravel = SpaceSwipe.travel(toOffset: swipeOffset + shown, width: bounds.width,
                                         hasLeft: swipeNeighbors.left != nil, hasRight: swipeNeighbors.right != nil)
+        // Picked up already past the mark, still sliding in from the last switch: the fingers didn't bring it there.
+        swipeTap = SpaceSwipe.Tap()
+        _ = swipeReachesNext()
         moveSwipe()
+    }
+
+    /// The fingers have just brought the list to where letting go lands on the space beside it.
+    private func swipeReachesNext() -> Bool {
+        let offset = SpaceSwipe.offset(forTravel: swipeTravel, width: bounds.width,
+                                       hasLeft: swipeNeighbors.left != nil, hasRight: swipeNeighbors.right != nil)
+        return swipeTap.moved(to: offset, width: bounds.width, hasNext: (offset > 0 ? swipeNeighbors.left : swipeNeighbors.right) != nil)
     }
 
     private func moveSwipe() {
         swipeTarget = SpaceSwipe.offset(forTravel: swipeTravel, width: bounds.width,
                                         hasLeft: swipeNeighbors.left != nil, hasRight: swipeNeighbors.right != nil)
+        if swipeReachesNext() {
+            #if DEBUG
+            let began = CACurrentMediaTime()
+            defer { debugLog(String(format: "swipe tap at %.2f, %.2f ms", swipeTarget / max(bounds.width, 1), (CACurrentMediaTime() - began) * 1000)) }
+            #endif
+            Haptics.spaceSwipe()
+        }
         // With Reduce Motion nothing slides: the gesture still decides, and the space changes in place.
         guard !Tokens.Motion.reduceMotion else { return }
         swipeOffset = swipeTarget
@@ -3864,6 +3883,26 @@ enum SpaceSwipe {
         let toward = offset > 0 ? -1 : 1
         if abs(velocity) >= flickSpeed { return (velocity > 0) == (offset > 0) ? toward : 0 }
         return abs(offset) >= width * landingShare ? toward : 0
+    }
+
+    /// When the trackpad taps in a swipe followed by the fingers: as they bring the list to where letting go lands on
+    /// the next space (`landingShare`), so it's felt before they lift. Once each time there: brought back and over
+    /// again, it taps again. Nothing on the way back, nor at the ends, where there's no space to land on.
+    struct Tap {
+        /// How far back under the mark, as a share of the width, before going over it taps again: fingers resting on it
+        /// tremble a little either side.
+        static let slack: CGFloat = 0.05
+        /// The side the list is past the mark on (-1: the space on the left comes, 1: on the right), 0 for neither.
+        private var side = 0
+
+        /// The list is at `offset` now. True when the trackpad taps.
+        mutating func moved(to offset: CGFloat, width: CGFloat, hasNext: Bool) -> Bool {
+            let toward = offset > 0 ? -1 : 1
+            if side != 0, toward != side || abs(offset) < width * (landingShare - Self.slack) { side = 0 }
+            guard hasNext, side == 0, landing(offset: offset, velocity: 0, width: width) != 0 else { return false }
+            side = toward
+            return true
+        }
     }
 
     /// The fingers' speed at `now`, in points per second, from the movement in the last moment.
