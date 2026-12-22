@@ -4,6 +4,10 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+## [0.9.23] - 2026-12-22
+
+Set Kavoom up your way in the welcome.
+
 ### New
 
 - The welcome can set Kavoom up your way: where the address bar and the sidebar go, a frame around the page or none,
