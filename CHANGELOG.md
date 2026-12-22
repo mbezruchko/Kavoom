@@ -4,6 +4,11 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+## [0.9.20] - 2026-12-22
+
+Choose the language selected text is translated from; the address comes in with a swipe from an empty space; a calmer
+hover on folders; the sidebar and swipes between spaces run smoother.
+
 ### New
 
 - In the card that translates selected text, choose the language the text is in when it was taken for another (Dutch
