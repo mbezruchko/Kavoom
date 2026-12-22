@@ -1254,7 +1254,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         addSubview(chevron)
         icon.isHidden = true
         title.font = Tokens.Font.sidebarFolder()
-        // Its area's corners, so its hover and card fill the top of the area exactly.
+        // Its area's corners, so its card and drop light fill the top of the area exactly.
         layer?.cornerRadius = Tokens.Sidebar.areaRadius
         folderIcon.imageScaling = .scaleNone
         folderIcon.contentTintColor = Tokens.Color.folderIcon
@@ -1267,18 +1267,15 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     /// A tab group, not a folder; affects VoiceOver and rename text.
     private var isTabGroup = false
 
-    /// Whether it has a color of its own, which its area shows under the pointer instead of a wash.
-    private var hasColor = false
-
     /// What `configure` last set it up to show.
     private struct Look: Equatable {
         var name: String, open: Bool, count: Int, icon: String?, color: FolderColor?, pageIcon: ObjectIdentifier?, tabGroup: Bool
     }
     private var shownLook: Look?
 
-    /// A folder lays a tab's gray wash under the pointer and a press, unless it has a color of its own (its area
-    /// shows it then). A group's band never does: it heads its tabs, not a row to pick.
-    override var washesUnderPointer: Bool { !isTabGroup && !hasColor }
+    /// No tab's wash under the pointer or a press, for a folder or a group, colored or not: it heads its pages, not a
+    /// row to pick. Its chevron steps up instead, and a shut colored one's area shows (`pointerChanged`).
+    override var washesUnderPointer: Bool { false }
     /// Told whether it's under the pointer and whether it's pressed, as either changes: its area shows them.
     var pointerChanged: ((_ hovered: Bool, _ pressed: Bool) -> Void)?
 
@@ -1324,11 +1321,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         title.textColor = color?.ink ?? Tokens.Color.textPrimary
         folderIcon.contentTintColor = color?.ink ?? Tokens.Color.folderIcon
         isOpen = open
-        if isTabGroup != tabGroup || hasColor != (color != nil) {
-            isTabGroup = tabGroup
-            hasColor = color != nil
-            stateDidChange(animated: false)
-        }
+        isTabGroup = tabGroup
         setAccessibilityLabel(tabGroup ? String(localized: "\(name), group, \(count) tabs", comment: "Accessibility label of a group of tabs in the sidebar: its name, then how many tabs it holds.")
                               : String(localized: "\(name), folder, \(count) pinned", comment: "Accessibility label of a folder in the sidebar: its name, then how many pinned tabs it holds."))
         setAccessibilityValue(open ? 1 : 0)
@@ -1770,8 +1763,10 @@ final class SeparatorRowView: NSView {
         clearButton.layoutSubtreeIfNeeded()
         let start = SidebarRowView.inset - Tokens.Space.x1
         let end = clearShown ? clearButton.frame.minX - Tokens.Space.x2 : bounds.width - Tokens.Space.x1
+        // On one whole row of pixels: set astride two, its edges ran through the pixels' middles, where the
+        // least rounding in the window server decides whether it's drawn: it, or a part of it, went missing at times.
         let hairline = 1 / pixelScale
-        line.frame = NSRect(x: start, y: mid - hairline / 2, width: max(0, end - start), height: hairline)
+        line.frame = onWholePixels(NSRect(x: start, y: mid - hairline, width: max(0, end - start), height: hairline))
     }
 }
 

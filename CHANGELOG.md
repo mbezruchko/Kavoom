@@ -13,6 +13,10 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 - Going from an empty space to one with a page, the address above the page comes in with the swipe, as it goes off the
   other way, rather than appearing once the space is there. A swipe called off brings it back softly too.
+- The line between the pinned tabs and today's tabs no longer goes missing now and then, whole or in part.
+- A folder without a color no longer lights up under the pointer like a tab, as colored folders and groups don't.
+- The sidebar keeps up while tabs load, open and close, and while a pinned page rewrites its address as you scroll it.
+- Swiping quickly between spaces drops fewer frames with a heavy page or a 4K video in one of them.
 
 ## [0.9.19] - 2026-12-12
 

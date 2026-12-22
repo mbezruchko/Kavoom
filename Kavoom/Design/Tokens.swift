@@ -209,8 +209,8 @@ enum Tokens {
         /// A folder's area (`Chrome.area`): the rows in it stop this far short of its trailing edge, and it runs this
         /// far past its last row, so what lights up inside it never touches its edge.
         static let areaInset: CGFloat = Space.x1
-        /// An area's corners, a tile's as Dia rounds a folder; a folder's own row takes them too, so its hover and card
-        /// fill the top of its area exactly.
+        /// An area's corners, a tile's as Dia rounds a folder; a folder's own row takes them too, so its card and drop
+        /// light fill the top of its area exactly.
         static let areaRadius: CGFloat = Radius.tile
         /// More room than between two rows (`rowGap`) between an area and what's above or below it, as Dia sets its
         /// folders apart: 8pt in all; a shut folder's row has it too, so opening one moves nothing above its rows. None

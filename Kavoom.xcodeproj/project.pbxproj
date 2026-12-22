@@ -188,6 +188,7 @@
 		42F7034501AF5BA296823A3B /* darkreader-proxy.js in Resources */ = {isa = PBXBuildFile; fileRef = B4676B3C29599258BB05E233 /* darkreader-proxy.js */; };
 		432044F12A7925EF9175B92E /* PermissionPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32208ABBB579C2E2A199A2EF /* PermissionPolicy.swift */; };
 		43CFF83DADD5A7E2A2216E09 /* EmojiSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F83D3FE543888D068F357CD /* EmojiSearch.swift */; };
+		44AA2BE4DDDA9D3013B44197 /* SeparatorLineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A95FA0A7D807DB7C1157145F /* SeparatorLineTests.swift */; };
 		4587C3E4E55D7C8FB4B7BDA9 /* PinnedSpaceNameResizeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C9A826E7E1C5C8C29946E97 /* PinnedSpaceNameResizeTests.swift */; };
 		466B30E277AA021E4B9DA3C0 /* IconChoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00F8909EE34E961D332528DF /* IconChoice.swift */; };
 		46A0DA5FBEC51E629C741002 /* Reader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C7E28FEE65D27A9ACC43FC7 /* Reader.swift */; };
@@ -1139,6 +1140,7 @@
 		A8A9E198C04E43EAFFEC1809 /* WebRTCProtectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebRTCProtectionTests.swift; sourceTree = "<group>"; };
 		A8E8316ADA48B9770F94FC76 /* public_suffix_list.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = public_suffix_list.txt; sourceTree = "<group>"; };
 		A93EC11FAE46BBC73F4507C3 /* BrowserWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserWindowController.swift; sourceTree = "<group>"; };
+		A95FA0A7D807DB7C1157145F /* SeparatorLineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeparatorLineTests.swift; sourceTree = "<group>"; };
 		A9B7C042B1678357F3735BFB /* SidebarUndo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarUndo.swift; sourceTree = "<group>"; };
 		AA0E84C412CBA527D82693C5 /* PanelClickTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanelClickTests.swift; sourceTree = "<group>"; };
 		AA8A8B0C9E7377B71D54525D /* kavoom-fixes.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "kavoom-fixes.txt"; sourceTree = "<group>"; };
@@ -1585,6 +1587,7 @@
 				844197D874FB96AD368A009F /* ScriptingTests.swift */,
 				3312E487AEB80A922A2C0E13 /* SecurityFixesTests.swift */,
 				415491A8D5FC852DBF07A4AF /* SelectionTranslatorTests.swift */,
+				A95FA0A7D807DB7C1157145F /* SeparatorLineTests.swift */,
 				E13827075B6FAA8DEE89372F /* SettingsLayoutTests.swift */,
 				6D8E8CCDD6E12AD1F7D6E877 /* SettingsPageTests.swift */,
 				0196FE34A8A9DF0A10845FBE /* SettingsTurnTests.swift */,
@@ -2783,6 +2786,7 @@
 				065A060D01FDA2A1D5365366 /* ScriptingTests.swift in Sources */,
 				F3441FA7BECBF2B55D7DF211 /* SecurityFixesTests.swift in Sources */,
 				C0442D692AD9BE352A2A7161 /* SelectionTranslatorTests.swift in Sources */,
+				44AA2BE4DDDA9D3013B44197 /* SeparatorLineTests.swift in Sources */,
 				1E0FCFA86896DB5C708F5ED9 /* SettingsLayoutTests.swift in Sources */,
 				BB0009E4F13BFA6EAAB3E1BB /* SettingsPageTests.swift in Sources */,
 				D16FF06CEE1D3E37941D9940 /* SettingsTurnTests.swift in Sources */,
