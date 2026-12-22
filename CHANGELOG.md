@@ -4,6 +4,10 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+## [0.9.21] - 2026-12-22
+
+The address reads from the first moment of a swipe from an empty space to a light page.
+
 ### Fixed
 
 - Swiping from an empty space to one with a page, the address and the bar's buttons are dark on a light page from the
