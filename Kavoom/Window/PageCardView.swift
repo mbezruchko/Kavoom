@@ -60,7 +60,8 @@ final class PageCardView: NSView {
     /// When the fade the band is on ends (`refreshBand`).
     private var bandFadeEnds: CFTimeInterval = 0
     /// The bar's color is the card's again (a swipe was called off or landed): the bar above it takes it.
-    var onBarColorChange: (() -> Void)?
+    /// `fade`: a swipe called off, whose page goes over that long, for the ink to turn with it; nil, at once.
+    var onBarColorChange: ((_ fade: TimeInterval?) -> Void)?
     /// Settings' and History's card (`BrowserRootView.settingsCard`) covers the bar: its band is only room, with no foot.
     var drawsBarLine = true { didSet { if drawsBarLine != oldValue { needsLayout = true } } }
     /// The page's own color (`Tab.pageColor`), for the card's ground and what lies on it. None for a page at a
@@ -1559,7 +1560,7 @@ final class PageCardView: NSView {
     /// bar is each page's own edge over it (`refreshGround`), so it changes with them.
     private var peekGround: NSColor?
     /// The bar's ink meanwhile: light or dark as the colors on it are, as far as the swipe has come.
-    private var peekInk: NSColor?
+    private(set) var peekInk: NSColor?
 
     /// The other space's page mid-swipe: its picture across the top of the page's room, at the page's width, on the
     /// page's own color. The picture is drawn once in the screen's own format as the swipe begins, so following the
@@ -1569,6 +1570,15 @@ final class PageCardView: NSView {
         private weak var shown: NSImage?
         /// Where the page starts, under the card's band.
         var top: CGFloat = 0 { didSet { if top != oldValue { needsLayout = true } } }
+        /// The color of that band, the bar's with this page (`Tab.barColor`: a site's dark header over a white page); nil,
+        /// the page's own.
+        var bar: CGColor? {
+            didSet {
+                guard bar != oldValue else { return }
+                Tokens.Motion.withoutAnimation { barLayer.backgroundColor = bar }
+            }
+        }
+        private let barLayer = CALayer()
         /// Another space's empty page coming: its wordmark (`EmptySpaceMark.picture`), where it will be on it.
         var mark: NSImage? {
             didSet {
@@ -1591,6 +1601,7 @@ final class PageCardView: NSView {
             super.init(frame: frame)
             wantsLayer = true
             layer?.masksToBounds = true
+            layer?.addSublayer(barLayer)
             picture.contentsGravity = .resize
             layer?.addSublayer(picture)
         }
@@ -1668,6 +1679,7 @@ final class PageCardView: NSView {
         override func layout() {
             super.layout()
             Tokens.Motion.withoutAnimation {
+                barLayer.frame = NSRect(x: 0, y: 0, width: bounds.width, height: top)
                 if mark != nil {
                     let page = NSRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top))
                     markLayer.frame = EmptySpaceMark.frame(in: page, flipped: isFlipped)
@@ -1739,6 +1751,7 @@ final class PageCardView: NSView {
         // The whole card, the band under the bar too, in the other page's color, its picture under the band.
         if view.frame != surface.bounds { view.frame = surface.bounds }
         view.top = contentTop
+        view.bar = barColor.map { cgColor($0) }
         view.show(picture, colorSpace: window?.colorSpace?.cgColorSpace)
         spacePeek = (direction, share, view, empty)
         let veil = peekVeil ?? {
@@ -1758,7 +1771,9 @@ final class PageCardView: NSView {
         peekGround = ground
         // The bar goes to the next page's color as the page leaving goes off it (`look`), not as the fingers come: that page
         // is gone by the swipe's middle, and a bar still half the old color over the new page was out of step with it.
-        peekInk = SpaceInfo.mix(showsNewTabPage ? newTabGround : ((webView as? BrowserWebView)?.owner?.barColor ?? self.ground), barColor ?? ground,
+        // From the space's empty page, that page's own ground goes: the bar is the top of its card too.
+        let leavingBar = empty != nil ? backdrop?.ground : showsNewTabPage ? newTabGround : (webView as? BrowserWebView)?.owner?.barColor
+        peekInk = SpaceInfo.mix(leavingBar ?? self.ground, barColor ?? ground,
                                 by: min(max(CGFloat(1 - look.leaving.opacity), 0), 1))
         refreshBand(animated: false)
         Tokens.Motion.withoutAnimation {
@@ -1786,7 +1801,10 @@ final class PageCardView: NSView {
             if let holder { holder.layer?.transform = scaledAboutMiddle(holder, 1) }
         }
         refreshGround()
-        onBarColorChange?()
+        let curve = Tokens.Motion.swipeSettle
+        let length = curve.duration * Tokens.Motion.debugSlowdown * Double(max(peek.share, 0.2))
+        // The other page's color goes on the settle's curve, most of it at the start: the ink turns early, with it.
+        onBarColorChange?(animated ? length * 0.5 : nil)
         guard animated else {
             peek.picture.removeFromSuperview()
             peek.empty?.removeFromSuperview()
@@ -1794,8 +1812,6 @@ final class PageCardView: NSView {
             peekVeil = nil
             return
         }
-        let curve = Tokens.Motion.swipeSettle
-        let length = curve.duration * Tokens.Motion.debugSlowdown * Double(max(peek.share, 0.2))
         for (layer, keyPath, from) in [(clip.layer, "opacity", shown.opacity as Any), (holder?.layer, "transform", shown.transform as Any)] {
             let back = CABasicAnimation(keyPath: keyPath)
             back.fromValue = from
@@ -1844,7 +1860,7 @@ final class PageCardView: NSView {
         peekGround = nil
         peekInk = nil
         refreshBand(animated: false)
-        onBarColorChange?()
+        onBarColorChange?(nil)
         // The switch brings its own, from the same point.
         peekVeil?.removeFromSuperview()
         peekVeil = nil

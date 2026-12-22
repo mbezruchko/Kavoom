@@ -4,6 +4,11 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+### Fixed
+
+- Swiping from an empty space to one with a page, the address and the bar's buttons are dark on a light page from the
+  start: they came in white on white, and only showed once the space was there.
+
 ## [0.9.20] - 2026-12-22
 
 Choose the language selected text is translated from; the address comes in with a swipe from an empty space; a calmer

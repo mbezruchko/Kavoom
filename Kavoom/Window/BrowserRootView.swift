@@ -898,11 +898,14 @@ final class BrowserRootView: SpaceFrameView {
     /// have come, as one page goes off the next on its card (`PageCardView.peekSpace`); between them, the window, as
     /// between panes. Built once for the space the swipe heads for; `cards`: those it fades.
     private var panesPeek: (space: UUID, view: NSView, cards: [PageCardView], leaving: Float)?
+    /// The bar's color with the page that look brings, where it's one page here and one there (only the chat beside them
+    /// differs): the bar's address goes with them, so its ink does too. Nil for a split, whose strips stay as they are.
+    private var panesPeekBar: NSColor?
 
     /// The look `share` of the way to space `space`, its pages `pages` (each its picture and color) laid out as
     /// `shape`. A share of nothing calls it off. `comesEmpty`: that space has no page, and its empty page comes, its
     /// wordmark on it. `chatOpen`: whether that space's chat is open beside its pages, which takes their room.
-    func peekPanes(toward space: UUID, pages: [(picture: NSImage?, ground: NSColor)], shape: TileShape?, share: CGFloat,
+    func peekPanes(toward space: UUID, pages: [(picture: NSImage?, ground: NSColor, bar: NSColor?)], shape: TileShape?, share: CGFloat,
                    comesEmpty: Bool = false, chatOpen: Bool? = nil) {
         guard share > 0, !Tokens.Motion.reduceMotion, leavingPanes == nil,
               let bottom = subviews.first(where: { view in paneCards.contains { $0 === view } }) else { endPanesPeek(animated: true); return }
@@ -924,6 +927,7 @@ final class BrowserRootView: SpaceFrameView {
                 let room = NSSize(width: place.card.width, height: place.card.height - place.top)
                 pane.show(page.picture.flatMap { PageCardView.picture($0, fits: room) ? $0 : nil }, colorSpace: colorSpace)
                 if comesEmpty { pane.mark = EmptySpaceMark.picture(in: effectiveAppearance) }
+                if pages.count == 1 { pane.bar = page.bar?.cgColor }
                 Tokens.Motion.withoutAnimation {
                     pane.layer?.backgroundColor = page.ground.cgColor
                     pane.layer?.cornerRadius = Tokens.Radius.card
@@ -936,6 +940,7 @@ final class BrowserRootView: SpaceFrameView {
         }
         let leaving = PageCardView.SpacePeek.look(at: share, onward: true).leaving.opacity
         panesPeek = (space, view, cards, leaving)
+        panesPeekBar = tiles == nil && pages.count == 1 ? pages[0].bar ?? pages[0].ground : nil
         Tokens.Motion.withoutAnimation {
             for card in cards {
                 card.layer?.removeAnimation(forKey: "peek.opacity")
@@ -951,14 +956,21 @@ final class BrowserRootView: SpaceFrameView {
     func endPanesPeek(animated: Bool = false) {
         guard let peek = panesPeek else { return }
         panesPeek = nil
+        panesPeekBar = nil
+        let curve = Tokens.Motion.swipeSettle
+        let length = curve.duration * Tokens.Motion.debugSlowdown * Double(max(1 - peek.leaving, 0.2))
+        // Called off, the bar's ink turns back with the page, as on one card (`PageCardView.endPeek`).
+        if animated {
+            topBar.inkFade = length * 0.5
+            topBar.pageColor = paintsTopBar ? barColor : nil
+            topBar.inkFade = nil
+        }
         Tokens.Motion.withoutAnimation { peek.cards.forEach { $0.layer?.opacity = 1 } }
         guard animated, peek.leaving < 1 else {
             peek.cards.forEach { $0.layer?.removeAnimation(forKey: "peek.opacity") }
             peek.view.removeFromSuperview()
             return
         }
-        let curve = Tokens.Motion.swipeSettle
-        let length = curve.duration * Tokens.Motion.debugSlowdown * Double(max(1 - peek.leaving, 0.2))
         for card in peek.cards {
             let back = CABasicAnimation(keyPath: "opacity")
             back.fromValue = peek.leaving
@@ -1606,9 +1618,13 @@ final class BrowserRootView: SpaceFrameView {
     /// The bar's color: the page's, or framed, the card's own when the page has none (Settings, a PDF, Reader), so
     /// the bar is still the top of the page's card rather than a strip on the glass with the card floating under it.
     /// With no tab chosen, the empty page's own ground, so the bar is the top of that page's card too.
+    /// Mid-swipe to another space it's partway to the next page's, from the empty page too, so the address coming in with
+    /// the swipe is in the ink that reads on that page, not in the empty page's: white on white until the switch landed.
     private var barColor: NSColor? {
-        if isEmpty { return topBarInset > 0 ? emptyBackdrop.ground : nil }
-        return pageColor ?? (topBarInset > 0 ? Tokens.Color.cardBackground : nil)
+        let own = isEmpty ? (topBarInset > 0 ? card.peekInk ?? emptyBackdrop.ground : nil)
+            : pageColor ?? (topBarInset > 0 ? Tokens.Color.cardBackground : nil)
+        guard let own, let panesPeek, let panesPeekBar else { return own }
+        return SpaceInfo.mix(own, panesPeekBar, by: CGFloat(1 - panesPeek.leaving))
     }
 
     private var paintsTopBar: Bool { showsTopBar && barColor != nil && tiles == nil }

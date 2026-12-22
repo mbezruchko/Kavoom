@@ -2720,7 +2720,8 @@ enum DebugBridge {
         case "switchlog":
             // switchlog <path> [ms]: per frame (default 3000 ms), what lies on the page's card, bottom to top, and how
             // strongly each shows (`PageCardView.debugFace`), with the card's own strength and the panes a switch left, and
-            // the bar's address: its capsule, its link and its buttons, each with its strength and its edges ("-": hidden).
+            // the bar's address: its capsule, its link and its buttons, each with its strength and its edges ("-": hidden),
+            // its text, and the ink it's in on what color.
             let f = arg.split(separator: " ").map(String.init)
             guard let path = f.first else { break }
             let root = controller.root, start = CACurrentMediaTime(), length = (f.count > 1 ? Double(f[1]) : nil) ?? 3000
@@ -2739,7 +2740,9 @@ enum DebugBridge {
                         return String(format: "%.2f(%.0f..%.0f)", shown.opacity, shown.frame.minX, shown.frame.maxX)
                     }
                     lines.append(String(format: "%7.1f card@%.2f ", ms, card) + root.card.debugFace + (left.isEmpty ? "" : " leftpanes=" + left.joined(separator: ","))
-                                 + " address=" + address.joined(separator: " ") + " \"\(bar.pill.text)\"")
+                                 + " address=" + address.joined(separator: " ") + " \"\(bar.pill.text)\""
+                                 + " ink=\(bar.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? "light" : "dark") on "
+                                 + (bar.pageColor?.usingColorSpace(.sRGB).map { String(format: "%.2f,%.2f,%.2f", $0.redComponent, $0.greenComponent, $0.blueComponent) } ?? "frame"))
                     guard ms >= length else { return }
                     switchLogTimer?.invalidate()
                     switchLogTimer = nil

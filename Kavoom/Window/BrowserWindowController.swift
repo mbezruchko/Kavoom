@@ -989,8 +989,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
                 // a mini player stay as they are.
                 root.card.endPeek(animated: false)
                 let panes = tab.map { tabManager.panes(of: $0) } ?? []
-                let pages = panes.isEmpty ? [(picture: NSImage?.none, ground: EmptyPage.ground(for: next, isPrivate: false))]
-                    : panes.map { (picture: $0.snapshot, ground: $0.pageColor ?? Tokens.Color.cardBackground) }
+                let pages = panes.isEmpty ? [(picture: NSImage?.none, ground: EmptyPage.ground(for: next, isPrivate: false), bar: NSColor?.none)]
+                    : panes.map { (picture: $0.snapshot, ground: $0.pageColor ?? Tokens.Color.cardBackground, bar: $0.barColor) }
                 root.peekPanes(toward: id, pages: pages, shape: panes.count == pair?.count ? pair?.shape : nil, share: share,
                                comesEmpty: panes.isEmpty, chatOpen: chatThere)
                 // Only the chat differs: one page here, one there, and the bar's address and the mini player follow the
@@ -1661,7 +1661,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
                 self?.keepNewTabBarOpen()
             }
             root.card.onNewTabPageLayout = { [weak self] in self?.commandBar.reposition() }
-            root.card.onBarColorChange = { [weak self] in self?.paintTopBar() }
+            root.card.onBarColorChange = { [weak self] fade in self?.paintTopBar(inkFade: fade) }
             root.emptyField.onClick = { [weak self] in self?.commandBar.show(mode: .newTab) }
         }
         if slashMonitor == nil {

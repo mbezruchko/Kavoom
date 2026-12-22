@@ -428,6 +428,49 @@ struct TopBarTests {
         #expect(bar.addressComing == 0 && views.allSatisfy { $0.alphaValue == 0 })
     }
 
+    /// The address coming in with a swipe from an empty page is in the ink that reads on the page coming, not the empty
+    /// page's, which on a white page left it white on white until the switch landed; called off, it's the empty page's again.
+    @Test func fromAnEmptyPageTheInkIsThePagesThatComes() {
+        withBorderless(false) {
+            let root = BrowserRootView(sidebar: SidebarView())
+            root.frame = window
+            root.showsTopBar = true
+            root.card.onBarColorChange = { [weak root] fade in root?.paintTopBar(root?.card.barColor, inkFade: fade) }
+            root.isEmpty = true
+            for (empty, page, before, after) in [(NSColor.black, NSColor.white, NSAppearance.Name.darkAqua, NSAppearance.Name.aqua),
+                                                 (.white, .black, .aqua, .darkAqua)] {
+                root.emptyBackdrop.show(ground: empty, picture: nil, animated: false)
+                root.emptyBackdrop.alphaValue = 1
+                root.needsLayout = true
+                root.layoutSubtreeIfNeeded()
+                #expect(root.topBar.appearance?.name == before)
+
+                func swipe(_ share: CGFloat) {
+                    root.card.peekSpace(direction: 1, share: share, picture: nil, ground: page)
+                    root.paintTopBar(root.card.barColor)
+                }
+                swipe(0.02)
+                #expect(root.topBar.appearance?.name == before)
+                swipe(0.6)
+                #expect(root.topBar.appearance?.name == after)
+                // Laid out meanwhile, it stays so.
+                root.needsLayout = true
+                root.layoutSubtreeIfNeeded()
+                #expect(root.topBar.appearance?.name == after)
+                root.card.endPeek(animated: false)
+                #expect(root.topBar.appearance?.name == before)
+
+                // One page each side, the chat beside it on one only: the same.
+                root.peekPanes(toward: UUID(), pages: [(picture: nil, ground: page, bar: nil)], shape: nil, share: 0.6)
+                root.paintTopBar(root.card.barColor)
+                #expect(root.topBar.appearance?.name == after)
+                root.endPanesPeek()
+                root.paintTopBar(root.card.barColor)
+                #expect(root.topBar.appearance?.name == before)
+            }
+        }
+    }
+
     /// A switch between spaces where what ends the bar is otherwise (the chat open beside the page on one side only,
     /// other extensions pinned): it goes off where it was, as its picture, and comes in where it lands, as the pages
     /// do; a swipe has it going off as far as the fingers have come, and back if it's called off.

@@ -308,6 +308,19 @@ struct SpaceSwitchLookTests {
         #expect(!above(empty).contains(where: isStill))
     }
 
+    /// The band under the bar comes in the bar's color with that page (a dark header over a white page), which the bar's ink
+    /// is for, not the page's own.
+    @Test func aSwipeFromTheEmptyPageBringsThePagesBarColor() throws {
+        let (card, _) = emptyCard(.white)
+        card.peekSpace(direction: 1, share: 0.6, picture: nil, ground: .white, barColor: .black)
+        let peek = try #require(card.firstSubview(of: PageCardView.PeekPicture.self))
+        #expect(close(rgba(peek.bar), [0, 0, 0, 1]))
+        #expect(close(rgba(peek.layer?.backgroundColor), [1, 1, 1, 1]))
+        #expect(card.peekInk.map(PageBar.isDark) == true)
+        card.endPeek(animated: false)
+        #expect(card.peekInk == nil)
+    }
+
     /// Mid-swipe toward a space with no page, its empty page comes with its wordmark on it, as it will be.
     @Test func aSwipeTowardAnEmptySpaceShowsItsWordmark() throws {
         let card = PageCardView(frame: NSRect(x: 0, y: 0, width: 1000, height: 700))
