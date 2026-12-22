@@ -231,20 +231,27 @@ final class TopBarView: NSView {
         }
         pill.notSecure = notSecure && url != nil
         needsLayout = true
+        // Brought by a switch from an empty page, which had none: in its place at once, so it comes in from the switch's
+        // first frame, with the page.
+        if change != nil, showsAddress, pill.isHidden { layoutSubtreeIfNeeded() }
     }
 
     /// Mid-swipe between spaces: the other space's page's address coming in over this one `share` of the way.
     /// `towardEmpty`: that space's page is its empty one, which has no address: the capsule, its link and its buttons go
-    /// off with the text as the fingers go, rather than standing whole until the switch lands.
+    /// off with the text as the fingers go, rather than standing whole until the switch lands. From an empty page they come
+    /// in the same way, with the other space's page.
     func peekPage(url: URL?, share: CGFloat, towardEmpty: Bool = false) {
+        guard showsAddress else {
+            let comes = url != nil && holdsAddress && strips.isEmpty && !addressIsCovered
+            peekAddressComing(comes ? Self.addressText(for: url) : "", share: share)
+            return
+        }
         pill.showIncoming(share > 0 ? Self.addressText(for: url) : nil, share: share)
         peekAddressGoing(towardEmpty && showsAddress && !addressIsCovered ? min(max(share, 0), 1) : 0)
     }
 
-    /// How far the address has gone off in a swipe toward an empty page (0: not at all), and how strongly each of its
-    /// views showed as it began, to come back to when the swipe is called off.
+    /// How far the address has gone off in a swipe toward an empty page (0: not at all).
     private var addressPeek: CGFloat = 0
-    private var addressPeekBase: [ObjectIdentifier: CGFloat] = [:]
 
     private var addressViews: [NSView] {
         var views: [NSView] = [pill, pill.leadingMark]
@@ -254,14 +261,100 @@ final class TopBarView: NSView {
 
     private func peekAddressGoing(_ share: CGFloat) {
         guard share != addressPeek else { return }
-        let began = addressPeek == 0
+        let went = addressPeek
         addressPeek = share
-        if began { addressPeekBase = Dictionary(uniqueKeysWithValues: addressViews.map { (ObjectIdentifier($0), $0.alphaValue) }) }
-        Tokens.Motion.withoutAnimation {
-            for view in addressViews { view.alphaValue = (addressPeekBase[ObjectIdentifier(view)] ?? 1) * (1 - share) }
+        if share == 0 {
+            // Called off: it comes back as the lists spring home.
+            let settle = Tokens.Motion.swipeSettle
+            fadeAddress(to: addressIsCovered ? 0 : 1, from: { $0.alphaValue }, length: settle.duration * Tokens.Motion.debugSlowdown * Double(max(went, 0.2)),
+                        timing: settle.timing)
+        } else {
+            holdAddress(at: 1 - share)
         }
-        if share == 0 { addressPeekBase = [:] }
         refreshCapsuleVisibility()
+    }
+
+    /// Mid-swipe: the capsule, its link and the address's buttons this strong, whatever was taking them elsewhere.
+    private func holdAddress(at strength: CGFloat) {
+        Tokens.Motion.withoutAnimation {
+            for view in addressViews {
+                view.layer?.removeAnimation(forKey: Self.addressFadeKey)
+                view.alphaValue = strength
+            }
+        }
+    }
+
+    /// How far the address has come in, in a swipe from an empty page toward a page (0: not at all).
+    private(set) var addressComing: CGFloat = 0
+    /// That swipe was called off, and the address is going again: it stays in place until it has.
+    private var comingGoesOff = false
+
+    /// From an empty page, mid-swipe: the address of the page coming in, `share` as strong as it will show. Nothing to
+    /// say or none of the way: it goes again.
+    private func peekAddressComing(_ text: String, share: CGFloat) {
+        let share = text.isEmpty ? 0 : min(max(share, 0), 1)
+        guard share > 0 else {
+            guard addressComing > 0 else { return }
+            let came = addressComing
+            addressComing = 0
+            comingGoesOff = true
+            let settle = Tokens.Motion.swipeSettle
+            fadeAddress(to: 0, from: { $0.alphaValue }, length: settle.duration * Tokens.Motion.debugSlowdown * Double(max(came, 0.2)),
+                        timing: settle.timing) { [weak self] in
+                guard let self else { return }
+                self.comingGoesOff = false
+                self.pill.text = ""
+                self.refreshPill()
+            }
+            return
+        }
+        let begins = addressComing == 0 || pill.text != text
+        addressComing = share
+        if begins {
+            // Whatever was still going gives way to it.
+            fadeCount += 1
+            fadesAway = false
+            comingGoesOff = false
+            pill.change(to: text, from: 1, duration: 0, timing: Tokens.Motion.drawer)
+            // Put in its place out of sight (`layout`), then shown there: seen, it would glide from where it last was.
+            pill.isHidden = true
+            needsLayout = true
+            layoutSubtreeIfNeeded()
+        }
+        holdAddress(at: share)
+    }
+
+    private static let addressFadeKey = "address.fade"
+
+    /// The capsule, its link and the address's buttons go to `to`, each from how strongly it shows (`from`); `done` once
+    /// they have, unless something else has taken them over since. Each is what it's going to be at once, and only shown
+    /// on its way there, so laying the bar out meanwhile doesn't cut it short.
+    private func fadeAddress(to: CGFloat, from: (NSView) -> CGFloat, length: TimeInterval, timing: CAMediaTimingFunction,
+                             done: @escaping @MainActor () -> Void = {}) {
+        fadeCount += 1
+        let mine = fadeCount
+        let starts = addressViews.map { ($0, from($0)) }
+        let moves = window != nil && !Tokens.Motion.reduceMotion && !isHidden && length > 0
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if moves {
+            CATransaction.setCompletionBlock { [weak self] in
+                MainActor.assumeIsolated { if self?.fadeCount == mine { done() } }
+            }
+        }
+        for (view, start) in starts {
+            view.layer?.removeAnimation(forKey: Self.addressFadeKey)
+            view.alphaValue = to
+            guard moves, start != to else { continue }
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = Float(start)
+            fade.toValue = Float(to)
+            fade.duration = length
+            fade.timingFunction = timing
+            view.layer?.add(fade, forKey: Self.addressFadeKey)
+        }
+        CATransaction.commit()
+        if !moves { done() }
     }
 
     /// What the address says for `url`: its site, as the sidebar's address names it; a split's strips in the bar say
@@ -302,7 +395,8 @@ final class TopBarView: NSView {
         }
     }
 
-    /// How long the address takes to go as a switch between spaces brings an empty page (the whole switch); nil, any other time.
+    /// How long the address takes to go as a switch between spaces brings an empty page, or to come as one leaves it (the
+    /// whole switch); nil, any other time.
     var addressFadeLength: TimeInterval?
     private var fadeCount = 0
     /// The address is going over a switch: its capsule and link stay until it has.
@@ -314,40 +408,30 @@ final class TopBarView: NSView {
     var showsAddress = true {
         didSet {
             guard showsAddress != oldValue else { return }
-            // A swipe that brought it here has taken the address partway off: it goes on from there.
+            // A swipe that brought it here has taken the address partway off, or partway in: it goes on from there. So does
+            // one still on its way from the switch before.
+            let peeked = addressPeek > 0 || addressComing > 0
             addressPeek = 0
-            addressPeekBase = [:]
-            let views = addressViews
-            let to: CGFloat = showsAddress && !addressIsCovered ? 1 : 0
-            let animated = window != nil && !Tokens.Motion.reduceMotion && !isHidden
-            // Shown again, the capsule is put back first (`refreshPill`), then comes in.
-            if showsAddress { refreshPill() }
-            // Going in a switch between spaces, it goes over the whole switch, as the page does, and stays put (the capsule
-            // and the link, though the address is empty already) until it has gone, rather than vanishing as the switch lands.
-            let long = !showsAddress && animated && !addressIsCovered ? addressFadeLength : nil
-            fadeCount += 1
-            let mine = fadeCount
-            fadesAway = long != nil
-            for view in views {
-                if !showsAddress && addressIsCovered { view.alphaValue = 0; continue }
-                if animated {
-                    if showsAddress && view.alphaValue > 0.99 { view.alphaValue = 0 }
-                    NSAnimationContext.runAnimationGroup({ context in
-                        context.duration = long ?? Tokens.Motion.change.duration * Tokens.Motion.debugSlowdown
-                        context.timingFunction = long != nil ? Tokens.Motion.drawer : Tokens.Motion.change.timing
-                        view.animator().alphaValue = to
-                    }, completionHandler: { [weak self] in
-                        MainActor.assumeIsolated {
-                            guard let self, self.fadeCount == mine else { return }
-                            self.fadesAway = false
-                            if !self.showsAddress { self.refreshPill() }
-                        }
-                    })
-                } else {
-                    view.alphaValue = to
-                }
+            addressComing = 0
+            comingGoesOff = false
+            let shown = { [showsAddress] (view: NSView) -> CGFloat in
+                if peeked { return view.alphaValue }
+                if let layer = view.layer, layer.animation(forKey: Self.addressFadeKey) != nil { return CGFloat(layer.presentation()?.opacity ?? layer.opacity) }
+                return showsAddress ? 0 : view.alphaValue
             }
-            if !animated { refreshPill() }
+            // In a switch between spaces it comes or goes over the whole switch, as the page does. Going, it stays put (the
+            // capsule and the link, though the address is empty already) until it has gone, rather than vanishing as the
+            // switch lands.
+            let long = window != nil && !Tokens.Motion.reduceMotion && !isHidden && !addressIsCovered ? addressFadeLength : nil
+            fadesAway = !showsAddress && long != nil
+            let length = addressIsCovered ? 0 : long ?? Tokens.Motion.change.duration * Tokens.Motion.debugSlowdown
+            fadeAddress(to: showsAddress && !addressIsCovered ? 1 : 0, from: shown, length: length,
+                        timing: long != nil ? Tokens.Motion.drawer : Tokens.Motion.change.timing) { [weak self] in
+                guard let self else { return }
+                self.fadesAway = false
+                if !self.showsAddress { self.refreshPill(); self.needsLayout = true }
+            }
+            refreshPill()
             refreshAddressButtons()
             refreshCapsuleVisibility()
             needsLayout = true
@@ -360,6 +444,7 @@ final class TopBarView: NSView {
     var addressIsCovered = false {
         didSet {
             guard addressIsCovered != oldValue else { return }
+            addressViews.forEach { $0.layer?.removeAnimation(forKey: Self.addressFadeKey) }
             for view in [pill, pill.leadingMark] { view.alphaValue = addressIsCovered || !showsAddress ? 0 : 1 }
             // The buttons and tools show as the pointer has them (`refreshAddressButtons`), or not at all while covered.
             refreshAddressButtons()
@@ -730,7 +815,7 @@ final class TopBarView: NSView {
                         trafficLightsWidth: trafficLightsWidth, leadingInset: leadingInset, trailingInset: trailingInset, accessory: accessory,
                         addressWidth: alone ? nil : (address as? AddressView)?.buttonsWidth,
                         pill: holdsAddress && !alone ? pill.fittingWidth : nil, pillCenter: addressCenter, onCard: pageColor != nil,
-                        pillSpans: pill.spansRoom, plainPill: pill.isPlain, capsulePill: pill.isCapsule && !pill.text.isEmpty, capsulePad: capsules == nil ? 0 : Self.capsulePad,
+                        pillSpans: pill.spansRoom, plainPill: pill.isPlain, capsulePill: pill.isCapsule && (!pill.text.isEmpty || fadesAway), capsulePad: capsules == nil ? 0 : Self.capsulePad,
                         pins: holdsAddress ? (address as? AddressView)?.shelfWidth ?? 0 : 0, menu: holdsAddress,
                         // The glass capsules round the buttons keep their own spacing.
                         inks: capsules == nil ? leadingInks : nil,
@@ -934,8 +1019,9 @@ final class TopBarView: NSView {
     /// Over the spanning address, its buttons and the page's tools show only while the pointer is on the address, or
     /// while a menu of theirs is open, as Dia has them.
     private func refreshAddressButtons() {
-        // The address's buttons are going with the address (a switch to an empty page, or a swipe toward one): that has them.
-        let goes = fadesAway || addressPeek > 0
+        // The address's buttons are going with the address (a switch to an empty page, or a swipe toward one), or coming
+        // with it in a swipe from one: that has them.
+        let goes = fadesAway || addressPeek > 0 || addressComing > 0
         let views = [holdsAddress ? address : nil, accessory as NSView?].compactMap { $0 }.filter { !(goes && $0 === address) }
         guard !addressIsCovered else {
             views.forEach { $0.alphaValue = 0 }
@@ -962,7 +1048,9 @@ final class TopBarView: NSView {
     private func refreshPill() {
         if !holdsAddress { pill.isHidden = true } else if strips.isEmpty {
             // A capsule with no site (a new tab, whose page has its own field) isn't shown.
-            if !fadesAway { pill.isHidden = !PaneHeaderView.pillFits(pill.frame) || (pill.isCapsule && pill.text.isEmpty) || !showsAddress }
+            // Coming in with a swipe from an empty page, it shows already.
+            let shows = showsAddress || addressComing > 0 || comingGoesOff
+            if !fadesAway { pill.isHidden = !PaneHeaderView.pillFits(pill.frame) || (pill.isCapsule && pill.text.isEmpty) || !shows }
         }
         // The link goes with the address, and only while it names a site (a new tab's page has its own field).
         pill.leadingMark.isHidden = pill.isHidden || (pill.text.isEmpty && !fadesAway)

@@ -377,6 +377,57 @@ struct TopBarTests {
         required init?(coder: NSCoder) { fatalError() }
     }
 
+    /// A swipe from a space's empty page, which has no address, to one with a page: the address comes in with the fingers,
+    /// and goes on from there as the switch lands, as it goes off the other way.
+    @Test func fromAnEmptyPageTheAddressComesInWithTheSwipe() throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+        window.contentView?.wantsLayer = true
+        let sidebar = SidebarView()
+        let bar = TopBarView(frame: NSRect(x: 0, y: 0, width: 1200, height: TopBarView.height))
+        window.contentView?.addSubview(bar)
+        sidebar.holdsAddress = false
+        bar.hold(buttons: sidebar.addressButtons, address: sidebar.address)
+        bar.showsAddress = false
+        bar.showPage(url: nil, notSecure: false)
+        bar.layoutSubtreeIfNeeded()
+        let pill = bar.pill, views = [pill, pill.leadingMark, sidebar.address]
+        #expect(pill.isHidden && views.allSatisfy { $0.alphaValue == 0 })
+        let site = URL(string: "https://fontsinuse.com")
+
+        // As strong as the fingers have brought the page, in its own place, and laying the bar out leaves it so.
+        bar.peekPage(url: site, share: 0.4)
+        bar.needsLayout = true
+        bar.layoutSubtreeIfNeeded()
+        #expect(!pill.isHidden && !pill.leadingMark.isHidden && pill.text == "fontsinuse.com")
+        #expect(pill.frame.width == TopBarView.capsuleMaxWidth)
+        #expect(views.allSatisfy { abs($0.alphaValue - 0.4) < 0.01 })
+
+        // Landed, it goes on from there over the whole switch.
+        bar.peekPage(url: site, share: 0.995)
+        bar.addressFadeLength = 0.3
+        bar.showsAddress = true
+        bar.addressFadeLength = nil
+        bar.showPage(url: site, notSecure: false, change: (from: 0.995, duration: 0.1, timing: Tokens.Motion.drawer))
+        #expect(!pill.isHidden && pill.frame.width == TopBarView.capsuleMaxWidth)
+        for view in views {
+            let fade = try #require(view.layer?.animation(forKey: "address.fade") as? CABasicAnimation)
+            #expect(view.alphaValue == 1 && fade.duration == 0.3)
+            #expect(try abs(#require(fade.fromValue as? Float) - 0.995) < 0.01)
+        }
+
+        // Another empty page, or a new tab's, has none to bring.
+        bar.showsAddress = false
+        bar.showPage(url: nil, notSecure: false)
+        bar.peekPage(url: nil, share: 0.5)
+        #expect(bar.addressComing == 0 && views.allSatisfy { $0.alphaValue == 0 })
+
+        // Called off, it goes again.
+        bar.peekPage(url: site, share: 0.5)
+        #expect(bar.addressComing == 0.5)
+        bar.peekPage(url: nil, share: 0)
+        #expect(bar.addressComing == 0 && views.allSatisfy { $0.alphaValue == 0 })
+    }
+
     /// A switch between spaces where what ends the bar is otherwise (the chat open beside the page on one side only,
     /// other extensions pinned): it goes off where it was, as its picture, and comes in where it lands, as the pages
     /// do; a swipe has it going off as far as the fingers have come, and back if it's called off.

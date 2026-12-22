@@ -4,6 +4,11 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+### Fixed
+
+- Going from an empty space to one with a page, the address above the page comes in with the swipe, as it goes off the
+  other way, rather than appearing once the space is there. A swipe called off brings it back softly too.
+
 ## [0.9.19] - 2026-12-12
 
 Bringing over several browsers at once, the welcome window puts their sidebars together in one you can shape before

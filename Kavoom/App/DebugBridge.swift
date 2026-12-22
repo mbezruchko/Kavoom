@@ -2714,7 +2714,8 @@ enum DebugBridge {
             controller.window?.contentView?.layer?.speed = 1 / factor
         case "switchlog":
             // switchlog <path> [ms]: per frame (default 3000 ms), what lies on the page's card, bottom to top, and how
-            // strongly each shows (`PageCardView.debugFace`), with the card's own strength and the panes a switch left.
+            // strongly each shows (`PageCardView.debugFace`), with the card's own strength and the panes a switch left, and
+            // the bar's address: its capsule, its link and its buttons, each with its strength and its edges ("-": hidden).
             let f = arg.split(separator: " ").map(String.init)
             guard let path = f.first else { break }
             let root = controller.root, start = CACurrentMediaTime(), length = (f.count > 1 ? Double(f[1]) : nil) ?? 3000
@@ -2726,7 +2727,14 @@ enum DebugBridge {
                     let card = (root.card.layer?.presentation() ?? root.card.layer)?.opacity ?? 1
                     let left = root.subviews.compactMap { $0 as? BrowserRootView.LeavingPanes }
                         .map { String(format: "%.2f", ($0.layer?.presentation() ?? $0.layer)?.opacity ?? 1) + "[\($0.subviews.count)]" }
-                    lines.append(String(format: "%7.1f card@%.2f ", ms, card) + root.card.debugFace + (left.isEmpty ? "" : " leftpanes=" + left.joined(separator: ",")))
+                    let bar = root.topBar
+                    let address = [bar.pill, bar.pill.leadingMark, controller.sidebar.address].map { view -> String in
+                        guard !view.isHidden, let layer = view.layer else { return "-" }
+                        let shown = layer.presentation() ?? layer
+                        return String(format: "%.2f(%.0f..%.0f)", shown.opacity, shown.frame.minX, shown.frame.maxX)
+                    }
+                    lines.append(String(format: "%7.1f card@%.2f ", ms, card) + root.card.debugFace + (left.isEmpty ? "" : " leftpanes=" + left.joined(separator: ","))
+                                 + " address=" + address.joined(separator: " ") + " \"\(bar.pill.text)\"")
                     guard ms >= length else { return }
                     switchLogTimer?.invalidate()
                     switchLogTimer = nil
