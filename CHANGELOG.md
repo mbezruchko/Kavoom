@@ -4,6 +4,10 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+## [0.9.22] - 2026-12-22
+
+The trackpad taps as a swipe reaches the next space.
+
 ### New
 
 - Swiping between spaces, the trackpad taps lightly as you reach the point where letting go takes you to the next one.
