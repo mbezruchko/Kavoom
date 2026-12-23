@@ -572,6 +572,7 @@ enum SnapshotStore {
             guard let blank = blankness(ofFile: url) else { return }
             DispatchQueue.main.async { MainActor.assumeIsolated { TabThumbnailView.remember(image, blank: blank) } }
         }
+        packed.add(image)
         // Read back from disk, it counts toward the limit like a fresh one, so the cache never grows without end.
         remember(image, for: id)
         return image
@@ -596,18 +597,50 @@ enum SnapshotStore {
     private static var recent: [UUID] = []
     private static let memoryLimit = 40
 
+    /// Keeps a tab's picture, in memory and for the next launch.
     static func save(_ image: NSImage, for id: UUID) {
         remember(image, for: id)
-        // The bitmap is taken here, cheaply; turning it into a JPEG happens off the main thread.
-        guard let bitmap = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
-        let url = file(id)
-        DispatchQueue.global(qos: .utility).async { writeJPEG(bitmap, to: url) }
+        pack(image, savingTo: file(id))
     }
 
-    nonisolated private static func writeJPEG(_ bitmap: CGImage, to url: URL) {
-        guard let destination = CGImageDestinationCreateWithURL(url as CFURL, "public.jpeg" as CFString, 1, nil) else { return }
-        CGImageDestinationAddImage(destination, bitmap, [kCGImageDestinationLossyCompressionQuality: 0.7] as CFDictionary)
-        if CGImageDestinationFinalize(destination) { Paths.makePrivate(url) }
+    /// Swaps a picture's bitmap for the JPEG of it, in place, off the main thread: a page's picture is 12 MB of pixels
+    /// that WebKit counts to the page's own process, held for every tab you've been on, and a few hundred KB packed.
+    /// It stays the same `NSImage`, so what's made ahead of it (`PeekPicture`, `ReadyPictures`) still is. `url`: written
+    /// there too.
+    static func pack(_ image: NSImage, savingTo url: URL? = nil) {
+        // Packed already, it's on disk already too.
+        guard !packed.contains(image), let bitmap = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
+        packed.add(image)
+        nonisolated(unsafe) let image = image
+        DispatchQueue.global(qos: .utility).async {
+            guard let data = jpeg(of: bitmap) else { return }
+            // Worked out while the pixels are at hand, so nothing unpacks the picture just to ask.
+            let blank = TabThumbnailView.isBlank(bitmap)
+            if let url, (try? data.write(to: url)) != nil { Paths.makePrivate(url) }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let light = NSImage(data: data)?.representations.first else { return }
+                    let size = image.size
+                    light.size = size
+                    image.representations.forEach(image.removeRepresentation)
+                    image.addRepresentation(light)
+                    image.size = size
+                    TabThumbnailView.remember(image, blank: blank)
+                }
+            }
+        }
+    }
+
+    /// Pictures held as their JPEG, or about to be: unpacked as they're drawn, so what draws one at once, on the main
+    /// thread, has a copy made ready first (`ReadyPictures`).
+    private static let packed = NSHashTable<NSImage>.weakObjects()
+    static func isPacked(_ image: NSImage) -> Bool { packed.contains(image) }
+
+    nonisolated static func jpeg(of bitmap: CGImage) -> Data? {
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, bitmap, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
+        return CGImageDestinationFinalize(destination) ? data as Data : nil
     }
 
     static func remove(_ id: UUID) {

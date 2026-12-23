@@ -19,6 +19,8 @@ final class PagePicture {
     var readyCopies: ReadyPictures.Size?
     /// A picture with no ready copy yet is left out for now rather than shown as it is, until this is turned off.
     var waitsForReadyCopies = false
+    /// The pictures shown now, for a copy made late to find its place.
+    private var shown: [NSImage?] = Array(repeating: nil, count: TileShape.maxPanes)
 
     init() {
         for (pane, image) in zip(panes, images) {
@@ -44,18 +46,39 @@ final class PagePicture {
     func show(_ pictures: [NSImage?], shape: TileShape?) {
         self.shape = shape
         let count = shape?.regions.count ?? 1
+        var packed: [NSImage] = []
         Tokens.Motion.withoutAnimation {
             for (i, image) in images.enumerated() {
                 let picture = i < count && i < pictures.count ? pictures[i] : nil
                 sizes[i] = picture?.size
+                shown[i] = picture
                 // Flying, a card's copy will do until the whole picture is ready: it starts out card-sized.
                 let ready = picture.flatMap { picture in
                     readyCopies.flatMap { ReadyPictures.copy(of: picture, for: $0) ?? ReadyPictures.copy(of: picture, for: .card) }
                 }
-                image.contents = ready ?? (waitsForReadyCopies ? nil : picture)
+                if let picture, ready == nil, !waitsForReadyCopies, SnapshotStore.isPacked(picture) {
+                    // Kept as its JPEG: unpacked off the main thread, on screen a frame or two later, rather than as
+                    // Core Animation first draws it.
+                    let copy = ReadyPictures.copy(of: picture, for: .card)
+                    if copy == nil { packed.append(picture) }
+                    image.contents = copy
+                } else {
+                    image.contents = ready ?? (waitsForReadyCopies ? nil : picture)
+                }
             }
         }
         layout(size: layer.bounds.size)
+        guard !packed.isEmpty else { return }
+        ReadyPictures.prepare(packed, for: .card, in: nil) { [weak self] in
+            guard let self else { return }
+            Tokens.Motion.withoutAnimation {
+                for (i, image) in self.images.enumerated() where image.contents == nil {
+                    guard let picture = self.shown[i] else { continue }
+                    // One that couldn't be unpacked is left to Core Animation.
+                    image.contents = ReadyPictures.copy(of: picture, for: .card) ?? picture
+                }
+            }
+        }
     }
 
     /// Sizes the picture and places the pages in it.

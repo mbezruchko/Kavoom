@@ -1796,7 +1796,7 @@ final class Tab: NSObject {
             snapshot = image
             // Window appearance, as covering views draw in it.
             snapshotIsDark = webView.window?.effectiveAppearance.isDark
-            if keep, !isPrivate { SnapshotStore.save(image, for: id) }
+            if keep { keepPicture(image) }
             changed.send(.snapshot)
             completion?()
             return
@@ -1813,7 +1813,7 @@ final class Tab: NSObject {
                 self.snapshot = image
                 // Its space just left: a swipe straight back to it finds its picture ready.
                 if forSwipe { PageCardView.PeekPicture.prepareAhead([image], colorSpace: colorSpace) }
-                if keep, !self.isPrivate { SnapshotStore.save(image, for: self.id) }
+                if keep { self.keepPicture(image) }
                 self.changed.send(.snapshot)
             }
             completion?()
@@ -1834,7 +1834,7 @@ final class Tab: NSObject {
             debugLog("retake picture \(self.url?.host() ?? "?") \(Int(image.size.width))x\(Int(image.size.height)) was \(self.snapshot.map { "\(Int($0.size.width))x\(Int($0.size.height))" } ?? "none")")
             #endif
             self.snapshot = image
-            if !self.isPrivate { SnapshotStore.save(image, for: self.id) }
+            self.keepPicture(image)
             self.changed.send(.snapshot)
             completion(image)
         }
@@ -1861,7 +1861,7 @@ final class Tab: NSObject {
             if let image {
                 snapshot = image
                 snapshotIsDark = host.effectiveAppearance.isDark
-                if !isPrivate { SnapshotStore.save(image, for: id) }
+                keepPicture(image)
                 changed.send(.snapshot)
             }
             completion()
@@ -1894,7 +1894,7 @@ final class Tab: NSObject {
                 if let self, let image, !TabThumbnailView.isBlank(image) {
                     self.snapshot = image
                     self.snapshotIsDark = dark
-                    if !self.isPrivate { SnapshotStore.save(image, for: self.id) }
+                    self.keepPicture(image)
                     self.changed.send(.snapshot)
                 }
                 completion()
@@ -1922,7 +1922,12 @@ final class Tab: NSObject {
 
     /// Saves the picture last taken in memory only, so it's there after a relaunch.
     func keepSnapshot() {
-        if let snapshot, !isPrivate { SnapshotStore.save(snapshot, for: id) }
+        if let snapshot { keepPicture(snapshot) }
+    }
+
+    /// Kept small in memory, and unless the tab is private, on disk.
+    private func keepPicture(_ image: NSImage) {
+        if isPrivate { SnapshotStore.pack(image) } else { SnapshotStore.save(image, for: id) }
     }
 
     /// The address last written to history, so a load and its address change count as one visit.
