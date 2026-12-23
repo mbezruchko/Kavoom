@@ -2,17 +2,21 @@ import AppKit
 import os
 
 /// Notices Kavoom freezing as it happens, rather than a day later from macOS: while Kavoom is in front, the main
-/// thread ticks four times a second and another thread watches the ticks. A gap of a second or more is a freeze,
-/// noted with how long it lasted once it's over, and with what the main thread was running: while it's stuck, the
-/// watcher looks at its stack every half second, and the note names Kavoom's own functions most of those looks were
-/// in (MainThreadStack). The last few freezes' whole stacks are kept in "Freezes.log", for Help › Report a Problem.
+/// thread's run loop says when it takes up work and when it goes back to waiting, and another thread looks in on it
+/// while it works, asleep while it waits. A second or more without a word from it is a freeze, noted with how long it
+/// lasted once it's over, and with what the main thread was running: while it's stuck, the watcher looks at its stack
+/// every half second, and the note names Kavoom's own functions most of those looks were in (MainThreadStack). The
+/// last few freezes' whole stacks are kept in "Freezes.log", for Help › Report a Problem.
 /// In the background both rest, so an idle Kavoom costs nothing.
 ///
 /// Debug builds started with KAVOOM_STALL_MS (say 50) watch closely instead, in front or not: every stall at least
 /// that long goes to "stalls.log" in the data folder, with what ran, for measuring.
 nonisolated final class Freezes: @unchecked Sendable {
     static let shared = Freezes()
-    private let beat = OSAllocatedUnfairLock(initialState: (last: Date(), counts: false))
+    /// `last`: when the main thread was last seen getting on. `idle`: it's waiting for work, so it can't be stuck.
+    /// `parked`: the watcher sleeps until there's work again.
+    private let beat = OSAllocatedUnfairLock(initialState: (last: Date(), counts: false, idle: false, parked: false))
+    private var observer: CFRunLoopObserver?
     /// Wakes the watcher when Kavoom comes to the front.
     private let wake = DispatchSemaphore(value: 0)
     private var timer: Timer?
@@ -69,10 +73,30 @@ nonisolated final class Freezes: @unchecked Sendable {
     }
 
     @MainActor private func resume() {
-        guard timer == nil else { return }
-        beat.withLock { $0 = (Date(), true) }
+        guard timer == nil, observer == nil else { return }
+        beat.withLock { $0 = (Date(), true, false, false) }
+        if !measuring {
+            // No clock: the run loop says when it starts on work and when it goes back to waiting.
+            let activities = CFRunLoopActivity.afterWaiting.rawValue | CFRunLoopActivity.beforeSources.rawValue | CFRunLoopActivity.beforeWaiting.rawValue
+            let observer = CFRunLoopObserverCreateWithHandler(nil, activities, true, CFIndex.max) { [weak self] _, activity in
+                guard let self else { return }
+                let idle = activity == .beforeWaiting
+                let unpark = self.beat.withLock { beat in
+                    beat.last = Date()
+                    beat.idle = idle
+                    guard !idle, beat.parked else { return false }
+                    beat.parked = false
+                    return true
+                }
+                if unpark { self.wake.signal() }
+            }
+            CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+            self.observer = observer
+            wake.signal()
+            return
+        }
         let timer = Timer(timeInterval: tick, repeats: true) { [weak self] _ in
-            self?.beat.withLock { $0 = (Date(), true) }
+            self?.beat.withLock { $0 = (Date(), true, false, false) }
         }
         timer.tolerance = tick / 5
         RunLoop.main.add(timer, forMode: .common)
@@ -83,6 +107,8 @@ nonisolated final class Freezes: @unchecked Sendable {
     @MainActor private func rest() {
         timer?.invalidate()
         timer = nil
+        if let observer { CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes) }
+        observer = nil
         beat.withLock { $0.counts = false }
     }
 
@@ -91,7 +117,18 @@ nonisolated final class Freezes: @unchecked Sendable {
         var looks: [[UInt]] = []
         var nextLook = Date.distantFuture
         while true {
-            let (last, counts) = beat.withLock { $0 }
+            let isFrozen = frozenSince != nil
+            let (last, counts, idle, park) = beat.withLock { beat in
+                let park = beat.counts && beat.idle && !isFrozen
+                if park { beat.parked = true }
+                return (beat.last, beat.counts, beat.idle, park)
+            }
+            if park {
+                wake.wait()
+                // A freeze is a second or more: with the tick below, the first look comes just as one would count.
+                Thread.sleep(forTimeInterval: threshold - tick)
+                continue
+            }
             guard counts || frozenSince != nil else {
                 // In the background: wait to be woken, not on a clock.
                 wake.wait()
@@ -108,7 +145,7 @@ nonisolated final class Freezes: @unchecked Sendable {
             } else if !counts {
                 frozenSince = nil
                 looks = []
-            } else if gap >= min(threshold, 0.5) {
+            } else if !idle, gap >= min(threshold, 0.5) {
                 // Still stuck: another look, to see where it's spending the time.
                 if now >= nextLook, looks.count < Self.maxLooks {
                     looks.append(MainThreadStack.capture())

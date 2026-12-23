@@ -158,6 +158,11 @@ nonisolated enum DarkReaderFixes {
         return parse(text).map { Entry(fix: $0, patterns: $0.url.compactMap(pattern)) }
     }()
 
+    /// Reads the file off the main thread as Kavoom starts: 800 KB, read as the first page is made, held its window up.
+    static func readAhead() {
+        DispatchQueue.global(qos: .userInteractive).async { _ = entries.count }
+    }
+
     /// The fixes in `entries` for an address: the one for every address first, then every block matching it.
     static func fixes(for url: URL?, in list: [Fix]) -> [Fix] {
         select(url, list.map { Entry(fix: $0, patterns: $0.url.compactMap(pattern)) })
