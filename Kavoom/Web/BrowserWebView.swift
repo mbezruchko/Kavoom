@@ -66,6 +66,7 @@ final class BrowserWebView: WKWebView {
         pointerOnCover = false
         if window != nil { watchCovers() }
         if window == nil { pullRefresh?.cancel() }
+        if window == nil { settleOutOfSight() }
         // Its tab went to the back mid-swipe: the swipe can't finish here any more.
         if window == nil { swipe.leftWindow() }
         if window == nil { madeSelectionTranslator?.leftWindow() }
@@ -638,12 +639,59 @@ final class BrowserWebView: WKWebView {
     /// WebKit can hold a page still (not public API): false where it can't.
     var canFreeze: Bool { responds(to: Self.suspendPage) && responds(to: Self.resumePage) }
 
+    /// WebKit has been told to hold it, a moment after `freeze` (`settle`).
+    private var isSuspended = false
+    private var freezeCount = 0
+
     /// Holds the page still: its scripts, timers and animations stop where they are. `done` says whether WebKit did.
     func freeze(_ done: @escaping @MainActor (Bool) -> Void) {
         guard canFreeze, !isFrozen else { done(false); return }
+        freezeCount += 1
+        let count = freezeCount
+        settle { [weak self] in
+            // Let go meanwhile, it was never held.
+            guard let self, self.isFrozen, self.freezeCount == count else { return }
+            self.isSuspended = true
+            unsafeBitCast(self.method(for: Self.suspendPage), to: WithResult.self)(self, Self.suspendPage) { ok in
+                MainActor.assumeIsolated { done(ok) }
+            }
+        }
         isFrozen = true
-        unsafeBitCast(method(for: Self.suspendPage), to: WithResult.self)(self, Self.suspendPage) { ok in
-            MainActor.assumeIsolated { done(ok) }
+    }
+
+    /// Once the page owes WebKit no frame. WebKit tells a page the screen refreshed and waits for its frame or a word
+    /// that there's none; one held still in between, by Kavoom or by WebKit itself as it's out of sight, says neither until
+    /// it goes on, and the screen's clock wakes Kavoom on every frame meanwhile, 120 times a second for each such page
+    /// (measured 2026-12-23). A script that only waits keeps the page's process going long enough to hand over what
+    /// it owes. A page that doesn't answer in time is let be: a busy one costs more than the clock.
+    func settle(_ done: @escaping @MainActor () -> Void = {}) {
+        var isDone = false
+        let finish: @MainActor () -> Void = {
+            guard !isDone else { return }
+            isDone = true
+            done()
+        }
+        // With no user gesture: a page you only left mustn't take it for a click (sound that starts itself, pop-ups).
+        runOwnScript("await new Promise((done) => setTimeout(done, 500))", asFunction: true, world: Self.settleWorld) { _ in finish() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { MainActor.assumeIsolated { finish() } }
+    }
+
+    private static let settleWorld = WKContentWorld.world(name: "mn-settle")
+    private var settleWork: [DispatchWorkItem] = []
+
+    /// The same a moment after the page went out of sight, for one that isn't held still soon (a favorite, a page in a
+    /// window behind others); and again later, for one still loading then.
+    func settleOutOfSight() {
+        settleWork.forEach { $0.cancel() }
+        settleWork = [2, 6, 15].map { delay in
+            let work = DispatchWorkItem { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, !self.isFrozen, self.window?.occlusionState.contains(.visible) != true, self.url != nil else { return }
+                    self.settle()
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+            return work
         }
     }
 
@@ -652,6 +700,8 @@ final class BrowserWebView: WKWebView {
     func unfreeze(_ done: (@MainActor (Bool) -> Void)? = nil) {
         guard isFrozen else { return }
         isFrozen = false
+        guard isSuspended else { done?(true); return }
+        isSuspended = false
         unsafeBitCast(method(for: Self.resumePage), to: WithResult.self)(self, Self.resumePage) { ok in
             MainActor.assumeIsolated { done?(ok) }
         }

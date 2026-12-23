@@ -1126,6 +1126,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     private func showSelectedTab() {
         owesPage = holdsPage
         previews.hide()
+        settleUnseenPages()
         // Settings or History over the pages as the space changes: they go off the next space's pages as the page you
         // leave would, and the page under them, which wasn't seen, doesn't go too.
         let coverGoesWithSwitch = showsCover && spaceSwitching
@@ -3415,6 +3416,14 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     func windowDidResize(_ notification: Notification) { layoutTrafficLights(); onStateChange?(); pagesRoomChanged() }
     func windowDidMove(_ notification: Notification) { onStateChange?() }
     func windowDidEndLiveResize(_ notification: Notification) { layoutTrafficLights() }
+    func windowDidChangeOcclusionState(_ notification: Notification) { settleUnseenPages() }
+
+    /// The pages in a window out of sight hand over the frames they owe (`BrowserWebView.settle`).
+    private func settleUnseenPages() {
+        guard let window, !window.occlusionState.contains(.visible), let tab = tabManager.selectedTab else { return }
+        let pages = [tab] + tabManager.panes(of: tab).filter { $0 !== tab }
+        pages.forEach { $0.webView?.settleOutOfSight() }
+    }
 
     /// Bar behind the traffic lights when they drop down with the menu bar in full screen. AppKit draws nothing there
     /// when the page runs under the title bar, so with the sidebar hidden the buttons floated over the page. Uses the

@@ -92,4 +92,21 @@ struct TabFreezeTests {
         tab.pageHolder?.removeFromSuperview()
         tab.close()
     }
+
+    /// A page is held a moment after it's asked to be (`BrowserWebView.settle`): one wanted again before that is never held.
+    @Test func aPageWantedBeforeItIsHeldGoesOnRunning() async throws {
+        let (tab, webView) = try await loadedTab()
+        tab.freeze()
+        try #require(tab.isFrozen)
+        #expect(tab.thaw())
+        #expect(tab.webView === webView)
+        // Past the moment it would have been held.
+        try await Task.sleep(for: .seconds(1.5))
+        let before = try #require(try await webView.evaluateJavaScript("window.n") as? Int)
+        try await Task.sleep(for: .seconds(1.5))
+        let after = try #require(try await webView.evaluateJavaScript("window.n") as? Int)
+        #expect(after > before)
+        #expect(!tab.isFrozen)
+        tab.close()
+    }
 }

@@ -38,9 +38,69 @@ final class BrowserWindow: NSWindow {
         TrafficLightKeeper.install(in: self) { [weak self] in self?.layoutTrafficLights() }
         // The accent color (Graphite greys the buttons) isn't in the picture's key: a change draws it again.
         NotificationCenter.default.addObserver(self, selector: #selector(systemColorsChanged), name: NSColor.systemColorsDidChangeNotification, object: nil)
+        // Opened behind another app, it never was the main window to stop being it (`watchCoverSoon`).
+        NotificationCenter.default.addObserver(self, selector: #selector(occlusionChanged), name: NSWindow.didChangeOcclusionStateNotification, object: self)
     }
 
     @objc private func systemColorsChanged() { lightsPicture = nil }
+
+    // MARK: Covered by another window
+
+    /// Whether another window hides all of this one but its corners. macOS counts the window as seen then: under a
+    /// window of the same size (two zoomed windows, one over the other) it shows through the round corners of the one
+    /// above, and everything in it, a page's animations first, went on being drawn for no one, on every frame of the
+    /// screen. Asked of `CoverProbe`, only while the window isn't the main one.
+    private var isCovered = false {
+        didSet {
+            guard isCovered != oldValue else { return }
+            // WebKit and Kavoom's own glass and motion hear it as any change of what's seen, and read `occlusionState`.
+            NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: self)
+        }
+    }
+    private var coverProbe: CoverProbe?
+    private var coverWork: DispatchWorkItem?
+
+    override var occlusionState: NSWindow.OcclusionState {
+        isCovered ? super.occlusionState.subtracting(.visible) : super.occlusionState
+    }
+
+    override func becomeMain() {
+        super.becomeMain()
+        stopWatchingCover()
+    }
+
+    override func resignMain() {
+        super.resignMain()
+        watchCoverSoon()
+    }
+
+    override func close() {
+        stopWatchingCover()
+        super.close()
+    }
+
+    @objc private func occlusionChanged() { if coverProbe == nil { watchCoverSoon() } }
+
+    /// A moment after another window came forward, so going back and forth between apps sets nothing up.
+    private func watchCoverSoon() {
+        coverWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.coverProbe == nil, !self.isMainWindow, self.isVisible, self.occlusionState.contains(.visible),
+                      !self.styleMask.contains(.fullScreen) else { return }
+                self.coverProbe = CoverProbe(over: self) { [weak self] in self?.isCovered = $0 }
+            }
+        }
+        coverWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
+    }
+
+    private func stopWatchingCover() {
+        coverWork?.cancel()
+        coverProbe?.remove()
+        coverProbe = nil
+        isCovered = false
+    }
 
     private var buttonSpacing: CGFloat?
 
@@ -662,5 +722,74 @@ enum QuietKeys {
     static func passQuietly(_ selector: Selector, _ event: NSEvent?) -> Bool {
         guard selector == #selector(NSResponder.keyDown(with:)), let event, event.type == .keyDown else { return false }
         return !event.modifierFlags.contains(.command)
+    }
+}
+
+/// Says whether a window is covered whole, its corners aside: two clear panels right above it, one short of its sides
+/// and one short of its top and bottom, so together they lie over all of it but the corners. macOS says of each whether
+/// any of it can be seen, knowing which windows above are see-through.
+private final class CoverProbe {
+    /// Past the roundest corner a window has.
+    private static let corner: CGFloat = 40
+
+    private let panels: [NSPanel]
+    private weak var window: NSWindow?
+    private var tokens: [NSObjectProtocol] = []
+    private let report: (Bool) -> Void
+
+    init(over window: NSWindow, report: @escaping (Bool) -> Void) {
+        self.window = window
+        self.report = report
+        panels = Self.frames(for: window.frame).map { frame in
+            let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+            panel.isReleasedWhenClosed = false
+            panel.isOpaque = false
+            panel.backgroundColor = .clear
+            panel.hasShadow = false
+            panel.ignoresMouseEvents = true
+            panel.hidesOnDeactivate = false
+            panel.isExcludedFromWindowsMenu = true
+            panel.animationBehavior = .none
+            panel.collectionBehavior = [.transient, .ignoresCycle, .fullScreenAuxiliary]
+            panel.setAccessibilityElement(false)
+            return panel
+        }
+        // Its children, they move with it and keep right above it, under what covers it.
+        panels.forEach { window.addChildWindow($0, ordered: .above) }
+        let center = NotificationCenter.default
+        tokens = panels.map { panel in
+            center.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: panel, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.look() }
+            }
+        }
+        tokens.append(center.addObserver(forName: NSWindow.didResizeNotification, object: window, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.place() }
+        })
+        // macOS takes a moment to say of a new window whether it's seen.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in MainActor.assumeIsolated { self?.look() } }
+    }
+
+    private static func frames(for frame: NSRect) -> [NSRect] {
+        let x = min(corner, frame.width / 3), y = min(corner, frame.height / 3)
+        return [frame.insetBy(dx: x, dy: 0), frame.insetBy(dx: 0, dy: y)]
+    }
+
+    private func place() {
+        guard let window else { return }
+        for (panel, frame) in zip(panels, Self.frames(for: window.frame)) { panel.setFrame(frame, display: false) }
+    }
+
+    private func look() {
+        guard !tokens.isEmpty else { return }
+        report(panels.allSatisfy { !$0.occlusionState.contains(.visible) })
+    }
+
+    func remove() {
+        tokens.forEach(NotificationCenter.default.removeObserver)
+        tokens = []
+        for panel in panels {
+            window?.removeChildWindow(panel)
+            panel.orderOut(nil)
+        }
     }
 }
