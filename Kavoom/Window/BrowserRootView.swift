@@ -1109,7 +1109,28 @@ final class BrowserRootView: SpaceFrameView {
         }
     }
     /// The chat (⌘E), docked in the same place. While it shows, an extension's panel waits hidden behind it.
-    let chatPanel = AIChatPanelView()
+    /// Made the first time it's asked for: tens of views, not worth a window's opening when the chat is off or
+    /// closed. What only keeps it up to date (layout, fades, the traffic lights) asks `madeChatPanel`.
+    var chatPanel: AIChatPanelView {
+        if let madeChatPanel { return madeChatPanel }
+        let panel = AIChatPanelView()
+        madeChatPanel = panel
+        panel.isHidden = true
+        panel.floats = chatFloats
+        panel.leadingRoom = chatLeadingRoom
+        shapeChatPanel()
+        // Floating, it lies over the bar and the pages; docked, it's a pane among them.
+        addSubview(panel, positioned: chatFloats ? .below : .above, relativeTo: chatFloats ? overlay : sidePanel)
+        needsLayout = true
+        onChatPanelMade?(panel)
+        return panel
+    }
+    /// The chat, if it has been made (`chatPanel` makes it).
+    private(set) var madeChatPanel: AIChatPanelView?
+    /// Hears the chat as it's made, to wire its buttons.
+    var onChatPanelMade: ((AIChatPanelView) -> Void)?
+    /// Room at the start of the chat's top row for the window's traffic lights, made yet or not.
+    var chatLeadingRoom: CGFloat = 0 { didSet { madeChatPanel?.leadingRoom = chatLeadingRoom } }
     private(set) var showsChatPanel = false
     /// The chat's width, as its edge was last dragged; the same in every window.
     var chatPanelWidth: CGFloat {
@@ -1169,8 +1190,6 @@ final class BrowserRootView: SpaceFrameView {
         addSubview(card)
         sidePanel.isHidden = true
         addSubview(sidePanel)
-        chatPanel.isHidden = true
-        addSubview(chatPanel)
         addSubview(emptyField)
         emptyBackdrop.alphaValue = 0
         card.setBackdrop(emptyBackdrop)
@@ -1271,11 +1290,6 @@ final class BrowserRootView: SpaceFrameView {
         }
         addSubview(splitDropHint)
         addSubview(overlay)
-        // Floating from the start, the chat lies over the bar and the pages.
-        if chatFloats {
-            chatPanel.floats = true
-            addSubview(chatPanel, positioned: .below, relativeTo: overlay)
-        }
         borderlessToken = NotificationCenter.default.addObserver(forName: Self.borderlessChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
@@ -1462,7 +1476,7 @@ final class BrowserRootView: SpaceFrameView {
     /// The panel on the side away from the sidebar as it's on screen now, mid-move too.
     private var shownFarPanel: NSView? {
         // Fading off with a switch, or only a swipe's look of it coming, it isn't in the bar's way.
-        if !chatPanel.isHidden, !chatFloats, !chatLeavesWithSwitch, chatPeek?.comes != true { return chatPanel }
+        if let chat = madeChatPanel, !chat.isHidden, !chatFloats, !chatLeavesWithSwitch, chatPeek?.comes != true { return chat }
         if showsSidePanel, !sidePanel.isHidden { return sidePanel }
         return nil
     }
@@ -1715,8 +1729,6 @@ final class BrowserRootView: SpaceFrameView {
             // out in the room beside it rather than under it, as far as a slide of the sidebar has come.
             coverContent?.sideInsets = coverRoomNow
         }
-        // Shaped like a page pane: all four corners at its radius.
-        let panelRadius = isEdgeToEdge ? 0 : sidebarVisible && Self.isBorderless ? PageCardView.attachedRadius(in: window) : Tokens.Radius.card
         // Reaching up beside the bar, a panel's top row is the bar's row: its title on the address's line.
         let topRow = farPanelReachesBar ? TopBarView.height : nil
         if showsSidePanel, !chatDocked {
@@ -1724,9 +1736,8 @@ final class BrowserRootView: SpaceFrameView {
             sidePanel.setShape(radius: panelRadius, squareRight: (false, false))
             sidePanel.topRowHeight = topRow ?? ExtensionSidePanelView.headerHeight
         }
-        chatPanel.setShape(radius: panelRadius)
-        chatPanel.topRowHeight = topRow ?? AIChatPanelView.headerHeight
-        if !tweening {
+        shapeChatPanel()
+        if !tweening, let chatPanel = madeChatPanel {
             if chatFloats {
                 // Out over the page, or waiting past the far edge; hidden only once it's out of sight there.
                 chatPanel.isHidden = !showsChatPanel || (!chatRevealed && !chatTucking)
@@ -1744,10 +1755,23 @@ final class BrowserRootView: SpaceFrameView {
         }
     }
 
+    /// A panel beside the page is shaped like a page pane: all four corners at its radius.
+    private var panelRadius: CGFloat {
+        isEdgeToEdge ? 0 : sidebarVisible && Self.isBorderless ? PageCardView.attachedRadius(in: window) : Tokens.Radius.card
+    }
+
+    /// The chat's corners and top row, as an extension's panel has them.
+    private func shapeChatPanel() {
+        madeChatPanel?.setShape(radius: panelRadius)
+        madeChatPanel?.topRowHeight = farPanelReachesBar ? TopBarView.height : AIChatPanelView.headerHeight
+    }
+
     /// Shows or hides the chat beside the page. The page gives it room (or takes it back) as the sidebar's does: its
     /// edge moves on every frame, at widths WebKit has drawn, and the chat comes in from the window's edge beside it.
     func setChatShown(_ shown: Bool, animated: Bool, laysOutNow: Bool = true) {
         guard shown != showsChatPanel else { return }
+        // Made before anything lays out with it.
+        let chatPanel = self.chatPanel
         if chatFloats {
             // Floating, the page keeps its room: the chat comes out over it from the edge (asked for), or waits
             // there tucked away (a tab coming forward with its chat open), or goes.
@@ -1829,12 +1853,14 @@ final class BrowserRootView: SpaceFrameView {
     /// its new place with it, out over the page while the pointer's on it.
     func setChatFloats(_ floats: Bool) {
         guard floats != chatFloats else { return }
-        let typing = chatPanel.isTyping
         chatFloats = floats
-        chatPanel.floats = floats
-        // Floating, it lies over the bar and the pages; docked, it's a pane among them.
-        addSubview(chatPanel, positioned: floats ? .below : .above, relativeTo: floats ? overlay : sidePanel)
-        if typing { chatPanel.focus(quoting: nil) }
+        if let chatPanel = madeChatPanel {
+            let typing = chatPanel.isTyping
+            chatPanel.floats = floats
+            // Floating, it lies over the bar and the pages; docked, it's a pane among them.
+            addSubview(chatPanel, positioned: floats ? .below : .above, relativeTo: floats ? overlay : sidePanel)
+            if typing { chatPanel.focus(quoting: nil) }
+        }
         onFarPanelChange?()
         guard showsChatPanel, window != nil else { needsLayout = true; return }
         chatRevealed = floats
@@ -1998,14 +2024,14 @@ final class BrowserRootView: SpaceFrameView {
         chatPeek = nil
         let target: Float = peek.comes ? 0 : 1
         let settle = { [weak self] in
-            guard let self, self.chatPeek == nil, let layer = self.chatPanel.layer else { return }
+            guard let self, self.chatPeek == nil, let chat = self.madeChatPanel, let layer = chat.layer else { return }
             Tokens.Motion.withoutAnimation {
                 layer.removeAnimation(forKey: self.chatFadeKey)
                 layer.opacity = 1
-                if !self.showsChatPanel { self.chatPanel.isHidden = true }
+                if !self.showsChatPanel { chat.isHidden = true }
             }
         }
-        guard animated, !Tokens.Motion.reduceMotion, let layer = chatPanel.layer else { settle(); return }
+        guard animated, !Tokens.Motion.reduceMotion, let layer = madeChatPanel?.layer else { settle(); return }
         let curve = Tokens.Motion.swipeSettle
         let length = curve.duration * Tokens.Motion.debugSlowdown * Double(max(abs(target - peek.opacity), 0.2))
         let back = CABasicAnimation(keyPath: "opacity")
@@ -2030,7 +2056,7 @@ final class BrowserRootView: SpaceFrameView {
     func chatGoesWithSwitch(whole: TimeInterval) {
         let opacity = chatPeek.map { $0.comes ? 0 : $0.opacity } ?? 1
         chatPeek = nil
-        guard let layer = chatPanel.layer else { return }
+        guard let chatPanel = madeChatPanel, let layer = chatPanel.layer else { return }
         layer.removeAnimation(forKey: chatFadeKey)
         guard !Tokens.Motion.reduceMotion, opacity > 0, !chatPanel.isHidden, chatPanel.bounds.width > 0 else {
             Tokens.Motion.withoutAnimation { layer.opacity = 1 }
@@ -2053,9 +2079,9 @@ final class BrowserRootView: SpaceFrameView {
         guard chatLeavesWithSwitch else { return }
         chatLeavesWithSwitch = false
         Tokens.Motion.withoutAnimation {
-            chatPanel.layer?.removeAnimation(forKey: chatFadeKey)
-            chatPanel.layer?.opacity = 1
-            if !showsChatPanel, chatPeek == nil { chatPanel.isHidden = true }
+            madeChatPanel?.layer?.removeAnimation(forKey: chatFadeKey)
+            madeChatPanel?.layer?.opacity = 1
+            if !showsChatPanel, chatPeek == nil { madeChatPanel?.isHidden = true }
         }
     }
 

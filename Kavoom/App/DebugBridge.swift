@@ -878,7 +878,7 @@ enum DebugBridge {
             let r = controller.root, close = controller.window?.standardWindowButton(.closeButton)
             debugLog("sideframes right=\(r.sidebarOnRight) sidebar=\(r.sidebarContainer.frame) card=\(r.cardFrame) bar=\(r.showsTopBar ? r.topBarFrame : .zero) "
                      + "lights=\(close.map { $0.convert($0.bounds, to: nil) } ?? .zero) hidden=\(close?.isHidden ?? true) "
-                     + "chat=\(r.chatPanel.frame) chatShown=\(r.showsChatPanel) chatHidden=\(r.chatPanel.isHidden) pageCard=\(r.card.frame)")
+                     + "chat=\(r.madeChatPanel?.frame ?? .zero) chatShown=\(r.showsChatPanel) chatHidden=\(r.madeChatPanel?.isHidden ?? true) pageCard=\(r.card.frame)")
         // aichat on|off|open|close|server <url>|model <id>|chatmodel <id>|provider anthropic|openai|send <text>|glowat <ms>|infront on|off|focus|log <path>: the chat beside
         // the page (Settings › AI Features › Chat about pages). Keys are never set from here: only in Settings.
         case "aichat":

@@ -327,7 +327,7 @@ extension BrowserWindowController: NSMenuItemValidation {
             root.setChatShown(true, animated: animated)
             if focus { focusAIChat() }
         } else {
-            let wasTyping = root.chatPanel.isTyping
+            let wasTyping = root.madeChatPanel?.isTyping == true
             root.setChatShown(false, animated: animated)
             if wasTyping, let selectedWebView { window?.makeFirstResponder(selectedWebView) }
         }

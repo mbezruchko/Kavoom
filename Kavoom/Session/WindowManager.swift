@@ -270,8 +270,10 @@ final class WindowManager {
         return controller
     }
 
-    private func makeController(manager: TabManager, frame: NSRect?, sidebarVisible: Bool, sidebarWidth: CGFloat) -> BrowserWindowController {
-        let controller = BrowserWindowController(tabManager: manager, frame: frame, sidebarVisible: sidebarVisible, sidebarWidth: sidebarWidth)
+    private func makeController(manager: TabManager, frame: NSRect?, sidebarVisible: Bool, sidebarWidth: CGFloat,
+                                holdsPage: Bool = false) -> BrowserWindowController {
+        let controller = BrowserWindowController(tabManager: manager, frame: frame, sidebarVisible: sidebarVisible, sidebarWidth: sidebarWidth,
+                                                 holdsPage: holdsPage)
         controller.onClose = { [weak self] closed in self?.windowClosed(closed) }
         controller.onStateChange = { [weak self] in self?.scheduleSave() }
         controllers.append(controller)
@@ -466,8 +468,9 @@ final class WindowManager {
     var sessionWaiting = false
 
     /// Brings back every window and tab from the last run, crash or not. Returns false if there was nothing.
+    /// `pagesAfter`: the windows come up without their pages, on screen at once, and `showHeldPages` brings those.
     @discardableResult
-    func restoreSession() -> Bool {
+    func restoreSession(pagesAfter: Bool = false) -> Bool {
         sessionWaiting = false
         finishSaving()
         guard let saved = JSONStore.load(SessionState.self, from: Paths.session), !saved.windows.isEmpty else { return false }
@@ -478,11 +481,20 @@ final class WindowManager {
         var allIDs = Set<UUID>()
         let store: TabStore? = shares ? sharedStore ?? TabStore() : nil
         for windowState in state.windows {
-            allIDs.formUnion(restoreWindow(windowState, store: store))
+            allIDs.formUnion(restoreWindow(windowState, store: store, holdsPage: pagesAfter))
         }
+        // To the screen now, rather than once everything Kavoom does as it opens is done.
+        if pagesAfter { CATransaction.flush() }
         SnapshotStore.prune(keeping: allIDs)
         return !controllers.isEmpty
     }
+
+    /// The pages of the windows that came up without them (`restoreSession(pagesAfter:)`).
+    func showHeldPages() { controllers.forEach { $0.showHeldPage() } }
+
+    /// Those windows make their pages as they show, before links are opened in them: a page a link's tab covers at once
+    /// isn't made for nothing first. `showHeldPages` then brings what still waits.
+    func stopHoldingPages() { controllers.forEach { $0.stopHoldingPage() } }
 
     /// Windows closed this session, newest last, to bring back with ⇧⌘N's neighbor, Reopen Closed Window.
     private var closedWindows: [(id: UUID, state: SessionState.WindowState, history: [UUID: Data])] = []
@@ -533,13 +545,14 @@ final class WindowManager {
     /// Restores one window and returns its tab ids. `history` replaces back/forward lists missing on disk. `store`:
     /// tabs shared with other windows (#162); existing tabs aren't duplicated and the window selects the shared one.
     @discardableResult
-    private func restoreWindow(_ windowState: SessionState.WindowState, history: [UUID: Data] = [:], store: TabStore? = nil) -> Set<UUID> {
+    private func restoreWindow(_ windowState: SessionState.WindowState, history: [UUID: Data] = [:], store: TabStore? = nil,
+                               holdsPage: Bool = false) -> Set<UUID> {
             let (manager, allIDs) = restoredTabs(windowState, history: history, store: store)
             let f = windowState.frame
             var frame: NSRect? = f.count == 4 ? NSRect(x: f[0], y: f[1], width: f[2], height: f[3]) : nil
             if let rect = frame, !NSScreen.screens.contains(where: { $0.visibleFrame.intersects(rect) }) { frame = nil }
             let controller = makeController(manager: manager, frame: frame, sidebarVisible: windowState.sidebarVisible,
-                                            sidebarWidth: CGFloat(windowState.sidebarWidth))
+                                            sidebarWidth: CGFloat(windowState.sidebarWidth), holdsPage: holdsPage)
             controller.showWindow(nil)
             if windowState.isFullScreen == true { controller.window?.toggleFullScreen(nil) }
             return allIDs

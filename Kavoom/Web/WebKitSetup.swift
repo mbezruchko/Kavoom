@@ -19,6 +19,18 @@ enum WebKitSetup {
     static let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) \(applicationNameForUserAgent)"
 
     /// What a page in this profile is made with: the profile's website data and its extensions.
+    /// Has WebKit start a page's process ahead, for the first page made (`configure`). Not public API: where WebKit lacks
+    /// it, that page starts its own, as before.
+    static func warmFirstProcess() {
+        let pool = WKWebViewConfiguration().processPool, warm = NSSelectorFromString("_warmInitialProcess")
+        guard pool.responds(to: warm) else { return }
+        pool.perform(warm)
+        warmedPool = pool
+    }
+
+    /// What holds the process started ahead: only a page of this very pool takes it.
+    private static var warmedPool: WKProcessPool?
+
     static func makeConfiguration(for profile: Profile) -> WKWebViewConfiguration {
         let configuration = WKWebViewConfiguration()
         configure(configuration, for: profile)
@@ -57,6 +69,10 @@ enum WebKitSetup {
     /// Applies our defaults. Popup configurations handed to us by WebKit already carry most of these.
     static func configure(_ configuration: WKWebViewConfiguration, for profile: Profile) {
         configuration.websiteDataStore = profile.store
+        if let pool = warmedPool {
+            configuration.processPool = pool
+            warmedPool = nil
+        }
         configuration.applicationNameForUserAgent = applicationNameForUserAgent
         configuration.preferences.isElementFullscreenEnabled = true
         configuration.preferences.isFraudulentWebsiteWarningEnabled = true

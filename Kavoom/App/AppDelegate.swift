@@ -35,6 +35,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !Self.isHostingTests, StartOver.startOverIfAsked() { _ = SingleCopy.claim() }
         // Applies the saved spelling and substitution choices to every page (#296).
         PageTextChecking.shared.start()
+        // The first page's process starts now, beside the rest of launch, rather than as the page is made. Not before the
+        // text choices above: a page's process keeps the ones it started with.
+        WebKitSetup.warmFirstProcess()
         if !Self.isHostingTests {
             // A new version backs up the data the last one left, and a restore asked for before restarting puts
             // a backup back, both before anything reads it.
@@ -167,7 +170,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let plan = UpdateRelaunch.plan(relaunch: relaunch, now: Date(), needsOnboarding: WindowManager.needsOnboarding,
                                        miniOnly: miniOnly, webAppOnly: webAppOnly)
         WindowManager.shared.sessionWaiting = plan.sessionWaiting
-        let restored = plan.restoresSession ? WindowManager.shared.restoreSession() : false
+        let restored = plan.restoresSession ? WindowManager.shared.restoreSession(pagesAfter: true) : false
+        if pendingURLs.isEmpty { WindowManager.shared.showHeldPages() } else { WindowManager.shared.stopHoldingPages() }
         if plan.restoresMinis { relaunch?.minis.forEach { MiniWindowController.reopen($0) } }
         // Opened from the disk image or a download macOS keeps apart: offered a move to Applications, so it can update.
         MoveToApplications.offerWhenReady()
@@ -179,6 +183,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             pendingURLs.forEach { WindowManager.shared.openExternal($0) }
             pendingURLs = []
+            // Opened somewhere else (Kavoom Mini, another window): the page you were on comes after all.
+            WindowManager.shared.showHeldPages()
         } else if !restored, !plan.sessionWaiting {
             WindowManager.shared.newWindow()
         }

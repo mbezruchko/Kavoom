@@ -93,8 +93,18 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     lazy var miniPlayer = MiniPlayer(controller: self)
     var peekController: PeekController? { peek }
 
-    init(tabManager: TabManager, frame: NSRect?, sidebarVisible: Bool = true, sidebarWidth: CGFloat = Tokens.Metric.sidebarWidth) {
+    /// The window comes up before its page is made: as Kavoom opens, a web view and its scripts are the longest part of
+    /// making the window, and nothing of the page shows for a while after anyway. The card is plain until then.
+    /// `showHeldPage` makes it, once the window is on screen.
+    private var holdsPage: Bool
+    /// The page chosen now waits to be made (`holdsPage`).
+    private var owesPage = false
+
+    /// `holdsPage`: without the page of the tab you're on, for `showHeldPage` to bring.
+    init(tabManager: TabManager, frame: NSRect?, sidebarVisible: Bool = true, sidebarWidth: CGFloat = Tokens.Metric.sidebarWidth,
+         holdsPage: Bool = false) {
         self.tabManager = tabManager
+        self.holdsPage = holdsPage
         root = BrowserRootView(sidebar: sidebar)
         let rect = frame ?? BrowserWindowController.defaultFrame()
         let window = BrowserWindow(contentRect: rect)
@@ -1101,7 +1111,20 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         DispatchQueue.main.async { [weak self] in self?.root.paneCards.forEach { $0.comesWithSwitch = false } }
     }
 
+    /// Pages are made as they show again (`holdsPage`). Before a link is opened in the window, whose tab then takes the
+    /// place of the one that waited: that one loads when you go to it, as every other tab that came back.
+    func stopHoldingPage() { holdsPage = false }
+
+    /// The page of the tab you're on, if it's still to be made (`holdsPage`).
+    func showHeldPage() {
+        holdsPage = false
+        guard owesPage else { return }
+        shownTab = nil
+        showSelectedTab()
+    }
+
     private func showSelectedTab() {
+        owesPage = holdsPage
         previews.hide()
         // Settings or History over the pages as the space changes: they go off the next space's pages as the page you
         // leave would, and the page under them, which wasn't seen, doesn't go too.
@@ -1130,7 +1153,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             miniPlayer.switched(from: before, to: tab.map { tabManager.panes(of: $0) } ?? [])
             shownTab = tab
             selectedTabToken = tab?.changed.observe { [weak self] change in self?.selectedTabChanged(change) }
-            if let tab, !tabManager.isShownElsewhere(tab), case let webView = tab.ensureWebView(), window?.isKeyWindow == true {
+            if !holdsPage, let tab, !tabManager.isShownElsewhere(tab), case let webView = tab.ensureWebView(), window?.isKeyWindow == true {
                 // After `showPages`, which closes a new tab's bar this tab leaves behind.
                 DispatchQueue.main.async { [weak self] in
                     guard let self, !self.commandBar.isVisible, self.selectedTab === tab else { return }
@@ -1168,7 +1191,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             if switching, changes, !chatOpen { root.chatGoesWithSwitch(whole: whole) }
             if chatOpen { root.chatPanel.show(tab, owner: chatOwner) }
             if changes {
-                let wasTyping = root.chatPanel.isTyping
+                let wasTyping = root.madeChatPanel?.isTyping == true
                 root.setChatShown(chatOpen, animated: false, laysOutNow: false)
                 if wasTyping, !chatOpen, let webView = tab?.webView { window?.makeFirstResponder(webView) }
                 pagesRoomChanged()
@@ -1750,7 +1773,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
                 card.header.swap.onClick = { [weak self] _ in self?.tabManager.swapSplit(for: first) }
                 // A page another sharing window shows stays there; the card says so (#162).
                 if tabManager.mayShow(page) {
-                    card.show(page.ensureWebView())
+                    if !holdsPage { card.show(page.ensureWebView()) }
                 } else {
                     card.showElsewhere(page) { [weak self] in self?.showHere(page) }
                 }
@@ -1791,7 +1814,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
                 root.card.showElsewhere(tab) { [weak self] in self?.showHere(tab) }
             } else {
                 root.card.showElsewhere(nil)
-                root.card.show(tab?.ensureWebView())
+                if !holdsPage { root.card.show(tab?.ensureWebView()) }
             }
             tab?.reloadIfItStopped()
             // The load glows round the address: the bar's above the page, or the sidebar's.
@@ -3217,9 +3240,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     private var toggleHeldUntil = Date.distantPast
     private var holdsToggle: Bool { Date() < toggleHeldUntil }
 
-    /// The chat's buttons and links, and its closing when it's turned off.
-    private func setUpAIChat() {
-        let chat = root.chatPanel
+    /// The chat's buttons and links.
+    private func wire(_ chat: AIChatPanelView) {
         chat.onClose = { [weak self] in self?.setAIChatOpen(false) }
         chat.onOpenSettings = { [weak self] in
             guard let self else { return }
@@ -3235,6 +3257,12 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         }
         // The pages beside the tab in its split or tile group go with a question too.
         chat.panesOf = { [weak self] tab in self?.tabManager.panes(of: tab) ?? [tab] }
+        chat.onToggleFloat = { AIChat.floats.toggle() }
+    }
+
+    /// What the chat does to the window, and its closing when it's turned off.
+    private func setUpAIChat() {
+        root.onChatPanelMade = { [weak self] in self?.wire($0) }
         // The traffic lights move between the bar and a panel docked at the window's left as it comes and goes; the
         // pages of the spaces either side are drawn ahead again at the room they'd have now (floating, the chat takes
         // none; docked, as wide as it's been made).
@@ -3242,19 +3270,31 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             self?.layoutTrafficLights()
             self?.pagesRoomChanged()
         }
-        chat.onToggleFloat = { AIChat.floats.toggle() }
         // Floating, it stays out while you type in it or a menu from it is open.
         root.chatHeld = { [weak self] in
-            guard let self else { return false }
-            let chat = self.root.chatPanel
+            guard let self, let chat = self.root.madeChatPanel else { return false }
             return chat.isTyping || MenuPanel.current?.anchor.map { $0.isDescendant(of: chat) } == true
         }
         aiChatToken = AIChat.changed.observe { [weak self] in
             guard let self else { return }
             // Docked or floating, in every window alike.
             if self.root.chatFloats != AIChat.floats { self.root.setChatFloats(AIChat.floats) }
+            self.makeChatAhead()
             guard !AIChat.isOn, self.root.showsChatPanel else { return }
             self.showAIChat(false, animated: true, focus: false)
+        }
+        makeChatAhead()
+    }
+
+    /// With the chat turned on, its panel is made once the window has settled, so neither the window's opening nor the
+    /// first ⌘E or swipe toward an open chat waits for it. Turned off, never.
+    private func makeChatAhead() {
+        guard AIChat.isOn, root.madeChatPanel == nil else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            self?.whenSpacesRest {
+                guard let self, AIChat.isOn, self.window?.isVisible == true else { return }
+                _ = self.root.chatPanel
+            }
         }
     }
 
@@ -3335,7 +3375,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         let overPanel = inBar && !fullScreen && root.farPanelHoldsWindowCorner
         root.topBar.trafficLightsWidth = root.showsTopBar && barKeepsLights && !fullScreen && !overPanel ? window.trafficLightsWidth : 0
         let panelRoom = overPanel ? SidebarView.trafficLightsX + window.trafficLightsWidth + Tokens.Sidebar.lightsGap - root.sidePanelFrame.minX : 0
-        root.chatPanel.leadingRoom = panelRoom
+        root.chatLeadingRoom = panelRoom
         root.sidePanel.leadingRoom = panelRoom
         // With the bar above the page, the sidebar's toggle is the bar's, at its leading end whether the sidebar shows
         // or not, as Dia has it; the sidebar's own is for a window without the bar.
