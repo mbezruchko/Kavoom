@@ -1,6 +1,6 @@
 ---
 name: Kavoom website
-description: The public marketing page for Kavoom, set inside the app icon's own world by daylight, a flat coral dome rising over a pale mint field, and below it Kavoom showing itself.
+description: The public marketing page for Kavoom, set inside the app icon's own world by daylight or at night, a flat coral dome rising over a pale mint field, and below it Kavoom showing itself.
 colors:
   field: "#F4FAEF"
   ground: "#E6F1DE"
@@ -147,6 +147,11 @@ components:
     textColor: "{colors.ink}"
     rounded: "{rounded.key}"
     padding: "0.18em 0.42em 0.22em"
+  theme-toggle:
+    backgroundColor: "transparent"
+    textColor: "{colors.ink-2}"
+    rounded: "{rounded.pill}"
+    size: "36px"
   product-capture:
     width: "1120px"
   space-switch:
@@ -202,7 +207,7 @@ The palette is the icon's, seen by day: a pale mint ground, deep green ink, a co
 
 ### Neutral
 - **Day Field** (`field`): The page ground, the icon's pale band by daylight. It is also the browser `theme-color`, the text on the ink button, and the top bar's blurred ground at 86%.
-- **Under-ground** (`ground`): The footer. Below the hero horizon a ground fades from #E4F0DA into the field over 900px.
+- **Under-ground** (`ground`): The footer. Below the hero horizon a ground fades from #E4F0DA into the field over 700px.
 - **Deep Green** (`hi`, `ink`): Headings, body text, links, the focus ring and the ink button's fill. Hover on the ink button is **Ink Hover** (`ink-hover`, #1E4630).
 - **Fern** (`ink-2`): Secondary text: ledes, band lines, captions, nav links, chip descriptions.
 - **Lichen** (`ink-3`): Tertiary text: fine print, hints, footer copy, the "Also from" line.
@@ -273,14 +278,14 @@ The page itself is flat. Depth comes from tonal light: a coral radial glow (`rgb
 - **Button lift** (`0 12px 24px -12px rgba(214, 64, 92, 0.55), 0 2px 4px rgba(18, 48, 31, 0.12)`): Primary buttons; on hover `0 16px 28px -12px` at 0.6.
 - **Ink lift** (`0 12px 28px -14px rgba(18, 48, 31, 0.5)`): The ink button on the dome.
 - **Window stand** (`0 40px 70px -30px rgba(18, 48, 31, 0.34), 0 10px 22px -10px rgba(18, 48, 31, 0.18), 0 0 0 1px rgba(18, 48, 31, 0.1)`): The live hero window, a box-shadow on a rounded layer under its pictures.
-- **Capture stand** (`drop-shadow(0 30px 40px rgba(18, 48, 31, 0.22)) drop-shadow(0 6px 10px rgba(18, 48, 31, 0.12))`): The day/night capture; the duo captures use `drop-shadow(0 26px 36px rgba(18, 48, 31, 0.22))`. Drop shadows follow the captures' transparent window corners.
+- **Capture stand** (`0 30px 60px -14px rgba(18, 48, 31, 0.3), 0 6px 14px rgba(18, 48, 31, 0.12)`): The day/night and duo captures. A box shadow on the window's own corners (16pt of 1280×800), never `filter: drop-shadow`: some browsers cut a filter off at the picture's box, and a square shows round it. The icon on the closing dome stands on one too.
 - **Strip stand** (`0 34px 54px -30px rgba(18, 48, 31, 0.4), 0 0 0 1px rgba(18, 48, 31, 0.08)`): The fan's sidebars; the live sidebar uses `0 40px 70px -34px` at 0.45.
 - **Chip rest** (`0 0 0 1px var(--line), 0 6px 14px -10px rgba(18, 48, 31, 0.25)`): White chips, a hairline plus a breath of shadow.
 - **Sticky bar** (`0 1px 0 var(--line)` with `backdrop-filter: saturate(140%) blur(14px)` over field at 86%).
 - **Tip** (`0 14px 28px -12px rgba(18, 48, 31, 0.3), 0 0 0 1px var(--line-strong)`): The "That part is in the app" pill.
 
 ### Named Rules
-**The Lit-From-Below Rule.** Only standing or interactive objects cast shadows: buttons, chips, the captures, the live window and the closing icon (`drop-shadow(0 16px 24px rgba(80, 10, 25, 0.35))`). Bands, panels and text never do.
+**The Lit-From-Below Rule.** Only standing or interactive objects cast shadows: buttons, chips, the captures, the live window and the closing icon (`0 16px 34px rgba(80, 10, 25, 0.5)`). Bands, panels and text never do.
 
 ## Shapes
 
@@ -310,15 +315,22 @@ A band is one heading (at most 15ch) and at most one line, then a demonstration.
 ### Navigation
 A fixed top bar: the dome mark and the wordmark (700, 21px, Deep Green), Fern nav links at 15px that turn Deep Green on hover, then the small coral Download. Transparent over the hero; after 8px of scroll it becomes the field at 86% with a blur and a hairline. Below 1080px the links hide.
 
+### The page by day and at night
+The page has a night of its own, in the icon's deep green: field #0F1A14, ground #0A130E, chips and keys #1D2E25, words #EAF6E2, #E2F3D6, #A9C7B4 and #8AAA98, panel washes at lightness 0.255 and chroma 0.028. Coral, the dome and the ink button on it stay as they are; shadows turn black there. Kavoom goes dark with the page: every state was captured at night too, under the same name in `ui/night/` (`shots/…-night` for the two captioned ones), and the live window keeps its space, tab and folders as it turns. It follows the Mac until the button in the top bar (a sun by day, a moon at night, before Download) says otherwise; the choice is kept in `localStorage`, and dropped once it's the Mac's own again. `site/theme.js` sets `data-theme` before the first paint, so nothing flashes, and the change is one 260ms crossfade of the whole page. The Day and night demonstration starts as the page is and goes with it. Colours are variables at the top of `site/style.css`: one written into a rule stays day at night.
+
 ### The app (signature)
 Kavoom itself, every state captured from a Debug build in an isolated test copy (address bar above the page, English, public pages only) and put back together as layers, so a space switch moves as it does in the app:
 
 - **The sidebar and the page are separate pictures.** The window is 1280×800 pt, captured at 2x and cut at the page card's left edge (240 pt): a sidebar picture and a page picture, each WebP at 1x and 2x under `site/ui/`. The frame's colour lives in both, so the colour change is a cross-fade, as in the app.
-- **A switch is two layers fading together.** The next sidebar slides 16px in from the side it comes from while it fades in over 380ms; the next page fades in place over 420ms, never sideways and never scaled. Each layer is two stacked pictures: the next is decoded off screen, both fades start once both are ready, and the old one stays whole beneath until it is covered, so no frame is ever empty. Choosing a row or a favorite fades the page over 280ms; opening a folder or group fades the sidebar alone over 220ms. Reduce Motion makes every fade 1ms.
+- **A switch between spaces is the app's own (`site/spaces.js`).** Each captured sidebar is taken apart in the browser: its flat ground, the parts that stay put (traffic lights, buttons) and, lifted off the ground, the favorites and the list. The lists ride side by side, one sidebar width apart. The window's colour, the name in the top row and the dots' pill go as far as the lists have come; the page that leaves fades off the next one, which stands whole under it, gone by the middle of the way, never sideways and never scaled. The numbers are the app's (`SpaceSwipe`, `Tokens.Motion`): fingers move the lists one to one, with a rubber band past the first and last space; let go past 35% of the way or at 300px a second and the next space lands on a critically damped spring at the fingers' speed, at most 7.4 widths a second; a dot, a button or a key takes 280ms on the drawer's curve, `cubic-bezier(0.32, 0.72, 0, 1)`, the list that leaves fading over 200ms. Anything new picks the lists up from where they're drawn. Between switches the captured pictures themselves show.
+- **The window sits on whole pixels** (`seat` in `site/spaces.js`): its place, its width in steps of 16. Between pixels a browser puts the moving parts and the pictures at rest a pixel apart, and the sidebar jumps as one takes the other's place.
+- **Inside a space, layers fade.** Two stacked pictures: the next is decoded off screen and fades in over the old one, which stays whole beneath, so no frame is ever empty. Choosing a row or a favorite fades the page over 280ms; opening a folder or group fades the sidebar alone over 220ms.
+- **Letting go of a trackpad is guessed.** A page only gets wheel steps, momentum included, never the fingers lifting. A swipe is let go when it has gone the whole way, after 110ms of quiet (50ms after a flick), or when its steps die away as evenly as only momentum does; the rest of the momentum is swallowed until it turns round or picks up speed, which is the next swipe. A finger on a touch screen does say when it lifts.
+- **Reduce Motion** keeps the gestures and crossfades the two spaces in place over 120ms; every other fade is 1ms.
 - **Every control of the picture is a button over it.** Rows, folder and group headers, favorites, the space dots, New Tab, Back, Forward, Reload, the address and the app's own icons sit where `layout` reported them for each captured state (`site/ui/states.json`), as percentages of the window. Hover washes a row with 32% white; focus is a 2px coral ring inset 2px. Back and Forward walk the pages visited; a folder opening is not a page. Reload dips the page to 55% and back. The address and New Tab open the command bar, captured per space, closed by Escape or a click outside. Anything without a captured state says so in a field-coloured pill at the window's foot: "That part is in the app. Download Kavoom to try it."
 - **Four spaces.** Personal (rose), Work (sky), Studio (sage), Reading (sand), with all combinations of open and shut folders and groups and each page selected.
-- **Space buttons and keys.** Pill buttons with a hue dot under the window (a tab list; the selected one white with a rind border), ⌃1–⌃4, and a sideways swipe over the sidebar. On phones the window scrolls sideways at 880px.
-- **Prefetch.** After each state, the pictures one click away are fetched and decoded while the pointer rests.
+- **Space buttons and keys.** Pill buttons with a hue dot under the window (a tab list; the selected one white with a rind border), ⌃1–⌃4, and a sideways swipe over the sidebar, with two fingers or, on a touch screen, one. On phones the window scrolls sideways at 880px, by the page.
+- **Prefetch.** Once the page has loaded or the pointer reaches the window, the spaces either side are made ready first, so a swipe never waits; then the pictures one click away are fetched and decoded while the pointer rests.
 
 To refresh the pictures after the app changes, follow `docs/website/capture/README.md`.
 
@@ -350,7 +362,7 @@ Inline `kbd` at 0.82em, weight 500, white with a Hairline Strong border and 6px 
 An SVG of three concentric solid half-discs: rind, mint band, coral. It rests on the bottom edge (`xMidYMax`). In the hero it rises with scroll, its offset going from 56px to 0 over the first 224px, tied to the scroll with no easing of its own, and still under Reduce Motion. At the close it is centred, up to 1100px wide (120vw), with the app icon (112px), the closing line and the ink button on its coral face.
 
 ### Motion
-One curve, `cubic-bezier(0.16, 1, 0.3, 1)`, an ease-out with a long, soft landing. Durations: 140ms for hotspot hover, 180ms for buttons, 200ms for the space switch, 220–260ms for the command bar, tip, sidebar-only fades and the FAQ chevron, 240ms for the top bar, 380–420ms for space switches and the day/night fade, 500ms for the fan's lift. Under `prefers-reduced-motion` every transition and animation collapses to 1ms, the dome stops rising, the live sidebar stays still and smooth scrolling turns off.
+One curve, `cubic-bezier(0.16, 1, 0.3, 1)`, an ease-out with a long, soft landing, for everything but a switch between spaces in the window, which moves on the app's own spring and curve (see The app). Durations: 140ms for hotspot hover, 180ms for buttons, 200ms for the space switch, 220–260ms for the command bar, tip, sidebar-only fades and the FAQ chevron, 240ms for the top bar, 420ms for the day/night fade, 500ms for the fan's lift. Under `prefers-reduced-motion` every transition and animation collapses to 1ms (a switch between spaces is a 120ms crossfade), the dome stops rising, the live sidebar stays still and smooth scrolling turns off.
 
 ## Do's and Don'ts
 
@@ -370,7 +382,7 @@ One curve, `cubic-bezier(0.16, 1, 0.3, 1)`, an ease-out with a long, soft landin
 - **Don't** write paragraphs, ledgers or feature lists as the body of a section; the old plate grid with keylines and long ledgers is gone.
 - **Don't** add more big figures. The days-left numeral is the only one; sizes go in chips.
 - **Don't** make the dome glossy, glassy, gradient-lit or highlighted. The owner rejected it twice.
-- **Don't** use black shadows on the light page.
+- **Don't** use black shadows on the light page, or `filter: drop-shadow` on a picture.
 - **Don't** number sections or put eyebrow labels over headings.
 - **Don't** put coral on coral. On the closing dome, use the Ink button and Coral Shadow Ink text.
 - **Don't** use the category default of a centred headline over a floating screenshot on a gradient blob.

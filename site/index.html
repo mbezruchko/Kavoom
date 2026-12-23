@@ -14,7 +14,9 @@
 <link rel="icon" href="/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="/icon-512.png">
 <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
+<script src="/theme.js"></script>
 <link rel="stylesheet" href="/style.css">
+<script src="/spaces.js" defer></script>
 <script src="/main.js" defer></script>
 </head>
 <body>
@@ -33,6 +35,10 @@
     <a href="#private">Privacy</a>
     <a href="https://github.com/mbezruchko/kavoom">GitHub</a>
   </nav>
+  <button type="button" class="theme" data-theme-toggle aria-label="Dark theme" title="Day or night" hidden>
+    <svg class="sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.4"/><path d="M10 2.2v1.6M10 16.2v1.6M2.2 10h1.6M16.2 10h1.6M4.5 4.5l1.1 1.1M14.4 14.4l1.1 1.1M4.5 15.5l1.1-1.1M14.4 5.6l1.1-1.1"/></svg>
+    <svg class="moon" viewBox="0 0 20 20" aria-hidden="true"><path d="M16.6 11.9A7 7 0 0 1 8.1 3.4a7 7 0 1 0 8.5 8.5z"/></svg>
+  </button>
   <a class="btn btn-small" href="https://github.com/mbezruchko/kavoom/releases/latest/download/Kavoom.dmg">Download</a>
 </header>
 
@@ -68,8 +74,8 @@
 
   </div>
 
-  <!-- Kavoom itself, captured state by state: the sidebar and the page are separate layers, so a space switch
-       moves as it does in the app. Every row, folder, group, favorite and dot is a real button over the picture. -->
+  <!-- Kavoom itself, captured state by state: the sidebar and the page are separate layers, which a space
+       switch takes apart and moves as the app does. Every row, folder, group, favorite and dot is a real button over the picture. -->
   <figure class="app" data-app>
     <div class="app-scroll">
       <div class="win" data-win role="group" aria-label="Kavoom, in screenshots. Tabs, folders, groups, favorites and spaces all work.">
@@ -86,6 +92,7 @@
           <button type="button" class="cmd-back" data-cmd-back aria-label="Close the command bar"></button>
           <img class="cmd-panel" data-cmd-img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Kavoom’s command bar, open over the page">
         </div>
+        <div class="lane" aria-hidden="true"></div>
         <div class="hot" data-hot></div>
         <p class="tip" data-tip hidden></p>
       </div>
@@ -97,7 +104,7 @@
       <button type="button" role="tab" class="sw-sage"><i aria-hidden="true"></i>Studio</button>
       <button type="button" role="tab" class="sw-sand"><i aria-hidden="true"></i>Reading</button>
     </div>
-    <figcaption class="hint">Click anything in the window, or press <kbd>⌃1</kbd>–<kbd>⌃4</kbd>.</figcaption>
+    <figcaption class="hint">Click anything in the window, swipe across its sidebar, or press <kbd>⌃1</kbd>–<kbd>⌃4</kbd>.</figcaption>
   </figure>
 </section>
 
@@ -123,10 +130,10 @@
     <p>Every space keeps its own tabs, pins and sign-ins.</p>
   </div>
   <ul class="fan" aria-label="Four spaces">
-        <li class="strip-item sw-rose"><div class="strip"><img src="/ui/sb/Personal-11.webp" srcset="/ui/sb/Personal-11.webp 1x, /ui/sb/Personal-11@2x.webp 2x" width="240" height="800" loading="lazy" decoding="async" alt="The Personal space’s sidebar, in rose"></div><span>Personal</span></li>
-        <li class="strip-item sw-sky"><div class="strip"><img src="/ui/sb/Work-17.webp" srcset="/ui/sb/Work-17.webp 1x, /ui/sb/Work-17@2x.webp 2x" width="240" height="800" loading="lazy" decoding="async" alt="The Work space’s sidebar, in sky"></div><span>Work</span></li>
-        <li class="strip-item sw-sage"><div class="strip"><img src="/ui/sb/Studio-3.webp" srcset="/ui/sb/Studio-3.webp 1x, /ui/sb/Studio-3@2x.webp 2x" width="240" height="800" loading="lazy" decoding="async" alt="The Studio space’s sidebar, in sage"></div><span>Studio</span></li>
-        <li class="strip-item sw-sand"><div class="strip"><img src="/ui/sb/Reading-9.webp" srcset="/ui/sb/Reading-9.webp 1x, /ui/sb/Reading-9@2x.webp 2x" width="240" height="800" loading="lazy" decoding="async" alt="The Reading space’s sidebar, in sand"></div><span>Reading</span></li>
+        <li class="strip-item sw-rose"><div class="strip"><img data-pic src="/ui/sb/Personal-11.webp" srcset="/ui/sb/Personal-11.webp 1x, /ui/sb/Personal-11@2x.webp 2x" width="240" height="800" loading="lazy" decoding="async" alt="The Personal space’s sidebar, in rose"></div><span>Personal</span></li>
+        <li class="strip-item sw-sky"><div class="strip"><img data-pic src="/ui/sb/Work-17.webp" srcset="/ui/sb/Work-17.webp 1x, /ui/sb/Work-17@2x.webp 2x" width="240" height="800" loading="lazy" decoding="async" alt="The Work space’s sidebar, in sky"></div><span>Work</span></li>
+        <li class="strip-item sw-sage"><div class="strip"><img data-pic src="/ui/sb/Studio-3.webp" srcset="/ui/sb/Studio-3.webp 1x, /ui/sb/Studio-3@2x.webp 2x" width="240" height="800" loading="lazy" decoding="async" alt="The Studio space’s sidebar, in sage"></div><span>Studio</span></li>
+        <li class="strip-item sw-sand"><div class="strip"><img data-pic src="/ui/sb/Reading-9.webp" srcset="/ui/sb/Reading-9.webp 1x, /ui/sb/Reading-9@2x.webp 2x" width="240" height="800" loading="lazy" decoding="async" alt="The Reading space’s sidebar, in sand"></div><span>Reading</span></li>
   </ul>
 </section>
 
@@ -172,11 +179,11 @@
 <section class="band duo" id="features" aria-labelledby="duo-title">
   <h2 id="duo-title" class="sr-only">Split view and the command bar</h2>
   <figure>
-    <img src="/shots/split.webp" srcset="/shots/split.webp 1280w, /shots/split@2x.webp 2560w" sizes="(max-width: 1100px) 100vw, 760px" width="1280" height="800" loading="lazy" decoding="async" alt="Split view in Kavoom: OpenStreetMap and Wikipedia’s Lisbon side by side, each pane with its own back, forward and address.">
+    <img data-pic src="/shots/split.webp" srcset="/shots/split.webp 1280w, /shots/split@2x.webp 2560w" sizes="(max-width: 1100px) 100vw, 760px" width="1280" height="800" loading="lazy" decoding="async" alt="Split view in Kavoom: OpenStreetMap and Wikipedia’s Lisbon side by side, each pane with its own back, forward and address.">
     <figcaption><b>Two pages, one window.</b> Drag a tab onto a page’s edge.</figcaption>
   </figure>
   <figure>
-    <img src="/shots/command-bar.webp" srcset="/shots/command-bar.webp 1280w, /shots/command-bar@2x.webp 2560w" sizes="(max-width: 1100px) 100vw, 760px" width="1280" height="800" loading="lazy" decoding="async" alt="Kavoom’s command bar over a page, with lisbon typed: the search, then the pinned Lisbon trip and the open Lisbon tab.">
+    <img data-pic src="/shots/command-bar.webp" srcset="/shots/command-bar.webp 1280w, /shots/command-bar@2x.webp 2560w" sizes="(max-width: 1100px) 100vw, 760px" width="1280" height="800" loading="lazy" decoding="async" alt="Kavoom’s command bar over a page, with lisbon typed: the search, then the pinned Lisbon trip and the open Lisbon tab.">
     <figcaption><b>Everything is a keystroke away.</b> <kbd>⌘T</kbd> finds your tabs, pins and history.</figcaption>
   </figure>
 </section>
@@ -244,7 +251,7 @@
     <path d="M110 500a390 390 0 0 1 780 0z" fill="url(#fleshG)"/>
   </svg>
   <div class="close-copy">
-    <img src="/icon-512.png" width="112" height="112" alt="" loading="lazy">
+    <span class="app-icon"><img src="/icon-512.png" width="112" height="112" alt="" loading="lazy"></span>
     <h2 id="close-title">Bring your spaces home.</h2>
     <a class="btn btn-ink" href="https://github.com/mbezruchko/kavoom/releases/latest/download/Kavoom.dmg">
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10m-4-4 4 4 4-4M4 16h12"/></svg>

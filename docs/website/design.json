@@ -312,13 +312,8 @@
       },
       {
         "name": "capture-stand",
-        "value": "drop-shadow(0 30px 40px rgba(18, 48, 31, 0.22)) drop-shadow(0 6px 10px rgba(18, 48, 31, 0.12))",
-        "purpose": "filter on the day/night captures; follows their transparent corners."
-      },
-      {
-        "name": "duo-stand",
-        "value": "drop-shadow(0 26px 36px rgba(18, 48, 31, 0.22))",
-        "purpose": "filter on the two captioned captures."
+        "value": "0 30px 60px -14px rgba(18, 48, 31, 0.3), 0 6px 14px rgba(18, 48, 31, 0.12)",
+        "purpose": "box-shadow on the day/night and duo captures, on the window's own corners (1.25% / 2%)."
       },
       {
         "name": "strip-stand",
@@ -357,8 +352,8 @@
       },
       {
         "name": "icon-drop",
-        "value": "drop-shadow(0 16px 24px rgba(80, 10, 25, 0.35))",
-        "purpose": "filter on the app icon over the closing dome."
+        "value": "0 16px 34px rgba(80, 10, 25, 0.5)",
+        "purpose": "box-shadow of the icon's own shape over the closing dome."
       }
     ],
     "motion": [
@@ -399,8 +394,8 @@
       },
       {
         "name": "space-switch",
-        "value": "380ms sidebar (16px drift) + 420ms page",
-        "purpose": "Two layers fading together; the page never slides or scales."
+        "value": "280ms cubic-bezier(0.32, 0.72, 0, 1); a swipe: one to one, then a critically damped spring",
+        "purpose": "The lists slide a sidebar width, colour, name and dots going with them; the page fades in place and never slides or scales."
       },
       {
         "name": "recolour",
@@ -608,7 +603,7 @@
       },
       {
         "name": "The Lit-From-Below Rule",
-        "body": "Only standing or interactive objects cast shadows: buttons, chips, the captures, the live window and the closing icon (`drop-shadow(0 16px 24px rgba(80, 10, 25, 0.35))`). Bands, panels and text never do.",
+        "body": "Only standing or interactive objects cast shadows: buttons, chips, the captures, the live window and the closing icon (`0 16px 34px rgba(80, 10, 25, 0.5)`). Bands, panels and text never do.",
         "section": "elevation"
       },
       {

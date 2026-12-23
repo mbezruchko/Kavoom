@@ -10,7 +10,8 @@ D = '/Users/mbezruchko/.claude/jobs/c920299c/tmp'
 SITE = '/Users/mbezruchko/Programming/Github/Personal/kavoom/.claude/worktrees/website/site'
 CTL = f'{D}/ctl'
 RAW = f'{D}/cap'
-OUT = f'{SITE}/ui'
+NIGHT = bool(os.environ.get('NIGHT'))   # the same walk in the dark, under the same names in ui/night
+OUT = f'{SITE}/ui/night' if NIGHT else f'{SITE}/ui'
 LOG = open(f'{D}/cap.log', 'a')
 X0 = 480            # the page card starts at 240 pt: 480 px at 2x
 W, H = 2560, 1600
@@ -128,6 +129,20 @@ def save_webp(img, path, quality):
                     path + '.tmp.png', '-o', path + '.webp'], check=True)
     os.remove(path + '.tmp.png')
 
+BAR = (640, 1920)   # the command bar is 640 pt wide, in the middle of the window
+BAR_TOP = 364       # and 182 pt down it
+BAR_FIELD, BAR_ROW = 128, 80   # its field with the room round the rows, and each row, at 2x
+
+def bar_box(base, withbar):
+    """Where the command bar is: as many rows of results as changed over most of its width. Pages move by themselves
+    (Wikipedia's pulsing dot), so the box round every changed pixel isn't it; its shadow isn't either."""
+    diff = ImageChops.difference(base, withbar).convert('L').crop((BAR[0] + 40, 0, BAR[1] - 40, H)).point(lambda v: 255 if v > 5 else 0)
+    share = diff.resize((1, H), Image.BOX)
+    changed = [y for y in range(BAR_TOP, H) if share.getpixel((0, y)) > 150]
+    if not changed: return None
+    rows = round((changed[-1] + 1 - BAR_TOP - BAR_FIELD) / BAR_ROW)
+    return (BAR[0], BAR_TOP, BAR[1], BAR_TOP + BAR_FIELD + BAR_ROW * rows)
+
 def label_of(name):
     s = name.split(':', 1)[1]
     return s
@@ -149,7 +164,7 @@ if only and os.path.exists(f'{OUT}/states.json'):
     cmds.update({k: v for k, v in old['cmd'].items() if k not in only})
     meta['spaces'] = [s for s in old['meta']['spaces'] if s['name'] not in only]
 
-ctl('appearance', 'light'); ctl('darkpages', 'off'); ctl('resize', 1280, 800); time.sleep(2)
+ctl('appearance', 'dark' if NIGHT else 'light'); ctl('darkpages', 'always' if NIGHT else 'off'); ctl('resize', 1280, 800); time.sleep(2)
 for si, (sname, hue) in enumerate(SPACES):
     if only and sname not in only: continue
     log('== space', sname)
@@ -236,8 +251,7 @@ for si, (sname, hue) in enumerate(SPACES):
     ctl('commandbar', QUERY[sname]); time.sleep(2.5)
     withbar = f'{RAW}/{sname}-bar.png'; shot(withbar)
     a = Image.open(base).convert('RGB'); b = Image.open(withbar).convert('RGB')
-    diff = ImageChops.difference(a, b).convert('L').point(lambda v: 255 if v > 25 else 0)
-    bbox = diff.getbbox()
+    bbox = bar_box(a, b)
     log(' command bar bbox', bbox)
     if bbox:
         panel = Image.open(withbar).convert('RGBA').crop(bbox)

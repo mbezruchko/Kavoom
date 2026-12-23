@@ -4,9 +4,9 @@
   const EASE = "cubic-bezier(0.16, 1, 0.3, 1)";
 
   // ---------------------------------------------------------------------------------------------------------------
-  // The app. Every state of the window was captured from Kavoom: the sidebar and the page are separate pictures, so
-  // switching spaces moves as it does in the app: the sidebar's color and lists give way to the next, the page fades
-  // into the next in place. Over the pictures lie real buttons at the places the app has its own.
+  // The app. Every state of the window was captured from Kavoom: the sidebar and the page are separate pictures, which
+  // a switch between spaces takes apart and moves as the app does (spaces.js). Over the pictures lie real buttons at
+  // the places the app has its own.
   // ---------------------------------------------------------------------------------------------------------------
   // A layer: two pictures stacked. The next one is decoded off screen, then fades in over the one showing, which
   // stays whole beneath until it is covered: never a frame with nothing in it.
@@ -19,12 +19,23 @@
     function settle() {
       clearTimeout(timer); timer = 0;
       const shown = imgs[top], other = imgs[1 - top];
-      shown.style.transition = "none"; shown.style.opacity = "1"; shown.style.transform = "none"; shown.style.zIndex = "1";
+      shown.style.transition = "none"; shown.style.opacity = "1"; shown.style.zIndex = "1";
       other.style.transition = "none"; other.style.opacity = "0"; other.style.zIndex = "0";
     }
     return {
+      // Shows `b` at once, under the stage that moves; resolves when it can be seen.
+      async put(b) {
+        if (b === base && !timer && imgs[top].dataset.base === b) return;
+        base = b;
+        const mine = ++token;
+        settle();
+        imgs[top].decoding = "sync";
+        apply(imgs[top], b);
+        try { await imgs[top].decode(); } catch { /* shown as soon as it arrives */ }
+        return mine === token;
+      },
       // Resolves, once the next picture is ready, to the function that starts its fade.
-      async prepare(b, ms, drift = 0) {
+      async prepare(b, ms) {
         if (b === base) return null;
         base = b;
         const mine = ++token;
@@ -38,11 +49,10 @@
           const old = imgs[top];
           old.style.zIndex = "1";
           inc.style.transition = "none"; inc.style.zIndex = "2"; inc.style.opacity = "0";
-          inc.style.transform = drift ? `translateX(${drift}px)` : "none";
           void inc.offsetWidth;
           const dur = reduce.matches ? 1 : ms;
-          inc.style.transition = `opacity ${dur}ms ${EASE}, transform ${dur}ms ${EASE}`;
-          inc.style.opacity = "1"; inc.style.transform = "none";
+          inc.style.transition = `opacity ${dur}ms ${EASE}`;
+          inc.style.opacity = "1";
           top = 1 - top;
           timer = setTimeout(settle, dur + 40);
         };
@@ -54,6 +64,10 @@
       },
     };
   }
+
+  // Every state was captured at night too, under the same name in night/.
+  const dark = () => document.documentElement.dataset.theme === "dark";
+  const pic = (b) => (dark() ? `night/${b}` : b);
 
   // The captured states, fetched once for every demo on the page.
   let statesOnce;
@@ -100,18 +114,31 @@
       return `${sp.name} space${row ? ", " + row.label : ""}`;
     }
 
-    function go(next, how = "step", record = true) {
+    // The spaces' stage: what moves in a switch, by a press or by fingers (spaces.js).
+    const stage = window.KavoomSpaces.create({
+      win, count: spaces.length, sidebar: data.meta.sidebar, size: [W, H], reduce,
+      dots: data.states[key(cur)].hot.filter((h) => h.t === "dot").map(({ r }) => [r[0] + r[2] / 2, r[1] + r[3] / 2]),
+      current: () => cur.s,
+      art(s) { const st = { s, ...mem[s] }; return { key: pic(key(st)), sb: pic(data.states[key(st)].sb), pg: pic(pageOf(st)) }; },
+      ink: () => (dark() ? "255, 255, 255" : "0, 0, 0"),
+      rest: () => Promise.all([sb.put(pic(data.states[key(cur)].sb)), pg.put(pic(pageOf(cur)))]),
+      commit: (s, v) => go({ s, ...mem[s] }, true, v),
+    });
+
+    // `v`: the speed fingers let go at, when a swipe brings the space.
+    function go(next, record = true, v = null) {
       const a = data.states[key(next)], page = pageOf(next);
       if (!a || !page) { toast(NOT_HERE); return false; }
       const spaceChanged = next.s !== cur.s;
       const pageChanged = spaceChanged || next.sel !== cur.sel;
-      const ms = spaceChanged ? 420 : pageChanged ? 280 : 220;
-      Promise.all([
-        sb.prepare(a.sb, spaceChanged ? 380 : 220, spaceChanged ? Math.sign(next.s - cur.s) * 16 : 0),
-        pageChanged ? pg.prepare(page, ms) : null,
-      ]).then((starts) => starts.forEach((start) => start && start()));
+      const left = cur.s;
       cur = { ...next };
       mem[cur.s] = { sel: cur.sel, flags: cur.flags };
+      if (spaceChanged) stage.switchTo(cur.s, left, v);
+      else {
+        Promise.all([sb.prepare(pic(a.sb), 220), pageChanged ? pg.prepare(pic(page), 280) : null])
+          .then((starts) => starts.forEach((start) => start && start()));
+      }
       // Back and Forward walk the pages visited, as in the app; a folder opening is not a page.
       if (record && pageChanged) { trail.length = at + 1; trail.push({ ...cur }); at = trail.length - 1; }
       else if (record) trail[at] = { ...cur };
@@ -187,8 +214,8 @@
         const s = byName[id];
         if (s !== cur.s) go({ s, sel: mem[s].sel, flags: mem[s].flags });
       } else if (act === "cmd") openCmd();
-      else if (act === "back") { if (at > 0) { at--; go(trail[at], "step", false); } else toast("Nothing to go back to yet."); }
-      else if (act === "forward") { if (at < trail.length - 1) { at++; go(trail[at], "step", false); } else toast("Nothing to go forward to yet."); }
+      else if (act === "back") { if (at > 0) { at--; go(trail[at], false); } else toast("Nothing to go back to yet."); }
+      else if (act === "forward") { if (at < trail.length - 1) { at++; go(trail[at], false); } else toast("Nothing to go forward to yet."); }
       else if (act === "reload") reload();
       else toast(NOT_HERE);
     });
@@ -201,7 +228,7 @@
     function openCmd() {
       const c = data.cmd[spaces[cur.s].name];
       if (!c) { toast(NOT_HERE); return; }
-      cmdImg.src = `/ui/${c.f}${wide() ? "@2x" : ""}.webp`;
+      cmdImg.src = `/ui/${pic(c.f)}${wide() ? "@2x" : ""}.webp`;
       rectToBox(cmdImg, c.r);
       cmd.hidden = false;
       cmd.classList.remove("in"); void cmd.offsetWidth; cmd.classList.add("in");
@@ -226,22 +253,29 @@
       const n = Number(e.key);
       if (n >= 1 && n <= spaces.length) { e.preventDefault(); closeCmd(); if (n - 1 !== cur.s) go({ s: n - 1, sel: mem[n - 1].sel, flags: mem[n - 1].flags }); }
     });
-    // Two fingers sideways over the sidebar: one switch per gesture.
-    const lane = root.querySelector("[data-sb]");
-    let acc = 0, locked = false, idle;
-    lane.parentElement.addEventListener("wheel", (e) => {
-      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) || e.clientX - win.getBoundingClientRect().left > win.clientWidth * (data.meta.sidebar / W)) return;
-      e.preventDefault();
-      clearTimeout(idle);
-      idle = setTimeout(() => { acc = 0; locked = false; }, 180);
-      if (locked) return;
-      acc += e.deltaX;
-      if (Math.abs(acc) > 60) {
-        const i = cur.s + (acc > 0 ? 1 : -1);
-        if (i >= 0 && i < spaces.length) go({ s: i, sel: mem[i].sel, flags: mem[i].flags });
-        locked = true;
-      }
-    }, { passive: false });
+    // Two fingers sideways over the sidebar, or one on a touch screen: the spaces go with them.
+    const lane = data.meta.sidebar / W;
+    window.KavoomSpaces.fingers({
+      win, stage,
+      width: () => win.clientWidth * lane,
+      inside: (x) => cmd.hidden && x - win.getBoundingClientRect().left <= win.clientWidth * lane,
+      step(way) { const s = cur.s + way; if (s >= 0 && s < spaces.length) go({ s, ...mem[s] }); },
+    });
+    // Kept on whole pixels whatever moves it: its own width, the words above it, the window's size or the zoom.
+    let resized = 0;
+    const seat = () => window.KavoomSpaces.seat(win);
+    const around = new ResizeObserver(seat);
+    around.observe(win.parentElement); around.observe(document.querySelector(".stage"));
+    addEventListener("resize", seat);
+    new ResizeObserver(() => { clearTimeout(resized); resized = setTimeout(() => stage.resized(), 200); }).observe(win);
+
+    // Day or night: the window as it is, in the other's pictures.
+    document.addEventListener("themechange", () => {
+      sb.put(pic(data.states[key(cur)].sb)); pg.put(pic(pageOf(cur)));
+      if (!cmd.hidden) cmdImg.src = `/ui/${pic(data.cmd[spaces[cur.s].name].f)}${wide() ? "@2x" : ""}.webp`;
+      stage.resized();
+      prefetch();
+    });
 
     // Pictures one click away are fetched and decoded while the pointer rests, so a click shows at once.
     const warm = new Set();
@@ -256,19 +290,27 @@
         else if (h.t === "dot" && byName[h.l] !== cur.s) { const s = byName[h.l]; st = { s, sel: mem[s].sel, flags: mem[s].flags }; }
         if (!st) continue;
         const b = data.states[key(st)], p = pageOf(st);
-        if (b) out.push(b.sb);
-        if (p) out.push(p);
+        if (b) out.push(pic(b.sb));
+        if (p) out.push(pic(p));
       }
-      const c = data.cmd[sp.name]; if (c) out.push(c.f);
+      const c = data.cmd[sp.name]; if (c) out.push(pic(c.f));
       return out;
     }
     function prefetch() {
       const run = ++warming;
+      if (!begun) return;
+      // First what a swipe may need: this space's parts and those either side of it; then the rest of them.
+      const near = [cur.s, cur.s + 1, cur.s - 1, cur.s + 2, cur.s - 2, cur.s + 3, cur.s - 3].filter((s) => s >= 0 && s < spaces.length);
+      const sparing = navigator.connection && navigator.connection.saveData;
       const list = neighbors().filter((b) => !warm.has(b));
       (async () => {
+        for (const s of near) {
+          if (run !== warming || (sparing && s !== cur.s)) break;
+          await stage.prepare(s);
+        }
         await new Promise((r) => setTimeout(r, 500));
         for (const b of list) {
-          if (run !== warming || (navigator.connection && navigator.connection.saveData)) return;
+          if (run !== warming || sparing) return;
           warm.add(b);
           const im = new Image();
           im.srcset = `/ui/${b}.webp 1x, /ui/${b}@2x.webp 2x`; im.src = `/ui/${b}.webp`;
@@ -280,7 +322,11 @@
 
     tabs.forEach((t, i) => { t.setAttribute("aria-selected", String(i === 0)); t.tabIndex = i === 0 ? 0 : -1; });
     draw(data.states[key(cur)]);
-    prefetch();
+    // Once the page itself is here, or as soon as someone comes near the window.
+    let begun = false;
+    const warmUp = () => { if (!begun) { begun = true; prefetch(); } };
+    win.addEventListener("pointerenter", warmUp, { once: true });
+    if (document.readyState === "complete") warmUp(); else addEventListener("load", warmUp, { once: true });
   }
 
 
@@ -326,9 +372,10 @@
       const st = data.states[`Work|${nextSel}|${nextFlags}`];
       if (!st) return;
       sel = nextSel; flags = nextFlags;
-      pictures.prepare(st.sb, 240).then((start) => start && start());
+      pictures.prepare(pic(st.sb), 240).then((start) => start && start());
       draw();
     }
+    document.addEventListener("themechange", () => pictures.put(pic(data.states[`Work|${sel}|${flags}`].sb)));
     const stop = () => { auto = false; clearInterval(timer); };
     hot.addEventListener("click", (e) => {
       const b = e.target.closest(".hs");
@@ -380,6 +427,10 @@
     });
     pictures[1].setAttribute("aria-hidden", "true");
     modes[1].tabIndex = -1;
+    // The window here starts as the page is, and goes with it; either can be chosen after.
+    const follow = () => modes[document.documentElement.dataset.theme === "dark" ? 1 : 0].click();
+    if (document.documentElement.dataset.theme === "dark") follow();
+    document.addEventListener("themechange", follow);
   }
 
   // Days left until Arc stops: December 22, 2026.
