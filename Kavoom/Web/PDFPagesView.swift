@@ -872,7 +872,80 @@ final class KavoomPDFView: NSView, NSMenuItemValidation {
         layers.selection.fillColor = selectionColor
     }
 
-    /// What's on screen, for the tab's picture in the switcher and all-tabs view, and the crossfade to dark pages.
+    /// What `picture` draws: the pages on screen as their layers have them, in the view's own points from its top left.
+    nonisolated private struct Drawing: @unchecked Sendable {
+        var ground: CGColor?
+        var pages: [(frame: CGRect, paper: CGColor?, images: [(image: CGImage, rect: CGRect)], marks: [(path: CGPath, color: CGColor)])] = []
+
+        func image(of size: CGSize, pixelsWide width: Int) -> CGImage? {
+            let scale = CGFloat(width) / size.width, height = Int((size.height * scale).rounded())
+            guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB),
+                  let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+            context.interpolationQuality = .medium
+            context.translateBy(x: 0, y: CGFloat(height))
+            context.scaleBy(x: scale, y: -scale)
+            if let ground {
+                context.setFillColor(ground)
+                context.fill(CGRect(origin: .zero, size: size))
+            }
+            for page in pages {
+                context.saveGState()
+                context.clip(to: page.frame)
+                if let paper = page.paper {
+                    context.setFillColor(paper)
+                    context.fill(page.frame)
+                }
+                for (image, rect) in page.images {
+                    context.saveGState()
+                    context.translateBy(x: rect.minX, y: rect.maxY)
+                    context.scaleBy(x: 1, y: -1)
+                    context.draw(image, in: CGRect(origin: .zero, size: rect.size))
+                    context.restoreGState()
+                }
+                context.translateBy(x: page.frame.minX, y: page.frame.minY)
+                for (path, color) in page.marks {
+                    context.addPath(path)
+                    context.setFillColor(color)
+                    context.fillPath()
+                }
+                context.restoreGState()
+            }
+            return context.makeImage()
+        }
+    }
+
+    /// What's on screen, for the tab's picture, `width` points wide at most, as a web page's is. Only what to draw is
+    /// read here; it's drawn off the main thread: a big screen's worth took long enough to hold a switch between spaces
+    /// still just as it began (`snapshot` draws every pixel of it, there and then).
+    func picture(width most: CGFloat = 1280, _ done: @escaping (NSImage?) -> Void) {
+        guard bounds.width >= 1, bounds.height >= 1 else { return done(nil) }
+        let shown = visible
+        var drawing = Drawing(ground: layer?.backgroundColor)
+        for (_, layers) in pageLayers.sorted(by: { $0.key < $1.key }) where layers.paper.frame.intersects(shown) {
+            let frame = layers.paper.frame.offsetBy(dx: -shown.minX, dy: -shown.minY)
+            let pieces = [layers.thumbnail] + layers.pieces.values.sorted { $0.zPosition < $1.zPosition }
+            let images: [(CGImage, CGRect)] = pieces.compactMap { piece in
+                let rect = piece.frame.offsetBy(dx: frame.minX, dy: frame.minY)
+                guard rect.intersects(CGRect(origin: .zero, size: shown.size)), let contents = piece.contents,
+                      CFGetTypeID(contents as CFTypeRef) == CGImage.typeID else { return nil }
+                return (contents as! CGImage, rect)
+            }
+            let marks = [layers.found, layers.current, layers.selection].compactMap { mark in
+                mark.path.flatMap { path in mark.fillColor.map { (path, $0) } }
+            }
+            drawing.pages.append((frame, layers.paper.backgroundColor, images, marks))
+        }
+        let size = bounds.size, wide = min(size.width, most)
+        let pixels = Int((wide * pixelScale).rounded())
+        let points = CGSize(width: wide, height: (size.height * wide / size.width).rounded())
+        Task { @MainActor [drawing] in
+            let image = await Task.detached(priority: .userInitiated) { drawing.image(of: size, pixelsWide: pixels) }.value
+            done(image.map { NSImage(cgImage: $0, size: points) })
+        }
+    }
+
+    /// What's on screen at once, every pixel of it: for the crossfade to dark pages, and a picture taken out of sight.
     func snapshot() -> NSImage? {
         guard let layer, bounds.width >= 1, bounds.height >= 1 else { return nil }
         let backing = pixelScale

@@ -11,6 +11,11 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
   and what Kavoom does in a page (answering cookie banners, looking at its colors) waits until the page has been drawn.
 - The regional ad lists' slowest filters, the ones with wildcards, now work only on sites in those regions' domains
   (.ru, .cn, .fr and others) and on the ones only those lists name.
+- A tab back from sleep, or opened again after Kavoom restarts, shows its page as soon as the page has drawn, ready to
+  use, where you were on it. It no longer shows a picture of the page until everything had loaded, up to two and a half
+  seconds, which looked like the page but didn't answer.
+- Swiping away from a space that shows a PDF no longer stops for a moment as you let go, and the PDF fades away with the
+  swipe instead of disappearing at once.
 
 ## [0.9.24] - 2026-12-24
 

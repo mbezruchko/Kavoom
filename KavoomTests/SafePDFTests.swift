@@ -739,6 +739,40 @@ import WebKit
     }
 
     /// A file past the limit isn't read in to find out: its size says so. (A sparse file: nothing written.)
+    @MainActor private static func picture(of view: KavoomPDFView) async -> NSImage? {
+        await withCheckedContinuation { (done: CheckedContinuation<NSImage?, Never>) in view.picture { done.resume(returning: $0) } }
+    }
+
+    /// The tab's picture of it, drawn off the main thread from the pieces on screen, is what the view shows: scrolled
+    /// to the middle of its pages, the same way up. No wider than a web page's picture.
+    @Test @MainActor func itsPictureIsWhatsOnScreen() async throws {
+        let (document, info) = try #require(await PDFViewerView.open(Self.pdf(pages: 3)))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 700), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let view = KavoomPDFView()
+        view.frame = NSRect(x: 0, y: 0, width: 900, height: 700)
+        window.contentView?.addSubview(view)
+        view.show(document, info: info, startPage: 1)
+        await withCheckedContinuation { done in view.whenShown { done.resume() } }
+        let seen = try #require(view.snapshot()?.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        let picture: NSImage = try #require(await Self.picture(of: view))
+        let drawn = try #require(picture.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        #expect(picture.size == CGSize(width: 900, height: 700))
+        #expect(drawn.width == seen.width && drawn.height == seen.height)
+        let one = Self.pixels(seen), other = Self.pixels(drawn)
+        try #require(one.count == other.count)
+        var off = 0
+        for index in one.indices { off += abs(Int(one[index]) - Int(other[index])) }
+        let mean = Double(off) / Double(one.count)
+        #expect(mean < 1.5, "\(mean)")
+        #expect(Set(other).count > 8, "nothing was drawn")
+
+        view.frame = NSRect(x: 0, y: 0, width: 2560, height: 1400)
+        let wide: NSImage = try #require(await Self.picture(of: view))
+        #expect(wide.size == CGSize(width: 1280, height: 700))
+    }
+
     @Test @MainActor func aFileTooBigIsntRead() async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pdf")
         try Data("%PDF-1.4\n".utf8).write(to: file)

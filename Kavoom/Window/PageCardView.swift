@@ -329,6 +329,8 @@ final class PageCardView: NSView {
     var debugNewTabState: String { "document=\(document != nil) overlay=\(overlay.map { String(describing: type(of: $0)) } ?? "nil") page=\(newTabPage.superview != nil)" }
     /// What covers the shown tab's page: its PDF viewer, over WebKit's own, or Settings.
     private weak var document: NSView?
+    /// Typing went to the PDF viewer that a switch took with its page (`slideSpaces`): it goes to the page that came.
+    private var typedInDocument = false
     private var documentToken: SignalToken?
     /// A page that left the card while its video was in full screen: WebKit puts it back here when that ends.
     private var fullScreenWatch: NSKeyValueObservation?
@@ -1166,6 +1168,16 @@ final class PageCardView: NSView {
             page.frame = place
             page.autoresizingMask = []
             container.addSubview(page)
+            // Its PDF viewer goes with it, over it: that's what you saw of it. Left behind, it was gone at once, and
+            // WebKit's page under it, which you never saw, went in its place.
+            if let document, document.superview === clip {
+                let place = surface.convert(document.frame, from: clip)
+                if let responder = window?.firstResponder as? NSView, responder.isDescendant(of: document) { typedInDocument = true }
+                document.removeFromSuperview()
+                document.frame = place
+                document.autoresizingMask = []
+                container.addSubview(document)
+            }
         }
         let still = !Tokens.Motion.reduceMotion
         let whole = still ? slide.curve.duration : Tokens.Motion.crossfade
@@ -2173,6 +2185,10 @@ final class PageCardView: NSView {
                 window.makeFirstResponder(webView)
             }
             document.removeFromSuperview()
+        }
+        if typedInDocument {
+            typedInDocument = false
+            window?.makeFirstResponder(webView)
         }
         document = viewer
         guard let viewer, let webView, let holder else { return }

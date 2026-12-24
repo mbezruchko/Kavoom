@@ -231,7 +231,13 @@ final class PDFViewerView: NSView {
         rememberPlace(index)
     }
 
-    /// What's on screen, for the tab's picture in the switcher and all-tabs view.
+    /// What's on screen, for the tab's picture, drawn off the main thread (`KavoomPDFView.picture`).
+    func picture(_ done: @escaping (NSImage?) -> Void) {
+        guard pdfView.document != nil else { return done(nil) }
+        pdfView.picture { done($0) }
+    }
+
+    /// The same, at once.
     func snapshot() -> NSImage? {
         guard pdfView.document != nil else { return nil }
         return pdfView.snapshot()

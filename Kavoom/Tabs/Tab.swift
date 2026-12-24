@@ -1843,10 +1843,18 @@ final class Tab: NSObject {
         // A PDF's picture is of Kavoom's viewer, as you see it (dark pages and all), not WebKit's underneath.
         if let viewer = pdfViewer, viewer.window != nil, viewer.pdfView.document != nil {
             // Window appearance, as covering views draw in it.
-            snapshotIsDark = webView.window?.effectiveAppearance.isDark
-            if keep { keepPicture(image) }
-            changed.send(.snapshot)
-            completion?()
+            let dark = webView.window?.effectiveAppearance.isDark
+            let colorSpace = webView.window?.colorSpace?.cgColorSpace
+            viewer.picture { [weak self] image in
+                if let self, let image, self.pdfViewer === viewer {
+                    self.snapshot = image
+                    self.snapshotIsDark = dark
+                    if forSwipe { PageCardView.PeekPicture.prepareAhead([image], colorSpace: colorSpace) }
+                    if keep { self.keepPicture(image) }
+                    self.changed.send(.snapshot)
+                }
+                completion?()
+            }
             return
         }
         // In Reader, snapshot the article.
@@ -2877,6 +2885,7 @@ extension Tab: WKNavigationDelegate {
         finishWaking()
         let site = (url ?? webView.url)?.host()
         stoppedFor = stop
+        touchedSinceWaking = false
         restoresPageState = pageState?.belongs(to: webView.url ?? url) == true
         // Out of sight, it waits until it's next shown: memory pressure doesn't reload every background tab at once.
         guard webView.isInSight else {
@@ -2885,7 +2894,6 @@ extension Tab: WKNavigationDelegate {
             return
         }
         let now = Date()
-        touchedSinceWaking = false
         crashes = crashes.filter { now.timeIntervalSince($0) < 60 } + [now]
         Diagnostics.note("Page stopped", site: site, "\(stop.detail), " + (crashes.count >= 2 ? "twice in a minute" : "reloaded"), isPrivate: isPrivate)
         // Twice in a minute: say so, rather than crash and reload forever.
