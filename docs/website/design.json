@@ -360,7 +360,17 @@
       {
         "name": "ease",
         "value": "cubic-bezier(0.16, 1, 0.3, 1)",
-        "purpose": "The only easing: long soft landing, no overshoot."
+        "purpose": "The page's own feedback: long soft landing, no overshoot."
+      },
+      {
+        "name": "drawer",
+        "value": "cubic-bezier(0.32, 0.72, 0, 1)",
+        "purpose": "The app's: what travels (spaces, folders, questions, the day setting)."
+      },
+      {
+        "name": "out",
+        "value": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "purpose": "The app's: what shows up in place (command bar, marks, fades)."
       },
       {
         "name": "hotspot",
@@ -374,8 +384,8 @@
       },
       {
         "name": "control",
-        "value": "200-260ms",
-        "purpose": "Space switch buttons (200ms), command bar (220ms), tip and FAQ chevron (260ms)."
+        "value": "120-260ms",
+        "purpose": "Command bar in 180ms, out 120ms; the marks of what's chosen glide in 160ms; tip and FAQ chevron 260ms."
       },
       {
         "name": "bar",
@@ -383,9 +393,9 @@
         "purpose": "Top bar gaining its blurred ground."
       },
       {
-        "name": "sidebar-fade",
-        "value": "220-240ms",
-        "purpose": "Folder or group opening: the sidebar picture alone fades."
+        "name": "fold",
+        "value": "260ms open, 200ms shut, drawer",
+        "purpose": "A folder or group unfolding: what's below glides, its pages fade in. Questions and the connections list too."
       },
       {
         "name": "page-fade",
@@ -398,14 +408,24 @@
         "purpose": "The lists slide a sidebar width, colour, name and dots going with them; the page fades in place and never slides or scales."
       },
       {
-        "name": "recolour",
-        "value": "420ms",
-        "purpose": "Day/night cross-fade."
+        "name": "day-and-night",
+        "value": "760ms the demonstration, 640ms the page, drawer",
+        "purpose": "The day is a circle at the foot of the window that sets and rises."
       },
       {
         "name": "fan-lift",
-        "value": "500ms",
-        "purpose": "A fan strip rising 10px on hover."
+        "value": "spring 150/18, up to 26px",
+        "purpose": "The strips near the pointer stand up, a wave going with it; scrolled, they fall behind and swing in."
+      },
+      {
+        "name": "fan-spread",
+        "value": "1000ms cubic-bezier(0.32, 0.72, 0, 1), at 82% of the window's height",
+        "purpose": "Four sidebars spread out of one hand, above 960px."
+      },
+      {
+        "name": "arrivals",
+        "value": "640ms cubic-bezier(0.22, 1.2, 0.36, 1), 60ms apart, once",
+        "purpose": "What comes over from Arc comes from its side; chips then give way to the pointer, up to 26px."
       },
       {
         "name": "mini-cycle",
@@ -413,14 +433,24 @@
         "purpose": "The live sidebar toggles folder, group, folder, group while 40% in view; stops on hover, click, focus, Reduce Motion."
       },
       {
+        "name": "dawn",
+        "value": "1100ms cubic-bezier(0.2, 0.7, 0.2, 1)",
+        "purpose": "The hero dome comes up as the page opens, once."
+      },
+      {
         "name": "dome-rise",
-        "value": "translateY(max(0, 56 - scrollY * 0.25) px)",
-        "purpose": "Hero dome rises with scroll; none under reduced motion."
+        "value": "the close: its last 260px, 1200ms cubic-bezier(0.3, 0.1, 0.15, 1)",
+        "purpose": "The closing dome comes up as it's come to; not under reduced motion."
+      },
+      {
+        "name": "window-round",
+        "value": "1100-1900ms a step, while in view",
+        "purpose": "The live window is used by itself (spaces, a folder, a tab, the command bar) until it's touched."
       },
       {
         "name": "reduced-motion",
         "value": "1ms",
-        "purpose": "All transitions and animations collapse; smooth scroll off; dome and live sidebar still."
+        "purpose": "All transitions and animations collapse; nothing plays by itself or follows the scroll; every scene shows what it ends as."
       }
     ],
     "breakpoints": [
@@ -568,7 +598,7 @@
       "Below the hero, every band is one heading and at most one line; the app does the rest of the talking.",
       "Panels: rounded 36px bands washed in one space's colour, holding a live demonstration.",
       "The product is shown as itself: captures of Kavoom with public pages open, every control a real button.",
-      "Motion is slow, eased and in place: fades, a scroll-tied rise, no bounce."
+      "Motion is slow, eased and in place: things have weight, and the scroll sets them off but never holds them."
     ],
     "rules": [
       {

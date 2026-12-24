@@ -36,15 +36,18 @@
       return next.decode().catch(() => {});
     }));
   }
-  let turn = 0;
+  let turn = 0, going = null;
   async function change(theme) {
     const mine = ++turn;
+    going = theme;
     if (theme === root.dataset.theme) return;
     await Promise.race([fetchAhead(theme), new Promise((r) => setTimeout(r, 600))]);
     if (mine !== turn) return;
-    // The whole page fades from one to the other, rather than each part in its own time.
-    if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(() => show(theme));
-    else show(theme);
+    // The whole page at once, rather than each part in its own time: the day rises over the night, or sets (style.css).
+    if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      root.dataset.turn = theme === "dark" ? "dusk" : "dawn";
+      document.startViewTransition(() => show(theme)).finished.finally(() => { if (mine === turn) delete root.dataset.turn; });
+    } else show(theme);
   }
 
   show(wanted());
@@ -64,7 +67,7 @@
     if (!b) return;
     b.hidden = false;
     b.setAttribute("aria-pressed", String(root.dataset.theme === "dark"));
-    const other = () => (root.dataset.theme === "dark" ? "light" : "dark");
+    const other = () => ((going || root.dataset.theme) === "dark" ? "light" : "dark");
     b.addEventListener("pointerenter", () => fetchAhead(other()));
     b.addEventListener("click", () => {
       const next = other();

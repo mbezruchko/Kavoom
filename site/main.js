@@ -2,6 +2,7 @@
 (() => {
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
   const EASE = "cubic-bezier(0.16, 1, 0.3, 1)";
+  const { fold, folding, thumb, wear, pull, scene, scrolling, EXIT } = window.KavoomMotion;
 
   // ---------------------------------------------------------------------------------------------------------------
   // The app. Every state of the window was captured from Kavoom: the sidebar and the page are separate pictures, which
@@ -73,6 +74,19 @@
   let statesOnce;
   const states = () => (statesOnce ||= fetch("/ui/states.json").then((r) => r.json()));
 
+  // From one state of the sidebar to another in the same space: a folder or a group unfolds, anything else fades.
+  // `side` has the pictures and the fold over them; `name` is the space's, `from` and `to` what's chosen and open.
+  function reshape(side, data, name, from, to, ms) {
+    const at = (st) => data.states[`${name}|${st.sel}|${st.flags}`];
+    const next = pic(at(to).sb), turned = [...to.flags].flatMap((f, i) => (f === from.flags[i] ? [] : [i]));
+    const fade = async () => { await side.fold.flush(); return side.pictures.prepare(next, ms); };
+    if (reduce.matches || from.sel !== to.sel || turned.length !== 1) return fade();
+    const opening = to.flags[turned[0]] === "1", [open, shut] = opening ? [at(to), at(from)] : [at(from), at(to)];
+    const where = folding(open.hot, shut.hot, turned[0]);
+    if (!where) return fade();
+    return side.fold.play([pic(open.sb), pic(shut.sb)], where, opening).then((played) => (played ? null : fade()));
+  }
+
   const app = document.querySelector("[data-app]");
   if (app) startApp(app).catch(() => {});
 
@@ -92,6 +106,10 @@
 
     const sb = layer(root.querySelector("[data-sb]"));
     const pg = layer(root.querySelector("[data-pg]"));
+    const side = { pictures: sb, fold: fold(root.querySelector("[data-sb]"), [data.meta.sidebar, H], sb) };
+    const mark = thumb(root.querySelector("[data-tabs]"), tabs);
+    const worn = wear(document.querySelector(".hero .ground"), spaces.map((s) => s.hue), [[0, 1], [1, 0]]), only = (s) => spaces.map((_, i) => (i === s ? 1 : 0));
+    worn(only(0));
 
     const bits = (s) => "1".repeat(spaces[s].containers.length);
     const mem = spaces.map((s, i) => ({ sel: s.default, flags: bits(i) }));
@@ -102,9 +120,9 @@
     const pageOf = (st) => data.pages[`${spaces[st.s].name}|${st.sel}`];
 
     const toast = (msg) => {
-      tip.textContent = msg; tip.hidden = false;
+      tip.textContent = msg; tip.hidden = false; tip.classList.remove("out");
       clearTimeout(toast.t);
-      toast.t = setTimeout(() => { tip.hidden = true; }, 2600);
+      toast.t = setTimeout(() => { tip.classList.add("out"); toast.t = setTimeout(() => { tip.hidden = true; }, EXIT); }, 2600);
     };
     const NOT_HERE = "That part is in the app. Download Kavoom to try it.";
 
@@ -123,20 +141,22 @@
       ink: () => (dark() ? "255, 255, 255" : "0, 0, 0"),
       rest: () => Promise.all([sb.put(pic(data.states[key(cur)].sb)), pg.put(pic(pageOf(cur)))]),
       commit: (s, v) => go({ s, ...mem[s] }, true, v),
+      moved(shares) { mark.share(shares); worn(shares); },
     });
 
-    // `v`: the speed fingers let go at, when a swipe brings the space.
-    function go(next, record = true, v = null) {
+    // `v`: the speed fingers let go at, when a swipe brings the space. `aloud`: said to a screen reader, as anything
+    // you did is.
+    function go(next, record = true, v = null, aloud = true) {
       const a = data.states[key(next)], page = pageOf(next);
       if (!a || !page) { toast(NOT_HERE); return false; }
       const spaceChanged = next.s !== cur.s;
       const pageChanged = spaceChanged || next.sel !== cur.sel;
-      const left = cur.s;
+      const left = cur.s, was = cur;
       cur = { ...next };
       mem[cur.s] = { sel: cur.sel, flags: cur.flags };
-      if (spaceChanged) stage.switchTo(cur.s, left, v);
+      if (spaceChanged) { side.fold.flush(); stage.switchTo(cur.s, left, v); }
       else {
-        Promise.all([sb.prepare(pic(a.sb), 220), pageChanged ? pg.prepare(pic(page), 280) : null])
+        Promise.all([reshape(side, data, spaces[cur.s].name, was, cur, 220), pageChanged ? pg.prepare(pic(page), 280) : null])
           .then((starts) => starts.forEach((start) => start && start()));
       }
       // Back and Forward walk the pages visited, as in the app; a folder opening is not a page.
@@ -144,7 +164,8 @@
       else if (record) trail[at] = { ...cur };
       draw(a);
       tabs.forEach((t, i) => { t.setAttribute("aria-selected", String(i === cur.s)); t.tabIndex = i === cur.s ? 0 : -1; });
-      live.textContent = describe(cur);
+      if (reduce.matches) { mark.to(cur.s); worn(only(cur.s)); }
+      if (aloud) live.textContent = describe(cur);
       prefetch();
       return true;
     }
@@ -225,17 +246,24 @@
     }
 
     // The command bar, as it opens from the address or New Tab.
-    function openCmd() {
+    function openCmd(aloud = true) {
       const c = data.cmd[spaces[cur.s].name];
       if (!c) { toast(NOT_HERE); return; }
       cmdImg.src = `/ui/${pic(c.f)}${wide() ? "@2x" : ""}.webp`;
       rectToBox(cmdImg, c.r);
+      clearTimeout(closing); closing = 0;
       cmd.hidden = false;
-      cmd.classList.remove("in"); void cmd.offsetWidth; cmd.classList.add("in");
-      live.textContent = "Command bar open. Press Escape to close it.";
+      cmd.classList.remove("in", "out"); void cmd.offsetWidth; cmd.classList.add("in");
+      if (aloud) live.textContent = "Command bar open. Press Escape to close it.";
     }
-    function closeCmd() { if (!cmd.hidden) { cmd.hidden = true; live.textContent = describe(cur); } }
-    root.querySelector("[data-cmd-back]").addEventListener("click", closeCmd);
+    let closing = 0;
+    function closeCmd(aloud = true) {
+      if (cmd.hidden || closing) return;
+      cmd.classList.add("out");
+      closing = setTimeout(() => { closing = 0; cmd.hidden = true; }, reduce.matches ? 0 : EXIT);
+      if (aloud) live.textContent = describe(cur);
+    }
+    root.querySelector("[data-cmd-back]").addEventListener("click", () => closeCmd());
     addEventListener("keydown", (e) => { if (e.key === "Escape") closeCmd(); });
 
     tabs.forEach((t, i) => t.addEventListener("click", () => { closeCmd(); if (i !== cur.s) go({ s: i, sel: mem[i].sel, flags: mem[i].flags }); }));
@@ -271,7 +299,7 @@
 
     // Day or night: the window as it is, in the other's pictures.
     document.addEventListener("themechange", () => {
-      sb.put(pic(data.states[key(cur)].sb)); pg.put(pic(pageOf(cur)));
+      side.fold.flush().then(() => sb.put(pic(data.states[key(cur)].sb))); pg.put(pic(pageOf(cur)));
       if (!cmd.hidden) cmdImg.src = `/ui/${pic(data.cmd[spaces[cur.s].name].f)}${wide() ? "@2x" : ""}.webp`;
       stage.resized();
       prefetch();
@@ -321,12 +349,42 @@
     }
 
     tabs.forEach((t, i) => { t.setAttribute("aria-selected", String(i === 0)); t.tabIndex = i === 0 ? 0 : -1; });
+    mark.to(0);
     draw(data.states[key(cur)]);
     // Once the page itself is here, or as soon as someone comes near the window.
     let begun = false;
     const warmUp = () => { if (!begun) { begun = true; prefetch(); } };
     win.addEventListener("pointerenter", warmUp, { once: true });
     if (document.readyState === "complete") warmUp(); else addEventListener("load", warmUp, { once: true });
+
+    // Once the sun is up someone seems to be using the window: from space to space, a folder shut and opened, another
+    // tab, the command bar. What it does is seen before anyone tries it. The first touch of it, by a hand or a key, and
+    // it's theirs.
+    let mine = !reduce.matches, inView = false, round = 0, step = 0;
+    // Back goes on from the space they took it over in.
+    const theirs = () => { if (mine) trail[at] = { ...cur }; mine = false; clearTimeout(round); watching.disconnect(); };
+    const watching = new IntersectionObserver(([e]) => { inView = e.isIntersecting; }, { threshold: 0.12 });
+    watching.observe(win);
+    for (const what of ["pointerenter", "pointerdown", "focusin", "wheel"]) root.addEventListener(what, theirs, { passive: true });
+    addEventListener("keydown", (e) => { if (e.ctrlKey) theirs(); });
+    const show = (st) => go({ ...cur, ...st }, false, null, false);
+    const space = (s) => () => (stage.ready(s) ? show({ s, ...mem[s] }) : false);
+    const turnOver = () => show({ flags: (cur.flags[0] === "1" ? "0" : "1") + cur.flags.slice(1) });
+    const other = (id) => () => show({ sel: cur.sel === id ? spaces[cur.s].default : id });
+    // Each with how long it's left to be seen.
+    const doing = [
+      [space(1), 1500], [turnOver, 1100], [turnOver, 1500], [space(2), 1400], [other("r3"), 1700], [space(3), 1700],
+      [space(0), 1500], [() => { openCmd(false); }, 1900], [() => { closeCmd(false); }, 1600],
+    ];
+    const next = () => {
+      if (!mine || reduce.matches) return;
+      if (!inView || document.hidden || stage.moving || scrolling()) { round = setTimeout(next, 400); return; }
+      const [act, rest] = doing[step % doing.length];
+      if (act() === false) { round = setTimeout(next, 400); return; }
+      step++;
+      round = setTimeout(next, rest);
+    };
+    round = setTimeout(next, 2000);
   }
 
 
@@ -342,6 +400,7 @@
     const sp = data.meta.spaces.find((x) => x.name === "Work");
     if (!sp) return;
     const pictures = layer(root.querySelector("[data-mini-sb]"));
+    const side = { pictures, fold: fold(root.querySelector("[data-mini-sb]"), [data.meta.sidebar, data.meta.window[1]], pictures) };
     const hot = root.querySelector("[data-mini-hot]");
     const SW = data.meta.sidebar, H = data.meta.window[1];
     let sel = sp.default, flags = "1".repeat(sp.containers.length), auto = true, timer = 0, visible = false, hovering = false;
@@ -371,11 +430,18 @@
     function go(nextSel, nextFlags) {
       const st = data.states[`Work|${nextSel}|${nextFlags}`];
       if (!st) return;
+      const was = { sel, flags };
       sel = nextSel; flags = nextFlags;
-      pictures.prepare(pic(st.sb), 240).then((start) => start && start());
+      reshape(side, data, "Work", was, { sel, flags }, 240).then((start) => start && start());
       draw();
     }
-    document.addEventListener("themechange", () => pictures.put(pic(data.states[`Work|${sel}|${flags}`].sb)));
+    // On whole pixels, as the window is: a folder's last frame is then the picture at rest. 6: its height is 5/2 of its width.
+    const crop = root.querySelector(".mini-crop"), seat = () => window.KavoomSpaces.seat(crop, 6);
+    // A frame later: it changes the size of what is watched.
+    const around = new ResizeObserver(() => requestAnimationFrame(seat));
+    around.observe(root); around.observe(document.body);
+    addEventListener("resize", seat);
+    document.addEventListener("themechange", () => side.fold.flush().then(() => pictures.put(pic(data.states[`Work|${sel}|${flags}`].sb))));
     const stop = () => { auto = false; clearInterval(timer); };
     hot.addEventListener("click", (e) => {
       const b = e.target.closest(".hs");
@@ -391,7 +457,7 @@
     const run = () => {
       clearInterval(timer);
       if (auto && visible && !hovering && !reduce.matches) {
-        timer = setInterval(() => go(sel, flip(flags, order[step++ % order.length] % sp.containers.length)), 1900);
+        timer = setInterval(() => scrolling() || go(sel, flip(flags, order[step++ % order.length] % sp.containers.length)), 1900);
       }
     };
     new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; run(); }, { threshold: 0.4 }).observe(root);
@@ -405,18 +471,35 @@
   if (stage) {
     const pictures = [...stage.querySelectorAll(".dn-frame img")];
     const modes = [...stage.querySelectorAll("[data-mode]")];
-    modes.forEach((b) => b.addEventListener("click", () => {
-      const night = b.dataset.mode === "night";
+    const mark = thumb(stage.querySelector(".seg"), modes);
+    function turn(night) {
       stage.toggleAttribute("data-night", night);
-      pictures.forEach((p, n) => {
-        p.classList.toggle("on", n === (night ? 1 : 0));
-        p.setAttribute("aria-hidden", String(n !== (night ? 1 : 0)));
+      pictures.forEach((p, n) => p.setAttribute("aria-hidden", String(n !== (night ? 1 : 0))));
+      modes.forEach((o, n) => {
+        const on = n === (night ? 1 : 0);
+        o.setAttribute("aria-checked", String(on));
+        o.tabIndex = on ? 0 : -1;
       });
-      modes.forEach((o) => {
-        o.setAttribute("aria-checked", String(o === b));
-        o.tabIndex = o === b ? 0 : -1;
-      });
-    }));
+      mark.to(night ? 1 : 0);
+    }
+    // Seen for the first time, the window goes to the other and back, unless someone has chosen already.
+    let shown = false, away = false;
+    const showing = scene(stage.querySelector(".dn-frame"), {
+      arm() {},
+      // Cut short on the other side, it comes back.
+      rest() { if (away) { away = false; turn(dark()); } },
+      async play(wait) {
+        if (shown) return;
+        await Promise.all(pictures.map((p) => p.decode().catch(() => {})));
+        await wait(700);
+        shown = away = true;
+        turn(!dark());
+        await wait(2600);
+      },
+    });
+    const taken = () => { shown = true; away = false; showing.stop(); };
+    modes.forEach((b, n) => b.addEventListener("click", () => { taken(); turn(n === 1); }));
+    pull(stage.querySelector(".dn-frame"), pictures[0], turn, taken);
     stage.querySelector(".seg").addEventListener("keydown", (e) => {
       const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
       if (!step) return;
@@ -425,12 +508,9 @@
       const next = modes[(i + step + modes.length) % modes.length];
       next.click(); next.focus();
     });
-    pictures[1].setAttribute("aria-hidden", "true");
-    modes[1].tabIndex = -1;
     // The window here starts as the page is, and goes with it; either can be chosen after.
-    const follow = () => modes[document.documentElement.dataset.theme === "dark" ? 1 : 0].click();
-    if (document.documentElement.dataset.theme === "dark") follow();
-    document.addEventListener("themechange", follow);
+    turn(dark());
+    document.addEventListener("themechange", () => { showing.stop(); turn(dark()); });
   }
 
   // Days left until Arc stops: December 22, 2026.
@@ -448,15 +528,10 @@
 
   // The bar above the page gets a ground once the page scrolls under it.
   const top = document.querySelector(".top");
-  // The dome rises as you scroll the first screen: quiet, tied to the scroll, never bouncing.
-  const dome = document.querySelector(".hero .dome");
   let ticking = false;
   function onScroll() {
     ticking = false;
-    const y = scrollY;
-    top.classList.toggle("scrolled", y > 8);
-    // It starts a little below the horizon (the ground hides that part) and comes up to sit on it.
-    if (dome) dome.style.setProperty("--rise", reduce.matches ? "0" : String(Math.max(0, 56 - y * 0.25)));
+    top.classList.toggle("scrolled", scrollY > 8);
   }
   addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
   onScroll();

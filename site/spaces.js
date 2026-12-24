@@ -130,8 +130,9 @@ window.KavoomSpaces = (() => {
   //   ink()     what the dots are drawn in, as "r, g, b"
   //   rest()    puts the pictures at rest on the space you're in; resolves once they can be shown
   //   commit(s) a swipe landed on space s
+  //   moved(a)  how much of each space is in the window now, as they move; together, one
   // ---------------------------------------------------------------------------------------------------------------
-  function create({ win, count, dots: dotAt, ink, sidebar, size, art, rest, commit, current, reduce }) {
+  function create({ win, count, dots: dotAt, ink, sidebar, size, art, rest, commit, moved, current, reduce }) {
     const [W, H] = size;
     const el = (cls, parent, tag = "div") => { const n = document.createElement(tag); n.className = cls; parent.append(n); return n; };
     const stage = document.createElement("div");
@@ -200,6 +201,7 @@ window.KavoomSpaces = (() => {
       const shown = slots.filter((o) => ready(o.s));
       const shares = shown.map((o) => ({ s: o.s, share: shareOf(o) })).filter((o) => o.share > 0).sort((a, b) => a.s - b.s);
       const total = shares.reduce((n, o) => n + o.share, 0);
+      if (total && !reduce.matches) moved?.(parts.map((_, s) => (shares.find((o) => o.s === s)?.share || 0) / total));
       parts.forEach((part, s) => {
         // The grounds: one whole, the other over it by its share, so the colors mix and never let the back through.
         const i = shares.findIndex((o) => o.s === s);
@@ -586,7 +588,8 @@ window.KavoomSpaces = (() => {
   // place and the pictures at rest in another, and the sidebar jumps by a pixel as each takes over. Whole pixels of the
   // page, not only of the screen: WebKit lays a canvas on nothing finer, and on a sharp screen those are two each.
   // ---------------------------------------------------------------------------------------------------------------
-  function seat(win) {
+  // `step`: what its width is a multiple of, so its parts and its height are whole too.
+  function seat(win, step = 16) {
     const box = win.parentElement, css = win.style, dpr = devicePixelRatio, whole = Math.round(dpr);
     // How many of the page's own pixels a CSS one is: 1, or the zoom, which the ratio has in it (2.2 is a sharp screen at 110%).
     // 3 is a phone's screen or a sharp one at 150%: every other CSS pixel is whole on both.
@@ -596,7 +599,7 @@ window.KavoomSpaces = (() => {
     const x = r.left + box.scrollLeft + scrollX, y = r.top + scrollY;
     // A hair past the whole: lengths are cut to 1/64, and a hair short of it is a pixel off to whoever rounds down.
     const hair = 0.02 / k;
-    const w = (Math.floor((r.width * k + 0.05) / 16) * 16) / k + hair;   // 3/16 of it the sidebar, 10/16 of it the height
+    const w = (Math.floor((r.width * k + 0.05) / step) * step) / k + hair;   // 16: 3/16 of it the sidebar, 10/16 of it the height
     css.width = `${w}px`;
     css.left = `${Math.round((x + (r.width - w) / 2) * k) / k - x + hair}px`;
     css.top = `${Math.round(y * k) / k - y + hair}px`;

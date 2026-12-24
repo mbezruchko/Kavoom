@@ -42,6 +42,7 @@
   --ground-top: #E4F0DA;
   --scroll: #B9D3AE;
   --wash: 0.955 0.022;
+  --worn: 0.915 0.05;
   --edge: rgba(18, 48, 31, 0.1);
   --picture: #FFFFFF;
   --over: rgba(255, 255, 255, 0.33);
@@ -56,6 +57,9 @@
   --gutter: clamp(20px, 5vw, 72px);
   --max: 1240px;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  /* The app's own: what travels, and what shows up in place (Tokens.Motion) */
+  --drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 /* Night: the icon's own field. Coral and the dome stay as they are; Kavoom's pictures were taken at night too. (theme.js) */
@@ -77,6 +81,7 @@
   --ground-top: #17271E;
   --scroll: #33493D;
   --wash: 0.255 0.028;
+  --worn: 0.31 0.055;
   --edge: rgba(226, 243, 214, 0.12);
   --picture: #242526;
   --over: rgba(255, 255, 255, 0.07);
@@ -135,7 +140,9 @@ kbd {
 }
 .btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .btn:hover { background: var(--coral-hover); transform: translateY(-1px); box-shadow: 0 16px 28px -12px rgba(214, 64, 92, 0.6), 0 2px 4px rgb(var(--shade) / calc(0.12 * var(--shade-k))); }
-.btn:active { transform: translateY(0); background: var(--coral-deep); }
+.btn:active { transform: translateY(0) scale(0.985); background: var(--coral-deep); transition-duration: 100ms; }
+.btn:hover .drop { animation: drop 420ms var(--drawer); }
+@keyframes drop { 0% { transform: none; opacity: 1; } 45% { transform: translateY(5px); opacity: 0; } 46% { transform: translateY(-6px); opacity: 0; } 100% { transform: none; opacity: 1; } }
 .btn-small { padding: 9px 16px 10px; font-size: 15px; box-shadow: none; }
 .btn-ghost { background: transparent; color: var(--hi); border: 1px solid var(--line-strong); box-shadow: none; }
 .btn-ghost:hover { background: var(--paper); border-color: var(--rind); box-shadow: none; }
@@ -159,15 +166,25 @@ kbd {
 .theme[hidden] { display: none; }
 .theme:hover { background: var(--line); color: var(--hi); }
 .theme svg { grid-area: 1 / 1; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.theme svg { animation: turn 520ms var(--drawer); }
+@keyframes turn { from { rotate: -70deg; scale: 0.6; } }
 .theme .moon, [data-theme="dark"] .theme .sun { display: none; }
 [data-theme="dark"] .theme .moon { display: block; }
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: 260ms; animation-timing-function: var(--ease); }
+/* The page turns as the dome does: the day comes up from the foot of the window, and at night it sets there (theme.js) */
+::view-transition { pointer-events: none; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+[data-turn="dawn"]::view-transition-new(root) { animation: day 640ms var(--drawer) both; }
+[data-turn="dusk"]::view-transition-old(root) { z-index: 1; animation: night 640ms var(--drawer) both; }
+@keyframes day { from { clip-path: circle(0 at 50% 100%); } to { clip-path: circle(hypot(50vw, 100vh) at 50% 100%); } }
+@keyframes night { from { clip-path: circle(hypot(50vw, 100vh) at 50% 100%); } to { clip-path: circle(0 at 50% 100%); } }
 .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--hi); text-decoration: none; font: 700 21px/1 var(--display); letter-spacing: -0.02em; }
 .mark { width: 34px; height: 18px; }
 .mark .rind { fill: var(--rind); } .mark .band { fill: var(--mint); } .mark .flesh { fill: var(--coral); }
 .top nav { display: flex; gap: 22px; margin-left: auto; }
 .top nav a { color: var(--ink-2); text-decoration: none; font-size: 15px; }
 .top nav a:hover { color: var(--hi); }
+.top nav .thumb { box-sizing: content-box; margin: -6px -11px; padding: 6px 11px; background: var(--line); opacity: 0; transition: opacity 160ms var(--out); }
+.top nav.over .thumb { opacity: 1; }
 
 /* Hero: the copy and the dome share one stage; its floor is the horizon, and the window stands on it */
 .hero { position: relative; padding: 112px var(--gutter) 0; overflow: clip; isolation: isolate; }
@@ -179,21 +196,34 @@ kbd {
   padding: 24px 0 72px;
 }
 .sky {
-  position: absolute; z-index: -3; left: 50%; width: 100vw; transform: translateX(-50%);
+  position: absolute; z-index: -3; left: 50%; width: 130vw; transform: translateX(-50%);
   bottom: 0; height: 160%;
-  background: radial-gradient(42% 55% at 76% 100%, rgba(240, 80, 106, 0.18), transparent 72%);
+  background: radial-gradient(32.3% 55% at 70% 100%, rgba(240, 80, 106, 0.18), transparent 72%);
 }
 .hero .dome {
   position: absolute; z-index: -2;
   width: min(720px, 51vw); right: -2%; bottom: 0;
-  transform: translateY(calc(var(--rise, 0) * 1px));
+  transform: translate(calc(var(--lx, 0) * 0.5px), 0);
   will-change: transform;
+  animation: dawn 1100ms var(--dawn) backwards;
 }
+/* The sun comes up once, as the page opens, its bands close behind one another; the ground hides what's still below */
+.hero { --dawn: cubic-bezier(0.2, 0.7, 0.2, 1); }
+.hero .dome path:nth-of-type(2) { transform: translate(calc(var(--lx, 0) * 0.6px), calc(var(--ly, 0) * 0.5px)); animation: band 1200ms var(--dawn) backwards; --behind: 70px; }
+.hero .dome path:nth-of-type(3) { transform: translate(calc(var(--lx, 0) * 1.7px), calc(var(--ly, 0) * 1.4px)); animation: band 1300ms var(--dawn) backwards; --behind: 150px; }
+.hero .sky { translate: calc(var(--lx, 0) * 9px) 0; animation: glow 1500ms var(--dawn) backwards; }
+@keyframes dawn { from { translate: 0 78%; } }
+@keyframes band { from { transform: translateY(var(--behind)); } }
+@keyframes glow { from { opacity: 0; } }
 .ground {
   position: absolute; z-index: -1; left: 50%; width: 100vw; transform: translateX(-50%);
   top: 100%; height: 2000px;
   background: linear-gradient(180deg, var(--ground-top) 0, var(--field) 700px);
 }
+/* The ground wears the space's color, as the window does (motion.js) */
+.coat { position: absolute; display: block; width: 16px; height: 256px; transform-origin: 0 0; pointer-events: none; color: oklch(var(--worn) var(--hue)); will-change: transform, opacity; }
+.coat[hidden] { display: none; }
+.ground .coat { left: 0; top: 0; }
 .horizon { position: absolute; z-index: -1; left: 50%; width: 100vw; transform: translateX(-50%); bottom: 0; height: 1px; background: var(--line-strong); }
 .hero-copy { position: relative; max-width: 600px; }
 h1 {
@@ -213,13 +243,21 @@ h1 span { color: var(--coral); display: block; }
 
 /* Kavoom, captured: windows as they are, each on a shadow of a window's shape. Not drop-shadow: some browsers cut a
    filter off at the picture's box, and a square shows round it. */
-.dn-frame, .duo img, .gallery img { border-radius: 1.25% / 2%; box-shadow: 0 30px 60px -14px rgb(var(--shade) / calc(0.3 * var(--shade-k))), 0 6px 14px rgb(var(--shade) / calc(0.12 * var(--shade-k))); }
+.dn-frame, .duo .shot, .gallery img { border-radius: 1.25% / 2%; box-shadow: 0 30px 60px -14px rgb(var(--shade) / calc(0.3 * var(--shade-k))), 0 6px 14px rgb(var(--shade) / calc(0.12 * var(--shade-k))); }
 .dn-frame { position: relative; display: grid; }
 .dn-frame img {
   grid-area: 1 / 1; width: 100%; height: auto; display: block;
-  opacity: 0; transition: opacity 420ms var(--ease);
 }
-.dn-frame img.on { opacity: 1; }
+/* The day lies over the night, and sets as the dome does */
+.dn-frame { cursor: grab; touch-action: pan-y; user-select: none; }
+.dn-frame.held { cursor: grabbing; }
+.dn-frame img { -webkit-user-drag: none; }
+.dn-frame img:first-child { z-index: 1; clip-path: circle(100% at 50% 100%); transition: clip-path 760ms var(--drawer); }
+.dn-frame.held img:first-child { transition: none; }
+/* Gone once it's covered: its dark corners would show round the day's */
+.dn-frame img:last-child { visibility: hidden; transition: visibility 0s 760ms; }
+[data-night] .dn-frame img:last-child, .dn-frame.held img:last-child { visibility: visible; transition: none; }
+[data-night] .dn-frame img:first-child { clip-path: circle(0% at 50% 100%); }
 /* The app: Kavoom's own states, a sidebar and a page of pictures with buttons over them */
 .win {
   position: relative; aspect-ratio: 1280 / 800; width: 100%; container-type: inline-size;
@@ -232,6 +270,10 @@ h1 span { color: var(--coral); display: block; }
 .lay img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; will-change: opacity; user-select: none; -webkit-user-drag: none; }
 .lay-sb { left: 0; width: 18.75%; }
 .lay-pg { left: 18.75%; right: 0; }
+
+/* A folder on its way, over the pictures it goes between (motion.js) */
+.fold { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; display: block; }
+.fold[hidden] { display: none; }
 
 /* A switch between spaces: the pictures' parts, under the pictures until something moves (spaces.js) */
 .win[data-moving] .lay { visibility: hidden; }
@@ -271,13 +313,15 @@ h1 span { color: var(--coral); display: block; }
 
 /* The command bar over the page */
 .cmd { position: absolute; inset: 0; z-index: 5; }
-.cmd.in .cmd-panel { animation: panel 220ms var(--ease); }
+.cmd.in .cmd-panel { animation: panel 180ms var(--out); }
+.cmd.out .cmd-panel { animation: panel-out 120ms var(--out) both; }
 .cmd-back { position: absolute; inset: 0; border: 0; background: transparent; cursor: default; }
 .cmd-panel {
   position: absolute; display: block; border-radius: 1.5625cqw;
   box-shadow: 0 24px 44px -12px rgba(0, 0, 0, 0.45), 0 0 0 0.5px rgba(0, 0, 0, 0.2);
 }
-@keyframes panel { from { opacity: 0; transform: translateY(-6px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes panel { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes panel-out { to { opacity: 0; transform: scale(0.98); } }
 
 .tip {
   position: absolute; z-index: 6; left: 50%; bottom: 4%; transform: translateX(-50%); margin: 0;
@@ -286,6 +330,8 @@ h1 span { color: var(--coral); display: block; }
   box-shadow: 0 14px 28px -12px rgb(var(--shade) / calc(0.3 * var(--shade-k))), 0 0 0 1px var(--line-strong);
   animation: tip 260ms var(--ease);
 }
+.tip.out { animation: tip-out 120ms var(--out) both; }
+@keyframes tip-out { to { opacity: 0; } }
 @keyframes tip { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
@@ -299,6 +345,14 @@ h1 span { color: var(--coral); display: block; }
 .switch button i { width: 14px; height: 14px; border-radius: 50%; background: oklch(0.915 0.045 var(--hue)); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.12); }
 .switch button:hover { color: var(--hi); border-color: var(--line-strong); }
 .switch button[aria-selected="true"] { background: var(--paper); color: var(--hi); border-color: var(--rind); box-shadow: 0 4px 12px -6px rgb(var(--shade) / calc(0.25 * var(--shade-k))); }
+/* What's chosen has one mark, which goes from one choice to the next; in the window's switch, as far as the lists have come */
+.has-thumb { position: relative; }
+.has-thumb button { position: relative; z-index: 1; }
+.thumb { position: absolute; left: 0; top: 0; border-radius: 999px; pointer-events: none; }
+.switch .thumb { background: var(--paper); border: 1px solid var(--rind); box-shadow: 0 4px 12px -6px rgb(var(--shade) / calc(0.25 * var(--shade-k))); }
+.switch.has-thumb button[aria-selected="true"] { background: none; border-color: transparent; box-shadow: none; }
+.seg .thumb { background: var(--chosen); box-shadow: 0 1px 3px rgb(var(--shade) / calc(0.16 * var(--shade-k))); }
+.seg.has-thumb button[aria-checked="true"] { background: none; box-shadow: none; }
 .sw-rose { --hue: 355; } .sw-sky { --hue: 240; } .sw-sage { --hue: 140; } .sw-sand { --hue: 80; }
 .hint { margin: 14px 0 72px; }
 
@@ -412,7 +466,7 @@ h1 span { color: var(--coral); display: block; }
   border-right: 1.5px solid var(--rind); border-bottom: 1.5px solid var(--rind);
   transform: rotate(45deg); transition: transform 260ms var(--ease);
 }
-.faq details[open] summary::after { transform: rotate(225deg); margin-top: -2px; }
+.faq details[open]:not(.shutting) summary::after { transform: rotate(225deg); margin-top: -2px; }
 .faq summary:hover { color: var(--coral-ink); }
 .faq details p { margin: -4px 0 22px; color: var(--ink-2); max-width: 60ch; }
 
@@ -428,6 +482,9 @@ h1 span { color: var(--coral); display: block; }
   position: absolute; z-index: -1; left: 50%; bottom: 0;
   width: min(1100px, 120vw); transform: translateX(-50%);
 }
+/* It comes up as it's come to, and the words on it: they'd have nothing to stand on alone */
+.dome-close, .close-copy { transition: translate 1200ms cubic-bezier(0.3, 0.1, 0.15, 1); }
+.close.waiting .dome-close, .close.waiting .close-copy { translate: 0 260px; transition: none; }
 .close-copy { text-align: center; padding-bottom: clamp(64px, 9vw, 110px); color: var(--on-coral); display: flex; flex-direction: column; align-items: center; }
 .app-icon { position: relative; width: 112px; height: 112px; margin-bottom: 18px; }
 .app-icon img { position: relative; display: block; width: 100%; height: 100%; }
@@ -525,6 +582,12 @@ h1 span { color: var(--coral); display: block; }
   padding: 9px 16px 10px; border-radius: 999px; background: var(--paper); color: var(--hi);
   font: 500 16px/1 var(--text); box-shadow: 0 0 0 1px var(--line), 0 6px 14px -10px rgb(var(--shade) / calc(0.25 * var(--shade-k)));
 }
+/* From Arc's side, a little past its place and back; the browser moves them, so the scroll can't shake them */
+.chips.due li { opacity: 0; translate: calc(130px + 14px * var(--i)) -18px; will-change: translate, opacity; }
+.chips.due.here li {
+  opacity: 1; translate: 0 0;
+  transition: translate 640ms cubic-bezier(0.22, 1.2, 0.36, 1) calc(var(--i) * 60ms), opacity 260ms var(--out) calc(var(--i) * 60ms);
+}
 .chips-big { max-width: none; gap: 12px; }
 .chips-big li { padding: 14px 20px 15px; font-size: 17px; color: var(--ink-2); }
 .chips-big li b { color: var(--hi); font-weight: 700; }
@@ -535,18 +598,31 @@ h1 span { color: var(--coral); display: block; }
 .countdown .days { align-items: flex-end; }
 .countdown .also { margin: 14px 0 0; color: var(--ink-3); font-size: 15px; }
 
-/* Spaces: four sidebars side by side, each its own color */
+/* Spaces: four sidebars side by side, each its own color, and the page behind them in the one under the hand */
+.spaces { position: relative; }
+.spaces > .coat { z-index: -1; left: 50%; margin-left: -50vw; top: 0; transition: opacity 420ms var(--out); }
 .fan {
   list-style: none; margin: 64px 0 0; padding: 0;
   display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(14px, 2.2vw, 32px);
 }
-.strip-item { --y: 0px; display: flex; flex-direction: column; align-items: center; gap: 18px; transform: translateY(var(--y)); transition: transform 500ms var(--ease); }
+.fan { --gap: clamp(14px, 2.2vw, 32px); }
+.strip-item { --y: 0px; display: flex; flex-direction: column; align-items: center; gap: 18px; transform: translateY(calc(var(--y) + var(--lift, 0px))); }
 .strip {
   position: relative; overflow: hidden; aspect-ratio: 240 / 600; width: 100%; border-radius: 22px; background: var(--picture);
   box-shadow: 0 34px 54px -30px rgb(var(--shade) / calc(0.4 * var(--shade-k))), 0 0 0 1px var(--edge);
 }
 .strip-item:nth-child(2) { --y: 36px; } .strip-item:nth-child(3) { --y: 14px; } .strip-item:nth-child(4) { --y: 50px; }
-.strip-item:hover { transform: translateY(calc(var(--y) - 10px)); }
+/* One hand of four, spread as it's come to (motion.js) */
+@media (min-width: 961px) {
+  .strip-item {
+    transform-origin: 50% 100%; will-change: transform;
+    transition: translate 1000ms var(--drawer), rotate 1000ms var(--drawer);
+  }
+  .strip-item span { transition: opacity 500ms 350ms var(--out); }
+  .waiting .strip-item { translate: calc((1.5 - var(--n)) * (100% + var(--gap)) * 0.86) 0; rotate: calc((var(--n) - 1.5) * 5deg); transition: none; }
+  .waiting .strip-item span { opacity: 0; transition: none; }
+  .strip-item:nth-child(1) { --n: 0; } .strip-item:nth-child(2) { --n: 1; } .strip-item:nth-child(3) { --n: 2; } .strip-item:nth-child(4) { --n: 3; }
+}
 .strip img { display: block; width: 100%; height: auto; }
 .strip-item span { display: inline-flex; align-items: center; gap: 8px; color: var(--hi); font: 600 16px/1 var(--text); }
 .strip-item span::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: oklch(0.86 0.07 var(--hue)); box-shadow: inset 0 0 0 1px rgb(var(--shade) / calc(0.12 * var(--shade-k))); }
@@ -570,7 +646,26 @@ h1 span { color: var(--coral); display: block; }
 /* Two pictures side by side */
 .duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(20px, 3vw, 40px); }
 .duo figure { margin: 0; }
-.duo img { display: block; width: 100%; height: auto; }
+.duo .shot { position: relative; container-type: inline-size; aspect-ratio: 1280 / 800; }
+.duo .shot > img { display: block; width: 100%; height: 100%; }
+/* How each comes about, played over the picture it ends as. Sizes are the window's points, 1280 across. */
+.act { position: absolute; inset: 0; visibility: hidden; }
+.act.on { visibility: visible; }
+.act img { position: absolute; display: block; }
+.act-base, .act-pane { inset: 0; width: 100%; height: 100%; }
+.act-pane { opacity: 0; }
+.act-tab { position: absolute; left: 0.469cqw; top: 37.1875cqw; width: 17.8125cqw; height: 2.96875cqw; overflow: hidden; border-radius: 0.8cqw; opacity: 0; box-shadow: 0 1cqw 1.8cqw -0.6cqw rgb(var(--shade) / 0.45); }
+/* As the app carries a tab: a see-through copy, the row faint where it was, the half it would open in washed in the accent */
+.act-gap { position: absolute; left: 0.469cqw; top: 37.1875cqw; width: 17.8125cqw; height: 2.96875cqw; overflow: hidden; opacity: 0; }
+.act-gap img { left: -0.469cqw; top: -46.875cqw; width: 18.75cqw; height: 62.5cqw; }
+.act-drop { position: absolute; left: 19.1cqw; top: 0.6cqw; width: 39.8cqw; height: 61.3cqw; opacity: 0; border-radius: 0.6cqw; background: oklch(0.62 0.16 355 / 0.14); box-shadow: inset 0 0 0 0.12cqw oklch(0.62 0.16 355); }
+.act-tab img { left: -0.469cqw; top: -37.1875cqw; width: 18.75cqw; height: 62.5cqw; }
+.act-panel { position: absolute; left: 25%; top: 22.75%; width: 50cqw; height: 14.375cqw; overflow: hidden; border-radius: 1.5625cqw; transition: height 240ms cubic-bezier(0.3, 0.1, 0.1, 1); box-shadow: 0 1cqw 2cqw -1cqw rgb(var(--shade) / 0.4); }
+.act-panel.field { height: 4.14cqw; transition: none; }
+.act-panel > img { left: 0; top: 0; width: 50cqw; height: 14.375cqw; }
+/* The field before a letter's there: a piece of it further along, where there are none */
+.act-blank { position: absolute; left: 3.28125cqw; top: 0.46875cqw; width: 4.84375cqw; height: 3.28125cqw; overflow: hidden; }
+.act-blank img { left: -15.625cqw; top: -0.46875cqw; width: 50cqw; height: 14.375cqw; }
 .duo figcaption { margin-top: 22px; color: var(--ink-2); font-size: 17px; }
 .duo figcaption b { color: var(--hi); font-weight: 600; }
 
@@ -584,7 +679,7 @@ h1 span { color: var(--coral); display: block; }
 }
 .connections summary::-webkit-details-marker { display: none; }
 .connections summary::after { content: "+"; font-weight: 500; color: var(--rind); }
-.connections[open] summary::after { content: "–"; }
+.connections[open]:not(.shutting) summary::after { content: "–"; }
 .connections summary:hover { background: var(--paper); }
 .connections .ledger { max-width: 860px; margin-top: 28px; }
 .connections .aside-link { margin: 18px 0 0; }

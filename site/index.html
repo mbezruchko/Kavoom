@@ -17,6 +17,7 @@
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/style.css">
 <script src="/spaces.js" defer></script>
+<script src="/motion.js" defer></script>
 <script src="/main.js" defer></script>
 </head>
 <body>
@@ -54,8 +55,8 @@
       <linearGradient id="fleshG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F45C74"/><stop offset="1" stop-color="#D9546A"/></linearGradient>
     </defs>
     <path d="M0 500a500 500 0 0 1 1000 0z" fill="url(#rindG)"/>
-    <path d="M70 500a430 430 0 0 1 860 0z" fill="#E2F3D6"/>
-    <path d="M110 500a390 390 0 0 1 780 0z" fill="url(#fleshG)"/>
+    <path d="M70 500a430 430 0 0 1 860 0v40H70z" fill="#E2F3D6"/>
+    <path d="M110 500a390 390 0 0 1 780 0v40H110z" fill="url(#fleshG)"/>
   </svg>
   <div class="horizon" aria-hidden="true"></div>
 
@@ -65,7 +66,7 @@
     <p class="lede">A free, open-source Mac browser with Arc’s spaces, colors and sidebar. Built in Swift on WebKit, and it brings your Arc setup along.</p>
     <div class="cta">
       <a class="btn" href="https://github.com/mbezruchko/kavoom/releases/latest/download/Kavoom.dmg">
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10m-4-4 4 4 4-4M4 16h12"/></svg>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path class="drop" d="M10 3v10m-4-4 4 4 4-4"/><path d="M4 16h12"/></svg>
         Download for Mac
       </a>
       <p class="fine">macOS 15.4 or later · Apple silicon and Intel · free</p>
@@ -113,7 +114,7 @@
   <div class="band-head">
     <h2 id="arc-title">Move in with everything you had.</h2>
     <p>Kavoom reads Arc’s own files on your Mac. Nothing is uploaded.</p>
-    <ul class="chips" aria-label="What comes over from Arc">
+    <ul class="chips" data-arrive aria-label="What comes over from Arc">
       <li>Spaces</li><li>Their colors</li><li>Pinned tabs</li><li>Folders</li><li>Favorites</li><li>Open tabs</li><li>Profiles</li><li>History</li><li>Passwords</li>
     </ul>
   </div>
@@ -129,7 +130,7 @@
     <h2 id="spaces-title">A color for each part of your life.</h2>
     <p>Every space keeps its own tabs, pins and sign-ins.</p>
   </div>
-  <ul class="fan" aria-label="Four spaces">
+  <ul class="fan" data-fan aria-label="Four spaces">
         <li class="strip-item sw-rose"><div class="strip"><img data-pic src="/ui/sb/Personal-11.webp" srcset="/ui/sb/Personal-11.webp 1x, /ui/sb/Personal-11@2x.webp 2x" width="240" height="800" loading="lazy" decoding="async" alt="The Personal space’s sidebar, in rose"></div><span>Personal</span></li>
         <li class="strip-item sw-sky"><div class="strip"><img data-pic src="/ui/sb/Work-17.webp" srcset="/ui/sb/Work-17.webp 1x, /ui/sb/Work-17@2x.webp 2x" width="240" height="800" loading="lazy" decoding="async" alt="The Work space’s sidebar, in sky"></div><span>Work</span></li>
         <li class="strip-item sw-sage"><div class="strip"><img data-pic src="/ui/sb/Studio-3.webp" srcset="/ui/sb/Studio-3.webp 1x, /ui/sb/Studio-3@2x.webp 2x" width="240" height="800" loading="lazy" decoding="async" alt="The Studio space’s sidebar, in sage"></div><span>Studio</span></li>
@@ -178,12 +179,28 @@
 <!-- Two demonstrations side by side -->
 <section class="band duo" id="features" aria-labelledby="duo-title">
   <h2 id="duo-title" class="sr-only">Split view and the command bar</h2>
-  <figure>
+  <figure data-scene="split">
+    <div class="shot">
     <img data-pic src="/shots/split.webp" srcset="/shots/split.webp 1280w, /shots/split@2x.webp 2560w" sizes="(max-width: 1100px) 100vw, 760px" width="1280" height="800" loading="lazy" decoding="async" alt="Split view in Kavoom: OpenStreetMap and Wikipedia’s Lisbon side by side, each pane with its own back, forward and address.">
+    <!-- How it comes about, over the picture it ends as (motion.js) -->
+    <div class="act" aria-hidden="true">
+      <img class="act-base" data-pic src="/shots/personal.webp" srcset="/shots/personal.webp 1280w, /shots/personal@2x.webp 2560w" sizes="(max-width: 1100px) 100vw, 760px" width="1280" height="800" loading="lazy" decoding="async" alt="">
+      <img class="act-pane" data-pic src="/shots/split.webp" srcset="/shots/split.webp 1280w, /shots/split@2x.webp 2560w" sizes="(max-width: 1100px) 100vw, 760px" width="1280" height="800" loading="lazy" decoding="async" alt="">
+      <div class="act-gap"><img data-pic src="/ui/sb/Personal-13.webp" srcset="/ui/sb/Personal-13.webp 1x, /ui/sb/Personal-13@2x.webp 2x" width="240" height="800" loading="lazy" decoding="async" alt=""></div>
+      <div class="act-drop"></div>
+      <div class="act-tab"><img data-pic src="/ui/sb/Personal-13.webp" srcset="/ui/sb/Personal-13.webp 1x, /ui/sb/Personal-13@2x.webp 2x" width="240" height="800" loading="lazy" decoding="async" alt=""></div>
+    </div>
+    </div>
     <figcaption><b>Two pages, one window.</b> Drag a tab onto a page’s edge.</figcaption>
   </figure>
-  <figure>
+  <figure data-scene="cmd">
+    <div class="shot">
     <img data-pic src="/shots/command-bar.webp" srcset="/shots/command-bar.webp 1280w, /shots/command-bar@2x.webp 2560w" sizes="(max-width: 1100px) 100vw, 760px" width="1280" height="800" loading="lazy" decoding="async" alt="Kavoom’s command bar over a page, with lisbon typed: the search, then the pinned Lisbon trip and the open Lisbon tab.">
+    <div class="act" aria-hidden="true">
+      <img class="act-base" data-pic src="/shots/personal.webp" srcset="/shots/personal.webp 1280w, /shots/personal@2x.webp 2560w" sizes="(max-width: 1100px) 100vw, 760px" width="1280" height="800" loading="lazy" decoding="async" alt="">
+      <div class="act-panel"><img data-pic src="/ui/cmd/Personal.webp" srcset="/ui/cmd/Personal.webp 1x, /ui/cmd/Personal@2x.webp 2x" width="640" height="184" loading="lazy" decoding="async" alt=""><span class="act-blank"><img data-pic src="/ui/cmd/Personal.webp" srcset="/ui/cmd/Personal.webp 1x, /ui/cmd/Personal@2x.webp 2x" width="640" height="184" loading="lazy" decoding="async" alt=""></span></div>
+    </div>
+    </div>
     <figcaption><b>Everything is a keystroke away.</b> <kbd>⌘T</kbd> finds your tabs, pins and history.</figcaption>
   </figure>
 </section>
@@ -254,7 +271,7 @@
     <span class="app-icon"><img src="/icon-512.png" width="112" height="112" alt="" loading="lazy"></span>
     <h2 id="close-title">Bring your spaces home.</h2>
     <a class="btn btn-ink" href="https://github.com/mbezruchko/kavoom/releases/latest/download/Kavoom.dmg">
-      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10m-4-4 4 4 4-4M4 16h12"/></svg>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path class="drop" d="M10 3v10m-4-4 4 4 4-4"/><path d="M4 16h12"/></svg>
       Download for Mac
     </a>
     <p class="fine">macOS 15.4 or later · Apple silicon and Intel · updates&nbsp;itself</p>
