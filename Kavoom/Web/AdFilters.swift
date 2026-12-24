@@ -121,8 +121,8 @@ nonisolated enum AdFilterSources {
     /// only as reviewed and released, never as whatever the CDN serves now. Set by scripts/pin-scriptlets.sh, which
     /// keeps the one before so a Mac with the last release's copy keeps using it until the new one has downloaded.
     static let pinnedScriptletRevisions: [String] = [
+        "de86445a432c86845312b759b2087de5da80506c0aa6a73773d448d29d569ce6",
         "56d2d6659b95d76883981e122acfc3cf9c767cefecbbf7613186e09fb4448c71",
-        "2e1e581e68a800b210361627dcda883e5c17d120ff80419ae04a9514fb8f372e",
     ]
 
     static func sha256(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
