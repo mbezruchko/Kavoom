@@ -130,7 +130,7 @@ sites=$(python3 -I -c "import json,sys; print(len(json.load(open(sys.argv[1]))['
 rules=()
 for name in $lists; do rules+=("\"$name\": ${counts[$name]}"); done
 mkdir -p $out
-rm -f $out/blocklist.json.lzfse $out/blocklist-*-frames.json.lzfse
+rm -f $out/blocklist.json.lzfse $out/blocklist-*-frames.json.lzfse(N)
 for name in $lists; do
   compression_tool -encode -a lzfse -i $work/$name.json -o $out/blocklist-$name.json.lzfse
 done
