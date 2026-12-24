@@ -4,6 +4,10 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+## [0.9.25] - 2026-12-24
+
+Pages in new tabs and in tabs back from sleep are there sooner.
+
 ### Fixed
 
 - Pages in new tabs appear sooner, on many sites by a tenth to a third of a second. The next tab's page is made ahead,
