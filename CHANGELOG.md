@@ -4,6 +4,19 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+## [0.9.24] - 2026-12-24
+
+Kavoom opens sooner, open tabs take less memory, and it stays quiet behind other windows.
+
+### Fixed
+
+- Kavoom's window opens about a fifth of a second sooner, and the page in it, your last one or a link from another app,
+  is there sooner too. Opened with a link, the tab you were on last loads when you go back to it.
+- A tab in the background takes about a third less memory; with twenty simple pages open, that's about a fifth less
+  in all.
+- Behind another window of the same size, Kavoom no longer goes on animating pages nobody sees, nor wakes the Mac up to
+  250 times a second.
+
 ## [0.9.23] - 2026-12-22
 
 Set Kavoom up your way in the welcome.
