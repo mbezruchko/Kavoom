@@ -399,6 +399,7 @@
 		9ACC0A9E1891197CD5746C76 /* PaneMoveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 440F2872E996DCCFABC51E51 /* PaneMoveTests.swift */; };
 		9B31319113C78EDB35A9377F /* WebStoreButtonTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 769EB0A3017CAADFDE4F814B /* WebStoreButtonTests.swift */; };
 		9B4C96F7E5289C7911D20035 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 66BC9B93DB3F1C2E30EA1475 /* Sparkle */; };
+		9B4FA923242C01BA5CCA9F7C /* WakingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B79B86126B0CDB1DECD3D02 /* WakingTests.swift */; };
 		9BD6417EFE57EA9BED5B24CD /* PhosphorIconsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47C71EBD42F0D70ED15D724A /* PhosphorIconsTests.swift */; };
 		9BE9D7607A52C9C5DB99F1BA /* DarkPagesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7BAC9EABF5C66292430F097 /* DarkPagesTests.swift */; };
 		9CB913A837563A5B8E9D0D1B /* webkit-differences.js in Resources */ = {isa = PBXBuildFile; fileRef = ED0E00FE15BFEB5115F1AB7B /* webkit-differences.js */; };
@@ -951,6 +952,7 @@
 		5ABFD22914279326E217145B /* WebAppWindowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebAppWindowTests.swift; sourceTree = "<group>"; };
 		5ADAF45D84EB092625243912 /* SpaceColor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceColor.swift; sourceTree = "<group>"; };
 		5B147EF88AC7C1178F5AE994 /* TileLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TileLayoutTests.swift; sourceTree = "<group>"; };
+		5B79B86126B0CDB1DECD3D02 /* WakingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WakingTests.swift; sourceTree = "<group>"; };
 		5BB34ACA16989084C54E6FDE /* HistoryMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryMode.swift; sourceTree = "<group>"; };
 		5C8E86B692F01BF10DB7CD76 /* UpdateCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateCard.swift; sourceTree = "<group>"; };
 		5D0D1E85F14F3CE39C90D673 /* OwnScripts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OwnScripts.swift; sourceTree = "<group>"; };
@@ -1655,6 +1657,7 @@
 				8AA6A1D18C97ACE1E6D5600D /* UpdateReadyTests.swift */,
 				BDDBBA96DAF64ACE8FE628B5 /* UpdateRelaunchTests.swift */,
 				FCAABE3D5A29D8315EFCC0C0 /* UserScriptsTests.swift */,
+				5B79B86126B0CDB1DECD3D02 /* WakingTests.swift */,
 				B92E63DC693D97E523F86C29 /* WebAppTests.swift */,
 				5ABFD22914279326E217145B /* WebAppWindowTests.swift */,
 				7BCAC87057B809A72D74892F /* WebNotificationsTests.swift */,
@@ -2859,6 +2862,7 @@
 				2AD1E0FB6A8F7625E1BFC624 /* UpdateReadyTests.swift in Sources */,
 				202E44A34B69A5491F66AEE4 /* UpdateRelaunchTests.swift in Sources */,
 				3281EE9231DBB7384B7FC2D7 /* UserScriptsTests.swift in Sources */,
+				9B4FA923242C01BA5CCA9F7C /* WakingTests.swift in Sources */,
 				1E3C3D5DACAA4B4663DFCFFF /* WebAppTests.swift in Sources */,
 				800BC89B146020F11E4ECD24 /* WebAppWindowTests.swift in Sources */,
 				6DD914AB6B1D0E8746FB1F9B /* WebNotificationsTests.swift in Sources */,

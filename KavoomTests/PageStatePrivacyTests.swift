@@ -58,7 +58,7 @@ struct PageStatePrivacyTests {
         let (webView, _) = await page(Self.form)
         let arguments = PageState(url: try #require(URL(string: "https://example.com/")), scroll: .zero,
                                   fields: [.init(selector: "#pw", value: "hello"), .init(selector: "#card", value: "hello"),
-                                           .init(selector: "#note", value: "hello")]).restoreArguments
+                                           .init(selector: "#note", value: "hello")]).restoreArguments()
         _ = try await webView.callAsyncJavaScript(PageState.restorer, arguments: arguments, in: nil, contentWorld: .defaultClient)
         let values = try await webView.evaluateJavaScript("['pw', 'card', 'note'].map((id) => document.getElementById(id).value)") as? [String]
         #expect(values == ["", "", "hello"])
@@ -76,7 +76,7 @@ struct PageStatePrivacyTests {
         #expect(try #require(PageState(other, url: url)).repeatsVideo == false)
 
         _ = try await looping.evaluateJavaScript("window.asked = 0; document.addEventListener('\(PageVideos.repeatEvent)', () => { window.asked += 1; }); true")
-        let arguments = PageState(url: url, scroll: .zero, repeatsVideo: true).restoreArguments
+        let arguments = PageState(url: url, scroll: .zero, repeatsVideo: true).restoreArguments()
         _ = try await looping.callAsyncJavaScript(PageState.restorer, arguments: arguments, in: nil, contentWorld: .defaultClient)
         #expect(try await looping.evaluateJavaScript("window.asked") as? Int == 1)
     }

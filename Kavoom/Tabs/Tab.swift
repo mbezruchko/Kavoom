@@ -52,7 +52,7 @@ final class Tab: NSObject {
         case developer
         /// The count of its page's errors changed (`pageErrorCount`).
         case pageErrors
-        /// Its page, back from sleep or after a relaunch, has loaded and is back where you were (`isWaking`).
+        /// Its page, back from sleep or after a relaunch, has something to show, where you were on it (`awaitsDrawing`).
         case woke
         /// The color at its page's top edge changed as the page scrolled (`topColor`): the bar above it fades to it.
         case topColor
@@ -317,7 +317,8 @@ final class Tab: NSObject {
             && developer.isUnchanged && !isDevelopment && pdfViewer == nil && !isInMiniPlayer && !isInPageFullScreen
     }
 
-    /// Has drawn something worth seeing (WebKit's first visually non-empty layout); told only for a page loaded ahead.
+    /// Has drawn something worth seeing (WebKit's first visually non-empty layout); told only for a page loaded ahead
+    /// or coming back from sleep.
     private(set) var hasDrawnContent = false
     private var onDrawnContent: (() -> Void)?
 
@@ -351,16 +352,18 @@ final class Tab: NSObject {
         pending.close()
     }
 
-    /// WebKit's word on what the page has drawn (not public API, asked for only on a page loaded ahead, through
-    /// `_observedRenderingProgressEvents`): something worth seeing (`_WKRenderingProgressEventFirstVisuallyNonEmptyLayout`,
-    /// or `…FirstMeaningfulPaint`) lets it take a tab's place.
+    /// WebKit's word on what the page has drawn (not public API, asked for only on a page loaded ahead or back from
+    /// sleep, through `_observedRenderingProgressEvents`): something worth seeing
+    /// (`_WKRenderingProgressEventFirstVisuallyNonEmptyLayout`, or `…FirstMeaningfulPaint`) lets it take a tab's place,
+    /// or show in its card.
     @objc(_webView:renderingProgressDidChange:)
     func webView(_ webView: WKWebView, renderingProgressDidChange events: UInt) {
         guard webView === self.webView, events & (1 << 1 | 1 << 7) != 0, !hasDrawnContent else { return }
         hasDrawnContent = true
-        debugLog("link preload drawn events=\(events)")
+        debugLog("page drawn events=\(events) waking=\(awaitsDrawing)")
         onDrawnContent?()
         onDrawnContent = nil
+        showWoken(in: webView)
     }
 
     /// A page loaded ahead takes no events while it waits out of sight (not public API, `_setIgnoresAllEvents:`):
@@ -823,9 +826,14 @@ final class Tab: NSObject {
     private(set) var freedMemory: UInt64?
     /// What the sidebar says of it while it sleeps, nil awake.
     var asleepNote: String? { isAsleep ? SleepMemory.note(forEnergy: sleptForEnergy, freed: freedMemory) : nil }
-    /// Its page is coming back, from sleep or after a relaunch, into a new web view: until it has loaded and is back
-    /// where you were (`woke`). The card holds the tab's picture over it meanwhile.
+    /// Its page is coming back, from sleep or after a relaunch, into a new web view: until it has loaded.
     private(set) var isWaking = false
+    /// It's coming back and has nothing to show yet: until it has drawn, where you were on it (`woke`). The card stays
+    /// in the page's color meanwhile, with no picture of the page: one looks like the page and answers nothing.
+    private(set) var awaitsDrawing = false
+    /// You scrolled, typed or clicked in the page since it began to come back, once it showed: it's left where you
+    /// have it.
+    private var touchedSinceWaking = false
     /// The page it was on as it began to wake: the one its picture shows.
     private var wakingFrom: URL?
     /// When its page was woken before it was shown (`wakeAhead`).
@@ -1028,6 +1036,7 @@ final class Tab: NSObject {
         if DebugBridge.mutesEverything { isMuted = webView.setPageAudioMuted(true) ?? true }
         #endif
         self.webView = webView
+        hasDrawnContent = false
         WebRTCProtection.apply(to: webView, for: url, in: self)
         if let pageHolder { pageHolder.hold(webView) } else { pageHolder = PageHolder(holding: webView) }
         observe(webView)
@@ -1051,7 +1060,10 @@ final class Tab: NSObject {
             loadOwn(url, in: webView)
         } else if let state = pendingInteractionState {
             isWaking = true
+            awaitsDrawing = true
+            touchedSinceWaking = false
             wakingFrom = url
+            watchFirstDrawing()
             restoreState(state, in: webView)
             pendingInteractionState = nil
             restoresPageState = pageState?.belongs(to: webView.url ?? url) == true
@@ -1196,37 +1208,54 @@ final class Tab: NSObject {
     }
 
     private func restorePageState(in webView: WKWebView) {
-        let waking = isWaking
-        if waking {
-            wakeParts += 1
-            webView.runOwnScript(PageState.settled, asFunction: true) { [weak self] _ in self?.wakePartDone() }
-        }
+        // All here: it shows now if it hasn't yet, once it has been told where to be.
+        defer { finishWaking() }
         guard restoresPageState else { return }
         restoresPageState = false
         defer { pageState = nil }
         guard let state = pageState, state.belongs(to: webView.url) else { return }
-        if waking { wakeParts += 1 }
         // Without a user gesture: the fields it fills tell the page so (input events), and the page's code that hears
         // them mustn't get to open a window or an app as if you'd clicked.
-        webView.runOwnScript(PageState.restorer, asFunction: true, arguments: state.restoreArguments) { [weak self] _ in
-            if waking { self?.wakePartDone() }
-        }
+        // You may have been using it a while already, since it showed: then it stays where you have it.
+        webView.runOwnScript(PageState.restorer, asFunction: true, arguments: state.restoreArguments(touched: touchedSinceWaking))
     }
 
-    /// What a page back from sleep still waits for to count as back: being put back where you were, and what it
-    /// fetches once loaded having come in (`PageState.settled`).
-    private var wakeParts = 0
+    /// The page coming back has drawn: it shows. One you'd scrolled is put where you were first, so it doesn't show its
+    /// top and then jump, if it's long enough for that within `placingWait`; otherwise that waits until it has loaded
+    /// (`restorePageState`).
+    private func showWoken(in webView: WKWebView) {
+        guard awaitsDrawing else { return }
+        guard restoresPageState, let state = pageState, state.belongs(to: webView.url), state.isScrolled, !state.placesItself else {
+            showWoken()
+            return
+        }
+        let done = { [weak self, weak webView] in
+            guard let self, let webView, self.webView === webView else { return }
+            self.showWoken()
+        }
+        webView.runOwnScript(PageState.placer, asFunction: true, arguments: state.placeArguments(within: Self.placingWait)) { _ in done() }
+        // A busy page doesn't answer in time: it shows anyway.
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.placingWait) { done() }
+    }
 
-    private func wakePartDone() {
-        wakeParts -= 1
-        if wakeParts <= 0 { finishWaking() }
+    /// The longest a page that has drawn stays out of sight to be put where you were.
+    private static let placingWait: TimeInterval = 0.3
+
+    private func showWoken() {
+        guard awaitsDrawing else { return }
+        awaitsDrawing = false
+        changed.send(.woke)
     }
 
     private func finishWaking() {
-        wakeParts = 0
-        guard isWaking else { return }
         isWaking = false
-        changed.send(.woke)
+        showWoken()
+    }
+
+    /// You scrolled, typed or clicked in the page.
+    func touched() {
+        scrolledSinceSave = true
+        if !awaitsDrawing { touchedSinceWaking = true }
     }
 
     /// Wakes its page before it's shown, as you're about to show it (the pointer resting on its row, its card chosen
@@ -1812,8 +1841,7 @@ final class Tab: NSObject {
         // In the mini player its page shows only its video, on black: its picture stays as it was when you left it.
         guard let webView, webView.isInSight, webView.bounds.width > 0, hasLoadedOnce, !isInMiniPlayer else { completion?(); return }
         // A PDF's picture is of Kavoom's viewer, as you see it (dark pages and all), not WebKit's underneath.
-        if let image = pdfViewer.flatMap({ $0.window != nil ? $0.snapshot() : nil }) {
-            snapshot = image
+        if let viewer = pdfViewer, viewer.window != nil, viewer.pdfView.document != nil {
             // Window appearance, as covering views draw in it.
             snapshotIsDark = webView.window?.effectiveAppearance.isDark
             if keep { keepPicture(image) }
@@ -2655,7 +2683,7 @@ extension Tab: WKNavigationDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.refreshFavicon() }
         // A new page under a tab that isn't showing: its picture is of the old one, and can't be retaken until it
         // shows. The card falls back to the site's icon rather than show the wrong page.
-        // One waking back onto the page in its picture keeps it, for the card to hold until the page is back.
+        // One waking back onto the page in its picture keeps it, for its preview and a swipe to its space.
         let wokeOntoPicture = isWaking && wakingFrom.map(TabManager.normalize) == webView.url.map(TabManager.normalize)
         if !webView.isInSight, snapshot != nil, !wokeOntoPicture {
             snapshot = nil
@@ -2857,6 +2885,7 @@ extension Tab: WKNavigationDelegate {
             return
         }
         let now = Date()
+        touchedSinceWaking = false
         crashes = crashes.filter { now.timeIntervalSince($0) < 60 } + [now]
         Diagnostics.note("Page stopped", site: site, "\(stop.detail), " + (crashes.count >= 2 ? "twice in a minute" : "reloaded"), isPrivate: isPrivate)
         // Twice in a minute: say so, rather than crash and reload forever.

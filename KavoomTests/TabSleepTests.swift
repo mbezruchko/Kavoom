@@ -214,10 +214,10 @@ struct TabSleepTests {
         // passed, so it's put back once the page has had its moment and stayed at the top.
         let url = try #require(URL(string: "https://meta.discourse.org/latest"))
         let state = PageState(url: url, scroll: CGPoint(x: 0, y: 9000), placesItself: true)
-        #expect(state.restoreArguments["y"] as? Double == 9000)
-        #expect(state.restoreArguments["waits"] as? Bool == true)
+        #expect(state.restoreArguments()["y"] as? Double == 9000)
+        #expect(state.restoreArguments()["waits"] as? Bool == true)
         #expect(!state.hasTypedText)
-        #expect(PageState(url: url, scroll: CGPoint(x: 0, y: 9000)).restoreArguments["waits"] as? Bool == false)
+        #expect(PageState(url: url, scroll: CGPoint(x: 0, y: 9000)).restoreArguments()["waits"] as? Bool == false)
     }
 
     @Test func pageStateBelongsToTheSamePageOnly() throws {

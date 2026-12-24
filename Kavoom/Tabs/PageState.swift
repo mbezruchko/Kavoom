@@ -51,9 +51,18 @@ nonisolated struct PageState: Equatable, Sendable {
         return bare(url) == bare(self.url)
     }
 
-    /// The arguments `restorer` takes.
-    var restoreArguments: [String: Any] {
-        ["x": Double(scroll.x), "y": Double(scroll.y), "waits": placesItself, "fields": fields.map { [$0.selector, $0.value] }, "loop": repeatsVideo]
+    /// Whether you were anywhere but at the page's top.
+    var isScrolled: Bool { abs(scroll.x) >= 1 || abs(scroll.y) >= 1 }
+
+    /// The arguments `restorer` takes. `touched`: you've scrolled, typed or clicked in the page already, as it loaded.
+    func restoreArguments(touched: Bool = false) -> [String: Any] {
+        ["x": Double(scroll.x), "y": Double(scroll.y), "waits": placesItself, "fields": fields.map { [$0.selector, $0.value] },
+         "loop": repeatsVideo, "touched": touched]
+    }
+
+    /// The arguments `placer` takes: it gives up after `wait` seconds.
+    func placeArguments(within wait: TimeInterval) -> [String: Any] {
+        ["x": Double(scroll.x), "y": Double(scroll.y), "wait": wait * 1000]
     }
 
     /// Notes which fields you typed into (the page's own script filling one in doesn't count). In Kavoom's own
@@ -121,30 +130,29 @@ nonisolated struct PageState: Equatable, Sendable {
     })()
     """
 
+    /// Scrolls a page that has drawn but isn't shown yet to where you were, as soon as it's long enough. At once, even on
+    /// a page whose style scrolls smoothly.
+    static let placer = """
+    const end = performance.now() + wait;
+    for (;;) {
+      if (Math.abs(scrollY - y) < 2 && Math.abs(scrollX - x) < 2) return true;
+      if (performance.now() >= end) return false;
+      scrollTo({ left: x, top: y, behavior: 'instant' });
+      if (Math.abs(scrollY - y) < 2 && Math.abs(scrollX - x) < 2) return true;
+      await new Promise((r) => setTimeout(r, 16));
+    }
+    """
+
     /// Puts the page back: what you typed into fields that are empty again, its video's repeat, and the scroll,
     /// unless the page has put itself somewhere or you've scrolled or typed since. Tried again as the page builds,
     /// for up to five seconds.
     /// `waits`: a page that does its own scrolling gets a second and a half to put itself somewhere first.
-    /// Resolves once nothing has come into the page for a moment (what it fetches once loaded, filled in), or after
-    /// a second and a half at most: a page back from sleep shows only then (`Tab.isWaking`). Only content counts, not
-    /// attributes, which a page's own animations change all the time.
-    static let settled = """
-    await new Promise((resolve) => {
-      let quiet;
-      const done = () => { observer.disconnect(); clearTimeout(quiet); resolve(); };
-      const observer = new MutationObserver(() => { clearTimeout(quiet); quiet = setTimeout(done, 250); });
-      observer.observe(document, { subtree: true, childList: true, characterData: true });
-      quiet = setTimeout(done, 250);
-      setTimeout(done, 1500);
-    });
-    """
-
     static let restorer = """
     \(fieldRules)
     // Its video repeated: the page is asked to again (YouTube's player, which starts without its Loop).
     if (loop) document.dispatchEvent(new Event('\(PageVideos.repeatEvent)'));
     const waitFor = waits ? 6 : 0;
-    let moved = false;
+    let moved = touched;
     const stop = () => { moved = true; };
     // Passive: a wheel listener that could cancel makes WebKit wait for the page before it scrolls.
     for (const kind of ['wheel', 'keydown', 'mousedown', 'touchstart']) addEventListener(kind, stop, { capture: true, once: true, passive: true });
@@ -171,7 +179,7 @@ nonisolated struct PageState: Equatable, Sendable {
         // Its own scrolling took it somewhere already (the post you were reading).
         else if (waitFor && i <= waitFor && Math.abs(scrollY) > 1) scrolled = true;
         else if (i >= waitFor) {
-          scrollTo(x, y);
+          scrollTo({ left: x, top: y, behavior: 'instant' });
           if (Math.abs(scrollY - y) < 2 && Math.abs(scrollX - x) < 2) scrolled = true;
         }
       }

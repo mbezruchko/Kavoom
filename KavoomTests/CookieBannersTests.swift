@@ -408,7 +408,7 @@ struct CookieBannersTests {
 }
 
 /// Serves one page whose end comes `after` seconds later than its start.
-nonisolated private final class SlowPageServer: @unchecked Sendable {
+nonisolated final class SlowPageServer: @unchecked Sendable {
     private let listener: NWListener
     private let queue = DispatchQueue(label: "mn.tests.slow-page")
 
@@ -418,7 +418,7 @@ nonisolated private final class SlowPageServer: @unchecked Sendable {
         listener.newConnectionHandler = { connection in
             connection.start(queue: queue)
             connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { _, _, _, _ in
-                let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n"
+                let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
                 connection.send(content: Data((head + first).utf8), completion: .contentProcessed { _ in
                     queue.asyncAfter(deadline: .now() + after) {
                         connection.send(content: Data(rest.utf8), contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in connection.cancel() })

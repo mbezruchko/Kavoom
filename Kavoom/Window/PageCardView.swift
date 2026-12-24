@@ -1345,10 +1345,9 @@ final class PageCardView: NSView {
     /// A page that came in, out of sight until WebKit has shown it drawn here (`cover`): what stands under it meanwhile,
     /// to go once it shows, and which of that is a picture of the page itself.
     private var covering: (holder: PageHolder, under: [NSView], picture: NSView?, fades: Bool, end: DispatchWorkItem)?
-    /// While a page back from sleep is out of sight under its picture: what says it's ready, and what gives it to you
-    /// at once if you reach for it first.
+    /// While a page back from sleep is out of sight: what says it has drawn, and what keeps clicks from it.
     private var wakeToken: SignalToken?
-    private var reachMonitor: Any?
+    private var clickMonitor: Any?
     #if DEBUG
     private var coverStarted: CFTimeInterval = 0
     #endif
@@ -1360,9 +1359,9 @@ final class PageCardView: NSView {
     /// page it replaces), past the switch's landing. At most `coverWait`. Over a picture it fades in (`endCover`); over
     /// the page it replaces it simply takes its place, as a tab you choose always has.
     ///
-    /// A page coming back from sleep (`waking`) stays out of sight longer, under the tab's picture as you left it:
-    /// until it has loaded and is back where you were, so it seems never to have gone. At most `wakeWait`; a click,
-    /// a scroll or typing into it shows it at once.
+    /// A page coming back from sleep (`waking`) stays out of sight until it has something to show (`Tab.awaitsDrawing`),
+    /// over the card in the page's color, or the switch's picture of it. At most `wakeWait`. It then shows as it goes on
+    /// loading, yours to use: a picture of it in its place until it had loaded looked like the page and answered nothing.
     private func cover(_ holder: PageHolder, of webView: WKWebView, under: [NSView], picture: NSView?, waking: Tab? = nil) {
         endCover()
         #if DEBUG
@@ -1372,13 +1371,13 @@ final class PageCardView: NSView {
         Tokens.Motion.withoutAnimation { holder.alphaValue = 0 }
         let end = DispatchWorkItem { [weak self, weak holder] in self?.endCover(holder, animated: true) }
         covering = (holder, under, picture, picture != nil, end)
-        if let waking, waking.isWaking, picture != nil {
+        if let waking, waking.awaitsDrawing {
             wakeToken = waking.changed.observe { [weak webView] change in
                 guard change == .woke else { return }
                 // Drawn where it was put back before it shows.
                 if webView?.afterNextPresentation({ end.perform() }) != true { end.perform() }
             }
-            watchReach(for: holder)
+            keepClicks(from: holder)
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.wakeWait, execute: end)
             return
         }
@@ -1388,26 +1387,15 @@ final class PageCardView: NSView {
 
     /// The longest a page that came in waits out of sight to have drawn (`cover`).
     private static let coverWait: TimeInterval = 1
-    /// The longest a page back from sleep waits under its picture to have loaded (`cover`): past it you see it finish.
+    /// The longest a page back from sleep waits out of sight to have drawn (`cover`).
     private static let wakeWait: TimeInterval = 2.5
 
-    /// A page back from sleep held under its picture shows as you reach for it: a click on the picture shows the page
-    /// and goes no further, since the page isn't yet where the picture shows it; a scroll, or a key while typing goes
-    /// to the page, goes on to it.
-    private func watchReach(for holder: PageHolder) {
-        reachMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .keyDown]) { [weak self, weak holder] event in
-            guard let self, let holder, event.window === self.window, self.covering?.holder === holder else { return event }
-            if event.type == .keyDown {
-                guard let responder = self.window?.firstResponder as? NSView, responder.isDescendant(of: holder) else { return event }
-                self.endCover(holder)
-                return event
-            }
-            guard self.clip.bounds.contains(self.clip.convert(event.locationInWindow, from: nil)) else { return event }
-            // Only a scroll begun now: the rest of the swipe that brought the page here, and its momentum, aren't
-            // a reach for it.
-            if event.type == .scrollWheel, !event.phase.contains(.began), !(event.phase.isEmpty && event.momentumPhase.isEmpty) { return event }
-            self.endCover(holder)
-            return event.type == .scrollWheel ? event : nil
+    /// A page back from sleep takes no click until it shows: you can't see what it would land on.
+    private func keepClicks(from holder: PageHolder) {
+        clickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self, weak holder] event in
+            guard let self, let holder, event.window === self.window, self.covering?.holder === holder,
+                  self.clip.bounds.contains(self.clip.convert(event.locationInWindow, from: nil)) else { return event }
+            return nil
         }
     }
 
@@ -1435,9 +1423,9 @@ final class PageCardView: NSView {
         guard let covering, holder == nil || covering.holder === holder else { return }
         perfMark("endCover")
         wakeToken = nil
-        if let reachMonitor {
-            NSEvent.removeMonitor(reachMonitor)
-            self.reachMonitor = nil
+        if let clickMonitor {
+            NSEvent.removeMonitor(clickMonitor)
+            self.clickMonitor = nil
         }
         #if DEBUG
         let took = Int((CACurrentMediaTime() - coverStarted) * 1000)
@@ -1993,7 +1981,9 @@ final class PageCardView: NSView {
         // Only under a page that comes in out of sight: one drawn already (`live`) takes its place at once. Left
         // under that, nothing took it away again: it stayed in the card under every page after, showing round a page
         // with a size of its own and on a space left empty, and its own tab, chosen again, stayed under the page left.
-        let keepsOld: PageHolder? = slide == nil && newWebView != nil && !live && newHolder != nil && newHolder?.superview !== clip
+        // Nor under one back from sleep, which can take a while: the page you left, still there, would look as if
+        // choosing the tab had done nothing. The card is in the new page's color until then.
+        let keepsOld: PageHolder? = slide == nil && newWebView != nil && owner?.awaitsDrawing != true && !live && newHolder != nil && newHolder?.superview !== clip
             && old?.fullscreenState == .notInFullscreen && oldHolder !== newHolder && oldHolder?.superview === clip ? oldHolder : nil
         var covers: PageHolder?
         if let newHolder {
@@ -2061,17 +2051,15 @@ final class PageCardView: NSView {
         }
         var keptPeek: PeekPicture?
         if let covers, let newWebView {
-            // Back from sleep: its picture, as you left it, over the page you were on, until it's back for real.
             // Coming with a switch from a space with no page, there's no page to stay under it: the swipe's picture
             // or the tab's own (only if made already), else the bare card shows until it has drawn, a blink.
-            let waking = owner?.isWaking == true ? owner : nil
             let picture = { (image: NSImage) -> PeekPicture in
                 let view = PeekPicture()
                 view.show(image, colorSpace: self.window?.colorSpace?.cgColorSpace)
                 return view
             }
-            let stand = waking?.snapshot.map(picture) ?? (slide == nil && !comesWithSwitch ? nil : taken?.picture
-                ?? owner?.snapshot.flatMap { PeekPicture.isPrepared($0) && pictureFits($0) ? picture($0) : nil })
+            let stand = slide == nil && !comesWithSwitch ? nil : taken?.picture
+                ?? owner?.snapshot.flatMap { PeekPicture.isPrepared($0) && pictureFits($0) ? picture($0) : nil }
             if let stand {
                 Tokens.Motion.withoutAnimation {
                     stand.layer?.removeAllAnimations()
@@ -2084,7 +2072,7 @@ final class PageCardView: NSView {
                 clip.addSubview(stand, positioned: .below, relativeTo: covers)
                 if stand === taken?.picture { keptPeek = stand }
             }
-            cover(covers, of: newWebView, under: (keepsOld.map { [$0] } ?? []) + (stand.map { [$0] } ?? []), picture: stand, waking: waking)
+            cover(covers, of: newWebView, under: (keepsOld.map { [$0] } ?? []) + (stand.map { [$0] } ?? []), picture: stand, waking: owner)
         }
         if let lateHolder {
             // The new page's colors first, the card's and its web view's own, so the switch never shows the old

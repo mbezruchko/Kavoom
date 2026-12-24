@@ -131,7 +131,7 @@ final class BrowserWebView: WKWebView {
         // A sideways swipe to go back or forward is taken here; everything else scrolls the page.
         if swipe.handle(event) { return }
         if PullToRefresh.isOn, pullToRefresh.handle(event) { return }
-        owner?.scrolledSinceSave = true
+        owner?.touched()
         madeSelectionTranslator?.moved()
         super.scrollWheel(with: event)
     }
@@ -267,7 +267,7 @@ final class BrowserWebView: WKWebView {
         if madeSelectionTranslator?.keyDown(event) == true { return }
         // Delete right after the layout was fixed as you typed takes the fix back instead.
         if layoutTyping.keyDown(event) { return }
-        owner?.scrolledSinceSave = true
+        owner?.touched()
         // Read before the key goes in: a space that ends what an input method was composing isn't a typed space.
         let composing = (self as NSView as? NSTextInputClient)?.hasMarkedText() == true
         super.keyDown(with: event)
@@ -293,7 +293,7 @@ final class BrowserWebView: WKWebView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        owner?.scrolledSinceSave = true
+        owner?.touched()
         layoutTyping.startOver()
         if event.modifierFlags.contains(.control) { readSelectionForMenu() } else { selectionTranslator.pressed(event) }
         super.mouseDown(with: event)
