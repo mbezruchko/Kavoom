@@ -7,14 +7,16 @@
 # converted rules ship in the app are here (CC BY-SA or CC BY, see THIRD_PARTY_NOTICES.md); lists under the GPL alone
 # are downloaded by the app instead (Kavoom/Web/AdFilters.swift).
 #
-# They become two groups of rules, each under WebKit's limit, compressed, in Kavoom/Resources/Blocklists:
+# They become three groups of rules, each under WebKit's limit, compressed, in Kavoom/Resources/Blocklists:
 #   ads      EasyList and the regional lists. Together, because a regional list is a supplement to EasyList: its
 #            exceptions undo what EasyList blocks wrongly on its sites, and in WebKit an exception reaches only the
 #            rules of its own rule list.
+#   regional the regional lists' filters with a wildcard, out of ads, for those regions' sites alone, which
+#            regional-sites.txt names: they took most of the time WebKit spends on each address a page loads
+#            (scripts/split_regional.py).
 #   privacy  EasyPrivacy and RU AdList: Counters, the trackers.
-# Each comes with a -frames list: what its filters that name no site stop of the documents in frames, kept apart so
-# that those filters never stop a page itself, as they don't in the blockers the lists are written for
-# (scripts/split_page_rules.py). Their hiding for named sites (`example.com##.ad`) leaves them for site-hiding.json,
+# Their filters that name no site are written so that they never stop a page itself, as they don't in the blockers the
+# lists are written for (scripts/split_page_rules.py). Their hiding for named sites (`example.com##.ad`) leaves them for site-hiding.json,
 # which Kavoom puts on each site's pages itself: WebKit went through all of it on every page
 # (scripts/split_site_hiding.py).
 # Run it before a release, and before installing a build; commit what it writes.
@@ -95,7 +97,7 @@ convert() {
   cat $parts > $work/$name.txt
   $converter convert -s $safari_version --input-path $work/$name.txt \
     --safari-rules-json-path $work/$name-converted.json --advanced-blocking-rules-path $work/$name-advanced.txt >/dev/null
-  python3 -I $repo/scripts/split_page_rules.py $work/$name-converted.json $work/$name.json $work/$name-frames.json
+  python3 -I $repo/scripts/split_page_rules.py $work/$name-converted.json $work/$name.json
 }
 
 echo "Downloading and converting the ad lists…"
@@ -105,7 +107,17 @@ convert privacy $privacy
 echo "Taking the hiding for named sites out of the lists…"
 python3 -I $repo/scripts/split_site_hiding.py $work/site-hiding.json $work/ads.json $work/ads.json $work/privacy.json $work/privacy.json
 
-lists=(ads ads-frames privacy privacy-frames)
+echo "Taking the regional filters with a wildcard out of the ads…"
+$converter convert -s $safari_version --input-path $work/easylist.txt \
+  --safari-rules-json-path $work/easylist-converted.json --advanced-blocking-rules-path $work/easylist-advanced.txt >/dev/null
+python3 -I $repo/scripts/split_page_rules.py $work/easylist-converted.json $work/easylist.json
+python3 -I $repo/scripts/split_site_hiding.py $work/easylist-hiding.json $work/easylist.json $work/easylist.json
+regional=()
+for (( i = 3; i <= $#ads; i += 2 )); do regional+=$work/$ads[i].txt; done
+python3 -I $repo/scripts/split_regional.py $work/ads.json $work/easylist.json $work/easylist.txt $work/ads.json $work/regional.json \
+  $work/regional-sites.txt $regional
+
+lists=(ads regional privacy)
 for list in $lists; do
   count=$(python3 -I -c "import json,sys; print(len(json.load(open(sys.argv[1]))))" $work/$list.json)
   if (( count > max_rules )); then
@@ -118,11 +130,12 @@ sites=$(python3 -I -c "import json,sys; print(len(json.load(open(sys.argv[1]))['
 rules=()
 for name in $lists; do rules+=("\"$name\": ${counts[$name]}"); done
 mkdir -p $out
-rm -f $out/blocklist.json.lzfse
+rm -f $out/blocklist.json.lzfse $out/blocklist-*-frames.json.lzfse
 for name in $lists; do
   compression_tool -encode -a lzfse -i $work/$name.json -o $out/blocklist-$name.json.lzfse
 done
 compression_tool -encode -a lzfse -i $work/site-hiding.json -o $out/site-hiding.json.lzfse
+compression_tool -encode -a lzfse -i $work/regional-sites.txt -o $out/regional-sites.txt.lzfse
 {
   print "{"
   print "  \"lists\": {"
@@ -133,7 +146,7 @@ compression_tool -encode -a lzfse -i $work/site-hiding.json -o $out/site-hiding.
   print "  \"safari\": \"$safari_version\","
   print "  \"converter\": \"SafariConverterLib $converter_version\","
   # The app compiles the lists again when this file changes, so a change to how they're split changes it too.
-  print "  \"split\": \"$(cat $repo/scripts/split_page_rules.py $repo/scripts/split_site_hiding.py | shasum -a 256 | cut -c1-16)\""
+  print "  \"split\": \"$(cat $repo/scripts/split_page_rules.py $repo/scripts/split_site_hiding.py $repo/scripts/split_regional.py | shasum -a 256 | cut -c1-16)\""
   print "}"
 } > $out/blocklist.info.json
 for name in $lists; do

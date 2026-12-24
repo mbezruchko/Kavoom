@@ -15,9 +15,9 @@
     "easyprivacy": "202612240008",
     "ruadlistcounters": "Wed, 23 Dec 2026 10:24:55 +0000"
   },
-  "rules": { "ads": 112096, "ads-frames": 24396, "privacy": 58321, "privacy-frames": 8808 },
+  "rules": { "ads": 124425, "regional": 13311, "privacy": 66660 },
   "sites": 42576,
   "safari": "18.4",
   "converter": "SafariConverterLib v4.3.2",
-  "split": "78851fc700fd1537"
+  "split": "9026d93f6c99c7ce"
 }

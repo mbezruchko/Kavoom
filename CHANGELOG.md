@@ -4,6 +4,14 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+### Fixed
+
+- Pages in new tabs appear sooner, on many sites by a tenth to a third of a second. The next tab's page is made ahead,
+  blocking ads and trackers takes less than half the time it did for each address a page loads, on most sites a fifth,
+  and what Kavoom does in a page (answering cookie banners, looking at its colors) waits until the page has been drawn.
+- The regional ad lists' slowest filters, the ones with wildcards, now work only on sites in those regions' domains
+  (.ru, .cn, .fr and others) and on the ones only those lists name.
+
 ## [0.9.24] - 2026-12-24
 
 Kavoom opens sooner, open tabs take less memory, and it stays quiet behind other windows.

@@ -591,6 +591,9 @@ final class TabManager {
             // Half of the split now, it's a row of its own, not one nested under the page it came from.
             liftToTopLevel(tab)
         }
+        // Its page is asked for before the list and the window take the tab in: WebKit asks back whether it may load, and
+        // that's answered before they're drawn, not after.
+        if select, url != nil, configuration == nil { tab.ensureWebView() }
         structureChanged()
         if select {
             self.select(tab)

@@ -20,6 +20,10 @@ Also left out of the list: the hiding for any site that only picks links by thei
 WebKit checks those against every link each time a page's style is worked out, three quarters of a second of work on
 a page with as many links as a long Wikipedia article; what they hide is mostly stopped by the list's other rules.
 
+The hiding that stays for some sites and not others is for documents alone. With no `resource-type` WebKit matched all
+2,000 of those rules again for each image and script a page loads, a fifth of a millisecond each time, to hide what the
+page's document had hidden already. (Only a frame a script writes, which loads no document, goes without them.)
+
   split_site_hiding.py <out-sites.json> <rules.json> <out-rules.json> [<rules.json> <out-rules.json> ...]
 
 Each list in turn, their sites in one map.
@@ -94,6 +98,14 @@ def excepted_sites(rule):
     return sites
 
 
+def for_documents(rule):
+    """A hiding rule that isn't for every page, matched as documents load and not again for all they load."""
+    trigger = rule["trigger"]
+    if "resource-type" in trigger or trigger == {"url-filter": ".*"}:
+        return rule
+    return {**rule, "trigger": {**trigger, "resource-type": ["document"]}}
+
+
 def split(rules, sites):
     """The rules WebKit keeps; the hiding for each site that Kavoom puts on itself goes into `sites`."""
     # For each place in the list, the sites a later exception can match pages of: built from the end.
@@ -119,12 +131,12 @@ def split(rules, sites):
                 kept.append({**rule, "action": {**action, "selector": ", ".join(chosen)}})
             continue
         if named != {"if-domain"} or trigger["url-filter"] != ".*":
-            kept.append(rule)
+            kept.append(for_documents(rule))
             continue
         excepted = [d for d in trigger["if-domain"] if any(overlap(bare(d), e) for e in later[i + 1])]
         moving = [d for d in trigger["if-domain"] if d not in excepted]
         if excepted:
-            kept.append({**rule, "trigger": {**trigger, "if-domain": excepted}})
+            kept.append(for_documents({**rule, "trigger": {**trigger, "if-domain": excepted}}))
         for domain in moving:
             listed = sites.setdefault(domain.lower(), [])
             for selector in selectors(action["selector"]):

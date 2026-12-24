@@ -150,6 +150,7 @@ final class Profiles {
         ProfilePicture.remove(picture)
         for popup in PopupWindowController.all where popup.webView.configuration.websiteDataStore === profile.storeIfMade { popup.window?.close() }
         for mini in MiniWindowController.all { mini.settleProfile() }
+        SparePage.discard(of: id)
         if let host = profile.startedExtensions { await host.shutDown() }
         ProfileKey.forget(id)
         try? FileManager.default.removeItem(at: profile.folder)

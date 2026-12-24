@@ -982,19 +982,17 @@ final class Tab: NSObject {
         freedMemory = nil
         let fromWebKit = pendingConfiguration != nil
         let extensionConfiguration = fromWebKit ? nil : Self.extensionConfiguration(for: url, in: profile)
-        let configuration = pendingConfiguration ?? extensionConfiguration ?? WebKitSetup.makeConfiguration(for: profile)
+        // The page made ahead, for a tab on a website: its process is up already (`SparePage`).
+        let spare = !fromWebKit && extensionConfiguration == nil && privateStore == nil ? SparePage.take(for: profile) : nil
+        let configuration = spare?.configuration ?? pendingConfiguration ?? extensionConfiguration ?? WebKitSetup.makeConfiguration(for: profile)
         pendingConfiguration = nil
         // Otherwise a page's new window shares its opener's preferences (WebRTC, styles).
         if fromWebKit { WebKitSetup.separatePreferences(of: configuration) }
         if extensionConfiguration != nil {
             configuration.applicationNameForUserAgent = WebKitSetup.applicationNameForUserAgent
             WebKitSetup.turnOffBackspaceNavigation(configuration.preferences)
-        } else if !fromWebKit {
-            WebKitSetup.configure(configuration, for: profile)
-            WebNotifications.attach(to: configuration, isPrivate: privateStore != nil)
-            Passkeys.attach(to: configuration, isPrivate: privateStore != nil, profile: profile)
-            HistoryPage.attach(to: configuration)
-            WebRTCProtection.attach(to: configuration)
+        } else if !fromWebKit, spare == nil {
+            Self.setUp(configuration, for: profile, isPrivate: privateStore != nil)
             if let privateStore {
                 configuration.websiteDataStore = privateStore
                 // Extensions stay out of private browsing, as in Chrome: they can't read or change these pages.
@@ -1022,31 +1020,10 @@ final class Tab: NSObject {
         }
         #endif
 
-        let webView = BrowserWebView(frame: NSRect(origin: .zero, size: Tokens.Metric.windowDefaultSize), configuration: configuration)
-        // WebKit's own color extension (a fixed header's color drawn over the room the bar covers) would show over the band
-        // under the bar for a frame as a header comes in: the band is Kavoom's (`TopColor`).
-        let suppress = NSSelectorFromString("_setShouldSuppressTopColorExtensionView:")
-        if webView.responds(to: suppress), let method = webView.method(for: suppress) {
-            typealias Suppress = @convention(c) (AnyObject, Selector, Bool) -> Void
-            unsafeBitCast(method, to: Suppress.self)(webView, suppress, true)
-        }
+        let webView = spare ?? Self.makeWebView(with: configuration)
         webView.owner = self
         webView.navigationDelegate = self
         webView.uiDelegate = self
-        // Back and forward by swiping is ours (SwipeNavigator): quicker than WebKit's sliding page.
-        webView.allowsBackForwardNavigationGestures = false
-        webView.allowsMagnification = true
-        webView.isInspectable = true
-        InspectorTheming.watch(webView)
-        Self.stopsAutomaticInsets(webView)
-        #if DEBUG
-        // Lets scripted screenshots capture pages while the window is behind other apps.
-        let occlusion = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
-        if webView.responds(to: occlusion) {
-            typealias SetBool = @convention(c) (AnyObject, Selector, Bool) -> Void
-            unsafeBitCast(webView.method(for: occlusion), to: SetBool.self)(webView, occlusion, false)
-        }
-        #endif
         #if DEBUG
         if DebugBridge.mutesEverything { isMuted = webView.setPageAudioMuted(true) ?? true }
         #endif
@@ -1090,6 +1067,49 @@ final class Tab: NSObject {
         isPlaybackPaused = false
         refreshSettingsPage()
         changed.send(.webView)
+        if !fromWebKit, privateStore == nil { SparePage.prepareSoon(for: profile) }
+        return webView
+    }
+
+    /// What an ordinary website's page is made with, on top of a configuration for its profile.
+    private static func setUp(_ configuration: WKWebViewConfiguration, for profile: Profile, isPrivate: Bool) {
+        WebKitSetup.configure(configuration, for: profile)
+        WebNotifications.attach(to: configuration, isPrivate: isPrivate)
+        Passkeys.attach(to: configuration, isPrivate: isPrivate, profile: profile)
+        HistoryPage.attach(to: configuration)
+        WebRTCProtection.attach(to: configuration)
+    }
+
+    /// A page for a website in `profile` that no tab has yet (`SparePage`).
+    static func makeOrdinaryWebView(for profile: Profile) -> BrowserWebView {
+        let configuration = WebKitSetup.makeConfiguration(for: profile)
+        setUp(configuration, for: profile, isPrivate: false)
+        return makeWebView(with: configuration)
+    }
+
+    private static func makeWebView(with configuration: WKWebViewConfiguration) -> BrowserWebView {
+        let webView = BrowserWebView(frame: NSRect(origin: .zero, size: Tokens.Metric.windowDefaultSize), configuration: configuration)
+        // WebKit's own color extension (a fixed header's color drawn over the room the bar covers) would show over the band
+        // under the bar for a frame as a header comes in: the band is Kavoom's (`TopColor`).
+        let suppress = NSSelectorFromString("_setShouldSuppressTopColorExtensionView:")
+        if webView.responds(to: suppress), let method = webView.method(for: suppress) {
+            typealias Suppress = @convention(c) (AnyObject, Selector, Bool) -> Void
+            unsafeBitCast(method, to: Suppress.self)(webView, suppress, true)
+        }
+        // Back and forward by swiping is ours (SwipeNavigator): quicker than WebKit's sliding page.
+        webView.allowsBackForwardNavigationGestures = false
+        webView.allowsMagnification = true
+        webView.isInspectable = true
+        InspectorTheming.watch(webView)
+        stopsAutomaticInsets(webView)
+        #if DEBUG
+        // Lets scripted screenshots capture pages while the window is behind other apps.
+        let occlusion = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
+        if webView.responds(to: occlusion) {
+            typealias SetBool = @convention(c) (AnyObject, Selector, Bool) -> Void
+            unsafeBitCast(webView.method(for: occlusion), to: SetBool.self)(webView, occlusion, false)
+        }
+        #endif
         return webView
     }
 

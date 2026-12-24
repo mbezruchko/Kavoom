@@ -691,6 +691,13 @@
   // While the page comes in it's looked at just before each frame is drawn (`requestAnimationFrame` runs then), until
   // it has its style: the first look decides it in the frame its own colors would first show in.
   let decided = false;
+  // Once the next frame is drawn; a page out of sight draws none.
+  const afterDrawing = (f) => {
+    let done = false;
+    const go = () => { if (!done) { done = true; f(); } };
+    requestAnimationFrame(() => setTimeout(go, 0));
+    setTimeout(go, 300);
+  };
   const beforeFrame = () => {
     if (decided) return;
     watchBody();
@@ -706,7 +713,14 @@
   else { if (wanted) { putPrepaint(); if (native === true) putMark(); } send(); }
   requestAnimationFrame(beforeFrame);
   if (document.documentElement) themes.observe(document.documentElement, themeOptions);
-  document.addEventListener('DOMContentLoaded', () => { watchBody(); watchHead(); if ((!decided || !wanted) && styled()) { decided = true; check(false, false, 'ready'); } });
+  document.addEventListener('DOMContentLoaded', () => {
+    watchBody();
+    watchHead();
+    const ready = () => { if ((!decided || !wanted) && styled()) { decided = true; check(false, false, 'ready'); } };
+    // Where dark pages aren't wanted it's only looked at for the bar above it: after the page has been drawn, not before,
+    // when it would have WebKit work out the page's style and layout while its scripts wait.
+    if (wanted) ready(); else afterDrawing(ready);
+  });
   addEventListener('load', () => {
     decided = true;
     // A mark the site never touched isn't one its look uses now.

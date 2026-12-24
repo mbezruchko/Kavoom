@@ -11,9 +11,11 @@ import WebKit
 /// Private windows get it too, as DuckDuckGo's do. It's apart from ad blocking: turning one off leaves the other.
 ///
 /// Autoconsent's content script (`autoconsent.playwright.js`, bundled unmodified) runs in every frame, in Kavoom's own
-/// script world, where the page can't see it or its messages. Kavoom is its background: it answers `init` with the
-/// rules for that frame and what to do (`initResp`), runs the few rules that have to ask the page's own scripts
-/// (`eval`, in the page's world of that frame), and hears what was found and done.
+/// script world, where the page can't see it or its messages, once the frame's document is in and has been drawn: read
+/// and started with the document, it held the first paint back by up to 15 ms and a large page's scripts by 50. Until
+/// then the pop-ups it knows are only kept from showing (`Rules.earlyHiding`). Kavoom is its background: it answers
+/// `init` with the rules for that frame and what to do (`initResp`), runs the few rules that have to ask the page's own
+/// scripts (`eval`, in the page's world of that frame), and hears what was found and done.
 enum CookieBanners {
     enum Mode: String, CaseIterable {
         /// Says no where a rule can, else hides a pop-up that's safe to hide.
@@ -152,6 +154,14 @@ enum CookieBanners {
     /// The messages from Autoconsent that Kavoom answers or hears. Its `report`s, sent at every step, aren't sent on.
     static let heard: Set<String> = ["init", "eval", "popupFound", "optOutResult", "autoconsentDone"]
 
+    /// The style Autoconsent keeps pop-ups from showing with while it looks for them (`getStyleElement` in it, a test says
+    /// so): Kavoom's early hiding goes in the same one, so Autoconsent adds to it and takes it out when it's done.
+    static let hidingStyleID = "autoconsent-prehide"
+    /// How long that lasts if Autoconsent hasn't taken over, its own `prehideTimeout`.
+    static let earlyHidingLasts = 2000
+    /// The longest Autoconsent waits for a document that's slow to come in (ms).
+    static let engineWaits = 1500
+
     /// Kavoom's side of the script: the two globals Autoconsent talks through (window.autoconsentSendMessage, which
     /// posts to Kavoom and hands its answer back to window.autoconsentReceiveMessage), set in Kavoom's own world, then
     /// Autoconsent itself, as it comes. Only in web pages' frames.
@@ -173,7 +183,27 @@ enum CookieBanners {
               await window.autoconsentReceiveMessage(JSON.parse(reply));
             }
           };
+          const run = () => {
         \(engine)
+          };
+          if (document.readyState !== 'loading') { run(); return; }
+          let started = false;
+          const start = () => { if (!started) { started = true; run(); } };
+          // After the frame that shows the document; a page out of sight draws none.
+          const drawn = () => { requestAnimationFrame(() => setTimeout(start, 0)); setTimeout(start, 300); };
+          document.addEventListener('DOMContentLoaded', drawn, { once: true });
+          setTimeout(start, \(engineWaits));
+          // Only the page: what holds a pop-up's frame is the page's, and is hidden there.
+          if (window !== window.top) return;
+          handler.postMessage({ type: 'start', url: location.href }).then((hiding) => {
+            if (started || typeof hiding !== 'string' || !hiding || !document.documentElement) return;
+            const style = document.createElement('style');
+            style.id = '\(hidingStyleID)';
+            style.textContent = hiding;
+            (document.head || document.documentElement).appendChild(style);
+            // Autoconsent adds its own to it once it has its rules, and takes it out: not there by now, it won't.
+            setTimeout(() => { if (style.textContent === hiding) style.remove(); }, \(earlyHidingLasts));
+          }, () => {});
         })();
         """
     }
@@ -205,8 +235,7 @@ enum CookieBanners {
         return (try? String(contentsOf: url, encoding: .utf8)) ?? ""
     }
 
-    /// At document start, in every frame: Autoconsent only sends `init` there and waits; it looks for pop-ups once the
-    /// frame's document is ready, when the browser is idle.
+    /// At document start, in every frame; Autoconsent itself starts once the frame's document is in (`source`).
     static let script = WKUserScript(source: source(engine: resource("autoconsent.playwright", "js")),
                                      injectionTime: .atDocumentStart, forMainFrameOnly: false, in: world)
 
@@ -291,6 +320,13 @@ enum CookieBanners {
             let top = CookieBanners.topURL(frameURL: body["url"] as? String, isMainFrame: frame.isMainFrame, webViewURL: webView.url)
             guard CookieBanners.applies(to: top), let site = CookieBanners.site(of: top) else { replyHandler(nil, nil); return }
             switch type {
+            case "start":
+                guard frame.isMainFrame, CookieBanners.handles(top) else { replyHandler(nil, nil); return }
+                let url = body["url"] as? String ?? ""
+                Task.detached(priority: .userInitiated) {
+                    let hiding = Rules.shared?.earlyHiding(url: url)
+                    await MainActor.run { replyHandler(hiding, nil) }
+                }
             case "init":
                 let config = CookieBanners.json(CookieBanners.config(handles: CookieBanners.handles(top)))
                 let url = body["url"] as? String ?? "", main = frame.isMainFrame
@@ -354,6 +390,27 @@ enum CookieBanners {
         let uses: [[Int]]
         /// What the page itself gets on a site with no rules of its own: most sites.
         let genericJSON: String
+        /// The pop-ups each rule keeps from showing while it's looked for (`prehideSelectors`), by their strings' numbers.
+        private let hides: [[Int]]
+        private let genericHiding: String
+
+        /// The same for the platforms Autoconsent knows in its code rather than its rules, as written there (a test says so).
+        static let platformHiding = [
+            "#didomi-popup,.didomi-popup-container,.didomi-popup-notice,.didomi-consent-popup-preferences,#didomi-notice,.didomi-popup-backdrop,.didomi-screen-medium",
+            ".trustarc-banner-container", ".truste_popframe,.truste_overlay,.truste_box_overlay", "#truste-consent-track",
+            "#CybotCookiebotDialog,#CybotCookiebotDialogBodyUnderlay,#dtcookie-container,#cookiebanner,#cb-cookieoverlay,.modal--cookie-banner,#cookiebanner_outer,#CookieBanner",
+            "div[id^='sp_message_container_'],.message-overlay", "#sp_privacy_manager_container", "#cmpbox,#cmpbox2",
+            "#onetrust-banner-sdk,#onetrust-consent-sdk,.onetrust-pc-dark-filter,.js-consent-banner", ".klaro", ".cmp-root", ".unic",
+        ]
+
+        /// Without the ones with `:has()`, left to Autoconsent: WebKit works those out again at each element that comes in.
+        private static func simple(_ selectors: [String]) -> [String] { selectors.filter { !$0.contains(":has(") && !$0.contains("{") } }
+
+        /// A style sheet that keeps the pop-ups known on a page at `url` from showing, as Autoconsent's own does.
+        func earlyHiding(url: String) -> String {
+            let mine = Self.simple(specific.filter { !hides[$0].isEmpty && runs($0, url: url, mainFrame: true) }.flatMap { hides[$0].map { strings[$0] } })
+            return ([genericHiding] + mine).joined(separator: ",") + " { opacity: 0 !important; z-index: -1 !important; pointer-events: none !important; }"
+        }
 
         /// A frame's rules come out the same for nearly every frame: worked out once for each set of rules.
         private var framesJSON: [[Int]: String] = [:]
@@ -387,7 +444,7 @@ enum CookieBanners {
                 pair[0] <= pair[1] && pair[0] >= 0 && pair[1] <= r.count ? pair[0]..<pair[1] : nil
             }
             guard let generic = range(g), let frames = range(f), let specific = range(sp), genericStringEnd <= s.count else { return nil }
-            var rules: [String] = [], patterns: [NSRegularExpression?] = [], has: [Bool] = [], contexts: [Int] = [], uses: [[Int]] = []
+            var rules: [String] = [], patterns: [NSRegularExpression?] = [], has: [Bool] = [], contexts: [Int] = [], uses: [[Int]] = [], hides: [[Int]] = []
             for rule in r {
                 guard rule.count >= 10, let encoded = Self.json(rule) else { return nil }
                 rules.append(encoded)
@@ -398,6 +455,7 @@ enum CookieBanners {
                 let used = Self.stringsUsed(by: rule)
                 guard used.allSatisfy({ $0 >= 0 && $0 < s.count }) else { return nil }
                 uses.append(used)
+                hides.append((rule[5] as? [Int] ?? []).filter(used.contains))
             }
             guard let genericStrings = Self.json(Array(s[..<genericStringEnd])) else { return nil }
             version = v
@@ -410,6 +468,8 @@ enum CookieBanners {
             self.specific = specific
             strings = s
             self.uses = uses
+            self.hides = hides
+            genericHiding = (Self.platformHiding + Self.simple(generic.filter { contexts[$0] != 1 }.flatMap { hides[$0].map { s[$0] } })).joined(separator: ",")
             genericJSON = Self.ruleset(v, genericStrings, generic.map { rules[$0] })
         }
 

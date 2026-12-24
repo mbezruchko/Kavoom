@@ -4,6 +4,14 @@ import WebKit
 /// Our WKWebView. Only adds what the browser frame needs: context menu tweaks and Peek.
 final class BrowserWebView: WKWebView {
     weak var owner: Tab?
+    /// Made before a tab needed it, with an empty document in it (`SparePage`).
+    var isMadeAhead = false
+    /// None until something of the tab's own has loaded: the empty document a spare page starts with is nobody's address,
+    /// and a first load that fails or is refused leaves the tab where a new web view's would.
+    override var url: URL? {
+        let url = super.url
+        return isMadeAhead && url?.absoluteString == "about:blank" && backForwardList.currentItem == nil ? nil : url
+    }
     private lazy var swipe = SwipeNavigator(webView: self)
     private var pullRefresh: PullToRefresh?
     var pullToRefresh: PullToRefresh {

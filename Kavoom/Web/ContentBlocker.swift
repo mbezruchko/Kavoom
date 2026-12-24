@@ -3,15 +3,18 @@ import WebKit
 /// Built-in ad and tracker blocking: EasyList and EasyPrivacy, with the regional lists that supplement them (RU AdList,
 /// EasyList China, Germany, Liste FR and more), converted to WebKit's own content-blocker rules when the app is built
 /// (scripts/update_blocklists.sh) and matched natively as pages load, with no extension and no JavaScript per request.
-/// They're two rule lists, ads and privacy, each under WebKit's limit on one, and each with a -frames list beside it:
-/// what its filters that name no site stop of the documents in frames, kept apart so those filters never stop a page
-/// itself (scripts/split_page_rules.py). Their hiding for named sites isn't among the rules: Kavoom puts it on each
+/// They're two rule lists, ads and privacy, each under WebKit's limit on one: no more than that, since WebKit reads each
+/// address a page loads through every list. The regional lists' filters with a wildcard, which take most of that time,
+/// are a third, on those regions' sites alone (`isRegional`, scripts/split_regional.py). Filters that name no site never stop a page itself
+/// (scripts/split_page_rules.py). Their hiding for named sites isn't among the rules: Kavoom puts it on each
 /// site's pages itself (SiteHiding.swift). What those rules can't reach (YouTube's ads, mostly) the community lists' site
 /// filters do (AdFilters.swift), which update on their own. On by default; can be turned off for everything, or allowed
 /// on a site.
 enum ContentBlocker {
     /// The bundled rule lists, by name, in this order.
-    static let bundled = ["ads", "ads-frames", "privacy", "privacy-frames"]
+    static let bundled = ["ads", "regional", "privacy"]
+    /// The one of them only regional sites get.
+    static let regional = "regional"
     /// The bundled lists compiled so far (once per list version), in `bundled`'s order.
     private(set) static var ruleLists: [WKContentRuleList] = []
     /// The same, by name, and the identifiers this version compiles them under.
@@ -87,6 +90,7 @@ enum ContentBlocker {
                 }
             }
         }
+        readRegionalSites()
         guard let info = Bundle.main.url(forResource: "blocklist.info", withExtension: "json"),
               let infoData = try? Data(contentsOf: info) else { return }
         // Each identifier carries the lists' versions, so an app update with new lists compiles them once.
@@ -149,10 +153,48 @@ enum ContentBlocker {
 
     // MARK: Applying
 
-    /// The lists a page should be blocked with right now: the bundled ones, with the short one beside them until
-    /// they're all compiled.
-    static var activeLists: [WKContentRuleList] {
-        isReady ? ruleLists : ruleLists + [fallbackList].compactMap { $0 }
+    /// The lists a page at `url` should be blocked with right now: the bundled ones, the regional one only on a regional
+    /// site, with the short one beside them until they're all compiled.
+    static func activeLists(for url: URL?) -> [WKContentRuleList] {
+        let names = isRegional(url) ? bundled : bundled.filter { $0 != regional }
+        return names.compactMap { compiled[$0] } + (isReady ? [] : [fallbackList].compactMap { $0 })
+    }
+
+    // MARK: Regional sites
+
+    /// The domains of the regions the regional lists are for, the same as in scripts/split_regional.py (a test says so).
+    static let regionalDomains: Set<String> = [
+        "ru", "su", "by", "kz", "ua", "xn--p1ai", "cn", "hk", "tw", "mo", "de", "at", "ch", "li", "fr", "be", "lu", "it", "sm", "va", "es",
+        "ar", "mx", "cl", "co", "pe", "ve", "uy", "py", "bo", "ec", "nl", "cz", "sk", "il", "in", "ma", "dz", "tn", "eg", "sa", "ae", "iq",
+        "sy", "jo", "lb", "kw", "qa", "bh", "om", "ye", "ly", "sd", "ps", "lk", "bd", "np", "pk",
+    ]
+    /// The sites the regional lists name outside those domains (qq.com, habr.com), by their names' hashes: 20,000 of them.
+    private(set) static var regionalSites: Set<UInt64> = []
+
+    /// Whether the regional lists are for the site at `url`.
+    static func isRegional(_ url: URL?) -> Bool {
+        guard let site = site(of: url) else { return false }
+        let parts = site.split(separator: ".")
+        guard let domain = parts.last, parts.count > 1 else { return false }
+        if regionalDomains.contains(String(domain)) { return true }
+        return (0..<(parts.count - 1)).contains { regionalSites.contains(Data(parts[$0...].joined(separator: ".").utf8).hashValueStable) }
+    }
+
+    nonisolated static func hashes(ofSites text: String) -> Set<UInt64> {
+        Set(text.split(separator: "\n").map { Data($0.utf8).hashValueStable })
+    }
+
+    private static func readRegionalSites() {
+        guard regionalSites.isEmpty, let url = Bundle.main.url(forResource: "regional-sites.txt", withExtension: "lzfse") else { return }
+        Task.detached(priority: .userInitiated) {
+            guard let compressed = try? Data(contentsOf: url),
+                  let data = try? (compressed as NSData).decompressed(using: .lzfse) as Data else { return }
+            let sites = hashes(ofSites: String(decoding: data, as: UTF8.self))
+            await MainActor.run {
+                regionalSites = sites
+                changed.send()
+            }
+        }
     }
 
     // MARK: Site filters
@@ -187,17 +229,18 @@ enum ContentBlocker {
     }
 
     static func attach(to configuration: WKWebViewConfiguration) {
-        let lists = activeLists
+        // Where it's going isn't known yet: `apply` adds the regional one then.
+        let lists = activeLists(for: nil)
         guard isEnabled, !lists.isEmpty else { return }
         lists.forEach(configuration.userContentController.add)
         BlockedScriptStandIns.apply(true, to: configuration.userContentController)
     }
 
     /// Puts the right lists on a page's web view for where it's going: none if blocking is off or the site
-    /// is allowed, otherwise the bundled ones (with the short one until they're all ready).
+    /// is allowed, otherwise the bundled ones for the site (with the short one until they're all ready).
     static func apply(to webView: WKWebView, for url: URL?) {
         let controller = webView.configuration.userContentController
-        let wanted = isEnabled && !isAllowed(on: url) ? activeLists : []
+        let wanted = isEnabled && !isAllowed(on: url) ? activeLists(for: url) : []
         for list in ruleLists + [fallbackList].compactMap({ $0 }) where !wanted.contains(where: { $0 === list }) {
             controller.remove(list)
         }
@@ -295,7 +338,7 @@ enum AdBlockers {
 
 extension Data {
     /// FNV-1a, stable across launches unlike `hashValue`. Puts the rules' version in a compiled list's name.
-    var hashValueStable: UInt64 {
+    nonisolated var hashValueStable: UInt64 {
         var hash: UInt64 = 0xcbf29ce484222325
         for byte in self { hash = (hash ^ UInt64(byte)) &* 0x100000001b3 }
         return hash

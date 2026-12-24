@@ -293,8 +293,9 @@ enum PageScripts {
         moves.push([performance.now(), e.clientX, e.clientY]);
         if (moves.length > 40) moves.shift();
       }, { capture: true, passive: true });
+      // Heard from the scroll alone, not the wheel: a wheel listener put on a document that's in had WebKit work out the
+      // whole page's event regions again, which held its main picture back by 25 ms and its load by 90 (Wikipedia).
       const scrolled = () => { lastScroll = performance.now(); arrived = lastScroll; };
-      document.addEventListener('wheel', scrolled, { capture: true, passive: true });
       document.addEventListener('scroll', scrolled, { capture: true, passive: true });
       document.addEventListener('mousedown', (e) => {
         if (!e.isTrusted || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;

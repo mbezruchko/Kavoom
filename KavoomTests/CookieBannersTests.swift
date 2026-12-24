@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import Network
 import Testing
 import WebKit
 @testable import Kavoom
@@ -255,6 +256,73 @@ struct CookieBannersTests {
         }
     }
 
+    // MARK: Before Autoconsent starts
+
+    /// If a newer Autoconsent names its style or its platforms' pop-ups another way, this fails: bring `platformHiding` up to it.
+    @Test func earlyHidingIsAutoconsentsOwn() {
+        let engine = CookieBanners.resource("autoconsent.playwright", "js")
+        #expect(engine.contains("getStyleElement(\"\(CookieBanners.hidingStyleID)\")"))
+        for selectors in CookieBanners.Rules.platformHiding { #expect(engine.contains(selectors), "\(selectors)") }
+    }
+
+    @Test func earlyHidingIsOneRuleWebKitReads() async throws {
+        try await withDefaults {
+            let rules = try #require(CookieBanners.Rules.shared)
+            let css = rules.earlyHiding(url: "https://www.example.com/")
+            #expect(css.contains("#onetrust-banner-sdk"))
+            // The rules' own, beside the platforms'.
+            #expect(css.split(separator: ",").count > 300)
+            #expect(!css.contains(":has("))
+            let webView = await page("<p>Page</p>", at: "https://example.test")
+            // One selector WebKit doesn't know would have it drop the rule, and hide nothing.
+            let read = try await webView.callAsyncJavaScript("const s = new CSSStyleSheet(); s.replaceSync(css); return s.cssRules.length",
+                                                             arguments: ["css": css], in: nil, contentWorld: .page) as? Int
+            #expect(read == 1)
+        }
+    }
+
+    @Test func nothingStaysHiddenOnAPageWithNoPopUp() async throws {
+        try await withDefaults {
+            let webView = await page("<p>Page</p><div class='message-overlay'>Its own</div>", at: "https://plain-\(UUID().uuidString.prefix(8).lowercased()).test")
+            #expect(try await until { try await webView.callAsyncJavaScript(
+                "return !document.getElementById(id) && getComputedStyle(document.querySelector('.message-overlay')).opacity === '1'",
+                arguments: ["id": CookieBanners.hidingStyleID], in: nil, contentWorld: .page) as? Bool == true })
+            try? await Task.sleep(for: .milliseconds(2500))
+            let left = try await webView.callAsyncJavaScript("return !!document.getElementById(id)", arguments: ["id": CookieBanners.hidingStyleID],
+                                                             in: nil, contentWorld: .page) as? Bool
+            #expect(left == false)
+        }
+    }
+
+    /// A page still coming in: what a pop-up would show in is hidden before Autoconsent starts, and shown again once it
+    /// found none.
+    @Test func aPopUpIsHiddenWhileThePageComesIn() async throws {
+        try await withDefaults {
+            _ = CookieBanners.Rules.shared
+            let server = try SlowPageServer(first: """
+            <!doctype html><html><body><p>Page</p><div class="message-overlay">Cookies?</div>
+            <script>setTimeout(() => {
+              document.body.dataset.seen = getComputedStyle(document.querySelector('.message-overlay')).opacity + ' ' + document.readyState;
+            }, 500);</script>
+            """, rest: "<p>More</p></body></html>", after: 1)
+            let url = try await server.start()
+            defer { server.stop() }
+            let configuration = WKWebViewConfiguration()
+            configuration.websiteDataStore = .nonPersistent()
+            configuration.preferences.inactiveSchedulingPolicy = .none
+            CookieBanners.attach(to: configuration.userContentController)
+            let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 600), configuration: configuration)
+            webView.load(URLRequest(url: url))
+            @MainActor func read(_ what: String) async throws -> String? {
+                try await webView.callAsyncJavaScript("return \(what) || null", arguments: [:], in: nil, contentWorld: .page) as? String
+            }
+            #expect(await until { (try? await read("document.body.dataset.seen")) != nil })
+            let seen = try await read("document.body.dataset.seen")
+            #expect(seen == "0 loading", "\(seen ?? "nothing")")
+            #expect(await until { (try? await read("getComputedStyle(document.querySelector('.message-overlay')).opacity")) == "1" })
+        }
+    }
+
     // MARK: Pages
 
     private final class Loading: NSObject, WKNavigationDelegate {
@@ -337,4 +405,45 @@ struct CookieBannersTests {
             #expect(answered == nil)
         }
     }
+}
+
+/// Serves one page whose end comes `after` seconds later than its start.
+nonisolated private final class SlowPageServer: @unchecked Sendable {
+    private let listener: NWListener
+    private let queue = DispatchQueue(label: "mn.tests.slow-page")
+
+    init(first: String, rest: String, after: TimeInterval) throws {
+        listener = try NWListener(using: .tcp, on: .any)
+        let queue = queue
+        listener.newConnectionHandler = { connection in
+            connection.start(queue: queue)
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { _, _, _, _ in
+                let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n"
+                connection.send(content: Data((head + first).utf8), completion: .contentProcessed { _ in
+                    queue.asyncAfter(deadline: .now() + after) {
+                        connection.send(content: Data(rest.utf8), contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in connection.cancel() })
+                    }
+                })
+            }
+        }
+    }
+
+    func start() async throws -> URL {
+        try await withCheckedThrowingContinuation { done in
+            listener.stateUpdateHandler = { [listener] state in
+                switch state {
+                case .ready:
+                    listener.stateUpdateHandler = nil
+                    done.resume(returning: URL(string: "http://127.0.0.1:\(listener.port!.rawValue)/")!)
+                case .failed(let error):
+                    listener.stateUpdateHandler = nil
+                    done.resume(throwing: error)
+                default: break
+                }
+            }
+            listener.start(queue: queue)
+        }
+    }
+
+    func stop() { listener.cancel() }
 }

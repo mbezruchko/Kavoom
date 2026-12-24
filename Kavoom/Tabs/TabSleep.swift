@@ -246,6 +246,7 @@ final class MemoryPressure {
         if !isLow || (critical && !isCritical) { Diagnostics.note("Mac low on memory", critical ? "critical" : "warning") }
         lastWarning = now
         if critical { lastCritical = now }
+        SparePage.discard()
         guard TabSleep.looksAgain(at: now, lastLook: lastLook, lastLevel: lastLookLevel, level: level) else { return }
         lastLook = now
         lastLookLevel = level

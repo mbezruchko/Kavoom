@@ -9,12 +9,14 @@ github.com/sponsors/<name> with "A blocker stopped this page".
 
 So each rule that could stop a page without being meant to (it blocks, its URL filter is more than a site, it isn't for
 other sites' loads only, nor for frames only, and it takes in documents) becomes, where it stands, the same rule for
-everything a page loads but documents. The documents it still stopped, frames', go to a second list as the same rule for
-documents in frames, beside every exception that could reach them, in the same order: in WebKit an exception reaches
-only the rules of its own list, and only those before it. Over the two lists every load is stopped as it was, except a
-page itself, and except a popup, which only a `$popup` filter stops.
+everything a page loads but documents, with the same rule for documents in frames right after it, so the exceptions
+further down undo both. Every load is stopped as it was, except a page itself, and except a popup, which only a `$popup`
+filter stops.
 
-  split_page_rules.py <converted.json> <out.json> <out-frames.json>
+The two stay in one list: WebKit reads each address a page loads through every list from its start, and frames' rules in
+a list of their own made that half as long again.
+
+  split_page_rules.py <converted.json> <out.json>
 """
 import json
 import re
@@ -25,8 +27,6 @@ SITE = re.compile(r"^\^\[\^:\]\+://\+\(\[\^:/\]\+\\\.\)\?[^\[\]()*+?|{}^$]+\[/:\
 # Every resource type but documents, for Safari 18.4.
 NOT_DOCUMENTS = ["image", "style-sheet", "script", "font", "media", "svg-document", "ping", "fetch", "websocket",
                  "other"]
-# What SafariConverterLib writes for a list with no rules in it, since WebKit takes no empty list.
-EMPTY = [{"trigger": {"url-filter": ".*", "if-domain": ["domain.com"]}, "action": {"type": "ignore-previous-rules"}}]
 
 
 def stops_pages(rule):
@@ -52,30 +52,26 @@ def reaches_frames(trigger):
 
 
 def split(rules):
-    pages, frames = [], []
+    out = []
     for rule in rules:
         trigger = rule["trigger"]
         if stops_pages(rule):
             types = [t for t in trigger.get("resource-type", NOT_DOCUMENTS) if t != "document"]
-            pages.append({**rule, "trigger": {**trigger, "resource-type": types}})
+            out.append({**rule, "trigger": {**trigger, "resource-type": types}})
             if reaches_frames(trigger):
-                frames.append({**rule, "trigger": {**trigger, "resource-type": ["document"],
-                                                   "load-context": ["child-frame"]}})
-            continue
-        pages.append(rule)
-        # Exceptions before the first rule moved have nothing there to undo.
-        if frames and rule["action"]["type"] == "ignore-previous-rules" and reaches_frames(trigger):
-            frames.append(rule)
-    return pages, frames or EMPTY
+                out.append({**rule, "trigger": {**trigger, "resource-type": ["document"],
+                                                "load-context": ["child-frame"]}})
+        else:
+            out.append(rule)
+    return out
 
 
 def main():
-    source, pages_path, frames_path = sys.argv[1:]
+    source, path = sys.argv[1:]
     with open(source) as f:
-        pages, frames = split(json.load(f))
-    for path, rules in ((pages_path, pages), (frames_path, frames)):
-        with open(path, "w") as f:
-            json.dump(rules, f, separators=(",", ":"))
+        rules = split(json.load(f))
+    with open(path, "w") as f:
+        json.dump(rules, f, separators=(",", ":"))
 
 
 if __name__ == "__main__":
