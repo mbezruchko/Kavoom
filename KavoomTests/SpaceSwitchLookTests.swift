@@ -329,6 +329,76 @@ struct SpaceSwitchLookTests {
         #expect(peek.mark != nil)
         card.endPeek(animated: false)
     }
+
+    // MARK: The page itself, a moment after the switch
+
+    /// A card in a window with a page in it, swiped on to `next`'s space with that page's picture: as the switch leaves it.
+    private func swiped(from first: Tab, to next: Tab) -> (window: NSWindow, card: PageCardView) {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let card = PageCardView(frame: NSRect(x: 0, y: 0, width: 1000, height: 700))
+        window.contentView?.addSubview(card)
+        card.show(first.ensureWebView())
+        card.layoutSubtreeIfNeeded()
+        swipe(card, to: next)
+        return (window, card)
+    }
+
+    private func swipe(_ card: PageCardView, to next: Tab) {
+        card.landSwitch()
+        card.peekSpace(direction: 1, share: 0.6, picture: NSImage(size: NSSize(width: 1000, height: 700)), ground: .white)
+        card.spaceSwitch = PageCardView.SpaceSwitch(direction: 1, curve: Tokens.Motion.spaceSwitch)
+        card.show(next.ensureWebView())
+    }
+
+    /// The page a switch brings comes in on a turn of its own, and what needs it there (the keyboard) waits for that.
+    @Test func thePageComesInAMomentAfterTheSwitchAndThenTakesTheKeyboard() async throws {
+        let first = Tab(url: nil, spaceID: UUID()), next = Tab(url: nil, spaceID: UUID())
+        defer { first.close(); next.close() }
+        let (window, card) = swiped(from: first, to: next)
+        defer { window.close() }
+        let page = try #require(next.webView)
+        #expect(!page.isDescendant(of: card))
+        #expect(card.firstSubview(of: PageCardView.PeekPicture.self) != nil)
+        var took: Bool?
+        card.whenPageIsIn { took = window.makeFirstResponder(page) }
+        #expect(took == nil)
+        await nextTurn()
+        #expect(page.isDescendant(of: card))
+        #expect(took == true)
+        // In already: at once.
+        var ran = false
+        card.whenPageIsIn { ran = true }
+        #expect(ran)
+    }
+
+    /// Fingers on the next swipe already aren't held up by it; a key or a click meant for the page is let through at once.
+    @Test func thePageWaitsForFingersButNotForAKey() async throws {
+        let first = Tab(url: nil, spaceID: UUID()), next = Tab(url: nil, spaceID: UUID())
+        defer { first.close(); next.close() }
+        let (window, card) = swiped(from: first, to: next)
+        defer { window.close() }
+        card.isSwiping = { true }
+        let page = try #require(next.webView)
+        await nextTurn()
+        await nextTurn()
+        #expect(!page.isDescendant(of: card))
+        card.bringPageIn()
+        #expect(page.isDescendant(of: card))
+    }
+
+    /// Swiped on before it came in, its picture goes as the page would have, and the page stays where it was.
+    @Test func aPageSwipedPastNeverComesIn() async throws {
+        let tabs = (0..<3).map { _ in Tab(url: nil, spaceID: UUID()) }
+        defer { tabs.forEach { $0.close() } }
+        let (window, card) = swiped(from: tabs[0], to: tabs[1])
+        defer { window.close() }
+        swipe(card, to: tabs[2])
+        await nextTurn()
+        let passed = try #require(tabs[1].webView), page = try #require(tabs[2].webView)
+        #expect(!passed.isDescendant(of: card))
+        #expect(page.isDescendant(of: card))
+    }
 }
 
 private extension NSView {

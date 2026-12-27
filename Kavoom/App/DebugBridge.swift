@@ -3403,6 +3403,17 @@ enum DebugBridge {
                     if f.contains("lock") { CATransaction.unlock() }
                 }
                 debugLog("swipestall held from \(Int((began - start) * 1000)) for \(Int(stall)) ms")
+                // And where the lists are drawn from there on: the main thread takes over with no step back.
+                let until = ProcessInfo.processInfo.systemUptime + 0.45
+                var drawn: [String] = []
+                @MainActor func look() {
+                    let now = ProcessInfo.processInfo.systemUptime
+                    let x = sidebar.scrollView.layer?.presentation()?.value(forKeyPath: SwipeFollower.path) as? CGFloat ?? .nan
+                    drawn.append(String(format: "%.0f:%.1f", (now - start) * 1000, x))
+                    guard now < until else { debugLog("swipestall drawn " + drawn.joined(separator: " ")); return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.004) { MainActor.assumeIsolated { look() } }
+                }
+                look()
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + seconds + max(stall / 1000, 0) + 0.6) {
                 debugLog("swipestall moves " + follower.takeLog().map { String(format: "%.0f:%.1f(+%.1f)", ($0.touched - start) * 1000, $0.offset, ($0.sent - $0.touched) * 1000) }.joined(separator: " "))
