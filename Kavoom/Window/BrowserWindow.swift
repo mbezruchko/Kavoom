@@ -40,6 +40,14 @@ final class BrowserWindow: NSWindow {
         NotificationCenter.default.addObserver(self, selector: #selector(systemColorsChanged), name: NSColor.systemColorsDidChangeNotification, object: nil)
         // Opened behind another app, it never was the main window to stop being it (`watchCoverSoon`).
         NotificationCenter.default.addObserver(self, selector: #selector(occlusionChanged), name: NSWindow.didChangeOcclusionStateNotification, object: self)
+        for name in [NSWindow.didResizeNotification, NSWindow.didMoveNotification, NSWindow.didChangeScreenNotification,
+                     NSWindow.didExitFullScreenNotification, NSWindow.didDeminiaturizeNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(cornersChanged), name: name, object: self)
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(cornersChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        for name in [NSWindow.willMoveNotification, NSWindow.willEnterFullScreenNotification, NSWindow.willMiniaturizeNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(leaveCornersOpen), name: name, object: self)
+        }
     }
 
     @objc private func systemColorsChanged() { lightsPicture = nil }
@@ -67,15 +75,18 @@ final class BrowserWindow: NSWindow {
     override func becomeMain() {
         super.becomeMain()
         stopWatchingCover()
+        backCornersSoon()
     }
 
     override func resignMain() {
         super.resignMain()
         watchCoverSoon()
+        leaveCornersOpen()
     }
 
     override func close() {
         stopWatchingCover()
+        leaveCornersOpen()
         super.close()
     }
 
@@ -100,6 +111,61 @@ final class BrowserWindow: NSWindow {
         coverProbe?.remove()
         coverProbe = nil
         isCovered = false
+    }
+
+    // MARK: Filling the screen
+
+    /// Black under the round corners at the bottom, while the window is the main one and fills its screen down to it.
+    ///
+    /// Through those corners macOS saw the windows underneath, and drew them anew for every frame of anything moving in
+    /// this one: not the corners, all that lies between what's seen of a window, from the menu bar's strip at the top
+    /// down to them, the whole screen. Under a see-through window that blurs what's behind it (a terminal) that was most
+    /// of what a 5K screen's GPU can do in a frame, spent on a blur no one sees, and a swipe between spaces, a page
+    /// scrolling or a video missed frames for want of the rest. With the bottom corners closed only the strip at the top is
+    /// left. On a dark desktop there's nothing to see of it; on a light one the screen ends in round corners.
+    private var cornerBacking: CornerBacking?
+    private var cornerWork: DispatchWorkItem?
+
+    /// Whether a window at `frame` leaves nothing of its screen open but the menu bar's strip and its own corners. With
+    /// anything more showing (the Dock, a gap round the window) what's underneath is drawn whole either way.
+    static func fills(_ frame: NSRect, screen: NSRect, visible: NSRect) -> Bool {
+        frame.minX <= screen.minX + 1 && frame.maxX >= screen.maxX - 1 && frame.minY <= screen.minY + 1 && frame.maxY >= visible.maxY - 1
+    }
+
+    private var wantsCornersBacked: Bool {
+        #if DEBUG
+        if let debugCornersBacked { return debugCornersBacked }
+        #endif
+        guard isMainWindow, isVisible, !isMiniaturized, !styleMask.contains(.fullScreen), let screen else { return false }
+        return Self.fills(frame, screen: screen.frame, visible: screen.visibleFrame)
+    }
+
+    #if DEBUG
+    /// Debug (`corners on|off|auto`): the corners backed or left open, whether the window is the main one or not.
+    var debugCornersBacked: Bool? { didSet { cornersChanged() } }
+    /// Debug: as the main window, with nothing asked of what covers it (`CoverProbe`).
+    func debugAsMain() { stopWatchingCover() }
+    #endif
+
+    /// A moment after coming forward, so going back and forth between apps sets nothing up.
+    private func backCornersSoon() {
+        cornerWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.cornersChanged() } }
+        cornerWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
+    }
+
+    /// The window has moved, changed size or gone to another screen.
+    @objc private func cornersChanged() {
+        guard wantsCornersBacked else { leaveCornersOpen(); return }
+        if let cornerBacking { cornerBacking.place() } else { cornerBacking = CornerBacking(under: self) }
+    }
+
+    /// Before the window goes anywhere else, so no black square rides along under its corner.
+    @objc private func leaveCornersOpen() {
+        cornerWork?.cancel()
+        cornerBacking?.remove()
+        cornerBacking = nil
     }
 
     private var buttonSpacing: CGFloat?
@@ -738,7 +804,7 @@ enum QuietKeys {
 /// any of it can be seen, knowing which windows above are see-through.
 private final class CoverProbe {
     /// Past the roundest corner a window has.
-    private static let corner: CGFloat = 40
+    static let corner: CGFloat = 40
 
     private let panels: [NSPanel]
     private weak var window: NSWindow?
@@ -748,20 +814,7 @@ private final class CoverProbe {
     init(over window: NSWindow, report: @escaping (Bool) -> Void) {
         self.window = window
         self.report = report
-        panels = Self.frames(for: window.frame).map { frame in
-            let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-            panel.isReleasedWhenClosed = false
-            panel.isOpaque = false
-            panel.backgroundColor = .clear
-            panel.hasShadow = false
-            panel.ignoresMouseEvents = true
-            panel.hidesOnDeactivate = false
-            panel.isExcludedFromWindowsMenu = true
-            panel.animationBehavior = .none
-            panel.collectionBehavior = [.transient, .ignoresCycle, .fullScreenAuxiliary]
-            panel.setAccessibilityElement(false)
-            return panel
-        }
+        panels = Self.frames(for: window.frame).map { NSPanel.unseen(at: $0) }
         // Its children, they move with it and keep right above it, under what covers it.
         panels.forEach { window.addChildWindow($0, ordered: .above) }
         let center = NotificationCenter.default
@@ -799,5 +852,62 @@ private final class CoverProbe {
             window?.removeChildWindow(panel)
             panel.orderOut(nil)
         }
+    }
+}
+
+/// Two black squares right under a window that fills its screen, one behind each of its round bottom corners
+/// (`BrowserWindow.cornerBacking`).
+private final class CornerBacking {
+    private let panels: [NSPanel]
+    private weak var window: NSWindow?
+
+    init(under window: NSWindow) {
+        self.window = window
+        panels = Self.frames(for: window.frame).map { frame in
+            let panel = NSPanel.unseen(at: frame)
+            panel.isOpaque = true
+            panel.backgroundColor = .black
+            // Not in pictures of the window, whose corners stay clear.
+            panel.sharingType = .none
+            return panel
+        }
+        // Its children, they go with it to another desktop and keep right under it.
+        panels.forEach { window.addChildWindow($0, ordered: .below) }
+    }
+
+    private static func frames(for frame: NSRect) -> [NSRect] {
+        let side = min(CoverProbe.corner, frame.width / 3, frame.height / 3)
+        return [frame.minX, frame.maxX - side].map { NSRect(x: $0, y: frame.minY, width: side, height: side) }
+    }
+
+    func place() {
+        guard let window else { return }
+        for (panel, frame) in zip(panels, Self.frames(for: window.frame)) where panel.frame != frame { panel.setFrame(frame, display: true) }
+    }
+
+    func remove() {
+        for panel in panels {
+            window?.removeChildWindow(panel)
+            panel.orderOut(nil)
+        }
+    }
+}
+
+private extension NSPanel {
+    /// A panel nobody sees or meets: clear, no shadow, the pointer and the keyboard go past it, and neither Mission
+    /// Control, the Window menu nor VoiceOver has it.
+    static func unseen(at frame: NSRect) -> NSPanel {
+        let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        panel.isReleasedWhenClosed = false
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.ignoresMouseEvents = true
+        panel.hidesOnDeactivate = false
+        panel.isExcludedFromWindowsMenu = true
+        panel.animationBehavior = .none
+        panel.collectionBehavior = [.transient, .ignoresCycle, .fullScreenAuxiliary]
+        panel.setAccessibilityElement(false)
+        return panel
     }
 }

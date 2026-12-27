@@ -56,6 +56,25 @@ enum DebugBridge {
         postTimer = timer
     }
 
+    /// A gesture's events, each at its time after now, kept by a thread of their own as a trackpad's are. Not
+    /// `asyncAfter`, whose leeway is a tenth of the wait: a second into a gesture its events came in clumps, and the
+    /// frames with none in them looked like frames the app had dropped.
+    private static func sendInTime(_ steps: [(after: TimeInterval, send: @MainActor () -> Void)]) {
+        nonisolated(unsafe) let steps = steps
+        let thread = Thread {
+            var base = mach_timebase_info_data_t()
+            mach_timebase_info(&base)
+            let start = mach_absolute_time()
+            for step in steps {
+                mach_wait_until(start + UInt64(step.after * 1e9 * Double(base.denom) / Double(base.numer)))
+                CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) { MainActor.assumeIsolated { step.send() } }
+                CFRunLoopWakeUp(CFRunLoopGetMain())
+            }
+        }
+        thread.qualityOfService = .userInteractive
+        thread.start()
+    }
+
     /// `rowdrag`'s pick-up, made from a timer once the command's main-queue block is over rather than inside it, so what
     /// the drag puts off on the main queue (a split offered after a moment's rest) runs during it, as for a real one.
     private static var pendingPick: (() -> Void)?
@@ -451,10 +470,25 @@ enum DebugBridge {
         return steps
     }
 
+    /// The fingers a flick's events come of, as the trackpad's own thread gives them to `SwipeFollower`: 5.2 points a
+    /// millimetre.
+    private static func pretendFingers(_ steps: [FlickStep], sign: Double, for follower: SwipeFollower) {
+        let start = ProcessInfo.processInfo.systemUptime
+        Thread.detachNewThread {
+            var x = 60.0
+            for (index, step) in steps.enumerated() {
+                let wait = start + step.time - ProcessInfo.processInfo.systemUptime
+                if wait > 0 { Thread.sleep(forTimeInterval: wait) }
+                x += step.dx * sign / 5.2
+                follower.touched(device: 7, fingers: index == steps.count - 1 ? 0 : 2, x: CGFloat(x), at: ProcessInfo.processInfo.systemUptime)
+            }
+        }
+    }
+
     /// Sends `flick` to the window's own event handling, each event made as it's due, so the sidebar sees the times
     /// and speeds a trackpad gives. Nothing goes to the system.
     private static func sendFlick(toNext: Bool, seconds: Double, width: CGFloat, to window: NSWindow, at point: NSPoint,
-                                  inWindow: Bool = false, vertical: Bool = false, deliver: ((NSEvent) -> Void)? = nil) {
+                                  inWindow: Bool = false, vertical: Bool = false, rest: Double = 0, deliver: ((NSEvent) -> Void)? = nil) {
         let screenPoint = window.convertPoint(toScreen: point)
         let flipped = CGPoint(x: screenPoint.x, y: (NSScreen.screens.first?.frame.height ?? 0) - screenPoint.y)
         // Fingers moving left bring in the next space.
@@ -465,11 +499,14 @@ enum DebugBridge {
         // How late each event was handled, against when the trackpad would have sent it: what the fingers feel as
         // the app not following them (logged as `flick late`).
         var late: [Double] = []
-        let steps = flick(width: Double(max(width, 1)), seconds: max(seconds, 0.1))
+        var steps = flick(width: Double(max(width, 1)), seconds: max(seconds, 0.1))
+        // The fingers rest first (`mayBegin`), as they do on a trackpad.
+        if rest > 0 { steps = [FlickStep(time: 0, phase: 128, momentum: 0, dx: 0)] + steps.map { var step = $0; step.time += rest; return step } }
+        var sends: [(after: TimeInterval, send: @MainActor () -> Void)] = []
         for (index, step) in steps.enumerated() {
             let dx = (step.dx * sign + carried).rounded()
             carried += step.dx * sign - dx
-            DispatchQueue.main.asyncAfter(deadline: start + step.time) {
+            sends.append((step.time, {
                 // Only while the fingers are on: momentum after the lift is swallowed whatever its pace.
                 let due = Double(start.uptimeNanoseconds) / 1e9 + step.time
                 if step.momentum == 0 { late.append(max(0, (Double(DispatchTime.now().uptimeNanoseconds) / 1e9 - due) * 1000)) }
@@ -496,8 +533,9 @@ enum DebugBridge {
                     cg.location = CGPoint(x: point.x, y: (NSScreen.screens.first?.frame.height ?? 0) - point.y)
                 }
                 if let event = NSEvent(cgEvent: cg) { if let deliver { deliver(event) } else { window.sendEvent(event) } }
-            }
+            }))
         }
+        sendInTime(sends)
     }
 
     /// windowsdump <path>: every window's views, without bringing any forward (that would exit page full screen). Popup
@@ -1082,7 +1120,10 @@ enum DebugBridge {
             RunLoop.main.add(timer, forMode: .common)
         case "layertree":
             // layertree <path>: every layer of the window that shows, with what costs the window server something.
-            guard let root = controller.window?.contentView?.superview?.layer else { break }
+            // layertree <path> mini: the mini player's card instead.
+            let isMini = arg.hasSuffix(" mini"), path = isMini ? String(arg.dropLast(5)) : arg
+            let window = isMini ? NSApp.windows.first { $0 is MiniPlayerPanel && $0.isVisible } : controller.window
+            guard let root = window?.contentView?.superview?.layer else { break }
             debugLayers = []
             var lines = ["window opaque=\(controller.window?.isOpaque ?? false) shadow=\(controller.window?.hasShadow ?? false)"]
             func walk(_ layer: CALayer, _ depth: Int) {
@@ -1107,7 +1148,7 @@ enum DebugBridge {
                 (layer.sublayers ?? []).forEach { walk($0, depth + 1) }
             }
             walk(root, 0)
-            try? lines.joined(separator: "\n").write(toFile: arg, atomically: true, encoding: .utf8)
+            try? lines.joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
         case "standstill": BrowserWindowController.debugStandsStill = arg != "off"
         case "layeroff":
             // layeroff <n>: that layer of the last `layertree` hidden, to price it; layeroff back: all back.
@@ -3331,7 +3372,9 @@ enum DebugBridge {
             // "page": over the middle of the page instead.
             sendSwipe(arg, to: window, at: arg.split(separator: " ").contains("page") ? NSPoint(x: window.frame.width * 0.6, y: window.frame.height / 2) : NSPoint(x: 100, y: window.frame.height - 300))
         case "swipespace":
-            // swipespace next|prev [seconds] [direct] [short] [window]: a trackpad flick between spaces over the sidebar,
+            // swipespace next|prev [seconds] [direct] [short] [window] [fingers] [rest]: rest, the fingers lie still for 80 ms
+            // first; fingers, the trackpad's own frames with it, for the
+            // lists to follow while the main thread is busy. The rest: a trackpad flick between spaces over the sidebar,
             // 0.4 s by default. direct: handed to the sidebar itself, for a window behind others the window server won't
             // route to. short: a quarter of the way, to be called off. window: the events name the window, so they land
             // over the sidebar wherever the window is on screen.
@@ -3339,8 +3382,13 @@ enum DebugBridge {
             let f = arg.split(separator: " ")
             let seconds = f.dropFirst().first.flatMap { Double($0) } ?? 0.4
             let sidebar = controller.sidebar
+            let rest = f.contains("rest") ? 0.08 : 0
+            if f.contains("fingers") {
+                let steps = flick(width: Double(sidebar.bounds.width), seconds: max(seconds, 0.1)).filter { $0.momentum == 0 }
+                pretendFingers(steps.map { var step = $0; step.time += rest; return step }, sign: f.first == "prev" ? 1 : -1, for: sidebar.follower)
+            }
             sendFlick(toNext: f.first != "prev", seconds: seconds, width: sidebar.bounds.width * (f.contains("short") ? 0.25 : 1), to: window,
-                      at: sidebar.convert(NSPoint(x: sidebar.bounds.midX, y: sidebar.bounds.midY), to: nil), inWindow: f.contains("window"),
+                      at: sidebar.convert(NSPoint(x: sidebar.bounds.midX, y: sidebar.bounds.midY), to: nil), inWindow: f.contains("window"), rest: rest,
                       deliver: f.contains("direct") ? { [weak sidebar] in _ = sidebar?.handleSwipe($0) } : nil)
         case "swipestall":
             // swipestall next|prev <seconds> <stall ms> <at s> <folder> [nofingers] [layout|display|lock]: a flick with the main thread held for
@@ -3357,18 +3405,7 @@ enum DebugBridge {
             let start = ProcessInfo.processInfo.systemUptime
             sendFlick(toNext: f[0] != "prev", seconds: seconds, width: sidebar.bounds.width, to: window,
                       at: sidebar.convert(NSPoint(x: sidebar.bounds.midX, y: sidebar.bounds.midY), to: nil), deliver: { [weak sidebar] in _ = sidebar?.handleSwipe($0) })
-            if !f.contains("nofingers") {
-                Thread.detachNewThread {
-                    var x = 60.0
-                    for (index, step) in steps.enumerated() {
-                        let wait = start + step.time - ProcessInfo.processInfo.systemUptime
-                        if wait > 0 { Thread.sleep(forTimeInterval: wait) }
-                        // 5.2 points a millimetre.
-                        x += step.dx * sign / 5.2
-                        follower.touched(device: 7, fingers: index == steps.count - 1 ? 0 : 2, x: CGFloat(x), at: ProcessInfo.processInfo.systemUptime)
-                    }
-                }
-            }
+            if !f.contains("nofingers") { pretendFingers(steps, sign: sign, for: follower) }
             let number = window.windowNumber
             let rect = sidebar.convert(sidebar.bounds, to: nil)
             let place = MiniPlayer.global(window.convertToScreen(rect))
@@ -3461,6 +3498,44 @@ enum DebugBridge {
                     if left > 0 { Thread.sleep(forTimeInterval: left) }
                 }
             }
+        case "corners":
+            // corners on|off|auto: black under the window's bottom corners (`BrowserWindow.cornerBacking`), or not, though it's
+            // not the main window; auto: as it decides itself. asmain: nothing asked of what covers it, as while it's the main one.
+            let window = controller.window as? BrowserWindow
+            if arg == "asmain" { window?.debugAsMain() } else { window?.debugCornersBacked = arg == "on" ? true : arg == "off" ? false : nil }
+        case "swipesway":
+            // swipesway prev|next <seconds>: fingers going to and fro between a tenth and seven tenths of the way toward
+            // that neighbor, two points on every one of the trackpad's 120 steps a second, then back where they began
+            // and let go: every frame has something to move, for pricing one (`gfreq`).
+            guard let window = controller.window else { break }
+            let f = arg.split(separator: " ").map(String.init)
+            let sign: Double = f.first == "prev" ? 1 : -1
+            let seconds = f.count > 1 ? Double(f[1]) ?? 1.5 : 1.5
+            let sidebar = controller.sidebar
+            let width = Double(sidebar.bounds.width)
+            let point = sidebar.convert(NSPoint(x: sidebar.bounds.midX, y: sidebar.bounds.midY), to: nil)
+            var steps: [(phase: Int64, dx: Double)] = [(1, 0)]
+            var at = 0.0, way = 2.0
+            for _ in 0..<Int(seconds * 120) {
+                if at >= width * 0.7 { way = -2 } else if at <= width * 0.1 { way = 2 }
+                at += way
+                steps.append((2, way * sign))
+            }
+            while at > 0 { let back = min(at, 8); at -= back; steps.append((2, -back * sign)) }
+            steps.append((4, 0))
+            var sends: [(after: TimeInterval, send: @MainActor () -> Void)] = []
+            for (index, step) in steps.enumerated() {
+                sends.append((Double(index) / 120, {
+                    guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: Int32(step.dx), wheel3: 0) else { return }
+                    cg.location = CGPoint(x: point.x, y: (NSScreen.screens.first?.frame.height ?? 0) - point.y)
+                    cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: step.phase)
+                    cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+                    cg.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: step.dx)
+                    cg.timestamp = CGEventTimestamp(DispatchTime.now().uptimeNanoseconds)
+                    if let event = NSEvent(cgEvent: cg) { window.sendEvent(event) }
+                }))
+            }
+            sendInTime(sends)
         case "swipeback":
             // swipeback prev|next <share> [seconds]: one gesture over the sidebar that goes `share` of the way toward
             // that neighbor and straight back a little past where it began, the fingers never lifting (0.3 s by
@@ -3483,12 +3558,12 @@ enum DebugBridge {
             for k in 1...n { steps.append((2, 0, (path[k] - path[k - 1]) * sign)) }
             steps.append((4, 0, 0))
             for k in 1...6 { steps.append((0, k == 1 ? 1 : k == 6 ? 3 : 2, k == 6 ? 0 : -4 * sign / Double(k))) }
-            let start = DispatchTime.now()
+            var sends: [(after: TimeInterval, send: @MainActor () -> Void)] = []
             var carried = 0.0
             for (index, step) in steps.enumerated() {
                 let dx = (step.dx + carried).rounded()
                 carried += step.dx - dx
-                DispatchQueue.main.asyncAfter(deadline: start + Double(index) / 120) {
+                sends.append((Double(index) / 120, {
                     guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: Int32(dx), wheel3: 0) else { return }
                     cg.location = CGPoint(x: point.x, y: (NSScreen.screens.first?.frame.height ?? 0) - point.y)
                     cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: step.phase)
@@ -3497,8 +3572,9 @@ enum DebugBridge {
                     cg.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: dx)
                     cg.timestamp = CGEventTimestamp(DispatchTime.now().uptimeNanoseconds)
                     if let event = NSEvent(cgEvent: cg) { window.sendEvent(event) }
-                }
+                }))
             }
+            sendInTime(sends)
         case "gonedownload":
             // gonedownload <name>: a finished download whose file is gone, at the top of the list.
             let name = arg.isEmpty ? "photo.jpg" : arg
