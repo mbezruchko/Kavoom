@@ -289,6 +289,14 @@ final class BrowserWindow: NSWindow {
             UndoClock.lastPageInput = Date()
             sidebarHasTheClick = false
         }
+        // Meant for the page: one a switch between spaces has just brought, still its picture, comes in for it, and one
+        // standing still under a swipe goes on.
+        if [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type)
+            || (event.type == .scrollWheel && sidebar.map { !$0.bounds.contains($0.convert(event.locationInWindow, from: nil)) } == true) {
+            let controller = windowController as? BrowserWindowController
+            controller?.root.card.bringPageIn()
+            controller?.resumePages()
+        }
         if event.type == .leftMouseDown, let fresh = Self.freshPress(event, after: runPressView, in: self) {
             sendEvent(fresh)
             return

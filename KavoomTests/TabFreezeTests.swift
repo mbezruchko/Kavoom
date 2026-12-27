@@ -109,4 +109,51 @@ struct TabFreezeTests {
         #expect(!tab.isFrozen)
         tab.close()
     }
+
+    // MARK: Standing still on screen, under a swipe
+
+    private func shown(_ tab: Tab) throws -> NSWindow {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView?.addSubview(try #require(tab.pageHolder))
+        return window
+    }
+
+    /// What the page has been told of leaving and coming back, and its timer's count.
+    private func told(_ webView: BrowserWebView) async throws -> (events: String, count: Int) {
+        let answer = try #require(try await webView.evaluateJavaScript("[window.seen, window.n]") as? [Any])
+        return (answer[0] as? String ?? "", answer[1] as? Int ?? 0)
+    }
+
+    @Test func aPageUnderASwipeIsntPutAwayAndItsTabKeepsIt() async throws {
+        let (tab, webView) = try await loadedTab()
+        let window = try shown(tab)
+        _ = try await webView.evaluateJavaScript("window.seen = ''; for (const e of ['pagehide', 'pageshow', 'freeze']) addEventListener(e, () => seen += e + ' '); 0")
+        let still = try #require(tab.standStill())
+        #expect(still === webView && webView.standsStill && webView.isHiddenOrHasHiddenAncestor)
+        #expect(tab.webView === webView && !tab.isFrozen)
+        try await Task.sleep(for: .milliseconds(300))
+        // Calls on it are fine, and leave it standing still.
+        let before = try await told(webView)
+        #expect(webView.standsStill)
+        webView.standStill(false)
+        #expect(!webView.standsStill && !webView.isHiddenOrHasHiddenAncestor)
+        // Its timers run on (seldom, for a page of the tests' own, never in front).
+        var after = try await told(webView)
+        for _ in 0..<60 where after.count == before.count {
+            try await Task.sleep(for: .milliseconds(50))
+            after = try await told(webView)
+        }
+        #expect(after.count > before.count)
+        #expect(after.events == "")
+        window.close()
+        tab.close()
+    }
+
+    @Test func aPageOutOfSightHasNothingToStandStillFor() async throws {
+        let (tab, webView) = try await loadedTab()
+        #expect(tab.standStill() == nil)
+        #expect(!webView.standsStill)
+        tab.close()
+    }
 }

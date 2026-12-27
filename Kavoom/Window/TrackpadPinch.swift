@@ -1,4 +1,5 @@
 import AppKit
+import os
 
 /// Two fingers' pinch read off the trackpad itself (MultitouchSupport, as `Haptics` reaches its actuator), for the mini
 /// player while Kavoom is behind another app. macOS sends a pinch only to the app in front: not to Kavoom's floating card under
@@ -18,6 +19,9 @@ final class TrackpadTouches {
     }
 
     private var handlers: [UUID: (Frame) -> Void] = [:]
+    /// Who hears of the frames on the trackpad's own thread, as they come (`watchDirectly`), and whether anyone does on
+    /// the main one.
+    nonisolated private static let listeners = OSAllocatedUnfairLock(initialState: (direct: [UUID: @Sendable (Frame, TimeInterval) -> Void](), main: false))
     private var devices: CFArray?
 
     private typealias ContactFrame = @convention(c) (UnsafeMutableRawPointer?, UnsafeMutableRawPointer?, Int32, Double, Int32) -> Int32
@@ -49,6 +53,16 @@ final class TrackpadTouches {
     func watch(_ handler: @escaping (Frame) -> Void) -> Watch {
         let id = UUID()
         handlers[id] = handler
+        Self.listeners.withLock { $0.main = true }
+        if devices == nil { begin() }
+        return Watch { [weak self] in self?.stopWatching(id) }
+    }
+
+    /// Frames go to `handler` as they come, on the trackpad's own thread, with the time they came at (seconds since the
+    /// Mac started, as events have it): for what can't wait for the main thread. Until the token is let go of.
+    func watchDirectly(_ handler: @escaping @Sendable (Frame, TimeInterval) -> Void) -> Watch {
+        let id = UUID()
+        Self.listeners.withLock { $0.direct[id] = handler }
         if devices == nil { begin() }
         return Watch { [weak self] in self?.stopWatching(id) }
     }
@@ -62,7 +76,9 @@ final class TrackpadTouches {
 
     private func stopWatching(_ id: UUID) {
         handlers[id] = nil
-        if handlers.isEmpty { end() }
+        let isMain = !handlers.isEmpty
+        let isDirect = Self.listeners.withLock { $0.direct[id] = nil; $0.main = isMain; return !$0.direct.isEmpty }
+        if !isMain, !isDirect { end() }
     }
 
     private func begin() {
@@ -72,6 +88,8 @@ final class TrackpadTouches {
         }
         devices = list
         #if DEBUG
+        let began = CACurrentMediaTime()
+        defer { debugLog(String(format: "trackpad touches took %.1f ms to start", (CACurrentMediaTime() - began) * 1000)) }
         heard = false
         #endif
         for index in 0..<CFArrayGetCount(list) {
@@ -105,10 +123,16 @@ final class TrackpadTouches {
     private var heard = false
     #endif
 
-    /// On MultitouchSupport's own thread, for every frame of touches: the fingers down, read and sent on to the main
-    /// thread.
+    /// On MultitouchSupport's own thread, for every frame of touches: the fingers down, read, and sent on to the main
+    /// thread for those who watch there.
     nonisolated private static let contactFrame: ContactFrame = { device, touches, count, _, _ in
         let frame = read(device: Int(bitPattern: device), touches: touches.map { UnsafeRawPointer($0) }, count: Int(count))
+        let (direct, main) = listeners.withLock { (Array($0.direct.values), $0.main) }
+        if !direct.isEmpty {
+            let now = ProcessInfo.processInfo.systemUptime
+            for handler in direct { handler(frame, now) }
+        }
+        guard main else { return 0 }
         DispatchQueue.main.async { MainActor.assumeIsolated { TrackpadTouches.shared.received(frame) } }
         return 0
     }

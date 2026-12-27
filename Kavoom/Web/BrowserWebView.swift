@@ -667,6 +667,24 @@ final class BrowserWebView: WKWebView {
         isFrozen = true
     }
 
+    // MARK: Standing still under a swipe
+
+    /// Drawing nothing new where it's on screen, while a swipe takes it away (`Tab.standStill`).
+    private(set) var standsStill = false
+
+    /// Tells WebKit the page is out of sight, while its layers stay on screen as they were: it draws no more frames, and
+    /// everything else goes on. Not `freeze`: WebKit puts a page it holds still away as if you had left it, which cuts off
+    /// what it's receiving (a chat's answer, a WebSocket) and has many a site reload as it comes back (measured
+    /// 2026-12-27). Here the site hears only that it's hidden, as it would a moment later, once the swipe lands.
+    func standStill(_ still: Bool) {
+        guard still != standsStill, !isFrozen else { return }
+        standsStill = still
+        // WebKit asks again whether its view can be seen (`isHiddenOrHasHiddenAncestor`).
+        if still { viewDidHide() } else { viewDidUnhide() }
+    }
+
+    override var isHiddenOrHasHiddenAncestor: Bool { standsStill || super.isHiddenOrHasHiddenAncestor }
+
     /// Once the page owes WebKit no frame. WebKit tells a page the screen refreshed and waits for its frame or a word
     /// that there's none; one held still in between, by Kavoom or by WebKit itself as it's out of sight, says neither until
     /// it goes on, and the screen's clock wakes Kavoom on every frame meanwhile, 120 times a second for each such page
@@ -859,6 +877,29 @@ extension WKWebView {
         guard window != nil, responds(to: Self.windowPicture) else { return nil }
         typealias Take = @convention(c) (AnyObject, Selector, CGRect, UInt32) -> NSImage?
         return unsafeBitCast(method(for: Self.windowPicture), to: Take.self)(self, Self.windowPicture, rect, 0)
+    }
+
+    private typealias CaptureWindow = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+    /// What `windowPicture` asks the window server for, asked directly (CGWindowListCreateImage, which the SDK hides):
+    /// it only wants the window's number, so it can wait for the answer off the main thread.
+    nonisolated private static let captureWindow: CaptureWindow? =
+        dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage").map { unsafeBitCast($0, to: CaptureWindow.self) }
+
+    #if DEBUG
+    /// Debug: `rect` of a window as it's on screen, from any thread.
+    nonisolated static func debugCapture(_ rect: CGRect, window: Int) -> CGImage? { captureWindow?(rect, 1 << 3, UInt32(window), 1 << 0 | 1 << 3)?.takeRetainedValue() }
+    #endif
+
+    /// `windowPicture`, had off the main thread, which it otherwise holds for one to three frames (the window server
+    /// answers when it has drawn): `done` with it a moment later, nil where there's none.
+    func windowPictureSoon(of rect: NSRect, _ done: @escaping @MainActor (NSImage?) -> Void) {
+        guard let window, window.windowNumber > 0, let capture = Self.captureWindow else { done(windowPicture(of: rect)); return }
+        let number = UInt32(window.windowNumber), size = rect.size
+        DispatchQueue.global(qos: .userInteractive).async {
+            // The one window (kCGWindowListOptionIncludingWindow), without its shadow, at the screen's own pixels.
+            let image = capture(rect, 1 << 3, number, 1 << 0 | 1 << 3)?.takeRetainedValue()
+            DispatchQueue.main.async { MainActor.assumeIsolated { done(image.map { NSImage(cgImage: $0, size: size) }) } }
+        }
     }
 
     private static let afterPresentation = NSSelectorFromString("_doAfterNextPresentationUpdate:")

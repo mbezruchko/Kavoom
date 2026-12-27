@@ -2359,7 +2359,7 @@ final class SidebarView: NSView {
         swipeGhost?.removeFromSuperview()
         let landing = landingVelocity
         landingVelocity = nil
-        if swipeState == .tracking { swipeState = .finished }
+        if swipeState == .tracking { swipeState = .finished; endFollowing() }
         swipeEndWork?.cancel()
         swipeOffset = 0
         clearSwipeDots()
@@ -3498,6 +3498,7 @@ final class SidebarView: NSView {
         swipeState = .deciding
         undecided = SpaceSwipe.Undecided()
         swipeEndWork?.cancel()
+        watchFingers()
         findNeighbors()
     }
 
@@ -3531,6 +3532,7 @@ final class SidebarView: NSView {
         swipeMeter.begin("track", in: self)
         #endif
         swipeState = .tracking
+        follower.begin()
         swipeSamples = []
         var shown = Self.shownSlide(scrollView)
         if let pending = handOff {
@@ -3644,22 +3646,46 @@ final class SidebarView: NSView {
     /// slide or a switch carries on from the hold (`settleHome`, `transitionList`).
     private func holdLists(at offset: CGFloat) {
         heldShift = offset
+        let room = SwipeFollower.Room(width: bounds.width, hasLeft: swipeNeighbors.left != nil, hasRight: swipeNeighbors.right != nil)
         var views: [(NSView, CGFloat)] = [(scrollView, offset), (favorites, offset)]
         for (side, pane) in [(CGFloat(-1), panes.left), (1, panes.right)] where !pane.scroll.isHidden {
             views += [(pane.scroll, offset + side * bounds.width), (pane.favoritesHolder, offset + side * bounds.width)]
         }
         // As pictures of themselves while the fingers move them, as in a switch (`rasterizeForSlide`).
         rasterizeForSlide(views.map(\.0))
-        for (view, offset) in views {
-            guard let layer = view.layer else { continue }
-            let hold = CABasicAnimation(keyPath: "transform.translation.x")
-            hold.fromValue = offset
-            hold.toValue = offset
-            hold.duration = 3600
-            hold.fillMode = .both
-            hold.isRemovedOnCompletion = false
-            layer.add(hold, forKey: "swipe")
+        // The follower puts them there, and goes on moving them with the fingers should the main thread be held up.
+        follower.step(at: lastSwipeEventTime, travel: swipeTravel, pieces: views.compactMap { view, place in
+            view.layer.map { SwipeFollower.Piece(layer: $0, shift: place - offset) }
+        }, room: room)
+    }
+
+    /// Moves the lists with the fingers while the main thread is busy.
+    let follower = SwipeFollower()
+    /// The trackpad, read for it from a swipe's start until a while after the last one.
+    private var fingers: TrackpadTouches.Watch?
+    private var fingersEnd: DispatchWorkItem?
+    private static let fingersLinger: TimeInterval = 20
+
+    private func watchFingers() {
+        fingersEnd?.cancel()
+        let end = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            if self.isSwipingSpaces { self.watchFingers() } else { self.fingers = nil }
         }
+        fingersEnd = end
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.fingersLinger, execute: end)
+        guard fingers == nil else { return }
+        fingers = TrackpadTouches.shared.watchDirectly { [follower] frame, time in
+            follower.touched(device: frame.device, fingers: frame.fingers, x: frame.middle.x, at: time)
+        }
+    }
+
+    /// The lists are no longer the fingers': where the follower had them, if the main thread was behind it.
+    private func endFollowing() {
+        guard let ahead = follower.end() else { return }
+        let drawn = scrollView.layer?.presentation()?.value(forKeyPath: SwipeFollower.path) as? CGFloat
+        heldShift = ahead.coasting ? drawn ?? ahead.offset : ahead.offset
+        swipeOffset = heldShift
     }
 
     /// The lists drawn home again, with nothing holding them.
@@ -3710,6 +3736,7 @@ final class SidebarView: NSView {
         swipeEndWork?.cancel()
         guard swipeState == .tracking else { return }
         swipeState = .finished
+        endFollowing()
         let direction = cancelled ? 0 : SpaceSwipe.landing(offset: swipeTarget, velocity: velocity, width: bounds.width)
         let neighbor = direction < 0 ? swipeNeighbors.left : direction > 0 ? swipeNeighbors.right : nil
         if neighbor != nil {
@@ -3795,7 +3822,7 @@ final class SidebarView: NSView {
 
 /// The rules of a swipe between spaces, apart from the views so they can be checked on their own. Offsets and
 /// velocities are in points, positive when the list moves right (which brings in the space on the left).
-enum SpaceSwipe {
+nonisolated enum SpaceSwipe {
     /// How far a mouse's smooth steps (no gesture phases) go sideways before they count as a turn of the wheel.
     static let axisLock: CGFloat = 4
 

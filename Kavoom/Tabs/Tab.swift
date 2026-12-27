@@ -768,6 +768,17 @@ final class Tab: NSObject {
         return !Self.isExtensionPage(url) && webView.fullscreenState == .notInFullscreen && !WebInspector.isVisible(webView)
     }
 
+    /// Its page draws nothing new while a swipe takes it away (`BrowserWindowController.standPagesStill`): one that draws
+    /// all the time (a map, a game, a feed that shimmers) went on doing so under the fingers, at the cost of the swipe's
+    /// own frames. Nil for one you'd see or hear stop: playing, in a call, in full screen, still loading.
+    func standStill() -> BrowserWebView? {
+        guard let webView, !isClosed, hasLoadedOnce, !webView.isLoading, webView.isInSight else { return nil }
+        guard !isPlayingAudio, !isInUse, !isInPageFullScreen, webView.fullscreenState == .notInFullscreen,
+              PageVideos.shared.playing(in: webView, any: true) == nil else { return nil }
+        webView.standStill(true)
+        return webView
+    }
+
     /// Its page held still goes on, as it was. False if it wasn't held still.
     @discardableResult
     func thaw(_ page: BrowserWebView? = nil) -> Bool {

@@ -1051,6 +1051,7 @@ final class PageCardView: NSView {
         emptyLeaving = nil
         guard webView != nil || empty != nil, !isHidden, alphaValue > 0, superview != nil, bounds.width > 0, bounds.height > 0 else { return nil }
         landSwitch()
+        bringPageIn()
         endCover()
         let view = FlippedView(frame: frame)
         view.wantsLayer = true
@@ -1344,10 +1345,72 @@ final class PageCardView: NSView {
 
     /// A page drawn ahead let go, unless it has been shown or taken somewhere else meanwhile.
     func cool(_ holder: PageHolder) {
-        guard holder.superview === warmRoom else { return }
+        // Nor the page a switch brought, about to come out of there into the card.
+        guard holder.superview === warmRoom, holder !== arriving?.holder else { return }
         warmAtOwnSize.remove(holder)
         holder.removeFromSuperview()
         holder.autoresizingMask = [.width, .height]
+    }
+
+    // MARK: A page coming in, a moment after the switch that brings it
+
+    /// The page a switch between spaces brings, not in the card yet: its picture stands in its place (`stand`). A page
+    /// coming into the window is the heaviest thing a switch does (hundreds of layers for a page of many parts), so it
+    /// has a turn of its own, once the switch is on its way to the screen, and waits for fingers already on the next
+    /// swipe. Waiting for the switch to land as well made it no smoother (measured 2026-12-27), only the page later.
+    private var arriving: (holder: PageHolder, webView: WKWebView, stand: PeekPicture, from: NSView?, waking: Tab?)?
+    /// What waits for the page to be in the card (`whenPageIsIn`).
+    private var arrivedWork: [() -> Void] = []
+
+    /// Fingers are on a swipe between spaces: the page a switch brought waits for them too.
+    var isSwiping: (() -> Bool)?
+
+    /// The page a switch brought, on a turn of its own; not under fingers already on the next swipe, which would be held
+    /// up by it, and often take its picture on with them (`takeArriving`).
+    private func bringPageInWhenStill(after delay: TimeInterval = 0) {
+        guard let coming = arriving?.holder else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self, self.arriving?.holder === coming else { return }
+            if self.isSwiping?() == true { self.bringPageInWhenStill(after: 0.1) } else { self.bringPageIn() }
+        }
+    }
+
+    /// `work` at once with the shown page in the card, or as soon as it is.
+    func whenPageIsIn(_ work: @escaping () -> Void) {
+        if arriving == nil { work() } else { arrivedWork.append(work) }
+    }
+
+    /// The page a switch brought comes into the card, over its picture until it has drawn (`cover`): on its turn, or at
+    /// once when something needs the page itself (a key, a click or a scroll meant for it).
+    func bringPageIn() {
+        guard let coming = arriving else { return }
+        perfMark("bringPageIn")
+        arriving = nil
+        let waiting = arrivedWork
+        arrivedWork = []
+        defer { waiting.forEach { $0() } }
+        // Taken somewhere else meanwhile (another window, the mini player): it's theirs.
+        let place = coming.holder.superview
+        guard coming.holder === holder, coming.webView === webView, coming.stand.superview === clip,
+              place == nil || place === coming.from || place is WarmRoom else {
+            coming.stand.removeFromSuperview()
+            return
+        }
+        Tokens.Motion.withoutAnimation {
+            coming.holder.alphaValue = 0
+            coming.holder.frame = NSRect(x: 0, y: 0, width: clip.bounds.width, height: clip.bounds.height - contentTop)
+        }
+        clip.addSubview(coming.holder, positioned: .above, relativeTo: coming.stand)
+        needsLayout = true
+        cover(coming.holder, of: coming.webView, under: [coming.stand], picture: coming.stand, waking: coming.waking)
+    }
+
+    /// Another page comes before the last one was in: its picture, to go as that page would have.
+    private func takeArriving() -> PeekPicture? {
+        guard let coming = arriving else { return nil }
+        arriving = nil
+        arrivedWork = []
+        return coming.stand
     }
 
     // MARK: A page coming in, until it has drawn
@@ -1944,6 +2007,8 @@ final class PageCardView: NSView {
     func show(_ newWebView: WKWebView?, placeholderImage: NSImage? = nil) {
         // A page again: remove the shown-elsewhere placeholder.
         if newWebView != nil, elsewhere != nil { showElsewhere(nil) }
+        perfMark("show begin")
+        defer { perfMark("show end") }
         let slide = spaceSwitch
         // Taken before `spaceSwitch` is cleared: whether this page comes with a switch between spaces.
         let comesInSwitch = slide != nil || isSwitchingSpaces
@@ -1963,6 +2028,8 @@ final class PageCardView: NSView {
             taken?.empty?.removeFromSuperview()
             return
         }
+        // The page you were on may not have come in yet (paging on through the spaces): what you saw of it goes.
+        let unarrived = takeArriving()
         // A switch still on screen lands before this one starts.
         landSpaceSlide(early: true)
         let old = webView, oldHolder = holder
@@ -1975,8 +2042,9 @@ final class PageCardView: NSView {
         let hosted = newHolder != nil && videoHost.map { newHolder?.superview === $0 } == true
         // The space's empty page you were on goes with the switch as a page does: the swipe's still of it, or the one
         // kept as the switch began (`emptyPageLeaves`).
-        let emptyGoing = slide != nil && old == nil && oldHolder == nil && newHolder != nil ? taken?.empty ?? emptyKept : nil
+        let emptyGoing = slide != nil && old == nil && oldHolder == nil && newHolder != nil ? taken?.empty ?? emptyKept : slide != nil ? unarrived : nil
         if let still = taken?.empty, still !== emptyGoing { still.removeFromSuperview() }
+        if let unarrived, unarrived !== emptyGoing { unarrived.removeFromSuperview() }
         // The page you were on goes with the switch, here still or already taken elsewhere (its tab shown in another
         // window). Its video going into the mini player waits for the switch to land (`afterSwitch`), so it goes live.
         let switching = slide != nil && (oldHolder != nil || emptyGoing != nil) && oldHolder !== newHolder
@@ -2058,9 +2126,10 @@ final class PageCardView: NSView {
             } else if oldHolder !== keepsOld {
                 oldHolder.removeFromSuperview()
             }
-        } else if switching, let slide, newHolder != nil {
+        } else if switching, let slide, newHolder != nil || (unarrived != nil && showsEmptyPage) {
             comingMove = slideSpaces(from: nil, slide, progress: progress, ground: groundBefore, empty: emptyGoing)
         }
+        perfMark("show old out")
         var keptPeek: PeekPicture?
         if let covers, let newWebView {
             // Coming with a switch from a space with no page, there's no page to stay under it: the swipe's picture
@@ -2118,26 +2187,32 @@ final class PageCardView: NSView {
             if let stand { comingMove?(stand) }
             // Its own layer now, for the move to go on: one coming into a window for the first time has none yet.
             lateHolder.wantsLayer = true
-            if !hosted { Tokens.Motion.withoutAnimation { lateHolder.alphaValue = 0 } }
-            CATransaction.flush()
-            if let stand {
-                clip.addSubview(lateHolder, positioned: .above, relativeTo: stand)
+            if let stand { spaceSlide?.views.removeAll { hosted ? false : $0 === stand } }
+            if let stand, let newWebView, !hosted, !needsAtOnce(owner) {
+                // The page itself on the next turn, its picture standing in till then.
+                arriving = (lateHolder, newWebView, stand, lateHolder.superview, owner)
+                bringPageInWhenStill()
             } else {
-                clip.addSubview(lateHolder, positioned: .below, relativeTo: placeholder)
-            }
-            if hosted {
-                Tokens.Motion.withoutAnimation {
-                    lateHolder.frame = NSRect(x: 0, y: 0, width: clip.bounds.width, height: clip.bounds.height - contentTop)
-                    lateHolder.autoresizingMask = [.width, .height]
-                    lateHolder.alphaValue = 1
+                if !hosted { Tokens.Motion.withoutAnimation { lateHolder.alphaValue = 0 } }
+                CATransaction.flush()
+                if let stand {
+                    clip.addSubview(lateHolder, positioned: .above, relativeTo: stand)
+                } else {
+                    clip.addSubview(lateHolder, positioned: .below, relativeTo: placeholder)
                 }
-                unhostVideo()
-            }
-            comingMove?(lateHolder)
-            if let newWebView, !hosted {
+                if hosted {
+                    Tokens.Motion.withoutAnimation {
+                        lateHolder.frame = NSRect(x: 0, y: 0, width: clip.bounds.width, height: clip.bounds.height - contentTop)
+                        lateHolder.autoresizingMask = [.width, .height]
+                        lateHolder.alphaValue = 1
+                    }
+                    unhostVideo()
+                }
+                comingMove?(lateHolder)
                 // Its picture stays past the switch's landing until the page has drawn.
-                if let stand { spaceSlide?.views.removeAll { $0 === stand } }
-                cover(lateHolder, of: newWebView, under: stand.map { [$0] } ?? [], picture: stand, waking: owner)
+                if let newWebView, !hosted {
+                    cover(lateHolder, of: newWebView, under: stand.map { [$0] } ?? [], picture: stand, waking: owner)
+                }
             }
         } else if keptPeek == nil {
             taken?.picture?.removeFromSuperview()
@@ -2162,6 +2237,12 @@ final class PageCardView: NSView {
         // Another tab in the same space: the band (and the bar over it) is its color at once; only a switch between spaces
         // fades, with the page.
         refreshGround(animated: comesInSwitch, switchProgress: comesInSwitch ? progress : nil)
+    }
+
+    /// A page that plays comes in with the switch itself: its picture would stand still in place of the video.
+    private func needsAtOnce(_ tab: Tab?) -> Bool {
+        guard let tab, let webView = tab.webView else { return true }
+        return tab.isInMiniPlayer || tab.isPlayingAudio || PageVideos.shared.playing(in: webView, any: true) != nil
     }
 
     /// A page's full screen ended: WebKit put it back in its holder. Left here behind the page now shown, that holder

@@ -201,6 +201,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             return before != self.tabManager.currentSpaceID
         }
         sidebar.onSwipeLook = { [weak self] space, share in self?.swipeLook(toward: space, share: share) }
+        root.card.isSwiping = { [weak self] in self?.sidebar.isSwipingSpaces == true }
         sidebar.backButton.onClick = { [weak self] _ in self?.goBack(nil) }
         // Right-click Back or Forward: the pages that way, to jump several at once.
         sidebar.backButton.onRightClick = { [weak self] _ in self?.historyMenu(back: true) }
@@ -620,6 +621,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         desk.spaceChanged()
         CATransaction.flush()
         mark("flush2")
+        // The pages left go on once they're off the screen (at once, where the switch leaves them on it).
+        root.card.afterSwitch { [weak self] in self?.resumePages() }
         prepareSwipePictures()
     }
 
@@ -967,6 +970,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         guard !tabManager.isPrivate else { return }
         let space = tabManager.currentSpace
         guard let id, id != space.id, share > 0, let next = Library.shared.space(id) else {
+            resumePages()
             if showsSwipeLook { applySpaceColor(animated: true, crossFadesMode: false) }
             root.card.endPeek(animated: true)
             root.endPanesPeek(animated: true)
@@ -1037,6 +1041,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
                 swipeLookShare = share
             }
         }
+        if !showsSwipeLook { standPagesStill() }
         showsSwipeLook = true
         let (color, end) = root.paint(space, toward: next, share: share)
         root.sidebarContainer.tint = color
@@ -1060,6 +1065,42 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         for field in fields { field.panelColor = seen.contains { $0 === field } ? panel : nil }
         commandBar.showPanelColor(panel)
         GuidedTour.followSwipe(in: self, from: space, toward: next, share: share)
+    }
+
+    #if DEBUG
+    /// Testing builds: `standstill off` lets pages go on drawing under a swipe, to compare.
+    static var debugStandsStill = true
+    #endif
+
+    /// The pages a swipe is taking away, drawing nothing new meanwhile (`Tab.standStill`).
+    private var stillPages: [BrowserWebView] = []
+    private var resumeWork: DispatchWorkItem?
+    /// The longest they stand still, for fingers that stay on halfway: a page you go on looking at goes on.
+    private static let longestStill: TimeInterval = 1.5
+
+    /// The fingers have set off for another space: the pages here stand still until they're home again or gone.
+    private func standPagesStill() {
+        resumePages()
+        #if DEBUG
+        guard Self.debugStandsStill else { return }
+        #endif
+        // After the swipe's first step, which has enough to do.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.showsSwipeLook, self.sidebar.isSwipingSpaces, let tab = self.tabManager.selectedTab else { return }
+            self.stillPages = self.tabManager.panes(of: tab).compactMap { $0.standStill() }
+            guard !self.stillPages.isEmpty else { return }
+            let work = DispatchWorkItem { [weak self] in self?.resumePages() }
+            self.resumeWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.longestStill, execute: work)
+        }
+    }
+
+    func resumePages() {
+        resumeWork?.cancel()
+        resumeWork = nil
+        let pages = stillPages
+        stillPages = []
+        for page in pages { page.standStill(false) }
     }
 
     /// How see-through the slid-out sidebar is: the space's own See-through, even while the window stays solid.
@@ -1124,6 +1165,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func showSelectedTab() {
+        perfMark("showSelectedTab")
         owesPage = holdsPage
         previews.hide()
         settleUnseenPages()
@@ -1157,8 +1199,11 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             if !holdsPage, let tab, !tabManager.isShownElsewhere(tab), case let webView = tab.ensureWebView(), window?.isKeyWindow == true {
                 // After `showPages`, which closes a new tab's bar this tab leaves behind.
                 DispatchQueue.main.async { [weak self] in
-                    guard let self, !self.commandBar.isVisible, self.selectedTab === tab else { return }
-                    self.window?.makeFirstResponder(webView)
+                    // With the page in its card: one still to come in (`PageCardView.bringPageIn`) can't take the keyboard.
+                    self?.root.card.whenPageIsIn { [weak self] in
+                        guard let self, !self.commandBar.isVisible, self.selectedTab === tab else { return }
+                        self.window?.makeFirstResponder(webView)
+                    }
                 }
             }
         }
@@ -1201,17 +1246,22 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         }
         // A swipe's look of the chat that this landing didn't take up goes.
         root.endChatPeek(animated: false)
+        perfMark("sst before pages")
         showPages()
         if coverGoesWithSwitch { root.paneCards.forEach { $0.leavesUnseen = false } }
         if cameForward { keepPreviousPageWarm() }
         sidebar.update(tab: tab)
+        perfMark("sst sidebar")
         showBarAddress(of: tab)
+        perfMark("sst address")
         // The ink turns where the band's color passes the middle: early, on the drawer's curve (`PageCardView.refreshGround`).
         paintTopBar(inkFade: switching ? Tokens.Motion.spaceFade * Tokens.Motion.debugSlowdown * 0.35 : nil)
         guard switching else { finishShowingSelectedTab(tab); return }
         // To Core Animation now, as the lists' slide went: the page's change, its address and the bar start with the
         // lists, rather than waiting on the rest and then jumping ahead.
+        perfMark("sst bar")
         CATransaction.flush()
+        perfMark("sst flushed")
         DispatchQueue.main.async { [weak self, weak tab] in
             guard let self else { return }
             defer {
@@ -1265,6 +1315,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         updateTranslateButton()
         mediaOffer.update()
         findBar.pageChanged()
+        perfMark("finishShowing end")
     }
 
     /// What the profile you're in decided about its extensions: the menus and the pins by the address are about those.

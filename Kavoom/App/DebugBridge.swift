@@ -1,6 +1,22 @@
 import AppKit
 import WebKit
 
+#if DEBUG
+/// Holds up the thread that lays it out or draws it (`swipestall`).
+nonisolated private final class StallLayer: CALayer {
+    nonisolated(unsafe) var stall: TimeInterval = 0
+    nonisolated(unsafe) var laysOut = false
+
+    private func hold() {
+        let began = ProcessInfo.processInfo.systemUptime
+        while ProcessInfo.processInfo.systemUptime - began < stall {}
+        stall = 0
+    }
+    override func layoutSublayers() { if laysOut { hold() } }
+    override func display() { hold() }
+}
+#endif
+
 /// Debug builds only: lets scripts drive the UI (for screenshots and testing) via distributed notifications.
 /// `xcrun swift -e` or the bundled `zz` script posts "app.mn.debug" with a command string.
 enum DebugBridge {
@@ -61,6 +77,10 @@ enum DebugBridge {
                                              windowNumber: window, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1) else { return }
         NSApp.postEvent(event, atStart: false)
     }
+
+    /// The layers of the last `layertree`, by number, and those `layeroff` hid.
+    private static var debugLayers: [CALayer] = []
+    private static var debugLayersOff: [CALayer] = []
 
     static func recordScroll(_ event: NSEvent) {
         scrollLog.append(String(format: "%.3f phase=%lu mom=%lu dx=%.1f dy=%.1f precise=%d swipeEnabled=%d",
@@ -863,7 +883,8 @@ enum DebugBridge {
             // raise on|off: the window floats over every app without taking focus, so a copy behind them draws its
             // motion for a screen recording (a window covered by others isn't drawn), and goes back down after.
             guard let window = controller.window else { break }
-            window.level = arg == "off" ? .normal : .floating
+            // raise top: over everything there is, overlays that cover the screen too, to measure this window by itself.
+            window.level = arg == "off" ? .normal : arg == "top" ? NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.maximumWindow)) - 1) : .floating
             if arg == "off" { window.orderBack(nil) } else { window.orderFrontRegardless() }
         // newtabnote <path>: the new tab note's frame (window points, top left) and the selected tab.
         case "newtabnote":
@@ -1059,6 +1080,47 @@ enum DebugBridge {
             }
             listFXTimer = timer
             RunLoop.main.add(timer, forMode: .common)
+        case "layertree":
+            // layertree <path>: every layer of the window that shows, with what costs the window server something.
+            guard let root = controller.window?.contentView?.superview?.layer else { break }
+            debugLayers = []
+            var lines = ["window opaque=\(controller.window?.isOpaque ?? false) shadow=\(controller.window?.hasShadow ?? false)"]
+            func walk(_ layer: CALayer, _ depth: Int) {
+                guard !layer.isHidden, layer.opacity > 0 else { return }
+                debugLayers.append(layer)
+                var notes: [String] = []
+                if layer.opacity < 1 { notes.append(String(format: "opacity %.2f%@", layer.opacity, layer.allowsGroupOpacity ? " group" : "")) }
+                if layer.masksToBounds { notes.append("clips") }
+                if layer.cornerRadius > 0 { notes.append("radius \(layer.cornerRadius)") }
+                if layer.mask != nil { notes.append("MASK") }
+                if layer.shadowOpacity > 0 { notes.append("SHADOW \(layer.shadowRadius)\(layer.shadowPath == nil ? " no path" : "")") }
+                if layer.shouldRasterize { notes.append("RASTER") }
+                if let f = layer.filters, !f.isEmpty { notes.append("FILTERS \(f)") }
+                if let f = layer.backgroundFilters, !f.isEmpty { notes.append("BGFILTERS \(f)") }
+                if let f = layer.compositingFilter { notes.append("COMPOSITING \(f)") }
+                if layer.contents != nil { notes.append("contents") }
+                if let c = layer.backgroundColor, c.alpha > 0 { notes.append(String(format: "bg %.2f", c.alpha)) }
+                if let k = layer.animationKeys(), !k.isEmpty { notes.append("anim \(k)") }
+                let f = layer.convert(layer.bounds, to: root)
+                let view = (layer.delegate as? NSView).map { "\(type(of: $0))" } ?? "-"
+                lines.append("\(debugLayers.count - 1)\t" + String(repeating: "  ", count: depth) + "\(view) [\(type(of: layer))] \(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))x\(Int(f.height)) \(notes.joined(separator: "; "))")
+                (layer.sublayers ?? []).forEach { walk($0, depth + 1) }
+            }
+            walk(root, 0)
+            try? lines.joined(separator: "\n").write(toFile: arg, atomically: true, encoding: .utf8)
+        case "standstill": BrowserWindowController.debugStandsStill = arg != "off"
+        case "layeroff":
+            // layeroff <n>: that layer of the last `layertree` hidden, to price it; layeroff back: all back.
+            if arg == "back" { debugLayersOff.forEach { $0.isHidden = false }; debugLayersOff = []; break }
+            for n in arg.split(separator: " ").compactMap({ Int($0) }) where debugLayers.indices.contains(n) {
+                debugLayers[n].isHidden = true
+                debugLayersOff.append(debugLayers[n])
+            }
+        case "windowfx":
+            // windowfx <opaque|clear|shadow|noshadow ...>: the window's own costs, one by one.
+            if arg.contains("opaque") { controller.window?.isOpaque = true; controller.window?.backgroundColor = .windowBackgroundColor }
+            if arg.contains("clear") { controller.window?.isOpaque = false; controller.window?.backgroundColor = .clear }
+            if arg.contains("noshadow") { controller.window?.hasShadow = false } else if arg.contains("shadow") { controller.window?.hasShadow = true }
         case "frost": controller.root.sidebarContainer.debugFrostHidden = arg == "off"
         // slideraster on|off: the lists a switch moves drawn as pictures of themselves while they move.
         case "slideraster": SidebarView.rasterizesSlides = arg != "off"
@@ -3280,6 +3342,72 @@ enum DebugBridge {
             sendFlick(toNext: f.first != "prev", seconds: seconds, width: sidebar.bounds.width * (f.contains("short") ? 0.25 : 1), to: window,
                       at: sidebar.convert(NSPoint(x: sidebar.bounds.midX, y: sidebar.bounds.midY), to: nil), inWindow: f.contains("window"),
                       deliver: f.contains("direct") ? { [weak sidebar] in _ = sidebar?.handleSwipe($0) } : nil)
+        case "swipestall":
+            // swipestall next|prev <seconds> <stall ms> <at s> <folder> [nofingers] [layout|display|lock]: a flick with the main thread held for
+            // that long that far into it, the fingers read off a pretend trackpad on a thread of its own (`SwipeFollower`),
+            // and the window pictured every 12 ms from another through the stall: do the lists go on with the fingers?
+            guard let window = controller.window else { break }
+            let f = arg.split(separator: " ").map(String.init)
+            guard f.count >= 5, let seconds = Double(f[1]), let stall = Double(f[2]), let at = Double(f[3]) else { break }
+            let sidebar = controller.sidebar
+            let follower = sidebar.follower, folder = f[4]
+            _ = follower.takeLog()
+            let sign = f[0] == "prev" ? 1.0 : -1.0
+            let steps = flick(width: Double(sidebar.bounds.width), seconds: max(seconds, 0.1)).filter { $0.momentum == 0 }
+            let start = ProcessInfo.processInfo.systemUptime
+            sendFlick(toNext: f[0] != "prev", seconds: seconds, width: sidebar.bounds.width, to: window,
+                      at: sidebar.convert(NSPoint(x: sidebar.bounds.midX, y: sidebar.bounds.midY), to: nil), deliver: { [weak sidebar] in _ = sidebar?.handleSwipe($0) })
+            if !f.contains("nofingers") {
+                Thread.detachNewThread {
+                    var x = 60.0
+                    for (index, step) in steps.enumerated() {
+                        let wait = start + step.time - ProcessInfo.processInfo.systemUptime
+                        if wait > 0 { Thread.sleep(forTimeInterval: wait) }
+                        // 5.2 points a millimetre.
+                        x += step.dx * sign / 5.2
+                        follower.touched(device: 7, fingers: index == steps.count - 1 ? 0 : 2, x: CGFloat(x), at: ProcessInfo.processInfo.systemUptime)
+                    }
+                }
+            }
+            let number = window.windowNumber
+            let rect = sidebar.convert(sidebar.bounds, to: nil)
+            let place = MiniPlayer.global(window.convertToScreen(rect))
+            DispatchQueue.main.asyncAfter(deadline: .now() + at) {
+                let began = ProcessInfo.processInfo.systemUptime
+                Thread.detachNewThread {
+                    var n = 0
+                    while ProcessInfo.processInfo.systemUptime - began < stall / 1000 {
+                        let time = ProcessInfo.processInfo.systemUptime
+                        if let image = WKWebView.debugCapture(place, window: number) {
+                            try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?
+                                .write(to: URL(fileURLWithPath: "\(folder)/stall-\(n)-\(Int((time - began) * 1000)).png"))
+                        }
+                        n += 1
+                        Thread.sleep(forTimeInterval: 0.012)
+                    }
+                }
+                // In the open, or where a page's own work holds it: while layers are laid out or drawn for a commit, or with
+                // Core Animation's lock taken.
+                if let place = ["layout", "display"].first(where: f.contains) {
+                    let layer = StallLayer()
+                    layer.stall = stall / 1000
+                    layer.laysOut = place == "layout"
+                    layer.frame = CGRect(x: 0, y: 0, width: 4, height: 4)
+                    window.contentView?.layer?.addSublayer(layer)
+                    if layer.laysOut { layer.setNeedsLayout() } else { layer.setNeedsDisplay() }
+                    CATransaction.flush()
+                    layer.removeFromSuperlayer()
+                } else {
+                    if f.contains("lock") { CATransaction.lock() }
+                    while ProcessInfo.processInfo.systemUptime - began < stall / 1000 {}
+                    if f.contains("lock") { CATransaction.unlock() }
+                }
+                debugLog("swipestall held from \(Int((began - start) * 1000)) for \(Int(stall)) ms")
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds + max(stall / 1000, 0) + 0.6) {
+                debugLog("swipestall moves " + follower.takeLog().map { String(format: "%.0f:%.1f(+%.1f)", ($0.touched - start) * 1000, $0.offset, ($0.sent - $0.touched) * 1000) }.joined(separator: " "))
+                debugLog("swipestall fingers " + steps.reduce(into: (0.0, [String]())) { $0.0 += $1.dx * sign; $0.1.append(String(format: "%.0f:%.1f", $1.time * 1000, $0.0)) }.1.joined(separator: " "))
+            }
         case "swipeback":
             // swipeback prev|next <share> [seconds]: one gesture over the sidebar that goes `share` of the way toward
             // that neighbor and straight back a little past where it began, the fingers never lifting (0.3 s by

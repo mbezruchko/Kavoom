@@ -629,16 +629,34 @@ final class MiniPlayer {
             if tucked == nil { takePageAlong(card: card, into: controller.root.card) }
             debugLog("mini swipe toward its page")
         }
+        // Whole until its picture is taken, a frame or two on: that's of the card as it was.
+        guard !awaitsPicture else { return }
         panel.alphaValue = CGFloat(PageCardView.SpacePeek.look(at: share, onward: true).leaving.opacity)
     }
+
+    /// The card's picture for the page coming in is on its way (`takePageAlong`).
+    private var awaitsPicture = false
 
     /// The page goes along with the swipe, live into the picture of it coming in with its video in its place there
     /// (`PageCardView.hostVideo`), whole and scrolled back as it'll be once there; the card holds still on what it
     /// showed. Where it can't (a frame's video, no picture coming in), the picture has the video's frame alone.
     private func takePageAlong(card: MiniPlayerView, into pageCard: PageCardView) {
-        guard let webView, let rect = leftAt, webView.isDescendant(of: card),
-              let picture = webView.windowPicture(of: card.globalFrame) else { return }
-        if card.showsOnlyVideo, let video = Self.videoAlone(picture, of: card.globalFrame.size) {
+        guard let webView, let rect = leftAt, webView.isDescendant(of: card), !awaitsPicture else { return }
+        // Asked for off the main thread: waiting for it here stopped the lists for two or three frames, just as the
+        // fingers set off.
+        awaitsPicture = true
+        let size = card.globalFrame.size
+        webView.windowPictureSoon(of: card.globalFrame) { [weak self, weak card, weak pageCard, weak webView] picture in
+            guard let self else { return }
+            self.awaitsPicture = false
+            guard let picture, let card, let pageCard, let webView, self.followsSwipe, !self.hostsPage, self.card === card,
+                  self.webView === webView, self.tucked == nil, webView.isDescendant(of: card) else { return }
+            self.takePageAlong(picture, of: size, card: card, into: pageCard, webView: webView, at: rect)
+        }
+    }
+
+    private func takePageAlong(_ picture: NSImage, of size: CGSize, card: MiniPlayerView, into pageCard: PageCardView, webView: WKWebView, at rect: NSRect) {
+        if card.showsOnlyVideo, let video = Self.videoAlone(picture, of: size) {
             pageCard.peekVideoFrame((video, rect), pageWidth: webView.bounds.width)
         }
         guard let frame = currentFrame, frame.isMain else { return }
