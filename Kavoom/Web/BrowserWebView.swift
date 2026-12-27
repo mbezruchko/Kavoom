@@ -681,6 +681,21 @@ final class BrowserWebView: WKWebView {
         standsStill = still
         // WebKit asks again whether its view can be seen (`isHiddenOrHasHiddenAncestor`).
         if still { viewDidHide() } else { viewDidUnhide() }
+        holdPicture(still)
+    }
+
+    /// Standing still, the page is one picture to the window server, drawn once: put together anew from its layers under
+    /// a fade, frame after frame, a page of hundreds of them (or with a header that blurs what's under it) cost a swipe a
+    /// third of its frames on a 5K screen. Its own animations, which run in the window server whatever the page does, stop
+    /// with it, or the picture would be out of date on every frame; going on, they are where they would have been.
+    private func holdPicture(_ still: Bool) {
+        guard let layer else { return }
+        Tokens.Motion.withoutAnimation {
+            layer.timeOffset = still ? layer.convertTime(CACurrentMediaTime(), from: nil) : 0
+            layer.speed = still ? 0 : 1
+            layer.rasterizationScale = pixelScale
+            layer.shouldRasterize = still
+        }
     }
 
     override var isHiddenOrHasHiddenAncestor: Bool { standsStill || super.isHiddenOrHasHiddenAncestor }

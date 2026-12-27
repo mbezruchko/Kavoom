@@ -200,8 +200,9 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             self.tabManager.switchSpace(by: offset)
             return before != self.tabManager.currentSpaceID
         }
+        sidebar.landsBeforeSwitch = { [weak self] in self?.showsSwipeLook == true && self?.wholeLookFollows == true }
         sidebar.onSwipeLook = { [weak self] space, share in self?.swipeLook(toward: space, share: share) }
-        root.card.isSwiping = { [weak self] in self?.sidebar.isSwipingSpaces == true }
+        root.card.isSwiping = { [weak self] in self?.sidebar.isBusyWithSwipes == true }
         sidebar.backButton.onClick = { [weak self] _ in self?.goBack(nil) }
         // Right-click Back or Forward: the pages that way, to jump several at once.
         sidebar.backButton.onRightClick = { [weak self] _ in self?.historyMenu(back: true) }
@@ -954,6 +955,21 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     /// Whether the window shows a look partway to another space, mid-swipe.
     private var showsSwipeLook = false
+    /// Everything that's the space's goes with the fingers, so a swipe let go of can land before the space is switched
+    /// (`SidebarView.Landing`): the page or pages, the address and the window's color. Not the chat's room, the address in
+    /// the sidebar, or light and dark, which change with the switch itself: after the landing, they'd be seen to come late.
+    private var wholeLookFollows = false
+    private func landsAsItIs(_ space: SpaceInfo, toward next: SpaceInfo) -> Bool {
+        root.showsTopBar && Self.modeName(of: space) == Self.modeName(of: next)
+    }
+    /// Light or dark, as the window is in `space`.
+    private static func modeName(of space: SpaceInfo) -> NSAppearance.Name? {
+        switch space.readableAppearance {
+        case "light": .aqua
+        case "dark": .darkAqua
+        default: NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua])
+        }
+    }
     /// How far that look has come, for the switch it lands on to go on from.
     private var swipeLookShare: CGFloat?
     /// Making the pictures for the next swipe, once a switch has settled (`prepareSwipePictures`).
@@ -983,6 +999,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             GuidedTour.followSwipe(in: self, from: space, toward: nil, share: 0)
             return
         }
+        wholeLookFollows = false
         // The page changes with the lists too, as far as they've come: a picture of the other space's page in, made
         // ahead (`prepareSwipePictures`), so following the fingers costs no frames.
         if !desk.isVisible, !showsCover {
@@ -1021,6 +1038,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
                 root.topBar.peekPage(url: onePageEach ? tab?.url : nil, share: onePageEach ? share : 0, towardEmpty: tab == nil)
                 miniPlayer.followSwipe(toward: onePageEach ? tab : nil, share: onePageEach ? share : 0)
                 swipeLookShare = onePageEach ? share : nil
+                wholeLookFollows = !onePageEach && !chatTakesOtherRoom(for: tab, space: id) && landsAsItIs(space, toward: next)
             } else {
                 root.endPanesPeek()
                 root.endChatPeek(animated: true)
@@ -1039,6 +1057,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
                 root.topBar.peekPage(url: tab?.url, share: share, towardEmpty: tab == nil)
                 miniPlayer.followSwipe(toward: tab, share: share)
                 swipeLookShare = share
+                wholeLookFollows = landsAsItIs(space, toward: next)
             }
         }
         if !showsSwipeLook { standPagesStill() }

@@ -333,26 +333,28 @@ struct SpaceSwitchLookTests {
     // MARK: The page itself, a moment after the switch
 
     /// A card in a window with a page in it, swiped on to `next`'s space with that page's picture: as the switch leaves it.
-    private func swiped(from first: Tab, to next: Tab) -> (window: NSWindow, card: PageCardView) {
+    private func swiped(from first: Tab, to next: Tab, picture: NSImage? = nil) -> (window: NSWindow, card: PageCardView) {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let card = PageCardView(frame: NSRect(x: 0, y: 0, width: 1000, height: 700))
         window.contentView?.addSubview(card)
         card.show(first.ensureWebView())
         card.layoutSubtreeIfNeeded()
-        swipe(card, to: next)
+        swipe(card, to: next, picture: picture)
         return (window, card)
     }
 
-    private func swipe(_ card: PageCardView, to next: Tab) {
+    private static let drawn = NSImage(size: NSSize(width: 1000, height: 700), flipped: false) { NSColor.red.setFill(); $0.fill(); return true }
+
+    private func swipe(_ card: PageCardView, to next: Tab, picture: NSImage? = nil) {
         card.landSwitch()
-        card.peekSpace(direction: 1, share: 0.6, picture: NSImage(size: NSSize(width: 1000, height: 700)), ground: .white)
+        card.peekSpace(direction: 1, share: 0.6, picture: picture ?? Self.drawn, ground: .white)
         card.spaceSwitch = PageCardView.SpaceSwitch(direction: 1, curve: Tokens.Motion.spaceSwitch)
         card.show(next.ensureWebView())
     }
 
-    /// The page a switch brings comes in on a turn of its own, and what needs it there (the keyboard) waits for that.
-    @Test func thePageComesInAMomentAfterTheSwitchAndThenTakesTheKeyboard() async throws {
+    /// The page a switch brings comes in once the switch has landed, and what needs it there (the keyboard) waits for that.
+    @Test func thePageComesInAfterTheLandingAndThenTakesTheKeyboard() async throws {
         let first = Tab(url: nil, spaceID: UUID()), next = Tab(url: nil, spaceID: UUID())
         defer { first.close(); next.close() }
         let (window, card) = swiped(from: first, to: next)
@@ -362,14 +364,52 @@ struct SpaceSwitchLookTests {
         #expect(card.firstSubview(of: PageCardView.PeekPicture.self) != nil)
         var took: Bool?
         card.whenPageIsIn { took = window.makeFirstResponder(page) }
-        #expect(took == nil)
         await nextTurn()
+        await nextTurn()
+        #expect(took == nil && !page.isDescendant(of: card))
+        card.landSwitch()
+        for _ in 0..<4 { await nextTurn() }
         #expect(page.isDescendant(of: card))
         #expect(took == true)
         // In already: at once.
         var ran = false
         card.whenPageIsIn { ran = true }
         #expect(ran)
+    }
+
+    /// Into a split, the panes left go off its cards as one, their color with them: the band under the bar is the next
+    /// page's at once. On one card it goes from one page's color to the next with the pages.
+    @Test func aSplitsBandDoesNotFadeUnderThePanesLeft() {
+        guard !Tokens.Motion.reduceMotion else { return }
+        for panesLeave in [true, false] {
+            let first = Tab(url: nil, spaceID: UUID()), next = Tab(url: nil, spaceID: UUID())
+            defer { first.close(); next.close() }
+            first.ensureWebView().underPageBackgroundColor = .white
+            next.ensureWebView().underPageBackgroundColor = .black
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 700), styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            let card = PageCardView(frame: window.contentView?.bounds ?? .zero)
+            card.band = 40
+            window.contentView?.addSubview(card)
+            card.show(first.ensureWebView())
+            card.layoutSubtreeIfNeeded()
+            if panesLeave { card.heldBySwitch = true } else {
+                card.spaceSwitch = PageCardView.SpaceSwitch(direction: 1, curve: Tokens.Motion.spaceSwitch)
+            }
+            card.show(next.ensureWebView())
+            #expect(card.debugBandFades == !panesLeave)
+        }
+    }
+
+    /// With no picture of it to stand in its place, it doesn't wait for the landing.
+    @Test func aPageWithNoPictureComesInAtOnce() async throws {
+        let first = Tab(url: nil, spaceID: UUID()), next = Tab(url: nil, spaceID: UUID())
+        defer { first.close(); next.close() }
+        let (window, card) = swiped(from: first, to: next, picture: NSImage(size: NSSize(width: 1000, height: 700)))
+        defer { window.close() }
+        await nextTurn()
+        #expect(try #require(next.webView).isDescendant(of: card))
     }
 
     /// Fingers on the next swipe already aren't held up by it; a key or a click meant for the page is let through at once.
@@ -394,7 +434,8 @@ struct SpaceSwitchLookTests {
         let (window, card) = swiped(from: tabs[0], to: tabs[1])
         defer { window.close() }
         swipe(card, to: tabs[2])
-        await nextTurn()
+        card.landSwitch()
+        for _ in 0..<4 { await nextTurn() }
         let passed = try #require(tabs[1].webView), page = try #require(tabs[2].webView)
         #expect(!passed.isDescendant(of: card))
         #expect(page.isDescendant(of: card))

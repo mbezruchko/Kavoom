@@ -1116,9 +1116,10 @@ enum Tokens {
         /// render server. Returns how long the slide takes, 0 if it was skipped.
         /// `velocity`: how fast the view is already moving, in points per second (positive is rightward), so a slide
         /// that takes over from the fingers doesn't stall or lurch. Springs only.
+        /// `began`: when the slide set off, for one that something else has started already; nil, now.
         @discardableResult
         static func slide(_ view: NSView, fromOffsetX offset: CGFloat, curve: Curve = snappy, fromKeyboard: Bool = false,
-                          velocity: CGFloat = 0) -> TimeInterval {
+                          velocity: CGFloat = 0, began: CFTimeInterval? = nil) -> TimeInterval {
             guard let layer = view.layer, fromKeyboard || !isKeyboardDriven, !reduceMotion else { return 0 }
             // Interrupting a slide carries on from where it is on screen, not from where it was headed. (Not at its
             // speed, as a glide does: what slides moves in step with things on other clocks, the page with the
@@ -1129,6 +1130,14 @@ enum Tokens {
                 offset += shown
             }
             guard abs(offset) > 0.5 else { layer.removeAnimation(forKey: "slide"); return 0 }
+            let animation = sliding(fromOffsetX: offset, curve: curve, velocity: velocity)
+            if let began { animation.beginTime = layer.convertTime(began, from: nil) }
+            layer.add(animation, forKey: "slide")
+            return animation.duration
+        }
+
+        /// The animation of a `slide`.
+        static func sliding(fromOffsetX offset: CGFloat, curve: Curve, velocity: CGFloat) -> CABasicAnimation {
             let animation: CABasicAnimation
             if let bounce = curve.bounce {
                 let spring = CASpringAnimation(perceptualDuration: curve.duration * debugSlowdown, bounce: bounce)
@@ -1149,8 +1158,7 @@ enum Tokens {
             animation.fromValue = offset
             animation.toValue = 0
             animation.fillMode = .backwards
-            layer.add(animation, forKey: "slide")
-            return animation.duration
+            return animation
         }
 
         /// Moves a view to `frame` at once, so layout and clicks see the truth, and lets the render server show it

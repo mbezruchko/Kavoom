@@ -132,12 +132,16 @@ struct TabFreezeTests {
         let still = try #require(tab.standStill())
         #expect(still === webView && webView.standsStill && webView.isHiddenOrHasHiddenAncestor)
         #expect(tab.webView === webView && !tab.isFrozen)
+        // One picture to the window server, its own animations stopped with it.
+        let layer = try #require(webView.layer)
+        #expect(layer.shouldRasterize && layer.speed == 0)
         try await Task.sleep(for: .milliseconds(300))
         // Calls on it are fine, and leave it standing still.
         let before = try await told(webView)
         #expect(webView.standsStill)
         webView.standStill(false)
         #expect(!webView.standsStill && !webView.isHiddenOrHasHiddenAncestor)
+        #expect(!layer.shouldRasterize && layer.speed == 1 && layer.timeOffset == 0)
         // Its timers run on (seldom, for a page of the tests' own, never in front).
         var after = try await told(webView)
         for _ in 0..<60 where after.count == before.count {

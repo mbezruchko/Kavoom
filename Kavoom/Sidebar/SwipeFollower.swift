@@ -108,6 +108,9 @@ nonisolated final class SwipeFollower: @unchecked Sendable {
         var ahead: (offset: CGFloat, touch: TimeInterval)?
         /// The fingers lifted with the main thread still busy: the lists coast.
         var coasting = false
+        /// When two fingers came down on the trackpad, while they're there, and who's told.
+        var down: TimeInterval?
+        var told: (@MainActor () -> Void)?
 
         /// Where the lists are drawn, as far as is known here.
         var drawn: CGFloat { ahead?.offset ?? room.offset(forTravel: track.steps.last?.travel ?? 0) }
@@ -143,6 +146,17 @@ nonisolated final class SwipeFollower: @unchecked Sendable {
     #endif
 
     // MARK: From the main thread
+
+    /// `told` hears, on the main thread, that two fingers have come down on the trackpad: a few of its frames before
+    /// they've moved far enough for a scroll event.
+    func whenFingersComeDown(_ told: @escaping @MainActor () -> Void) {
+        state.withLockUnchecked { $0.told = told }
+    }
+
+    /// Two fingers came down on the trackpad less than `time` ago: a swipe may be about to start.
+    func fingersCameDown(within time: TimeInterval) -> Bool {
+        state.withLockUnchecked { state in state.down.map { ProcessInfo.processInfo.systemUptime - $0 < time } ?? false }
+    }
 
     /// The lists follow the fingers from here on.
     @MainActor
@@ -194,18 +208,21 @@ nonisolated final class SwipeFollower: @unchecked Sendable {
 
     /// A frame of touches: how many fingers are down, and for two, `x`, their middle across the trackpad.
     func touched(device: Int, fingers: Int, x: CGFloat, at time: TimeInterval) {
-        enum Next { case nothing, ask, move, lifted }
+        enum Next { case nothing, ask, move, lifted, down }
         let next: Next = state.withLockUnchecked { state in
             if let known = state.device, known != device { return .nothing }
             guard fingers == 2 else {
                 state.device = nil
+                state.down = nil
                 // Another finger down: where the middle is has jumped, and it's measured from here on.
                 if fingers > 2 || !state.follows { state.track = Track.following(Track(), steps: state.track.steps); return .nothing }
                 return .lifted
             }
             state.device = device
             state.track.touched(at: time, x: x)
-            guard state.follows, !state.coasting else { return .nothing }
+            let comeDown = state.down == nil
+            if comeDown { state.down = time }
+            guard state.follows, !state.coasting else { return comeDown ? .down : .nothing }
             guard let asked = state.askedAt else { state.askedAt = time; return .ask }
             return time - asked >= Self.late ? .move : .nothing
         }
@@ -213,6 +230,11 @@ nonisolated final class SwipeFollower: @unchecked Sendable {
         case .nothing: break
         case .ask: ask()
         case .move: move(touched: time)
+        case .down:
+            DispatchQueue.main.async { [weak self] in
+                let told = self?.state.withLockUnchecked { $0.told }
+                MainActor.assumeIsolated { told?() }
+            }
         case .lifted:
             // Let go: the main thread takes it from here, in a moment (`end`). Busy, the lists go on without it.
             state.withLockUnchecked { if $0.askedAt == nil { $0.askedAt = time } }

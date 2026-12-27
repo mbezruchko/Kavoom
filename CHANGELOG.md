@@ -14,6 +14,10 @@ Swiping between spaces keeps up with your fingers, whatever the pages are doing.
   the screen to itself, and goes on if you change your mind. What it's loading or sending carries on.
 - Swiping back to a video in the mini player no longer hesitates as you start.
 - Fingers resting halfway through a swipe no longer keep a large screen busy.
+- A swipe starts, moves and lands at your screen's full speed, 120 times a second where it can, on a 5K screen too.
+  Kavoom gets the next space ready before the tabs start to move, and leaves the rest until they've landed.
+- With Kavoom filling the screen, a blurred window behind it (a see-through terminal, say) no longer slows it down.
+- Swiping to a split no longer flashes the last page's color along its top.
 
 ## [0.9.25] - 2026-12-24
 

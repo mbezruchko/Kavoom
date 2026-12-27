@@ -57,6 +57,10 @@ final class PageCardView: NSView {
     static let bandCurve = CAMediaTimingFunction(controlPoints: 0.3, 0, 0.2, 1)
     /// The band's own fill (`refreshBand`).
     private let bandFill = CALayer()
+    #if DEBUG
+    /// Whether the band is on its way from one color to another, for the tests.
+    var debugBandFades: Bool { bandFill.animation(forKey: "band") != nil }
+    #endif
     /// When the fade the band is on ends (`refreshBand`).
     private var bandFadeEnds: CFTimeInterval = 0
     /// The bar's color is the card's again (a swipe was called off or landed): the bar above it takes it.
@@ -921,7 +925,9 @@ final class PageCardView: NSView {
         // so the bar and the page's top edge are one color at every moment of it.
         let inSwitch = switchProgress != nil || isSwitchingSpaces
         let left = 1 - Double(min(max(switchProgress ?? 0, 0), 1))
-        refreshBand(animated: animated && window != nil && !Tokens.Motion.reduceMotion,
+        // Not where the panes left go off it as one (`heldBySwitch`): they take their color with them, and one fading here
+        // too would show the last page's over this one's.
+        refreshBand(animated: animated && !heldBySwitch && window != nil && !Tokens.Motion.reduceMotion,
                     duration: inSwitch ? max(Tokens.Motion.spaceFade * Tokens.Motion.debugSlowdown * left, 0.001) : Self.bandFade * Tokens.Motion.debugSlowdown,
                     timing: inSwitch ? Tokens.Motion.drawer : Self.bandCurve, inSwitch: inSwitch)
         let pageColor = pageColor
@@ -1356,8 +1362,9 @@ final class PageCardView: NSView {
 
     /// The page a switch between spaces brings, not in the card yet: its picture stands in its place (`stand`). A page
     /// coming into the window is the heaviest thing a switch does (hundreds of layers for a page of many parts), so it
-    /// has a turn of its own, once the switch is on its way to the screen, and waits for fingers already on the next
-    /// swipe. Waiting for the switch to land as well made it no smoother (measured 2026-12-27), only the page later.
+    /// has a turn of its own, once the switch has landed, and waits for fingers already on the next swipe. Coming in
+    /// while the lists were still sliding, it cost them a frame or two, and a heavy page's own frames many more (measured
+    /// 2026-12-27: four of a landing's forty, down to two).
     private var arriving: (holder: PageHolder, webView: WKWebView, stand: PeekPicture, from: NSView?, waking: Tab?)?
     /// What waits for the page to be in the card (`whenPageIsIn`).
     private var arrivedWork: [() -> Void] = []
@@ -1370,7 +1377,9 @@ final class PageCardView: NSView {
     private func bringPageInWhenStill(after delay: TimeInterval = 0) {
         guard let coming = arriving?.holder else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-            guard let self, self.arriving?.holder === coming else { return }
+            guard let self, let arriving = self.arriving, arriving.holder === coming else { return }
+            // With no picture of it to look at meanwhile, it comes as soon as it can.
+            if self.isSwitchingSpaces, arriving.stand.hasPicture { self.afterSwitch { [weak self] in self?.bringPageInWhenStill() }; return }
             if self.isSwiping?() == true { self.bringPageInWhenStill(after: 0.1) } else { self.bringPageIn() }
         }
     }
@@ -1631,6 +1640,7 @@ final class PageCardView: NSView {
     final class PeekPicture: NSView {
         private let picture = CALayer()
         private weak var shown: NSImage?
+        var hasPicture: Bool { picture.contents != nil }
         /// Where the page starts, under the card's band.
         var top: CGFloat = 0 { didSet { if top != oldValue { needsLayout = true } } }
         /// The color of that band, the bar's with this page (`Tab.barColor`: a site's dark header over a white page); nil,

@@ -2359,6 +2359,10 @@ final class SidebarView: NSView {
         swipeGhost?.removeFromSuperview()
         let landing = landingVelocity
         landingVelocity = nil
+        // Set off already (`setOffLanding`), it goes on as it is.
+        let underWay = self.landing
+        self.landing = nil
+        if let underWay { from = underWay.from }
         if swipeState == .tracking { swipeState = .finished; endFollowing() }
         swipeEndWork?.cancel()
         swipeOffset = 0
@@ -2447,8 +2451,8 @@ final class SidebarView: NSView {
         let velocity = thrown?.velocity ?? 0
         lastSlide = curve
         // The new list arrives from beside the old, at the fingers' speed after a swipe.
-        let duration = Tokens.Motion.slide(incoming.scroll, fromOffsetX: side * width + from, curve: curve, fromKeyboard: true, velocity: velocity)
-        Tokens.Motion.slide(incoming.favoritesHolder, fromOffsetX: side * width + from, curve: curve, fromKeyboard: true, velocity: velocity)
+        let duration = Tokens.Motion.slide(incoming.scroll, fromOffsetX: side * width + from, curve: curve, fromKeyboard: true, velocity: velocity, began: underWay?.began)
+        Tokens.Motion.slide(incoming.favoritesHolder, fromOffsetX: side * width + from, curve: curve, fromKeyboard: true, velocity: velocity, began: underWay?.began)
         // The old one leaves the other way, a width over, side by side with it, its favorites with it.
         Self.slideOut(scrollView, from: from, to: -side * width, like: incoming.scroll)
         Self.slideOut(favorites, from: from, to: -side * width, like: incoming.scroll)
@@ -2458,7 +2462,9 @@ final class SidebarView: NSView {
             Self.fadeOut(scrollView, duration: Tokens.Motion.drawerOut)
             Self.fadeOut(favorites, duration: Tokens.Motion.drawerOut)
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(duration, landing == nil ? Tokens.Motion.drawerOut : 0) + 0.02, execute: work)
+        // One that landed before the switch has only the end of its slide left.
+        let left = underWay.map { max(0, $0.began + duration - CACurrentMediaTime()) } ?? duration
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(left, landing == nil ? Tokens.Motion.drawerOut : 0) + 0.02, execute: work)
     }
 
     /// A switch in progress: the pane bringing the new space in, and the swap to make once it's home.
@@ -3377,6 +3383,7 @@ final class SidebarView: NSView {
             // Fingers still down after the end went missing: pick the list back up.
             guard event.phase == .changed else { return true }
             // It may have landed on another space meanwhile: its neighbors are the ones now.
+            completeLanding()
             swipeGeneration += 1
             findNeighbors()
             startTracking()
@@ -3387,14 +3394,16 @@ final class SidebarView: NSView {
 
         if swipeState == .deciding {
             // Let go before it was clear which way: it moves nothing.
-            if event.phase == .ended || event.phase == .cancelled { swipeState = .idle; return true }
+            if event.phase == .ended || event.phase == .cancelled { swipeState = .idle; unreadySwipe(); return true }
             // Nothing of it reaches the list until its way is decided (`SpaceSwipe.Undecided`).
             undecided.add(event)
             switch undecided.axis {
             case nil:
+                readySwipe()
                 return true
             case .upDown:
                 swipeState = .scrolling
+                unreadySwipe()
                 handToList(undecided)
                 return true
             case .sideways:
@@ -3427,6 +3436,7 @@ final class SidebarView: NSView {
     /// One turn of the wheel, however many notches or fine steps it sends, moves one space: steps closer together
     /// than a moment belong to the same turn, so a free spinning wheel never races through every space.
     private func handleWheel(_ event: NSEvent, now: TimeInterval, gap: TimeInterval) -> Bool {
+        completeLanding()
         if gap > SpaceSwipe.wheelTurnGap {
             wheelAccumX = 0
             wheelAccumY = 0
@@ -3493,6 +3503,7 @@ final class SidebarView: NSView {
     private var swipeGeneration = 0
 
     private func beginSwipe() {
+        completeLanding()
         showSpaceName(over: nil)
         swipeGeneration += 1
         swipeState = .deciding
@@ -3500,6 +3511,34 @@ final class SidebarView: NSView {
         swipeEndWork?.cancel()
         watchFingers()
         findNeighbors()
+        isReady = false
+    }
+
+    /// The fingers lean sideways, their way not decided yet: the swipe takes its first step in its place, with nothing
+    /// seen to move. The next space's list and page come out, and everything is drawn once as it will be moved; done as the
+    /// swipe set off, that took its first frames. Up and down, nothing is done, and nothing of it is felt.
+    private func readySwipe() {
+        guard !isReady, undecided.leansSideways else { return }
+        guard handOff == nil, swipeOffset == 0, !Tokens.Motion.reduceMotion, bounds.width > 0,
+              let neighbor = undecided.x > 0 ? swipeNeighbors.left : swipeNeighbors.right,
+              scrollView.layer?.animation(forKey: "slide") == nil else { return }
+        isReady = true
+        swipeOffset = undecided.x > 0 ? Self.unseenStep : -Self.unseenStep
+        Tokens.Motion.withoutAnimation {
+            showNeighbor()
+            holdLists(at: swipeOffset)
+        }
+        onSwipeLook?(neighbor, Self.unseenStep / bounds.width)
+        perfMark("ready")
+    }
+    private var isReady = false
+    /// Far too little to see, in points.
+    private static let unseenStep: CGFloat = 0.02
+
+    /// No swipe came of it.
+    private func unreadySwipe() {
+        guard isReady else { return }
+        settleHome(velocity: 0)
     }
 
     /// A gesture decided up and down goes to whatever scrolls under it (the list, the settings): its start, carrying
@@ -3580,10 +3619,15 @@ final class SidebarView: NSView {
             holdLists(at: swipeOffset)
             updatePlusRide()
         }
+        showSwipe(at: swipeOffset)
+    }
+
+    /// All that goes with the lists, for them at `offset`.
+    private func showSwipe(at offset: CGFloat) {
         // The dots follow too: the pill shrinks on this space and grows on the one coming in.
         let width = bounds.width
-        let share = width > 0 ? min(abs(swipeOffset) / width, 1) : 0
-        let incoming = swipeOffset > 0 ? swipeNeighbors.left : swipeOffset < 0 ? swipeNeighbors.right : nil
+        let share = width > 0 ? min(abs(offset) / width, 1) : 0
+        let incoming = offset > 0 ? swipeNeighbors.left : offset < 0 ? swipeNeighbors.right : nil
         for dot in dots {
             dot.swipeShare = dot.spaceID == currentSpaceID ? 1 - share : dot.spaceID == incoming ? share : nil
         }
@@ -3675,6 +3719,9 @@ final class SidebarView: NSView {
         fingersEnd = end
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.fingersLinger, execute: end)
         guard fingers == nil else { return }
+        // The next swipe begins before the last one is home, one after another: the switch is made as the fingers come
+        // down, rather than under its first steps.
+        follower.whenFingersComeDown { [weak self] in self?.completeLanding() }
         fingers = TrackpadTouches.shared.watchDirectly { [follower] frame, time in
             follower.touched(device: frame.device, fingers: frame.fingers, x: frame.middle.x, at: time)
         }
@@ -3743,6 +3790,11 @@ final class SidebarView: NSView {
             #if DEBUG
             swipeMeter.mark("land")
             #endif
+            if let landing = setOffLanding(direction, velocity: velocity) {
+                self.landing = landing
+                if landsBeforeSwitch?() == true { followLanding() } else { makeSwitch(landing) }
+                return
+            }
             // The switch slides the new list in from where the neighbor is now (transitionList).
             landingVelocity = velocity
             if onSwipeSpace?(direction) == true { return }
@@ -3751,10 +3803,134 @@ final class SidebarView: NSView {
         settleHome(velocity: velocity)
     }
 
+    // MARK: Landing
+
+    /// A swipe let go of, on its way to the next space.
+    ///
+    /// The window server slides the lists by itself, a frame every refresh whatever the app does; what cost it frames was
+    /// the switch, made in the middle of that: another page in the card, other lists, everything about the window that is
+    /// the space's (measured 2026-12-27: none lost with the main thread asleep through the slide, two or three a landing
+    /// with the switch in it). So the lists set off first, the page and the window's color go on after them as they did
+    /// after the fingers, and the switch is made once all of it is home, where nothing moves. Anything you do meanwhile
+    /// (a key, a click, a scroll, another swipe) makes it at once (`completeLanding`): it's meant for the space you see.
+    struct Landing {
+        let direction: Int
+        /// The fingers' speed as they let go.
+        let velocity: CGFloat
+        /// How far the lists were from where they'd been, and from where they're going.
+        let from: CGFloat
+        let away: CGFloat
+        let began: CFTimeInterval
+        /// The slide's spring, critically damped: how fast it is, and its speed as it set off, in points a second.
+        let omega: Double
+        let speed: Double
+
+        /// How far the lists are from home at `time`, as the window server has them.
+        func left(at time: CFTimeInterval) -> CGFloat {
+            let t = max(0, time - began), x = Double(away)
+            return CGFloat((x + (speed + omega * x) * t) * exp(-omega * t))
+        }
+    }
+    private var landing: Landing?
+    private var landingLink: CADisplayLink?
+    private var landingMonitor: Any?
+    /// So near home that the rest of the way is less than a pixel a frame, in points.
+    private static let nearlyHome: CGFloat = 1
+
+    /// A swipe let go of is still landing, the space not switched yet.
+    var isLanding: Bool { landingLink != nil }
+
+    /// A swipe on its way, or one that may be about to start: what can wait does.
+    var isBusyWithSwipes: Bool { isSwipingSpaces || isLanding || follower.fingersCameDown(within: 0.4) }
+
+    /// Whether everything that changes with the space is following the swipe, so all of it can land before the switch;
+    /// the window's own to say.
+    var landsBeforeSwitch: (() -> Bool)?
+
+    /// The lists set off for the next space, on the window server's own clock.
+    private func setOffLanding(_ direction: Int, velocity: CGFloat) -> Landing? {
+        let width = bounds.width, side: CGFloat = direction < 0 ? -1 : 1, incoming = pane(side)
+        guard width > 0, handOff == nil, !Tokens.Motion.reduceMotion, !list.isDragging, !incoming.scroll.isHidden else { return nil }
+        let from = heldShift, away = side * width + from
+        let (curve, carried) = Tokens.Motion.landing(fromOffsetX: away, velocity: velocity, width: width)
+        guard let spring = Tokens.Motion.sliding(fromOffsetX: away, curve: curve, velocity: carried) as? CASpringAnimation else { return nil }
+        let now = CACurrentMediaTime()
+        Tokens.Motion.withoutAnimation {
+            for (view, start, end) in [(scrollView, from, -side * width), (favorites, from, -side * width),
+                                       (incoming.scroll, away, 0), (incoming.favoritesHolder, away, 0)] as [(NSView, CGFloat, CGFloat)] {
+                guard let layer = view.layer, let slide = spring.copy() as? CASpringAnimation else { continue }
+                slide.fromValue = start
+                slide.toValue = end
+                slide.beginTime = layer.convertTime(now, from: nil)
+                slide.fillMode = .both
+                slide.isRemovedOnCompletion = false
+                layer.add(slide, forKey: SwipeFollower.key)
+            }
+        }
+        CATransaction.flush()
+        return Landing(direction: direction, velocity: velocity, from: from, away: away, began: now,
+                       omega: Double((spring.stiffness / spring.mass).squareRoot()), speed: -Double(spring.initialVelocity) * Double(away))
+    }
+
+    /// The page and the rest go home with the lists, and then the space is switched.
+    private func followLanding() {
+        landingLink?.invalidate()
+        let link = displayLink(target: self, selector: #selector(stepLanding(_:)))
+        link.add(to: .main, forMode: .common)
+        landingLink = link
+        landingMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .magnify, .swipe]) { [weak self] event in
+            // The rest of the swipe's own gesture, dying away.
+            if event.type == .scrollWheel, event.momentumPhase != [] || event.phase == .ended || event.phase == .cancelled { return event }
+            self?.completeLanding()
+            return event
+        }
+        for name in [NSWindow.didResignKeyNotification, NSWindow.willCloseNotification, NSWindow.willMiniaturizeNotification, NSWindow.didResizeNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(completeLanding), name: name, object: window)
+        }
+    }
+
+    @objc private func stepLanding(_ link: CADisplayLink) {
+        guard let landing else { endFollowingLanding(); return }
+        let left = landing.left(at: link.targetTimestamp)
+        if abs(left) <= Self.nearlyHome { completeLanding(); return }
+        // As the fingers would have it there.
+        showSwipe(at: landing.from + left - landing.away)
+    }
+
+    private func endFollowingLanding() {
+        landingLink?.invalidate()
+        landingLink = nil
+        if let landingMonitor { NSEvent.removeMonitor(landingMonitor) }
+        landingMonitor = nil
+        for name in [NSWindow.didResignKeyNotification, NSWindow.willCloseNotification, NSWindow.willMiniaturizeNotification, NSWindow.didResizeNotification] {
+            NotificationCenter.default.removeObserver(self, name: name, object: window)
+        }
+    }
+
+    /// The switch a landing swipe was for, now: the lists are home, or something won't wait for them. Those still on
+    /// their way go on as they are (`transitionList`).
+    @objc func completeLanding() {
+        guard isLanding, let landing else { return }
+        endFollowingLanding()
+        perfMark("landed")
+        makeSwitch(landing)
+    }
+
+    private func makeSwitch(_ landing: Landing) {
+        landingVelocity = landing.velocity
+        self.landing = landing
+        if onSwipeSpace?(landing.direction) == true { return }
+        // There's no such space any more: home it goes.
+        landingVelocity = nil
+        self.landing = nil
+        settleHome(velocity: 0)
+    }
+
     private func settleHome(velocity: CGFloat) {
         let offset = swipeOffset
         swipeOffset = 0
         swipeTarget = 0
+        isReady = false
         clearSwipeDots()
         onSwipeLook?(nil, 0)
         showTitle(of: nil, share: 0, animated: true)
@@ -3784,6 +3960,8 @@ final class SidebarView: NSView {
         didSet {
             if oldValue == nil, currentSpaceID != nil { scheduleNeighbors(after: Self.launchWait) }
             guard let old = oldValue, old != currentSpaceID else { return }
+            // Switched by something else before a swipe's landing was over: that's the switch now.
+            if isLanding { endFollowingLanding(); landing = nil }
             // The new space's name at once, whatever the list still shows while it slides in. Cutting into a switch
             // still on its way, the switch hands the names on itself, from what's drawn (`passTitle`).
             if handOff == nil, let new = currentSpaceID, (list.headerView as? SpaceHeaderView)?.spaceID != new { showTitle(of: new, share: 1, animated: true) }
@@ -3859,6 +4037,9 @@ nonisolated enum SpaceSwipe {
         }
 
         var axis: Axis? { SpaceSwipe.axis(x: x, y: y) }
+
+        /// Sideways, as far as can be told from the first point or two.
+        var leansSideways: Bool { abs(x) >= 1 && abs(x) >= 2 * abs(y) }
 
         /// The gesture's first event with all the movement so far, for the list to start scrolling from.
         var startForList: NSEvent? {
