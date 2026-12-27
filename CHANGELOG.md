@@ -4,6 +4,17 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [Unreleased]
 
+Swiping between spaces keeps up with your fingers, whatever the pages are doing.
+
+### Fixed
+
+- Swiping between spaces over the sidebar no longer catches on a busy page. The tabs move with your fingers even while
+  Kavoom itself is held up, and slide on if you let go right then.
+- A page that draws all the time (a map, a game, a feed) stops drawing while you swipe away from it, so the swipe has
+  the screen to itself, and goes on if you change your mind. What it's loading or sending carries on.
+- Swiping back to a video in the mini player no longer hesitates as you start.
+- Fingers resting halfway through a swipe no longer keep a large screen busy.
+
 ## [0.9.25] - 2026-12-24
 
 Pages in new tabs and in tabs back from sleep are there sooner.

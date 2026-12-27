@@ -3408,6 +3408,48 @@ enum DebugBridge {
                 debugLog("swipestall moves " + follower.takeLog().map { String(format: "%.0f:%.1f(+%.1f)", ($0.touched - start) * 1000, $0.offset, ($0.sent - $0.touched) * 1000) }.joined(separator: " "))
                 debugLog("swipestall fingers " + steps.reduce(into: (0.0, [String]())) { $0.0 += $1.dx * sign; $0.1.append(String(format: "%.0f:%.1f", $1.time * 1000, $0.0)) }.1.joined(separator: " "))
             }
+        case "pagepictures":
+            // pagepictures <folder>: the page in front pictured both ways, WebKit's (`windowPicture`) and off the main
+            // thread (`windowPictureSoon`), each with how long it took.
+            guard let page = controller.selectedTab?.webView, let window = page.window else { break }
+            let rect = MiniPlayer.global(window.convertToScreen(page.convert(page.bounds, to: nil)))
+            let write: (NSImage?, String) -> Void = { image, name in
+                guard let image, let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff) else { debugLog("pagepictures \(name): none"); return }
+                try? bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(arg)/\(name).png"))
+            }
+            let began = CACurrentMediaTime()
+            let direct = page.windowPicture(of: rect)
+            let took = CACurrentMediaTime() - began
+            write(direct, "webkit")
+            let asked = CACurrentMediaTime()
+            page.windowPictureSoon(of: rect) { image in
+                debugLog(String(format: "pagepictures webkit %.1f ms, soon %.1f ms", took * 1000, (CACurrentMediaTime() - asked) * 1000))
+                write(image, "soon")
+            }
+        case "film":
+            // film <folder> <seconds> [every ms]: the window as it's on screen, picture after picture (half size), each named
+            // for when it was taken, from a thread of its own.
+            let f = arg.split(separator: " ").map(String.init)
+            guard let number = controller.window?.windowNumber, f.count >= 2, let seconds = Double(f[1]) else { break }
+            let folder = f[0], every = (f.count > 2 ? Double(f[2]) ?? 16 : 16) / 1000
+            Thread.detachNewThread {
+                let began = ProcessInfo.processInfo.systemUptime
+                while case let time = ProcessInfo.processInfo.systemUptime - began, time < seconds {
+                    if let image = WKWebView.debugCapture(.null, window: number) {
+                        DispatchQueue.global().async {
+                            guard let small = CGContext(data: nil, width: image.width / 4, height: image.height / 4, bitsPerComponent: 8, bytesPerRow: 0,
+                                                        space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+                            small.interpolationQuality = .medium
+                            small.draw(image, in: CGRect(x: 0, y: 0, width: small.width, height: small.height))
+                            guard let picture = small.makeImage() else { return }
+                            try? NSBitmapImageRep(cgImage: picture).representation(using: .png, properties: [:])?
+                                .write(to: URL(fileURLWithPath: String(format: "%@/f-%04.0f.png", folder, time * 1000)))
+                        }
+                    }
+                    let left = every - (ProcessInfo.processInfo.systemUptime - began - time)
+                    if left > 0 { Thread.sleep(forTimeInterval: left) }
+                }
+            }
         case "swipeback":
             // swipeback prev|next <share> [seconds]: one gesture over the sidebar that goes `share` of the way toward
             // that neighbor and straight back a little past where it began, the fingers never lifting (0.3 s by
