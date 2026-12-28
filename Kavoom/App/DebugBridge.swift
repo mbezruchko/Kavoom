@@ -3514,10 +3514,10 @@ enum DebugBridge {
                 }
             }
         case "corners":
-            // corners on|off|auto: black under the window's bottom corners (`BrowserWindow.cornerBacking`), or not, though it's
-            // not the main window; auto: as it decides itself. asmain: nothing asked of what covers it, as while it's the main one.
+            // corners on|off|auto: as if the window filled its screen, the desktop's picture under its corners and no line round
+            // it, or not; auto: as it decides itself. asmain: nothing asked of what covers it, as while it's the main one.
             let window = controller.window as? BrowserWindow
-            if arg == "asmain" { window?.debugAsMain() } else { window?.debugCornersBacked = arg == "on" ? true : arg == "off" ? false : nil }
+            if arg == "asmain" { window?.debugAsMain() } else { window?.debugFills = arg == "on" ? true : arg == "off" ? false : nil }
         case "swipesway":
             // swipesway prev|next <seconds>: fingers going to and fro between a tenth and seven tenths of the way toward
             // that neighbor, two points on every one of the trackpad's 120 steps a second, then back where they began

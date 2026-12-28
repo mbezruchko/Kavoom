@@ -45,9 +45,13 @@ final class BrowserWindow: NSWindow {
             NotificationCenter.default.addObserver(self, selector: #selector(cornersChanged), name: name, object: self)
         }
         NotificationCenter.default.addObserver(self, selector: #selector(cornersChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
-        for name in [NSWindow.willMoveNotification, NSWindow.willEnterFullScreenNotification, NSWindow.willMiniaturizeNotification] {
+        for name in [NSWindow.willEnterFullScreenNotification, NSWindow.willMiniaturizeNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(leaveCornersOpen), name: name, object: self)
         }
+        // Another desktop can have another picture.
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(backCornersSoon), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        // Opened where it was left, filling the screen, it neither moves nor changes size.
+        cornersChanged()
     }
 
     @objc private func systemColorsChanged() { lightsPicture = nil }
@@ -81,7 +85,6 @@ final class BrowserWindow: NSWindow {
     override func resignMain() {
         super.resignMain()
         watchCoverSoon()
-        leaveCornersOpen()
     }
 
     override func close() {
@@ -90,7 +93,11 @@ final class BrowserWindow: NSWindow {
         super.close()
     }
 
-    @objc private func occlusionChanged() { if coverProbe == nil { watchCoverSoon() } }
+    @objc private func occlusionChanged() {
+        if coverProbe == nil { watchCoverSoon() }
+        // Opened behind another app, it's on screen only now.
+        if cornerBacking == nil, cornerWork == nil { backCornersSoon() }
+    }
 
     /// A moment after another window came forward, so going back and forth between apps sets nothing up.
     private func watchCoverSoon() {
@@ -115,14 +122,18 @@ final class BrowserWindow: NSWindow {
 
     // MARK: Filling the screen
 
-    /// Black under the round corners at the bottom, while the window is the main one and fills its screen down to it.
+    /// The desktop picture under the round corners while the window fills its screen: each has the piece of it that lies
+    /// there, whatever windows are in between.
     ///
-    /// Through those corners macOS saw the windows underneath, and drew them anew for every frame of anything moving in
-    /// this one: not the corners, all that lies between what's seen of a window, from the menu bar's strip at the top
-    /// down to them, the whole screen. Under a see-through window that blurs what's behind it (a terminal) that was most
-    /// of what a 5K screen's GPU can do in a frame, spent on a blur no one sees, and a swipe between spaces, a page
-    /// scrolling or a video missed frames for want of the rest. With the bottom corners closed only the strip at the top is
-    /// left. On a dark desktop there's nothing to see of it; on a light one the screen ends in round corners.
+    /// They showed through otherwise, each with the thin black line macOS draws round a dark window: one whose corners are less
+    /// round than these (a terminal) stuck out from under them. And for the sake of those corners macOS drew the windows
+    /// underneath anew on every frame of anything moving in this one: not the corners, all that lies between what's seen of a
+    /// window, the whole screen. Under a see-through window that blurs what's behind it that was most of what a 5K screen's
+    /// GPU can do in a frame, spent on a blur no one sees, and a swipe between spaces, a page scrolling or a video missed
+    /// frames for want of the rest.
+    ///
+    /// Where the picture can't be told (`DesktopPicture`), the bottom two are closed with black, and only the strip at the top
+    /// is left to draw. On a dark desktop there's nothing to see of it; on a light one the screen ends in round corners.
     private var cornerBacking: CornerBacking?
     private var cornerWork: DispatchWorkItem?
 
@@ -132,23 +143,24 @@ final class BrowserWindow: NSWindow {
         frame.minX <= screen.minX + 1 && frame.maxX >= screen.maxX - 1 && frame.minY <= screen.minY + 1 && frame.maxY >= visible.maxY - 1
     }
 
-    private var wantsCornersBacked: Bool {
-        #if DEBUG
-        if let debugCornersBacked { return debugCornersBacked }
-        #endif
-        guard isMainWindow, isVisible, !isMiniaturized, !styleMask.contains(.fullScreen), let screen else { return false }
-        return Self.fills(frame, screen: screen.frame, visible: screen.visibleFrame)
-    }
-
     #if DEBUG
-    /// Debug (`corners on|off|auto`): the corners backed or left open, whether the window is the main one or not.
-    var debugCornersBacked: Bool? { didSet { cornersChanged() } }
+    /// Debug (`corners on|off|auto`), and tests: as if it filled its screen, or not.
+    var debugFills: Bool? { didSet { cornersChanged() } }
+    var debugBacking: [NSWindow] { cornerBacking?.shown ?? [] }
     /// Debug: as the main window, with nothing asked of what covers it (`CoverProbe`).
     func debugAsMain() { stopWatchingCover() }
     #endif
 
-    /// A moment after coming forward, so going back and forth between apps sets nothing up.
-    private func backCornersSoon() {
+    private var fillsScreen: Bool {
+        #if DEBUG
+        if let debugFills { return debugFills }
+        #endif
+        guard let screen else { return false }
+        return Self.fills(frame, screen: screen.frame, visible: screen.visibleFrame)
+    }
+
+    /// A moment after coming forward, once what else that brings is done.
+    @objc private func backCornersSoon() {
         cornerWork?.cancel()
         let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.cornersChanged() } }
         cornerWork = work
@@ -157,15 +169,30 @@ final class BrowserWindow: NSWindow {
 
     /// The window has moved, changed size or gone to another screen.
     @objc private func cornersChanged() {
-        guard wantsCornersBacked else { leaveCornersOpen(); return }
-        if let cornerBacking { cornerBacking.place() } else { cornerBacking = CornerBacking(under: self) }
+        cornerWork?.cancel()
+        cornerWork = nil
+        guard !styleMask.contains(.fullScreen) else { return }
+        let fills = fillsScreen
+        // macOS draws the shadow and the thin black line round the window as one. There's nothing for a shadow to fall on here.
+        if hasShadow == fills { hasShadow = !fills }
+        // Not under a see-through window: what's underneath is seen all over there, and so would these be.
+        guard fills, isVisible, !isMiniaturized, isOpaque, let screen else { leaveCornersOpen(); return }
+        // Of a window on another desktop macOS says nothing: it tells the picture of the one in front.
+        guard isOnActiveSpace else { return }
+        if cornerBacking == nil { cornerBacking = CornerBacking(under: self) }
+        cornerBacking?.place(on: screen)
     }
 
-    /// Before the window goes anywhere else, so no black square rides along under its corner.
     @objc private func leaveCornersOpen() {
-        cornerWork?.cancel()
         cornerBacking?.remove()
         cornerBacking = nil
+    }
+
+    override var isOpaque: Bool {
+        didSet {
+            guard isOpaque != oldValue else { return }
+            if isOpaque { backCornersSoon() } else { leaveCornersOpen() }
+        }
     }
 
     private var buttonSpacing: CGFloat?
@@ -855,49 +882,192 @@ private final class CoverProbe {
     }
 }
 
-/// Two black squares right under a window that fills its screen, one behind each of its round bottom corners
-/// (`BrowserWindow.cornerBacking`).
-private final class CornerBacking {
-    private let panels: [NSPanel]
+/// Small panels right under a window that fills its screen, one behind each of its round corners, with the desktop picture's
+/// own piece on each (`BrowserWindow.cornerBacking`).
+final class CornerBacking {
+    private var panels: [NSPanel] = []
     private weak var window: NSWindow?
+    private var asked: DesktopPicture.Pieces?
+    var shown: [NSWindow] { panels }
 
-    init(under window: NSWindow) {
-        self.window = window
-        panels = Self.frames(for: window.frame).map { frame in
-            let panel = NSPanel.unseen(at: frame)
-            panel.isOpaque = true
-            panel.backgroundColor = .black
-            // Not in pictures of the window, whose corners stay clear.
-            panel.sharingType = .none
-            return panel
+    init(under window: NSWindow) { self.window = window }
+
+    /// The bottom two first. Under the menu bar there are two more, a point tall, right over the top ones: the line round a
+    /// window underneath lies just outside its frame, and would run on past where this one's corner curves away from it.
+    static func frames(for frame: NSRect, underMenuBar: Bool) -> [NSRect] {
+        let side = min(CoverProbe.corner, frame.width / 3, frame.height / 3), curve = min(18, side)
+        let corners = [frame.minY, frame.maxY - side].flatMap { y in
+            [frame.minX, frame.maxX - side].map { NSRect(x: $0, y: y, width: side, height: side) }
         }
-        // Its children, they go with it to another desktop and keep right under it.
-        panels.forEach { window.addChildWindow($0, ordered: .below) }
+        return corners + (underMenuBar ? [frame.minX, frame.maxX - curve].map { NSRect(x: $0, y: frame.maxY, width: curve, height: 1) } : [])
     }
 
-    private static func frames(for frame: NSRect) -> [NSRect] {
-        let side = min(CoverProbe.corner, frame.width / 3, frame.height / 3)
-        return [frame.minX, frame.maxX - side].map { NSRect(x: $0, y: frame.minY, width: side, height: side) }
-    }
-
-    func place() {
+    /// Reads the picture away from the main thread: a photo from a camera takes a tenth of a second.
+    func place(on screen: NSScreen) {
         guard let window else { return }
-        for (panel, frame) in zip(panels, Self.frames(for: window.frame)) where panel.frame != frame { panel.setFrame(frame, display: true) }
+        let frames = Self.frames(for: window.frame, underMenuBar: screen.frame.maxY - window.frame.maxY >= 1)
+        guard let wanted = DesktopPicture.Pieces(frames: frames, on: screen) else { asked = nil; show(nil, at: frames); return }
+        guard wanted != asked else { return }
+        asked = wanted
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let pieces = wanted.draw()
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    // Moved, or taken away, in the meantime.
+                    guard let self, self.asked == wanted else { return }
+                    self.show(pieces, at: frames)
+                }
+            }
+        }
     }
 
-    func remove() {
+    /// The pieces at the corners, or with none, black at the bottom two.
+    private func show(_ pieces: [CGImage]?, at frames: [NSRect]) {
+        guard let window, window.isVisible else { return }
+        let frames = pieces == nil ? Array(frames.prefix(2)) : frames
+        if panels.count != frames.count {
+            takeAway()
+            panels = frames.map { frame in
+                let panel = NSPanel.unseen(at: frame), view = NSView()
+                panel.isOpaque = true
+                panel.backgroundColor = .black
+                view.wantsLayer = true
+                panel.contentView = view
+                return panel
+            }
+        }
+        for (index, panel) in panels.enumerated() {
+            panel.contentView?.layer?.contents = pieces?[index]
+            if panel.frame != frames[index] { panel.setFrame(frames[index], display: true) }
+            // A child of the window, it goes with it to another desktop and keeps right under it.
+            if panel.parent == nil { window.addChildWindow(panel, ordered: .below) }
+        }
+    }
+
+    private func takeAway() {
         for panel in panels {
             window?.removeChildWindow(panel)
             panel.orderOut(nil)
         }
+        panels = []
     }
+
+    func remove() {
+        asked = nil
+        takeAway()
+    }
+}
+
+/// The picture on the desktop, as macOS lays it on a screen.
+nonisolated enum DesktopPicture {
+    /// Where a picture of this size lies on a screen of that one, both from the bottom left, or nil where it can't be told
+    /// (centered or tiled, by the picture's own size).
+    static func place(_ picture: CGSize, on screen: CGSize, scaling: NSImageScaling, clips: Bool) -> CGRect? {
+        guard picture.width > 0, picture.height > 0 else { return nil }
+        switch scaling {
+        case .scaleAxesIndependently: return CGRect(origin: .zero, size: screen)
+        case .scaleProportionallyUpOrDown:
+            let across = screen.width / picture.width, down = screen.height / picture.height, scale = clips ? max(across, down) : min(across, down)
+            let size = CGSize(width: picture.width * scale, height: picture.height * scale)
+            return CGRect(x: (screen.width - size.width) / 2, y: (screen.height - size.height) / 2, width: size.width, height: size.height)
+        default: return nil
+        }
+    }
+
+    /// Whether the file can be read without macOS asking the user about it, and is the picture that's shown. One of macOS's own
+    /// isn't: they change with the hour or move, and stand in for what isn't a file at all.
+    static func canRead(_ url: URL, home: String = NSHomeDirectory(), allowed: (String) -> Bool = allows) -> Bool {
+        #if DEBUG
+        if debugUnreadable { return false }
+        #endif
+        let path = url.resolvingSymlinksInPath().path
+        guard url.isFileURL, !["/System/", "/Volumes/", "/Network/", home + "/Library/"].contains(where: path.hasPrefix) else { return false }
+        for folder in ["Downloads", "Desktop", "Documents"] where path.hasPrefix("\(home)/\(folder)/") { return allowed(folder) }
+        return true
+    }
+
+    #if DEBUG
+    /// Tests: a picture that can't be read.
+    nonisolated(unsafe) static var debugUnreadable = false
+    #endif
+
+    /// Whether the user has let Kavoom into this folder already. Asked quietly; opening a file there would ask the user.
+    private static func allows(_ folder: String) -> Bool {
+        typealias Preflight = @convention(c) (CFString, CFDictionary?) -> Int32
+        guard let library = dlopen("/System/Library/PrivateFrameworks/TCC.framework/TCC", RTLD_LAZY), let ask = dlsym(library, "TCCAccessPreflight") else { return false }
+        // Full Disk Access is every folder's.
+        return ["\(folder)Folder", "AllFiles"].contains { unsafeBitCast(ask, to: Preflight.self)("kTCCServiceSystemPolicy\($0)" as CFString, nil) == 0 }
+    }
+
+    /// The pieces of it that lie at `frames`.
+    nonisolated struct Pieces: Equatable, @unchecked Sendable {
+        let frames: [NSRect]
+        private let url: URL, changed: Date?, screen: NSRect, scale: CGFloat, scaling: NSImageScaling, clips: Bool, around: NSColor
+        /// Where the menu bar ends. macOS darkens the desktop at it, and less and less for some way below, and the windows
+        /// underneath cast their shadows there.
+        private let bar: CGFloat?
+        private let colors: CGColorSpace
+
+        @MainActor init?(frames: [NSRect], on screen: NSScreen) {
+            guard let url = NSWorkspace.shared.desktopImageURL(for: screen), DesktopPicture.canRead(url) else { return nil }
+            let options = NSWorkspace.shared.desktopImageOptions(for: screen) ?? [:], free = screen.visibleFrame.maxY
+            self.init(frames: frames, url: url, screen: screen.frame, scale: screen.backingScaleFactor,
+                      scaling: (options[.imageScaling] as? NSNumber).flatMap { NSImageScaling(rawValue: $0.uintValue) } ?? .scaleProportionallyUpOrDown,
+                      clips: (options[.allowClipping] as? NSNumber)?.boolValue ?? true, around: options[.fillColor] as? NSColor ?? .black,
+                      colors: screen.colorSpace?.cgColorSpace,
+                      bar: free < screen.frame.maxY && !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency ? free : nil)
+        }
+
+        init(frames: [NSRect], url: URL, screen: NSRect, scale: CGFloat, scaling: NSImageScaling, clips: Bool, around: NSColor, colors: CGColorSpace?, bar: CGFloat? = nil) {
+            self.bar = bar
+            (self.frames, self.url, self.screen, self.scale, self.scaling, self.clips, self.around) = (frames, url, screen, scale, scaling, clips, around)
+            self.colors = colors.flatMap { $0.model == .rgb ? $0 : nil } ?? CGColorSpace(name: CGColorSpace.displayP3)!
+            // Another picture saved under the same name.
+            changed = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        }
+
+        func draw() -> [CGImage]? {
+            // More than one picture in the file: macOS shows one or another by the hour or the light.
+            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), CGImageSourceGetCount(source) == 1 else { return nil }
+            // No larger than the screen needs, and turned the way its camera was held.
+            guard let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+                  let across = info[kCGImagePropertyPixelWidth] as? CGFloat, let down = info[kCGImagePropertyPixelHeight] as? CGFloat, min(across, down) > 0 else { return nil }
+            let needed = max(screen.width, screen.height) * scale * max(across, down) / min(across, down)
+            let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                                            kCGImageSourceThumbnailMaxPixelSize: min(needed, max(across, down)), kCGImageSourceShouldCacheImmediately: true]
+            guard let picture = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+                  let place = DesktopPicture.place(CGSize(width: picture.width, height: picture.height), on: screen.size, scaling: scaling, clips: clips) else { return nil }
+            // As measured on macOS 27: a fifth at the menu bar, half that 40 points down, and a little for the shadows.
+            let shade = CGGradient(colorsSpace: colors, colors: [NSColor.black.withAlphaComponent(0.24).cgColor, NSColor.black.withAlphaComponent(0.1).cgColor] as CFArray, locations: nil)
+            let pieces = frames.compactMap { frame -> CGImage? in
+                guard let context = CGContext(data: nil, width: Int(frame.width * scale), height: Int(frame.height * scale), bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: colors, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+                context.interpolationQuality = .high
+                context.setFillColor(around.cgColor)
+                context.fill(CGRect(x: 0, y: 0, width: context.width, height: context.height))
+                context.scaleBy(x: scale, y: scale)
+                context.draw(picture, in: place.offsetBy(dx: screen.minX - frame.minX, dy: screen.minY - frame.minY))
+                if let bar, let shade, frame.maxY > bar - 1 {
+                    context.drawLinearGradient(shade, start: CGPoint(x: 0, y: bar - frame.minY), end: CGPoint(x: 0, y: bar - 40 - frame.minY),
+                                               options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+                }
+                return context.makeImage()
+            }
+            return pieces.count == frames.count ? pieces : nil
+        }
+    }
+}
+
+/// Stays where it's put: macOS moves a window out from under the menu bar.
+private final class StayingPanel: NSPanel {
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
 private extension NSPanel {
     /// A panel nobody sees or meets: clear, no shadow, the pointer and the keyboard go past it, and neither Mission
     /// Control, the Window menu nor VoiceOver has it.
     static func unseen(at frame: NSRect) -> NSPanel {
-        let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        let panel = StayingPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.isReleasedWhenClosed = false
         panel.isOpaque = false
         panel.backgroundColor = .clear

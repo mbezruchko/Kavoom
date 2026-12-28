@@ -6,6 +6,12 @@ with the same version heading and date, a summary line, and ### 新功能 and ##
 
 Kavoom 的每个版本，最新的在最上面。App 会显示你正在用的版本的发行说明。
 
+## [Unreleased]
+
+### 修复
+
+- Kavoom 占满屏幕时，窗口四角不再有黑色边线：圆角处露出的是桌面，而不是后面的窗口。
+
 ## [0.9.26] - 2026-12-28
 
 在空间之间滑动时始终跟得上你的手指，不管网页在忙什么。
