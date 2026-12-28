@@ -4268,7 +4268,7 @@ enum DebugBridge {
             var stop = (window.firstResponder as? NSView) ?? window.contentView
             var seen: [ObjectIdentifier] = []
             for i in 0..<60 {
-                guard let next = stop?.nextValidKeyView, !seen.contains(ObjectIdentifier(next)) else { break }
+                guard let next = InteractiveView.movingWithTab({ stop?.nextValidKeyView }), !seen.contains(ObjectIdentifier(next)) else { break }
                 seen.append(ObjectIdentifier(next))
                 debugLog("keyloop \(i) \(type(of: next)) '\(next.accessibilityLabel() ?? "")' \(next.convert(next.bounds, to: nil)) hidden=\(next.isHiddenOrHasHiddenAncestor) alpha=\(next.alphaValue)")
                 stop = next

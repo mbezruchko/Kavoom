@@ -6,6 +6,12 @@ with the same version heading and date, a summary line, and ### 新功能 and ##
 
 Kavoom 的每个版本，最新的在最上面。App 会显示你正在用的版本的发行说明。
 
+## [Unreleased]
+
+### 修复
+
+- 在 Mac 设置中打开键盘导航后，空间名称或“下载”周围不再自行出现彩色圆环。只有用 Tab 键移到那里时才会显示。
+
 ## [0.9.27] - 2026-12-28
 
 Kavoom 占满屏幕时，窗口四角更干净。

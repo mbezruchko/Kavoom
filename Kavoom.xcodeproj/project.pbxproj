@@ -345,6 +345,7 @@
 		800BC89B146020F11E4ECD24 /* WebAppWindowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5ABFD22914279326E217145B /* WebAppWindowTests.swift */; };
 		806344B5D7B42ADD6146B14C /* SidebarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1CAFACB8A40FA1DE7C32DCC /* SidebarView.swift */; };
 		8080D461CA2E6B0332C7485F /* orion-history.sql in Resources */ = {isa = PBXBuildFile; fileRef = B6B0C38CF4F623307DE624D1 /* orion-history.sql */; };
+		80AB72649AD799A0030CE5D8 /* KeyboardFocusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5120004742B1B723BEA93774 /* KeyboardFocusTests.swift */; };
 		817E155B472EC1312F546B39 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3A439F44F1563B9696BC792 /* main.swift */; };
 		81A1CAA22C184E7FF12025EF /* blocklist.info.json in Resources */ = {isa = PBXBuildFile; fileRef = 5F6BEB87DE73C0493A895A60 /* blocklist.info.json */; };
 		81B858F0A286FA4698A9F2A7 /* AIPictureInputTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 378C25D27AECB934492BCF4F /* AIPictureInputTests.swift */; };
@@ -927,6 +928,7 @@
 		4FBC9B241355C14F7439F2C8 /* SiteJavaScriptTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiteJavaScriptTests.swift; sourceTree = "<group>"; };
 		50009E8ADD50D07FEB979C58 /* MiniPlayerLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiniPlayerLayout.swift; sourceTree = "<group>"; };
 		5061EACC3A644E1A6216EA91 /* WebStoreOffer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebStoreOffer.swift; sourceTree = "<group>"; };
+		5120004742B1B723BEA93774 /* KeyboardFocusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardFocusTests.swift; sourceTree = "<group>"; };
 		515F78E8C30E6492DB366755 /* WebKitSetup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebKitSetup.swift; sourceTree = "<group>"; };
 		51AE134850A689A8823FDCA8 /* ArcImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArcImporter.swift; sourceTree = "<group>"; };
 		536364ADC441A29F2ED25EC6 /* Kavoom.sdef */ = {isa = PBXFileReference; path = Kavoom.sdef; sourceTree = "<group>"; };
@@ -1526,6 +1528,7 @@
 				988A633BFB56447AAC1A617C /* InterfaceScaleTests.swift */,
 				41AF1D9A0C3DDE01415DE947 /* JSONViewerTests.swift */,
 				28043103A45306D272332125 /* KeepOnTopTests.swift */,
+				5120004742B1B723BEA93774 /* KeyboardFocusTests.swift */,
 				6EE38D4E8386BD0BC1D967B2 /* LayoutFixTests.swift */,
 				53C0E37C65DB372A31F6DDEB /* LayoutTypingTests.swift */,
 				569B38153A0D3B4FA5F96A07 /* LinkPrefetchTests.swift */,
@@ -2734,6 +2737,7 @@
 				A4AD69012D3893405DCBD81D /* InterfaceScaleTests.swift in Sources */,
 				BE1D72AE955411371CA2F8C3 /* JSONViewerTests.swift in Sources */,
 				25BBA162F3A1D2FBE0DD6BEB /* KeepOnTopTests.swift in Sources */,
+				80AB72649AD799A0030CE5D8 /* KeyboardFocusTests.swift in Sources */,
 				D6FBB471D7E1FA0CF9F4A994 /* LayoutFixTests.swift in Sources */,
 				09499C0C65A56F1415A25054 /* LayoutTypingTests.swift in Sources */,
 				A4140A6BAC6172D94F2B74F1 /* LinkPrefetchTests.swift in Sources */,

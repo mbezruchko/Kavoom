@@ -310,6 +310,13 @@ final class BrowserWindow: NSWindow {
         return browserActions.contains(NSStringFromSelector(action))
     }
 
+    // Tab, and a page or a field handing the keyboard on at its last or first stop: the only ways to a drawn control
+    // (`InteractiveView.canBecomeKeyView`).
+    override func selectNextKeyView(_ sender: Any?) { InteractiveView.movingWithTab { super.selectNextKeyView(sender) } }
+    override func selectPreviousKeyView(_ sender: Any?) { InteractiveView.movingWithTab { super.selectPreviousKeyView(sender) } }
+    override func selectKeyView(following view: NSView) { InteractiveView.movingWithTab { super.selectKeyView(following: view) } }
+    override func selectKeyView(preceding view: NSView) { InteractiveView.movingWithTab { super.selectKeyView(preceding: view) } }
+
     /// A text field or editor becoming first responder takes ⌘A back from the sidebar.
     override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
         // A page out of sight never takes the keyboard, nor any page while the command bar is open: one that focuses its

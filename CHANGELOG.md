@@ -2,6 +2,13 @@
 
 Every release of Kavoom, newest first. The app shows the notes for the version you're running.
 
+## [Unreleased]
+
+### Fixed
+
+- With keyboard navigation on in the Mac's settings, a colored ring no longer turns up by itself around the space's name or
+  Downloads. It shows only where you go with Tab.
+
 ## [0.9.27] - 2026-12-28
 
 Clean corners when Kavoom fills the screen.

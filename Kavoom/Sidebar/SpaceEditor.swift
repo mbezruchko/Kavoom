@@ -257,7 +257,7 @@ final class ColorWheel: NSView {
 
     private lazy var focus = KeyboardFocus(self)
     override var acceptsFirstResponder: Bool { focus.accepts }
-    override var canBecomeKeyView: Bool { focus.accepts && !isHiddenOrHasHiddenAncestor }
+    override var canBecomeKeyView: Bool { focus.isStop }
 
     override func becomeFirstResponder() -> Bool {
         guard super.becomeFirstResponder() else { return false }
@@ -692,7 +692,7 @@ final class LookSlider: NSView {
 
     private lazy var focus = KeyboardFocus(self)
     override var acceptsFirstResponder: Bool { focus.accepts }
-    override var canBecomeKeyView: Bool { focus.accepts && !isHiddenOrHasHiddenAncestor }
+    override var canBecomeKeyView: Bool { focus.isStop }
 
     override func becomeFirstResponder() -> Bool {
         guard super.becomeFirstResponder() else { return false }
@@ -867,7 +867,7 @@ final class DirectionKnob: NSView {
 
     private lazy var focus = KeyboardFocus(self)
     override var acceptsFirstResponder: Bool { focus.accepts }
-    override var canBecomeKeyView: Bool { focus.accepts && !isHiddenOrHasHiddenAncestor }
+    override var canBecomeKeyView: Bool { focus.isStop }
 
     override func becomeFirstResponder() -> Bool {
         guard super.becomeFirstResponder() else { return false }

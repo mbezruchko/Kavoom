@@ -451,7 +451,23 @@ class InteractiveView: NSView {
         return true
     }
 
-    override var canBecomeKeyView: Bool { acceptsFirstResponder && !isHiddenOrHasHiddenAncestor }
+    override var canBecomeKeyView: Bool { acceptsFirstResponder && !isHiddenOrHasHiddenAncestor && Self.tabReaches(self) }
+
+    /// True while Tab moves the keyboard on (`movingWithTab`).
+    private static var tabMoves = false
+
+    /// Runs what Tab does, with the drawn controls among its stops.
+    static func movingWithTab<T>(_ move: () -> T) -> T {
+        let before = tabMoves
+        tabMoves = true
+        defer { tabMoves = before }
+        return move()
+    }
+
+    /// Whether a drawn control is a stop now: in a browser window, only for Tab. AppKit looks for one by itself too, for
+    /// a window coming on screen with nothing focused and for the keyboard of a view being hidden: the space's name wore
+    /// the ring as Kavoom opened behind another app, and handed it to Downloads as a switch put that name away.
+    static func tabReaches(_ view: NSView) -> Bool { tabMoves || !(view.window is BrowserWindow) }
 
     override func becomeFirstResponder() -> Bool {
         guard super.becomeFirstResponder() else { return false }
@@ -2622,6 +2638,9 @@ final class KeyboardFocus {
         if let type = NSApp.currentEvent?.type, [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(type) { return false }
         return true
     }
+
+    /// `canBecomeKeyView`, as a drawn button has it.
+    var isStop: Bool { accepts && view.map { !$0.isHiddenOrHasHiddenAncestor && InteractiveView.tabReaches($0) } == true }
 
     /// Shows or hides the ring, drawn along `shape` (in the view's own coordinates) just outside it.
     func show(_ focused: Bool, around shape: CGPath) {

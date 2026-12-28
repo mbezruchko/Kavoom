@@ -222,7 +222,8 @@ One look for each state, everywhere:
 - Keyboard highlight in a floating list: `Color.highlight`.
 - Focus: never the system's blue. A field shows the accent at `focusAlpha` (60%), 1.5pt, while typing. A drawn
   control reached with Tab (Full Keyboard Access) shows a ring in the accent at 60%, `Metric.focusRing` (2pt) wide,
-  `Metric.focusGap` (2pt) outside it, following its shape. Only the keyboard brings it; a click never does.
+  `Metric.focusGap` (2pt) outside it, following its shape. Only Tab brings it: never a click, nor the Mac looking for something to focus
+  (a window coming on screen, a page being hidden; `InteractiveView.tabReaches`).
 - Pointer: the arrow on every control, as on the Mac; the I-beam in text; the pointing hand only for links in a
   page's text. Hover feedback is the fill, not the cursor.
 - Disabled: `Opacity.disabled` (50%) on a control with a fill; words alone take `Color.textDisabled`. Either way

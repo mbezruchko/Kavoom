@@ -3555,13 +3555,11 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     func windowDidBecomeKey(_ notification: Notification) {
         updateHandoff()
         if selectedTab?.isBlank == true { keepNewTabBarOpen() }
-        // The first time the window comes forward, typing goes to the page, never to a control AppKit put the keyboard
-        // on by itself: with Full Keyboard Access on, it was the space's name, its focus ring round it as Kavoom opened.
+        // The first time the window comes forward, typing goes to the page.
         if !hasBeenKey {
             hasBeenKey = true
             // A new tab's bar takes it (`keepNewTabBarOpen`); with no page, nothing has it.
-            let focused = window?.firstResponder
-            if selectedTab?.isBlank != true, focused === window || focused is InteractiveView {
+            if selectedTab?.isBlank != true, window?.firstResponder === window {
                 window?.makeFirstResponder(selectedWebView)
             }
         }

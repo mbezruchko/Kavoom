@@ -232,7 +232,7 @@ final class FormSheet: NSView, NSTextFieldDelegate {
     /// Tab goes round the form's fields, then whichever of its controls and buttons take the keyboard (with Full
     /// Keyboard Access off, only the fields do), and never leaves it.
     private func moveFocus(backward: Bool, in window: NSWindow) {
-        let stops = Self.focusStops(rows: rows, cancel: cancel, confirm: confirm)
+        let stops = InteractiveView.movingWithTab { Self.focusStops(rows: rows, cancel: cancel, confirm: confirm) }
         guard !stops.isEmpty else { return }
         // A field being typed in has the keyboard through its editor.
         var responder = window.firstResponder as? NSView
