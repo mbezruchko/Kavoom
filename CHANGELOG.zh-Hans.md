@@ -6,7 +6,9 @@ with the same version heading and date, a summary line, and ### 新功能 and ##
 
 Kavoom 的每个版本，最新的在最上面。App 会显示你正在用的版本的发行说明。
 
-## [Unreleased]
+## [0.9.28] - 2026-12-29
+
+按钮周围不再出现多余的圆环。
 
 ### 修复
 

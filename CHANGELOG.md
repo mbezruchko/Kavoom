@@ -2,7 +2,9 @@
 
 Every release of Kavoom, newest first. The app shows the notes for the version you're running.
 
-## [Unreleased]
+## [0.9.28] - 2026-12-29
+
+No more stray rings around buttons.
 
 ### Fixed
 
