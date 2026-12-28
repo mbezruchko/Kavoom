@@ -3352,6 +3352,12 @@ final class SidebarView: NSView {
         let now = event.timestamp > 0 ? event.timestamp : ProcessInfo.processInfo.systemUptime
         let gap = now - lastSwipeEventTime
         lastSwipeEventTime = now
+        #if DEBUG
+        if SwipeFollower.logsSteps {
+            let step = SwipeFollower.Handled(made: now, at: ProcessInfo.processInfo.systemUptime, dx: event.scrollingDeltaX)
+            SwipeFollower.handled.withLock { $0.append(step) }
+        }
+        #endif
         if showsSettings, event.hasPreciseScrollingDeltas, event.phase != [] || event.momentumPhase != [] { return handleSettingsSwipe(event, now: now) }
 
         // A mouse: a notched wheel tilted sideways or turned with Shift, or one that scrolls smoothly (Logi Options+,
@@ -3410,7 +3416,9 @@ final class SidebarView: NSView {
                 break
             }
             startTracking()
-            swipeTravel += undecided.x / pointScale
+            // The lists set off with this step, not with all that was held back till now: those few points at once were a
+            // jerk as the swipe began, and a trackpad's fingers aren't on the list to be caught up with.
+            swipeTravel += event.scrollingDeltaX / pointScale
             swipeSamples.append((now, undecided.x / pointScale))
             moveSwipe()
             scheduleSwipeEnd()
@@ -3524,6 +3532,8 @@ final class SidebarView: NSView {
               scrollView.layer?.animation(forKey: "slide") == nil else { return }
         isReady = true
         swipeOffset = undecided.x > 0 ? Self.unseenStep : -Self.unseenStep
+        // The lists are put where the travel says (`holdLists`), and this one still had the last swipe's.
+        swipeTravel = swipeOffset
         Tokens.Motion.withoutAnimation {
             showNeighbor()
             holdLists(at: swipeOffset)
@@ -3532,6 +3542,16 @@ final class SidebarView: NSView {
         perfMark("ready")
     }
     private var isReady = false
+    #if DEBUG
+    var debugIsReady: Bool { isReady }
+    /// Tests: whatever slides home is there at once.
+    func debugStill() {
+        releaseLists()
+        swipeOffset = 0
+        for view in [scrollView, favorites] as [NSView] { view.layer?.removeAllAnimations() }
+        swipeState = .idle
+    }
+    #endif
     /// Far too little to see, in points.
     private static let unseenStep: CGFloat = 0.02
 
@@ -3698,9 +3718,15 @@ final class SidebarView: NSView {
         // As pictures of themselves while the fingers move them, as in a switch (`rasterizeForSlide`).
         rasterizeForSlide(views.map(\.0))
         // The follower puts them there, and goes on moving them with the fingers should the main thread be held up.
-        follower.step(at: lastSwipeEventTime, travel: swipeTravel, pieces: views.compactMap { view, place in
+        let travel = follower.step(at: lastSwipeEventTime, travel: swipeTravel, pieces: views.compactMap { view, place in
             view.layer.map { SwipeFollower.Piece(layer: $0, shift: place - offset) }
         }, room: room)
+        // It had them a little elsewhere: from there, then.
+        guard travel != swipeTravel else { return }
+        swipeTravel = travel
+        swipeTarget = room.offset(forTravel: travel)
+        swipeOffset = swipeTarget
+        heldShift = swipeTarget
     }
 
     /// Moves the lists with the fingers while the main thread is busy.

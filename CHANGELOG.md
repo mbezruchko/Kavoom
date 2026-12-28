@@ -16,6 +16,7 @@ Swiping between spaces keeps up with your fingers, whatever the pages are doing.
 - Fingers resting halfway through a swipe no longer keep a large screen busy.
 - A swipe starts, moves and lands at your screen's full speed, 120 times a second where it can, on a 5K screen too.
   Kavoom gets the next space ready before the tabs start to move, and leaves the rest until they've landed.
+- The tabs set off with your fingers without a jerk as a swipe begins, also while a page keeps Kavoom busy.
 - With Kavoom filling the screen, a blurred window behind it (a see-through terminal, say) no longer slows it down.
 - Swiping to a split no longer flashes the last page's color along its top.
 

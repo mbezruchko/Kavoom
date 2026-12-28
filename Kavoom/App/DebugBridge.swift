@@ -472,14 +472,15 @@ enum DebugBridge {
 
     /// The fingers a flick's events come of, as the trackpad's own thread gives them to `SwipeFollower`: 5.2 points a
     /// millimetre.
-    private static func pretendFingers(_ steps: [FlickStep], sign: Double, for follower: SwipeFollower) {
+    /// `speedsUp`: more the faster they go, from 2 points to 8, as the Mac's tracking speed has it.
+    private static func pretendFingers(_ steps: [FlickStep], sign: Double, speedsUp: Bool = false, for follower: SwipeFollower) {
         let start = ProcessInfo.processInfo.systemUptime
         Thread.detachNewThread {
             var x = 60.0
             for (index, step) in steps.enumerated() {
                 let wait = start + step.time - ProcessInfo.processInfo.systemUptime
                 if wait > 0 { Thread.sleep(forTimeInterval: wait) }
-                x += step.dx * sign / 5.2
+                x += step.dx * sign / (speedsUp ? 2 + 6 * min(1, step.dx * 120 / 1500) : 5.2)
                 follower.touched(device: 7, fingers: index == steps.count - 1 ? 0 : 2, x: CGFloat(x), at: ProcessInfo.processInfo.systemUptime)
             }
         }
@@ -526,7 +527,8 @@ enum DebugBridge {
                 cg.setIntegerValueField(.scrollWheelEventMomentumPhase, value: step.momentum)
                 cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
                 cg.setDoubleValueField(vertical ? .scrollWheelEventPointDeltaAxis1 : .scrollWheelEventPointDeltaAxis2, value: dx)
-                cg.timestamp = CGEventTimestamp(DispatchTime.now().uptimeNanoseconds)
+                // When the fingers did it, however late it's handled: as the trackpad's own say.
+                cg.timestamp = CGEventTimestamp(due * 1e9)
                 // An NSEvent made from a CGEvent has no window, so its place in the window is its place on screen: put
                 // it on screen where `point` is in the window, so it lands there.
                 if inWindow, NSEvent(cgEvent: cg)?.window == nil {
@@ -3372,7 +3374,7 @@ enum DebugBridge {
             // "page": over the middle of the page instead.
             sendSwipe(arg, to: window, at: arg.split(separator: " ").contains("page") ? NSPoint(x: window.frame.width * 0.6, y: window.frame.height / 2) : NSPoint(x: 100, y: window.frame.height - 300))
         case "swipespace":
-            // swipespace next|prev [seconds] [direct] [short] [x<times>] [window] [fingers] [rest<ms>]: x, that many times as far (x2:
+            // swipespace next|prev [seconds] [direct] [short] [x<times>] [window] [fingers [speedsup]] [rest<ms>]: x, that many times as far (x2:
             // the lists taken all the way and past it); rest, the fingers lie still that
             // long first (80 ms); fingers, the trackpad's own frames with it, for the
             // lists to follow while the main thread is busy. The rest: a trackpad flick between spaces over the sidebar,
@@ -3388,13 +3390,23 @@ enum DebugBridge {
             if f.contains("fingers") {
                 let steps = flick(width: Double(sidebar.bounds.width) * times, seconds: max(seconds, 0.1)).filter { $0.momentum == 0 }
                 pretendFingers((rest > 0 ? [FlickStep(time: 0, phase: 0, momentum: 0, dx: 0)] : [])
-                               + steps.map { var step = $0; step.time += rest; return step }, sign: f.first == "prev" ? 1 : -1, for: sidebar.follower)
+                               + steps.map { var step = $0; step.time += rest; return step }, sign: f.first == "prev" ? 1 : -1,
+                               speedsUp: f.contains("speedsup"), for: sidebar.follower)
             }
             sendFlick(toNext: f.first != "prev", seconds: seconds, width: sidebar.bounds.width * times, to: window,
                       at: sidebar.convert(NSPoint(x: sidebar.bounds.midX, y: sidebar.bounds.midY), to: nil), inWindow: f.contains("window"), rest: rest,
                       deliver: f.contains("direct") ? { [weak sidebar] in _ = sidebar?.handleSwipe($0) } : nil)
+        case "swipesteps":
+            // swipesteps on | <path>: from on, every event of a swipe over the sidebar and every place its lists are given, with
+            // when that went to the window server; <path>: what there is so far, as JSON, and afresh from here.
+            if arg == "on" { SwipeFollower.logsSteps = true; break }
+            let placed = SwipeFollower.placed.withLock { all in defer { all = [] }; return all }
+            let handled = SwipeFollower.handled.withLock { all in defer { all = [] }; return all }
+            let steps: [String: Any] = ["placed": placed.map { [$0.time, Double($0.offset), $0.here ? 1 : 0] },
+                                        "events": handled.map { [$0.made, $0.at, Double($0.dx)] }]
+            try? JSONSerialization.data(withJSONObject: steps).write(to: URL(fileURLWithPath: arg))
         case "swipestall":
-            // swipestall next|prev <seconds> <stall ms> <at s> <folder> [nofingers] [layout|display|lock]: a flick with the main thread held for
+            // swipestall next|prev <seconds> <stall ms> <at s> <folder> [nofingers|speedsup] [layout|display|lock]: a flick with the main thread held for
             // that long that far into it, the fingers read off a pretend trackpad on a thread of its own (`SwipeFollower`),
             // and the window pictured every 12 ms from another through the stall: do the lists go on with the fingers?
             guard let window = controller.window else { break }
@@ -3408,7 +3420,7 @@ enum DebugBridge {
             let start = ProcessInfo.processInfo.systemUptime
             sendFlick(toNext: f[0] != "prev", seconds: seconds, width: sidebar.bounds.width, to: window,
                       at: sidebar.convert(NSPoint(x: sidebar.bounds.midX, y: sidebar.bounds.midY), to: nil), deliver: { [weak sidebar] in _ = sidebar?.handleSwipe($0) })
-            if !f.contains("nofingers") { pretendFingers(steps, sign: sign, for: follower) }
+            if !f.contains("nofingers") { pretendFingers(steps, sign: sign, speedsUp: f.contains("speedsup"), for: follower) }
             let number = window.windowNumber
             let rect = sidebar.convert(sidebar.bounds, to: nil)
             let place = MiniPlayer.global(window.convertToScreen(rect))

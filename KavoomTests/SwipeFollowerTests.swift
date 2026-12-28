@@ -87,10 +87,45 @@ struct SwipeFollowerTests {
         // An event from the middle of it doesn't take them back.
         follower.step(at: 100.096, travel: -60, pieces: pieces, room: room)
         #expect(abs(try #require(place(layer)) + 80) < 1)
-        // The one for where the fingers are now is the main thread's word again.
-        follower.step(at: 100.128, travel: -81, pieces: pieces, room: room)
-        #expect(place(layer) == -81)
+        // The one for where the fingers are now is the main thread's word again, from where they are.
+        let from = follower.step(at: 100.128, travel: -81, pieces: pieces, room: room)
+        #expect(abs(try #require(place(layer)) + 80) < 1)
+        #expect(place(layer) == from)
+        follower.step(at: 100.136, travel: from - 5, pieces: pieces, room: room)
+        #expect(place(layer) == from - 5)
         #expect(follower.end() == nil)
+    }
+
+    /// A swipe setting off slowly after a quick one, the main thread held up: the fingers' millimetres make fewer points now
+    /// than was last known, so the lists are taken a little too far. They go on from there, never back.
+    @MainActor @Test func theyGoOnFromWhereTheyAre() throws {
+        let follower = SwipeFollower(), layer = CALayer(), pieces = [SwipeFollower.Piece(layer: layer, shift: 0)]
+        let room = SwipeFollower.Room(width: 240, hasLeft: true, hasRight: true)
+        func place() -> CGFloat { (layer.animation(forKey: SwipeFollower.key) as? CABasicAnimation)?.toValue as? CGFloat ?? 0 }
+        // Eight points a millimetre.
+        follower.begin()
+        var travel: CGFloat = 0
+        for k in 0...10 {
+            follower.touched(device: 1, fingers: 2, x: 60 - CGFloat(k), at: 100 + Double(k) * 0.008)
+            travel = follower.step(at: 100 + Double(k) * 0.008, travel: travel - (k > 0 ? 8 : 0), pieces: pieces, room: room)
+        }
+        _ = follower.end()
+        follower.touched(device: 1, fingers: 0, x: 0, at: 100.1)
+        // Four now, a quarter of a millimetre a frame.
+        follower.begin()
+        follower.touched(device: 1, fingers: 2, x: 60, at: 200)
+        travel = follower.step(at: 200, travel: -1, pieces: pieces, room: room)
+        var places: [CGFloat] = []
+        for k in 1...8 { follower.touched(device: 1, fingers: 2, x: 60 - CGFloat(k) / 4, at: 200 + Double(k) * 0.008); places.append(place()) }
+        let ahead = place()
+        #expect(ahead < -12)
+        for k in 1...14 {
+            if k > 8 { follower.touched(device: 1, fingers: 2, x: 60 - CGFloat(k) / 4, at: 200 + Double(k) * 0.008) }
+            travel = follower.step(at: 200 + Double(k) * 0.008, travel: travel - 1, pieces: pieces, room: room)
+            places.append(place())
+        }
+        #expect(zip(places, places.dropFirst()).allSatisfy { $0 >= $1 && $0 - $1 < 2.5 }, "\(places)")
+        #expect(places.last! < ahead - 3)
     }
 
     @MainActor @Test func nothingMovesOnceItIsOver() {

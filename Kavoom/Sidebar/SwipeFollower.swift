@@ -27,6 +27,9 @@ nonisolated final class SwipeFollower: @unchecked Sendable {
         func offset(forTravel travel: CGFloat) -> CGFloat {
             SpaceSwipe.offset(forTravel: travel, width: width, hasLeft: hasLeft, hasRight: hasRight)
         }
+        func travel(toOffset offset: CGFloat) -> CGFloat {
+            SpaceSwipe.travel(toOffset: offset, width: width, hasLeft: hasLeft, hasRight: hasRight)
+        }
     }
 
     /// What's known of the swipe under way, and where that puts the lists: apart from the layers and the threads, so
@@ -53,6 +56,19 @@ nonisolated final class SwipeFollower: @unchecked Sendable {
             if let last = steps.last, time - last.time < 0.001 { steps.removeLast() }
             steps.append((time, travel))
             steps.removeAll { time - $0.time > Self.memory }
+        }
+
+        /// How far the events had brought the swipe at `time`, between those either side of it.
+        func travelled(at time: TimeInterval) -> CGFloat {
+            guard let after = steps.firstIndex(where: { $0.time >= time }) else { return steps.last?.travel ?? 0 }
+            guard after > 0 else { return steps[0].travel }
+            let a = steps[after - 1], b = steps[after]
+            return b.time > a.time ? a.travel + (b.travel - a.travel) * CGFloat((time - a.time) / (b.time - a.time)) : b.travel
+        }
+
+        /// The travel counted from somewhere else, by `shift`: what's between the steps stays the fingers'.
+        mutating func recount(by shift: CGFloat) {
+            for i in steps.indices { steps[i].travel += shift }
         }
 
         /// Where the fingers were at `time`, between the frames either side of it.
@@ -138,6 +154,23 @@ nonisolated final class SwipeFollower: @unchecked Sendable {
     static let coasts: TimeInterval = 0.18
 
     #if DEBUG
+    /// Debug (`swipesteps`): every place the lists were given, whoever gave it, and when that went to the window server; and
+    /// the fingers' own events, when they were made and when handled.
+    struct Placed { var time: TimeInterval; var offset: CGFloat; var here: Bool }
+    struct Handled { var made: TimeInterval; var at: TimeInterval; var dx: CGFloat }
+    @MainActor static var logsSteps = false {
+        didSet {
+            guard logsSteps, !oldValue else { return }
+            // After Core Animation's own commit at the end of the run loop's turn.
+            let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity([.beforeWaiting, .exit]).rawValue, true, 2_000_001) { _, _ in
+                let now = ProcessInfo.processInfo.systemUptime
+                placed.withLock { all in for i in all.indices.reversed() { guard all[i].time == 0 else { break }; all[i].time = now } }
+            }
+            CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+        }
+    }
+    static let placed = OSAllocatedUnfairLock(initialState: [Placed]())
+    static let handled = OSAllocatedUnfairLock(initialState: [Handled]())
     /// Debug: each time the lists were moved from here: when the frame came, when it had gone to the window server, where to.
     private let log = OSAllocatedUnfairLock(initialState: [(touched: TimeInterval, sent: TimeInterval, offset: CGFloat)]())
     func takeLog() -> [(touched: TimeInterval, sent: TimeInterval, offset: CGFloat)] {
@@ -173,17 +206,34 @@ nonisolated final class SwipeFollower: @unchecked Sendable {
     /// An event has brought the swipe to `travel`; `time` is when it was made. The lists are drawn where that puts them;
     /// for an event from while the main thread was busy they stay as they are, further on with the fingers, rather than
     /// going back there for a moment.
-    @MainActor
-    func step(at time: TimeInterval, travel: CGFloat, pieces: [Piece], room: Room) {
+    ///
+    /// Caught up, the swipe goes on from where the lists are, not from where the events alone would have them: how many
+    /// points a millimetre makes changes with the fingers' speed, so the two are some points apart, more as a swipe sets off
+    /// slowly after a quick one, and that was a jerk back. Returns the travel to go on from.
+    @MainActor @discardableResult
+    func step(at time: TimeInterval, travel: CGFloat, pieces: [Piece], room: Room) -> CGFloat {
         withLayers { state in
             state.track.stepped(at: time, travel: travel)
             state.pieces = pieces
             state.room = room
             // Caught up: as far as the fingers were when the lists were last moved from here, give or take a frame.
-            if let ahead = state.ahead, ahead.touch - time > 0.012 { return }
+            if let ahead = state.ahead, ahead.touch - time > 0.012 { return travel }
+            var travel = travel
+            if let ahead = state.ahead, !state.coasting {
+                let here = room.travel(toOffset: ahead.offset) + travel - state.track.travelled(at: ahead.touch)
+                state.track.recount(by: here - travel)
+                travel = here
+            }
             state.ahead = nil
             state.coasting = false
             for piece in pieces { piece.layer.add(Self.hold(at: room.offset(forTravel: travel) + piece.shift), forKey: Self.key) }
+            #if DEBUG
+            if Self.logsSteps {
+                let step = Placed(time: 0, offset: room.offset(forTravel: travel), here: false)
+                Self.placed.withLock { $0.append(step) }
+            }
+            #endif
+            return travel
         }
     }
 
@@ -272,6 +322,7 @@ nonisolated final class SwipeFollower: @unchecked Sendable {
         CATransaction.flush()
         #if DEBUG
         log.withLock { $0.append((time, ProcessInfo.processInfo.systemUptime, offset)) }
+        Self.placed.withLock { $0.append(Placed(time: ProcessInfo.processInfo.systemUptime, offset: offset, here: true)) }
         #endif
     }
 

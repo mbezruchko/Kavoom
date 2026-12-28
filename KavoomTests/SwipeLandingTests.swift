@@ -150,6 +150,42 @@ struct SwipeLandingTests {
         }
     }
 
+    // MARK: Setting off
+
+    /// Where the list is drawn, from home.
+    private func drawn(_ sidebar: SidebarView) -> CGFloat {
+        (sidebar.list.enclosingScrollView?.layer?.animation(forKey: SwipeFollower.key) as? CABasicAnimation)?.toValue as? CGFloat ?? 0
+    }
+
+    /// The step readied unseen is at home, whatever the swipe before it did: it put the lists where that one had ended, for the
+    /// moment until this one's way was clear (2026-12-28).
+    @Test func gettingReadyLeavesTheListsHome() throws {
+        guard !Tokens.Motion.reduceMotion else { return }
+        try withSidebar(landsFirst: true) { sidebar, _ in
+            sidebar.list.enclosingScrollView?.wantsLayer = true
+            for (dx, phase) in [(0.0, Int64(1)), (-20, 2), (-120, 2), (0, 8)] { _ = sidebar.handleSwipe(try scroll(dx, phase: phase)) }
+            sidebar.debugStill()
+            _ = sidebar.handleSwipe(try scroll(0, phase: 1))
+            _ = sidebar.handleSwipe(try scroll(-2, phase: 2))
+            #expect(sidebar.debugIsReady)
+            #expect(abs(drawn(sidebar)) < 0.1)
+        }
+    }
+
+    /// What the fingers did while their way wasn't clear isn't made up for at once: the lists set off from home with the step
+    /// that made it clear, and go on with the fingers from there.
+    @Test func theListsSetOffWithoutAJump() throws {
+        guard !Tokens.Motion.reduceMotion else { return }
+        try withSidebar(landsFirst: true) { sidebar, _ in
+            sidebar.list.enclosingScrollView?.wantsLayer = true
+            _ = sidebar.handleSwipe(try scroll(0, phase: 1))
+            var places: [CGFloat] = []
+            for _ in 0..<12 { _ = sidebar.handleSwipe(try scroll(-2, phase: 2)); places.append(drawn(sidebar)) }
+            #expect(places.last! < -10)
+            #expect(zip([0] + places, places).allSatisfy { $0 - $1 <= 2.1 && $0 >= $1 }, "\(places)")
+        }
+    }
+
     /// Where the page is taken to be is where the window server has the lists: the same spring, from the fingers' speed.
     @Test func theLandingFollowsTheListsOwnSpring() throws {
         let away: CGFloat = 150
