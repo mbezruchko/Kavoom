@@ -103,6 +103,8 @@ struct WindowCornersTests {
         window.alphaValue = 0
         window.orderBack(nil)
         defer { window.close() }
+        // With an app in full screen in front a new window goes to another desktop, where nothing is put under it.
+        if !window.isOnActiveSpace { try Test.cancel("needs a desktop in front, not an app in full screen") }
         window.debugFills = true
         let panels = window.debugBacking
         #expect(panels.map(\.frame) == [NSRect(x: 200, y: 200, width: 40, height: 40), NSRect(x: 1060, y: 200, width: 40, height: 40)])
