@@ -2,7 +2,7 @@
 
 Every release of Kavoom, newest first. The app shows the notes for the version you're running.
 
-## [Unreleased]
+## [0.9.26] - 2026-12-28
 
 Swiping between spaces keeps up with your fingers, whatever the pages are doing.
 

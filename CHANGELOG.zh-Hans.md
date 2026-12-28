@@ -6,7 +6,7 @@ with the same version heading and date, a summary line, and ### 新功能 and ##
 
 Kavoom 的每个版本，最新的在最上面。App 会显示你正在用的版本的发行说明。
 
-## [Unreleased]
+## [0.9.26] - 2026-12-28
 
 在空间之间滑动时始终跟得上你的手指，不管网页在忙什么。
 
