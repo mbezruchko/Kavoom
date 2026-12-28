@@ -128,6 +128,44 @@ struct SwipeFollowerTests {
         #expect(places.last! < ahead - 3)
     }
 
+    /// Let go with the main thread still held up: the next swipe's first step, taken before `begin`, is where it says, not
+    /// where the last one was brought from the trackpad's thread.
+    @MainActor @Test func theNextSwipeKnowsNothingOfTheLast() {
+        let follower = SwipeFollower(), layer = CALayer(), pieces = [SwipeFollower.Piece(layer: layer, shift: 0)]
+        let room = SwipeFollower.Room(width: 240, hasLeft: true, hasRight: true)
+        func place() -> CGFloat { (layer.animation(forKey: SwipeFollower.key) as? CABasicAnimation)?.toValue as? CGFloat ?? 0 }
+        follower.begin()
+        for k in 0...10 {
+            follower.touched(device: 1, fingers: 2, x: 60 - CGFloat(k), at: 100 + Double(k) * 0.008)
+            follower.step(at: 100 + Double(k) * 0.008, travel: -CGFloat(k) * 5, pieces: pieces, room: room)
+        }
+        for k in 11...20 { follower.touched(device: 1, fingers: 2, x: 60 - CGFloat(k), at: 100 + Double(k) * 0.008) }
+        #expect(place() < -80)
+        #expect(follower.end() != nil)
+        #expect(follower.step(at: 101, travel: -0.02, pieces: pieces, room: room) == -0.02)
+        #expect(abs(place()) < 0.1)
+    }
+
+    /// Pulled as far as it goes where there's no space, the main thread held up: what it goes on from is a number, and the
+    /// lists stay where they were.
+    @MainActor @Test func pulledToTheEndTheyGoOnFromANumber() {
+        for (hasLeft, way) in [(false, CGFloat(1)), (true, 1), (false, -1)] {
+            let follower = SwipeFollower(), layer = CALayer(), pieces = [SwipeFollower.Piece(layer: layer, shift: 0)]
+            let room = SwipeFollower.Room(width: 240, hasLeft: hasLeft, hasRight: false)
+            func place() -> CGFloat { (layer.animation(forKey: SwipeFollower.key) as? CABasicAnimation)?.toValue as? CGFloat ?? 0 }
+            follower.begin()
+            for k in 0...10 {
+                follower.touched(device: 1, fingers: 2, x: 60 + way * CGFloat(k), at: 100 + Double(k) * 0.008)
+                follower.step(at: 100 + Double(k) * 0.008, travel: way * CGFloat(k) * 40, pieces: pieces, room: room)
+            }
+            for k in 11...25 { follower.touched(device: 1, fingers: 2, x: 60 + way * CGFloat(k), at: 100 + Double(k) * 0.008) }
+            let ahead = place()
+            let travel = follower.step(at: 100.2, travel: way * 1000, pieces: pieces, room: room)
+            #expect(travel.isFinite)
+            #expect(abs(place() - ahead) < 1, "\(ahead) \(place())")
+        }
+    }
+
     @MainActor @Test func nothingMovesOnceItIsOver() {
         let follower = SwipeFollower(), layer = CALayer()
         let room = SwipeFollower.Room(width: 240, hasLeft: true, hasRight: true)
