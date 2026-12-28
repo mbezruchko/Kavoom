@@ -3824,6 +3824,21 @@ final class SidebarView: NSView {
         /// The slide's spring, critically damped: how fast it is, and its speed as it set off, in points a second.
         let omega: Double
         let speed: Double
+        /// What the lists slide on.
+        let spring: CASpringAnimation
+
+        init?(from: CGFloat, away: CGFloat, velocity: CGFloat, width: CGFloat, direction: Int, began: CFTimeInterval) {
+            let (curve, carried) = Tokens.Motion.landing(fromOffsetX: away, velocity: velocity, width: width)
+            guard let spring = Tokens.Motion.sliding(fromOffsetX: away, curve: curve, velocity: carried) as? CASpringAnimation else { return nil }
+            self.direction = direction
+            self.velocity = velocity
+            self.from = from
+            self.away = away
+            self.began = began
+            self.spring = spring
+            omega = Double((spring.stiffness / spring.mass).squareRoot())
+            speed = -Double(spring.initialVelocity) * Double(away)
+        }
 
         /// How far the lists are from home at `time`, as the window server has them.
         func left(at time: CFTimeInterval) -> CGFloat {
@@ -3852,13 +3867,14 @@ final class SidebarView: NSView {
         let width = bounds.width, side: CGFloat = direction < 0 ? -1 : 1, incoming = pane(side)
         guard width > 0, handOff == nil, !Tokens.Motion.reduceMotion, !list.isDragging, !incoming.scroll.isHidden else { return nil }
         let from = heldShift, away = side * width + from
-        let (curve, carried) = Tokens.Motion.landing(fromOffsetX: away, velocity: velocity, width: width)
-        guard let spring = Tokens.Motion.sliding(fromOffsetX: away, curve: curve, velocity: carried) as? CASpringAnimation else { return nil }
+        // The fingers took them all the way: nothing's left to land.
+        guard abs(away) > Self.nearlyHome else { return nil }
         let now = CACurrentMediaTime()
+        guard let landing = Landing(from: from, away: away, velocity: velocity, width: width, direction: direction, began: now) else { return nil }
         Tokens.Motion.withoutAnimation {
             for (view, start, end) in [(scrollView, from, -side * width), (favorites, from, -side * width),
                                        (incoming.scroll, away, 0), (incoming.favoritesHolder, away, 0)] as [(NSView, CGFloat, CGFloat)] {
-                guard let layer = view.layer, let slide = spring.copy() as? CASpringAnimation else { continue }
+                guard let layer = view.layer, let slide = landing.spring.copy() as? CASpringAnimation else { continue }
                 slide.fromValue = start
                 slide.toValue = end
                 slide.beginTime = layer.convertTime(now, from: nil)
@@ -3868,8 +3884,7 @@ final class SidebarView: NSView {
             }
         }
         CATransaction.flush()
-        return Landing(direction: direction, velocity: velocity, from: from, away: away, began: now,
-                       omega: Double((spring.stiffness / spring.mass).squareRoot()), speed: -Double(spring.initialVelocity) * Double(away))
+        return landing
     }
 
     /// The page and the rest go home with the lists, and then the space is switched.
@@ -3892,7 +3907,8 @@ final class SidebarView: NSView {
     @objc private func stepLanding(_ link: CADisplayLink) {
         guard let landing else { endFollowingLanding(); return }
         let left = landing.left(at: link.targetTimestamp)
-        if abs(left) <= Self.nearlyHome { completeLanding(); return }
+        // Said so that anything but a distance ends it too.
+        guard abs(left) > Self.nearlyHome else { completeLanding(); return }
         // As the fingers would have it there.
         showSwipe(at: landing.from + left - landing.away)
     }

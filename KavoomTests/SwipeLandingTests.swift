@@ -84,6 +84,32 @@ struct SwipeLandingTests {
         }
     }
 
+    /// Fingers that took the lists all the way have left them nothing to land: no distance to divide a speed by, and the
+    /// switch is made at once. (Dividing by it gave the dots a frame that's no number, which quit Kavoom, 2026-12-28.)
+    @Test(arguments: [-1.0, 1.0]) func listsAlreadyHomeSwitchAtOnce(way: Double) throws {
+        guard !Tokens.Motion.reduceMotion else { return }
+        try withSidebar(landsFirst: true) { sidebar, asked in
+            if way > 0 { sidebar.currentSpaceID = Library.shared.spaces.last?.id }
+            for (dx, phase) in [(0.0, Int64(1)), (20, 2), (120, 2), (260, 2), (400, 2), (400, 2)] { _ = sidebar.handleSwipe(try scroll(way * dx, phase: phase)) }
+            _ = sidebar.handleSwipe(try scroll(0, phase: 4))
+            #expect(asked.looks.allSatisfy { $0.1.isFinite })
+            #expect(asked.switches == [way < 0 ? 1 : -1])
+            #expect(!sidebar.isLanding)
+        }
+    }
+
+    /// Wherever it's let go of, at whatever speed, a landing is always somewhere, and gets home.
+    @Test func aLandingIsAlwaysSomewhere() throws {
+        guard !Tokens.Motion.reduceMotion else { return }
+        for away in [-260.0, -30, -0.4, -0.0, 0, 0.4, 30, 260] {
+            for velocity in [-9000.0, -300, 0, 300, 9000] {
+                let landing = try #require(SidebarView.Landing(from: 0, away: away, velocity: velocity, width: 260, direction: 1, began: 10))
+                #expect([10, 10.004, 10.1, 11].allSatisfy { landing.left(at: $0).isFinite }, "\(away) at \(velocity)")
+                #expect(abs(landing.left(at: 13)) < 1)
+            }
+        }
+    }
+
     @Test func anotherSwitchMeanwhileTakesItsPlace() throws {
         guard !Tokens.Motion.reduceMotion else { return }
         try withSidebar(landsFirst: true) { sidebar, asked in
@@ -127,10 +153,9 @@ struct SwipeLandingTests {
     /// Where the page is taken to be is where the window server has the lists: the same spring, from the fingers' speed.
     @Test func theLandingFollowsTheListsOwnSpring() throws {
         let away: CGFloat = 150
-        let (curve, speed) = Tokens.Motion.landing(fromOffsetX: away, velocity: -900, width: 260)
-        let spring = try #require(Tokens.Motion.sliding(fromOffsetX: away, curve: curve, velocity: speed) as? CASpringAnimation)
-        let landing = SidebarView.Landing(direction: 1, velocity: -900, from: -110, away: away, began: 10,
-                                          omega: Double((spring.stiffness / spring.mass).squareRoot()), speed: -Double(spring.initialVelocity) * Double(away))
+        let speed = Tokens.Motion.landing(fromOffsetX: away, velocity: -900, width: 260).velocity
+        let landing = try #require(SidebarView.Landing(from: -110, away: away, velocity: -900, width: 260, direction: 1, began: 10))
+        let spring = landing.spring
         #expect(landing.left(at: 10) == away)
         #expect(landing.left(at: 9) == away)
         // It sets off at the speed it was given, and only ever comes nearer.

@@ -1141,7 +1141,7 @@ enum Tokens {
             let animation: CABasicAnimation
             if let bounce = curve.bounce {
                 let spring = CASpringAnimation(perceptualDuration: curve.duration * debugSlowdown, bounce: bounce)
-                if velocity != 0 {
+                if velocity != 0, offset != 0 {
                     // The spring counts speed in whole distances per second, toward where it's going. Without bounce,
                     // starting faster than its natural frequency would carry it past the end, so it's capped there.
                     let natural = sqrt(spring.stiffness / spring.mass)

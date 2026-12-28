@@ -3372,7 +3372,8 @@ enum DebugBridge {
             // "page": over the middle of the page instead.
             sendSwipe(arg, to: window, at: arg.split(separator: " ").contains("page") ? NSPoint(x: window.frame.width * 0.6, y: window.frame.height / 2) : NSPoint(x: 100, y: window.frame.height - 300))
         case "swipespace":
-            // swipespace next|prev [seconds] [direct] [short] [window] [fingers] [rest<ms>]: rest, the fingers lie still that
+            // swipespace next|prev [seconds] [direct] [short] [x<times>] [window] [fingers] [rest<ms>]: x, that many times as far (x2:
+            // the lists taken all the way and past it); rest, the fingers lie still that
             // long first (80 ms); fingers, the trackpad's own frames with it, for the
             // lists to follow while the main thread is busy. The rest: a trackpad flick between spaces over the sidebar,
             // 0.4 s by default. direct: handed to the sidebar itself, for a window behind others the window server won't
@@ -3383,12 +3384,13 @@ enum DebugBridge {
             let seconds = f.dropFirst().first.flatMap { Double($0) } ?? 0.4
             let sidebar = controller.sidebar
             let rest = f.first { $0.hasPrefix("rest") }.map { (Double($0.dropFirst(4)) ?? 80) / 1000 } ?? 0
+            let times = f.first { $0.hasPrefix("x") }.flatMap { Double($0.dropFirst()) } ?? (f.contains("short") ? 0.25 : 1)
             if f.contains("fingers") {
-                let steps = flick(width: Double(sidebar.bounds.width), seconds: max(seconds, 0.1)).filter { $0.momentum == 0 }
+                let steps = flick(width: Double(sidebar.bounds.width) * times, seconds: max(seconds, 0.1)).filter { $0.momentum == 0 }
                 pretendFingers((rest > 0 ? [FlickStep(time: 0, phase: 0, momentum: 0, dx: 0)] : [])
                                + steps.map { var step = $0; step.time += rest; return step }, sign: f.first == "prev" ? 1 : -1, for: sidebar.follower)
             }
-            sendFlick(toNext: f.first != "prev", seconds: seconds, width: sidebar.bounds.width * (f.contains("short") ? 0.25 : 1), to: window,
+            sendFlick(toNext: f.first != "prev", seconds: seconds, width: sidebar.bounds.width * times, to: window,
                       at: sidebar.convert(NSPoint(x: sidebar.bounds.midX, y: sidebar.bounds.midY), to: nil), inWindow: f.contains("window"), rest: rest,
                       deliver: f.contains("direct") ? { [weak sidebar] in _ = sidebar?.handleSwipe($0) } : nil)
         case "swipestall":
