@@ -57,7 +57,7 @@ struct WindowCornersTests {
         // A square screen beside the main one: the picture is cut at the sides to fill it.
         let beside = NSRect(x: -1000, y: 300, width: 1000, height: 1000)
         func pieces(clips: Bool) throws -> [CGImage] {
-            let asked = DesktopPicture.Pieces(frames: frames.map { $0.offsetBy(dx: -1000, dy: 300) }, url: url, screen: beside, scale: 2,
+            let asked = DesktopPicture.Pieces(corners: frames.map { $0.offsetBy(dx: -1000, dy: 300) }, url: url, screen: beside, scale: 2,
                                               scaling: .scaleProportionallyUpOrDown, clips: clips, around: .black, colors: nil)
             return try #require(asked.draw())
         }
@@ -86,18 +86,12 @@ struct WindowCornersTests {
         #expect(!can("/Volumes/Photos/hills.jpg"))
     }
 
-    @Test func fillingTheScreenTheWindowHasNoLineRoundIt() throws {
+    /// As any window has: only the lines of the ones underneath go.
+    @Test func fillingTheScreenTheWindowKeepsItsShapeAndShadow() throws {
         let screen = try #require(NSScreen.main)
-        let filling = NSRect(x: screen.frame.minX, y: screen.frame.minY, width: screen.frame.width, height: screen.visibleFrame.maxY - screen.frame.minY)
-        // As Kavoom starts: made at the frame it was left with, and nothing moves it after.
-        let window = BrowserWindow(contentRect: filling)
-        #expect(!window.hasShadow)
-        // Its corners are as round as ever.
-        #expect(PageCardView.attachedRadius(in: window) > 0)
-        window.setFrame(filling.insetBy(dx: 40, dy: 40), display: false)
+        let window = BrowserWindow(contentRect: NSRect(x: screen.frame.minX, y: screen.frame.minY, width: screen.frame.width, height: screen.visibleFrame.maxY - screen.frame.minY))
         #expect(window.hasShadow)
-        window.setFrame(filling, display: false)
-        #expect(!window.hasShadow)
+        #expect(PageCardView.attachedRadius(in: window) > 0)
         // Out of sight there's nothing under it.
         #expect(window.debugBacking.isEmpty)
     }
@@ -121,17 +115,19 @@ struct WindowCornersTests {
     @Test func underTheMenuBarThePiecesAreAsDarkAsTheDesktopThere() throws {
         let url = try picture()
         defer { try? FileManager.default.removeItem(at: url) }
-        let window = NSRect(x: 0, y: 0, width: 1000, height: 970), frames = CornerBacking.frames(for: window, underMenuBar: true)
-        // Over each top corner, where the window curves away, a strip of the point above it.
-        #expect(frames.count == 6 && frames[4] == NSRect(x: 0, y: 970, width: 18, height: 1) && frames[5] == NSRect(x: 982, y: 970, width: 18, height: 1))
-        #expect(CornerBacking.frames(for: window, underMenuBar: false).count == 4)
-        let asked = DesktopPicture.Pieces(frames: frames, url: url, screen: NSRect(x: 0, y: 0, width: 1000, height: 1000), scale: 2,
+        let window = NSRect(x: 0, y: 0, width: 1000, height: 970), corners = CornerBacking.corners(of: window), strips = CornerBacking.strips(over: window)
+        #expect(strips == [NSRect(x: 0, y: 970, width: 26, height: 6), NSRect(x: 974, y: 970, width: 26, height: 6)])
+        let asked = DesktopPicture.Pieces(corners: corners, strips: strips, url: url, screen: NSRect(x: 0, y: 0, width: 1000, height: 1000), scale: 2,
                                           scaling: .scaleProportionallyUpOrDown, clips: true, around: .black, colors: CGColorSpace(name: CGColorSpace.sRGB), bar: 970)
         let pieces = try #require(asked.draw())
-        func white(_ piece: CGImage, _ y: Int) -> CGFloat { NSBitmapImageRep(cgImage: piece).colorAt(x: piece.width / 2, y: y)?.greenComponent ?? 0 }
+        func color(_ piece: CGImage, _ x: Int, _ y: Int) throws -> NSColor { try #require(NSBitmapImageRep(cgImage: piece).colorAt(x: x, y: y)) }
         // The top right corner of the picture is white, the bottom right one green.
-        #expect(abs(white(pieces[3], 0) - 0.76) < 0.02 && abs(white(pieces[3], 79) - 0.9) < 0.02)
-        #expect(abs(white(pieces[5], 0) - 0.76) < 0.02)
-        #expect(white(pieces[1], 40) > 0.98)
+        #expect(abs(try color(pieces[3], 40, 0).greenComponent - 0.81) < 0.02)
+        #expect(abs(try color(pieces[3], 40, 79).greenComponent - 0.92) < 0.02)
+        #expect(try color(pieces[1], 40, 40).greenComponent > 0.98)
+        // The strip is whole at the corner, right over the window, and gone at its top and toward the middle.
+        #expect(try color(pieces[5], 48, 11).alphaComponent > 0.98)
+        #expect(try color(pieces[5], 48, 0).alphaComponent < 0.15 && color(pieces[5], 0, 11).alphaComponent < 0.15)
+        #expect(try color(pieces[4], 3, 11).alphaComponent > 0.98 && color(pieces[4], 51, 11).alphaComponent < 0.15)
     }
 }

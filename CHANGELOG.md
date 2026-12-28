@@ -4,12 +4,12 @@ Every release of Kavoom, newest first. The app shows the notes for the version y
 
 ## [0.9.27] - 2026-12-28
 
-No black line round the window's corners when Kavoom fills the screen.
+Clean corners when Kavoom fills the screen.
 
 ### Fixed
 
-- Filling the screen, Kavoom's window no longer has a black line of its own round its corners. With a picture of your own
-  on the desktop, that's all you see at them, not the edges of the windows behind Kavoom.
+- Filling the screen, Kavoom's corners are as clean as any window's. With a picture of your own on the desktop, that's what
+  shows at them, not the black edges of the windows behind it.
 
 ## [0.9.26] - 2026-12-28
 

@@ -125,8 +125,8 @@ final class BrowserWindow: NSWindow {
     /// The desktop picture under the round corners while the window fills its screen: each has the piece of it that lies
     /// there, whatever windows are in between.
     ///
-    /// They showed through otherwise, each with the thin black line macOS draws round a dark window: one whose corners are less
-    /// round than these (a terminal) stuck out from under them. And for the sake of those corners macOS drew the windows
+    /// They showed through otherwise, each with the thin black line macOS draws round a dark window: that of one whose corners
+    /// are less round (a terminal) ran beside this one's own, a second outline. And for the sake of those corners macOS drew the windows
     /// underneath anew on every frame of anything moving in this one: not the corners, all that lies between what's seen of a
     /// window, the whole screen. Under a see-through window that blurs what's behind it that was most of what a 5K screen's
     /// GPU can do in a frame, spent on a blur no one sees, and a swipe between spaces, a page scrolling or a video missed
@@ -172,11 +172,8 @@ final class BrowserWindow: NSWindow {
         cornerWork?.cancel()
         cornerWork = nil
         guard !styleMask.contains(.fullScreen) else { return }
-        let fills = fillsScreen
-        // macOS draws the shadow and the thin black line round the window as one. There's nothing for a shadow to fall on here.
-        if hasShadow == fills { hasShadow = !fills }
         // Not under a see-through window: what's underneath is seen all over there, and so would these be.
-        guard fills, isVisible, !isMiniaturized, isOpaque, let screen else { leaveCornersOpen(); return }
+        guard fillsScreen, isVisible, !isMiniaturized, isOpaque, let screen else { leaveCornersOpen(); return }
         // Of a window on another desktop macOS says nothing: it tells the picture of the one in front.
         guard isOnActiveSpace else { return }
         if cornerBacking == nil { cornerBacking = CornerBacking(under: self) }
@@ -892,21 +889,26 @@ final class CornerBacking {
 
     init(under window: NSWindow) { self.window = window }
 
-    /// The bottom two first. Under the menu bar there are two more, a point tall, right over the top ones: the line round a
-    /// window underneath lies just outside its frame, and would run on past where this one's corner curves away from it.
-    static func frames(for frame: NSRect, underMenuBar: Bool) -> [NSRect] {
-        let side = min(CoverProbe.corner, frame.width / 3, frame.height / 3), curve = min(18, side)
-        let corners = [frame.minY, frame.maxY - side].flatMap { y in
+    /// The bottom two first.
+    static func corners(of frame: NSRect) -> [NSRect] {
+        let side = min(CoverProbe.corner, frame.width / 3, frame.height / 3)
+        return [frame.minY, frame.maxY - side].flatMap { y in
             [frame.minX, frame.maxX - side].map { NSRect(x: $0, y: y, width: side, height: side) }
         }
-        return corners + (underMenuBar ? [frame.minX, frame.maxX - curve].map { NSRect(x: $0, y: frame.maxY, width: curve, height: 1) } : [])
+    }
+
+    /// Two more under the menu bar, right over the top corners: the line round a window underneath lies just outside its frame,
+    /// and would run on past where this one's corner curves away from it.
+    static func strips(over frame: NSRect) -> [NSRect] {
+        let width = min(26, frame.width / 3)
+        return [frame.minX, frame.maxX - width].map { NSRect(x: $0, y: frame.maxY, width: width, height: 6) }
     }
 
     /// Reads the picture away from the main thread: a photo from a camera takes a tenth of a second.
     func place(on screen: NSScreen) {
         guard let window else { return }
-        let frames = Self.frames(for: window.frame, underMenuBar: screen.frame.maxY - window.frame.maxY >= 1)
-        guard let wanted = DesktopPicture.Pieces(frames: frames, on: screen) else { asked = nil; show(nil, at: frames); return }
+        let corners = Self.corners(of: window.frame), strips = screen.frame.maxY - window.frame.maxY >= 6 ? Self.strips(over: window.frame) : []
+        guard let wanted = DesktopPicture.Pieces(corners: corners, strips: strips, on: screen) else { asked = nil; show(nil, at: corners); return }
         guard wanted != asked else { return }
         asked = wanted
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -915,7 +917,7 @@ final class CornerBacking {
                 MainActor.assumeIsolated {
                     // Moved, or taken away, in the meantime.
                     guard let self, self.asked == wanted else { return }
-                    self.show(pieces, at: frames)
+                    self.show(pieces, at: corners + strips)
                 }
             }
         }
@@ -927,10 +929,11 @@ final class CornerBacking {
         let frames = pieces == nil ? Array(frames.prefix(2)) : frames
         if panels.count != frames.count {
             takeAway()
-            panels = frames.map { frame in
+            panels = frames.enumerated().map { index, frame in
                 let panel = NSPanel.unseen(at: frame), view = NSView()
-                panel.isOpaque = true
-                panel.backgroundColor = .black
+                // The strips fade out at their ends.
+                panel.isOpaque = index < 4
+                panel.backgroundColor = index < 4 ? .black : .clear
                 view.wantsLayer = true
                 panel.contentView = view
                 return panel
@@ -999,28 +1002,27 @@ nonisolated enum DesktopPicture {
         return ["\(folder)Folder", "AllFiles"].contains { unsafeBitCast(ask, to: Preflight.self)("kTCCServiceSystemPolicy\($0)" as CFString, nil) == 0 }
     }
 
-    /// The pieces of it that lie at `frames`.
+    /// The pieces of it that lie at `corners`, and at `strips`, which fade out upward and toward the middle of the screen.
     nonisolated struct Pieces: Equatable, @unchecked Sendable {
-        let frames: [NSRect]
+        let corners: [NSRect], strips: [NSRect]
         private let url: URL, changed: Date?, screen: NSRect, scale: CGFloat, scaling: NSImageScaling, clips: Bool, around: NSColor
-        /// Where the menu bar ends. macOS darkens the desktop at it, and less and less for some way below, and the windows
-        /// underneath cast their shadows there.
+        /// Where the menu bar ends. macOS darkens the desktop at it, and less and less for some way below.
         private let bar: CGFloat?
         private let colors: CGColorSpace
 
-        @MainActor init?(frames: [NSRect], on screen: NSScreen) {
+        @MainActor init?(corners: [NSRect], strips: [NSRect], on screen: NSScreen) {
             guard let url = NSWorkspace.shared.desktopImageURL(for: screen), DesktopPicture.canRead(url) else { return nil }
             let options = NSWorkspace.shared.desktopImageOptions(for: screen) ?? [:], free = screen.visibleFrame.maxY
-            self.init(frames: frames, url: url, screen: screen.frame, scale: screen.backingScaleFactor,
+            self.init(corners: corners, strips: strips, url: url, screen: screen.frame, scale: screen.backingScaleFactor,
                       scaling: (options[.imageScaling] as? NSNumber).flatMap { NSImageScaling(rawValue: $0.uintValue) } ?? .scaleProportionallyUpOrDown,
                       clips: (options[.allowClipping] as? NSNumber)?.boolValue ?? true, around: options[.fillColor] as? NSColor ?? .black,
                       colors: screen.colorSpace?.cgColorSpace,
                       bar: free < screen.frame.maxY && !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency ? free : nil)
         }
 
-        init(frames: [NSRect], url: URL, screen: NSRect, scale: CGFloat, scaling: NSImageScaling, clips: Bool, around: NSColor, colors: CGColorSpace?, bar: CGFloat? = nil) {
+        init(corners: [NSRect], strips: [NSRect] = [], url: URL, screen: NSRect, scale: CGFloat, scaling: NSImageScaling, clips: Bool, around: NSColor, colors: CGColorSpace?, bar: CGFloat? = nil) {
             self.bar = bar
-            (self.frames, self.url, self.screen, self.scale, self.scaling, self.clips, self.around) = (frames, url, screen, scale, scaling, clips, around)
+            (self.corners, self.strips, self.url, self.screen, self.scale, self.scaling, self.clips, self.around) = (corners, strips, url, screen, scale, scaling, clips, around)
             self.colors = colors.flatMap { $0.model == .rgb ? $0 : nil } ?? CGColorSpace(name: CGColorSpace.displayP3)!
             // Another picture saved under the same name.
             changed = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
@@ -1037,11 +1039,13 @@ nonisolated enum DesktopPicture {
                                             kCGImageSourceThumbnailMaxPixelSize: min(needed, max(across, down)), kCGImageSourceShouldCacheImmediately: true]
             guard let picture = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
                   let place = DesktopPicture.place(CGSize(width: picture.width, height: picture.height), on: screen.size, scaling: scaling, clips: clips) else { return nil }
-            // As measured on macOS 27: a fifth at the menu bar, half that 40 points down, and a little for the shadows.
-            let shade = CGGradient(colorsSpace: colors, colors: [NSColor.black.withAlphaComponent(0.24).cgColor, NSColor.black.withAlphaComponent(0.1).cgColor] as CFArray, locations: nil)
-            let pieces = frames.compactMap { frame -> CGImage? in
+            // As measured on macOS 27: a fifth at the menu bar, less than half that 40 points down.
+            let shade = CGGradient(colorsSpace: colors, colors: [NSColor.black.withAlphaComponent(0.19).cgColor, NSColor.black.withAlphaComponent(0.08).cgColor] as CFArray, locations: nil)
+            let fade = CGGradient(colorsSpace: colors, colors: [NSColor.black.cgColor, NSColor.black.withAlphaComponent(0).cgColor] as CFArray, locations: nil)
+            let frames = corners + strips
+            let pieces = frames.enumerated().compactMap { index, frame -> CGImage? in
                 guard let context = CGContext(data: nil, width: Int(frame.width * scale), height: Int(frame.height * scale), bitsPerComponent: 8, bytesPerRow: 0,
-                                              space: colors, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+                                              space: colors, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
                 context.interpolationQuality = .high
                 context.setFillColor(around.cgColor)
                 context.fill(CGRect(x: 0, y: 0, width: context.width, height: context.height))
@@ -1050,6 +1054,12 @@ nonisolated enum DesktopPicture {
                 if let bar, let shade, frame.maxY > bar - 1 {
                     context.drawLinearGradient(shade, start: CGPoint(x: 0, y: bar - frame.minY), end: CGPoint(x: 0, y: bar - 40 - frame.minY),
                                                options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+                }
+                if index >= corners.count, let fade {
+                    context.setBlendMode(.destinationIn)
+                    let left = frame.midX < screen.midX, inward = left ? CGPoint(x: 16, y: 0) : CGPoint(x: frame.width - 16, y: 0)
+                    context.drawLinearGradient(fade, start: CGPoint(x: 0, y: 1), end: CGPoint(x: 0, y: frame.height), options: .drawsBeforeStartLocation)
+                    context.drawLinearGradient(fade, start: inward, end: CGPoint(x: left ? frame.width : 0, y: 0), options: .drawsBeforeStartLocation)
                 }
                 return context.makeImage()
             }
