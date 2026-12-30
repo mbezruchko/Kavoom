@@ -518,17 +518,19 @@ window.KavoomMotion = (() => {
   document.querySelectorAll("details").forEach((box) => {
     const summary = box.querySelector("summary"), rest = [...box.children].filter((c) => c !== summary);
     let going = null;
+    // To the part of a pixel, or it ends with a small step.
+    const tall = () => box.getBoundingClientRect().height;
     summary.addEventListener("click", (e) => {
       if (reduce.matches) return;
       e.preventDefault();
-      const from = box.offsetHeight, opening = !box.open || box.classList.contains("shutting");
+      const from = tall(), opening = !box.open || box.classList.contains("shutting");
       going?.cancel();
       box.classList.toggle("shutting", !opening);
       if (opening) box.open = true;
       // The height it has shut: the same box without the rest of it.
-      const whole = box.offsetHeight;
+      const whole = tall();
       box.open = false;
-      const shut = box.offsetHeight;
+      const shut = tall();
       box.open = true;
       const time = opening ? { duration: OPENS, easing: DRAWER } : { duration: SHUTS, easing: DRAWER };
       const mine = (going = box.animate({ height: [`${from}px`, `${opening ? whole : shut}px`], overflow: ["clip", "clip"] }, time));

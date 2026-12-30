@@ -92,7 +92,8 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 80px; }
+/* overflow-anchor: as an answer opens, the browser's own holding of the place shifted the page a few pixels */
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 80px; overflow-anchor: none; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 
 body {
@@ -464,11 +465,13 @@ h1 span { color: var(--coral); display: block; }
 .faq summary::after {
   content: ""; position: absolute; right: 6px; top: 50%; width: 10px; height: 10px; margin-top: -7px;
   border-right: 1.5px solid var(--rind); border-bottom: 1.5px solid var(--rind);
-  transform: rotate(45deg); transition: transform 260ms var(--ease);
+  transform: translateY(0) rotate(45deg); transition: transform 260ms var(--ease);
 }
-.faq details[open]:not(.shutting) summary::after { transform: rotate(225deg); margin-top: -2px; }
+.faq details[open]:not(.shutting) summary::after { transform: translateY(5px) rotate(225deg); }
 .faq summary:hover { color: var(--coral-ink); }
-.faq details p { margin: -4px 0 22px; color: var(--ink-2); max-width: 60ch; }
+/* The room under an answer is its own, inside the box whose height opens: a margin came out from under it, and all below
+   jumped by it at the last frame */
+.faq details p { margin: -4px 0 0; padding-bottom: 22px; color: var(--ink-2); max-width: 60ch; }
 
 /* Close: the dome has risen */
 .close {
@@ -553,9 +556,13 @@ h1 span { color: var(--coral); display: block; }
    Bands: one heading, one line, and the app showing the rest
    ------------------------------------------------------------------------------------------------------------------ */
 .band {
+  --lead: clamp(96px, 12vw, 168px);
   max-width: calc(var(--max) + 2 * var(--gutter));
   margin: 0 auto;
-  padding: clamp(96px, 12vw, 168px) var(--gutter) 0;
+  padding: var(--lead) var(--gutter) 0;
+  /* A link to it stops at what it says, a little under the top bar, not at the empty room over it: that left the last
+     lines of the band before showing */
+  scroll-margin-top: calc(56px - var(--lead));
 }
 .band-head h2 {
   margin: 0 0 16px; max-width: 15ch;
@@ -568,8 +575,9 @@ h1 span { color: var(--coral); display: block; }
 /* A panel: a band laid on a wash of one space's color */
 .panel {
   max-width: min(var(--max), calc(100% - 2 * var(--gutter)));
-  margin: clamp(96px, 12vw, 168px) auto 0;
+  margin: var(--lead) auto 0;
   padding: clamp(40px, 6vw, 88px);
+  scroll-margin-top: 0;
   border-radius: 36px;
   background: var(--tint);
 }
@@ -685,6 +693,8 @@ h1 span { color: var(--coral); display: block; }
 .connections .aside-link { margin: 18px 0 0; }
 
 /* Free and open, a few questions */
+/* From the top, so the heading stays where it is as an answer opens beside it */
+.open { align-items: start; }
 .open .faq { grid-column: auto; }
 .open .band-head .btn { margin-top: 4px; }
 
