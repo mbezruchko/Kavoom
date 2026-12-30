@@ -4,6 +4,9 @@
   const EASE = "cubic-bezier(0.16, 1, 0.3, 1)";
   const { fold, folding, thumb, wear, pull, scene, scrolling, EXIT } = window.KavoomMotion;
 
+  // The app's pictures are one file each, as sharp as they're ever shown.
+  const file = (b) => `/ui/${b}.avif`;
+
   // ---------------------------------------------------------------------------------------------------------------
   // The app. Every state of the window was captured from Kavoom: the sidebar and the page are separate pictures, which
   // a switch between spaces takes apart and moves as the app does (spaces.js). Over the pictures lie real buttons at
@@ -15,8 +18,7 @@
     const imgs = [...el.querySelectorAll("img")];
     let top = 0, base = imgs[0].dataset.base, token = 0, timer = 0;
     imgs.forEach((i) => { i.style.opacity = i === imgs[0] ? "1" : "0"; });
-    const url = (b) => [`/ui/${b}.webp`, `/ui/${b}@2x.webp`];
-    function apply(img, b) { const [a, c] = url(b); img.srcset = `${a} 1x, ${c} 2x`; img.src = a; img.dataset.base = b; }
+    function apply(img, b) { img.src = file(b); img.dataset.base = b; }
     function settle() {
       clearTimeout(timer); timer = 0;
       const shown = imgs[top], other = imgs[1 - top];
@@ -100,9 +102,6 @@
     const tip = root.querySelector("[data-tip]");
     const live = root.querySelector("[data-live]");
     const tabs = [...root.querySelectorAll("[data-tabs] button")];
-    const cmd = root.querySelector("[data-cmd]");
-    const cmdImg = root.querySelector("[data-cmd-img]");
-    const wide = () => win.clientWidth > 1000 || devicePixelRatio >= 1.5;
 
     const sb = layer(root.querySelector("[data-sb]"));
     const pg = layer(root.querySelector("[data-pg]"));
@@ -124,7 +123,7 @@
       clearTimeout(toast.t);
       toast.t = setTimeout(() => { tip.classList.add("out"); toast.t = setTimeout(() => { tip.hidden = true; }, EXIT); }, 2600);
     };
-    const NOT_HERE = "That part is in the app. Download Kavoom to try it.";
+    const NOT_HERE = "That part is in the app. Download Kavoom to try it.", LOOK_ONLY = "Here you can only look around. The switches are in the app.";
 
     function describe(st) {
       const sp = spaces[st.s];
@@ -132,29 +131,57 @@
       return `${sp.name} space${row ? ", " + row.label : ""}`;
     }
 
+    // Settings: one more place, to the right of the space you're in. `inSettings`: it's what the window shows.
+    const SETTINGS = spaces.length;
+    let inSettings = false;
+    const place = () => (inSettings ? SETTINGS : cur.s);
+    const settings = startSettings({
+      win, data, pic,
+      space: () => spaces[cur.s].name,
+      framed(name) { const s = spaces.findIndex((sp) => sp.name === name); return pageOf({ s, ...mem[s] }); },
+      close: () => closeSettings(),
+      told() { toast(LOOK_ONLY); },
+    });
+
     // The spaces' stage: what moves in a switch, by a press or by fingers (spaces.js).
     const stage = window.KavoomSpaces.create({
       win, count: spaces.length, sidebar: data.meta.sidebar, size: [W, H], reduce,
       dots: data.states[key(cur)].hot.filter((h) => h.t === "dot").map(({ r }) => [r[0] + r[2] / 2, r[1] + r[3] / 2]),
-      current: () => cur.s,
-      art(s) { const st = { s, ...mem[s] }; return { key: pic(key(st)), sb: pic(data.states[key(st)].sb), pg: pic(pageOf(st)) }; },
+      current: place, beyond: settings,
+      art(s) { if (s === SETTINGS) return { key: settings.key() }; const st = { s, ...mem[s] }; return { key: pic(key(st)), sb: pic(data.states[key(st)].sb), pg: pic(pageOf(st)) }; },
       ink: () => (dark() ? "255, 255, 255" : "0, 0, 0"),
       rest: () => Promise.all([sb.put(pic(data.states[key(cur)].sb)), pg.put(pic(pageOf(cur)))]),
-      commit: (s, v) => go({ s, ...mem[s] }, true, v),
+      commit: (s, v) => (inSettings ? closeSettings(v) : go({ s, ...mem[s] }, true, v)),
       moved(shares) { mark.share(shares); worn(shares); },
+      home() { settings.rest(inSettings); settle(); },
     });
+
+    // What a switch leaves to do that isn't seen: the buttons over the pictures, what's said aloud, the pictures it may go
+    // to next. Not while anything moves; but before anyone presses or tabs to something.
+    let owed = null;
+    function settle() {
+      if (!owed) return;
+      const { aloud } = owed;
+      owed = null;
+      draw(data.states[key(cur)]);
+      if (aloud) live.textContent = describe(cur);
+      prefetch();
+    }
+    addEventListener("keydown", settle, true);
+    win.addEventListener("pointerdown", settle, true);
 
     // `v`: the speed fingers let go at, when a swipe brings the space. `aloud`: said to a screen reader, as anything
     // you did is.
     function go(next, record = true, v = null, aloud = true) {
       const a = data.states[key(next)], page = pageOf(next);
       if (!a || !page) { toast(NOT_HERE); return false; }
-      const spaceChanged = next.s !== cur.s;
+      const left = place(), spaceChanged = next.s !== cur.s, moves = next.s !== left;
       const pageChanged = spaceChanged || next.sel !== cur.sel;
-      const left = cur.s, was = cur;
+      const was = cur;
+      if (inSettings) leaveSettings();
       cur = { ...next };
       mem[cur.s] = { sel: cur.sel, flags: cur.flags };
-      if (spaceChanged) { side.fold.flush(); stage.switchTo(cur.s, left, v); }
+      if (moves) { side.fold.flush(); stage.switchTo(cur.s, left, v); }
       else {
         Promise.all([reshape(side, data, spaces[cur.s].name, was, cur, 220), pageChanged ? pg.prepare(pic(page), 280) : null])
           .then((starts) => starts.forEach((start) => start && start()));
@@ -162,12 +189,45 @@
       // Back and Forward walk the pages visited, as in the app; a folder opening is not a page.
       if (record && pageChanged) { trail.length = at + 1; trail.push({ ...cur }); at = trail.length - 1; }
       else if (record) trail[at] = { ...cur };
-      draw(a);
       tabs.forEach((t, i) => { t.setAttribute("aria-selected", String(i === cur.s)); t.tabIndex = i === cur.s ? 0 : -1; });
       if (reduce.matches) { mark.to(cur.s); worn(only(cur.s)); }
-      if (aloud) live.textContent = describe(cur);
-      prefetch();
+      owed = { aloud };
+      if (!moves) settle();
       return true;
+    }
+
+    // The pictures a button opens, asked for as the pointer comes to it.
+    hot.addEventListener("pointerover", (e) => {
+      const act = e.target.closest(".hs")?.dataset.act;
+      if (act === "settings") stage.prepare(SETTINGS);
+      else if (act === "downloads") new Image().src = file(pic(data.downloads[spaces[cur.s].name].f));
+    });
+
+    // Settings comes from the right as a space does, and goes back there. A swipe back closes it too.
+    function openSettings() {
+      if (inSettings) return;
+      const byKey = hot.contains(document.activeElement);
+      settle(); side.fold.flush();
+      settings.open();
+      inSettings = true;
+      hot.hidden = true;
+      stage.switchTo(SETTINGS, cur.s);
+      if (byKey) settings.focus();
+      live.textContent = "Settings open, to look at. Press Escape to close them.";
+    }
+    // The window is the space's again; whoever calls sees to the switch.
+    function leaveSettings() {
+      const byKey = settings.focused();
+      inSettings = false;
+      settings.leave();
+      hot.hidden = false;
+      if (byKey) hot.querySelector('[data-keep="settings"]')?.focus({ preventScroll: true });
+    }
+    function closeSettings(v = null) {
+      if (!inSettings) return;
+      leaveSettings();
+      owed = { aloud: true };
+      stage.switchTo(cur.s, SETTINGS, v);
     }
 
     // The buttons over the picture. They're rebuilt per state, since rows move when a folder opens.
@@ -182,17 +242,19 @@
       rectToBox(b, r);
       return b;
     }
-    // Where the app has its own controls, the same in every state.
+    // Where the app has its own controls, the same in every state: around their glyphs, round, as large as the app's
+    // buttons are, 26 points in the bar and the top row and 30 at the foot. The address is its own field.
+    const circle = (x, y, side) => [x - side / 2, y - side / 2, side, side];
     const fixed = [
-      ["sidebar", "Hide the sidebar", [246, 11, 26, 28], "tip"],
-      ["back", "Back", [272, 11, 25, 28], "back"],
-      ["forward", "Forward", [297, 11, 25, 28], "forward"],
-      ["reload", "Reload", [321, 11, 26, 28], "reload"],
-      ["address", "Address, search or enter a site", [380, 9, 730, 32], "cmd"],
-      ["more", "Menu", [1240, 11, 32, 28], "tip"],
-      ["downloads", "Downloads", [200, 11, 32, 30], "tip"],
-      ["settings", "Settings", [6, 756, 34, 34], "tip"],
-      ["plus", "New space", [200, 756, 34, 34], "tip"],
+      ["sidebar", "Hide the sidebar", circle(258.5, 26, 26), "tip"],
+      ["back", "Back", circle(284.5, 26, 26), "back"],
+      ["forward", "Forward", circle(306, 26, 26), "forward"],
+      ["reload", "Reload", circle(330.5, 26, 26), "reload"],
+      ["address", "Address, search or enter a site", [418, 11.5, 680, 29.5], "cmd"],
+      ["more", "Menu", circle(1257, 26, 26), "tip"],
+      ["downloads", "Downloads", circle(217, 26, 26), "downloads"],
+      ["settings", "Settings", circle(22.5, 773, 30), "settings"],
+      ["plus", "New space", circle(217, 773, 30), "tip"],
     ];
     function draw(state) {
       const focused = document.activeElement && root.contains(document.activeElement) ? document.activeElement.dataset.keep : null;
@@ -211,7 +273,7 @@
           b = mk("hs-fav", `${h.l}, favorite`, h.r, "fav", { id: h.id, keep: `fav:${h.id}` });
           if (h.id === cur.sel) b.setAttribute("aria-current", "true");
         } else if (h.t === "new") {
-          b = mk("hs-row", "New Tab", h.r, "cmd", { keep: "new" });
+          b = mk("hs-row hs-new", "New Tab", h.r, "cmd", { keep: "new" });
         } else if (h.t === "dot") {
           b = mk("hs-dot", `${h.l} space`, h.r, "dot", { id: h.id, keep: `dot:${h.id}` });
         }
@@ -224,8 +286,9 @@
     }
 
     hot.addEventListener("click", (e) => {
-      const b = e.target.closest(".hs");
-      if (!b) return;
+      // Made anew under the pointer as it pressed (`settle`), the button pressed is the one that's there now.
+      const b = e.target.closest(".hs") || document.elementFromPoint(e.clientX, e.clientY)?.closest(".hs");
+      if (!b || !hot.contains(b)) return;
       const act = b.dataset.act, id = b.dataset.id;
       if (act === "row" || act === "fav") go({ ...cur, sel: id });
       else if (act === "tog") {
@@ -235,6 +298,8 @@
         const s = byName[id];
         if (s !== cur.s) go({ s, sel: mem[s].sel, flags: mem[s].flags });
       } else if (act === "cmd") openCmd();
+      else if (act === "downloads") openDownloads();
+      else if (act === "settings") openSettings();
       else if (act === "back") { if (at > 0) { at--; go(trail[at], false); } else toast("Nothing to go back to yet."); }
       else if (act === "forward") { if (at < trail.length - 1) { at++; go(trail[at], false); } else toast("Nothing to go forward to yet."); }
       else if (act === "reload") reload();
@@ -245,28 +310,42 @@
       pg.flash();
     }
 
-    // The command bar, as it opens from the address or New Tab.
-    function openCmd(aloud = true) {
-      const c = data.cmd[spaces[cur.s].name];
-      if (!c) { toast(NOT_HERE); return; }
-      cmdImg.src = `/ui/${pic(c.f)}${wide() ? "@2x" : ""}.webp`;
-      rectToBox(cmdImg, c.r);
-      clearTimeout(closing); closing = 0;
-      cmd.hidden = false;
-      cmd.classList.remove("in", "out"); void cmd.offsetWidth; cmd.classList.add("in");
-      if (aloud) live.textContent = "Command bar open. Press Escape to close it.";
+    // What opens over the window: the command bar, from the address or New Tab, and Downloads, from its button. A press
+    // anywhere else, or Escape, closes it.
+    function popover(name, art, said) {
+      const box = root.querySelector(`[data-${name}]`), img = box.querySelector("img");
+      let closing = 0;
+      const dress = () => { const c = art(); img.src = file(pic(c.f)); return c; };
+      const it = {
+        get open() { return !box.hidden && !closing; },
+        show(aloud = true) {
+          rectToBox(img, dress().r);
+          clearTimeout(closing); closing = 0;
+          const enter = () => { box.hidden = false; box.classList.remove("in", "out"); void box.offsetWidth; box.classList.add("in"); };
+          // Not before its picture is here, but not a wait anyone would notice either.
+          Promise.race([img.decode().catch(() => {}), new Promise((r) => setTimeout(r, 400))]).then(enter);
+          if (aloud) live.textContent = `${said} Press Escape to close.`;
+        },
+        close(aloud = true) {
+          if (box.hidden || closing) return;
+          box.classList.add("out");
+          closing = setTimeout(() => { closing = 0; box.hidden = true; }, reduce.matches ? 0 : EXIT);
+          if (aloud) live.textContent = describe(cur);
+        },
+        turned() { if (!box.hidden) dress(); },
+      };
+      box.querySelector("button").addEventListener("click", () => it.close());
+      return it;
     }
-    let closing = 0;
-    function closeCmd(aloud = true) {
-      if (cmd.hidden || closing) return;
-      cmd.classList.add("out");
-      closing = setTimeout(() => { closing = 0; cmd.hidden = true; }, reduce.matches ? 0 : EXIT);
-      if (aloud) live.textContent = describe(cur);
-    }
-    root.querySelector("[data-cmd-back]").addEventListener("click", () => closeCmd());
-    addEventListener("keydown", (e) => { if (e.key === "Escape") closeCmd(); });
+    const cmd = popover("cmd", () => data.cmd[spaces[cur.s].name], "Command bar open.");
+    const downloads = popover("downloads", () => data.downloads[spaces[cur.s].name], "Downloads open.");
+    const openCmd = (aloud) => cmd.show(aloud), closeCmd = (aloud) => { cmd.close(aloud); downloads.close(aloud); }, openDownloads = () => downloads.show();
+    addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      if (cmd.open || downloads.open) closeCmd(); else closeSettings();
+    });
 
-    tabs.forEach((t, i) => t.addEventListener("click", () => { closeCmd(); if (i !== cur.s) go({ s: i, sel: mem[i].sel, flags: mem[i].flags }); }));
+    tabs.forEach((t, i) => t.addEventListener("click", () => { closeCmd(); if (i !== cur.s) go({ s: i, sel: mem[i].sel, flags: mem[i].flags }); else closeSettings(); }));
     root.querySelector("[data-tabs]").addEventListener("keydown", (e) => {
       const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
       if (!step) return;
@@ -279,15 +358,16 @@
     addEventListener("keydown", (e) => {
       if (!e.ctrlKey || e.metaKey || e.altKey) return;
       const n = Number(e.key);
-      if (n >= 1 && n <= spaces.length) { e.preventDefault(); closeCmd(); if (n - 1 !== cur.s) go({ s: n - 1, sel: mem[n - 1].sel, flags: mem[n - 1].flags }); }
+      if (n >= 1 && n <= spaces.length) { e.preventDefault(); closeCmd(); if (n - 1 !== cur.s) go({ s: n - 1, sel: mem[n - 1].sel, flags: mem[n - 1].flags }); else closeSettings(); }
     });
     // Two fingers sideways over the sidebar, or one on a touch screen: the spaces go with them.
     const lane = data.meta.sidebar / W;
     window.KavoomSpaces.fingers({
       win, stage,
       width: () => win.clientWidth * lane,
-      inside: (x) => cmd.hidden && x - win.getBoundingClientRect().left <= win.clientWidth * lane,
-      step(way) { const s = cur.s + way; if (s >= 0 && s < spaces.length) go({ s, ...mem[s] }); },
+      inside: (x) => !cmd.open && !downloads.open && x - win.getBoundingClientRect().left <= win.clientWidth * lane,
+      step(way) { const s = cur.s + way; if (inSettings) { if (way < 0) closeSettings(); } else if (s >= 0 && s < spaces.length) go({ s, ...mem[s] }); },
+      roll: (y) => { if (!inSettings || !settings.roll(y)) scrollBy({ top: y, behavior: "instant" }); },
     });
     // Kept on whole pixels whatever moves it: its own width, the words above it, the window's size or the zoom.
     let resized = 0;
@@ -300,7 +380,7 @@
     // Day or night: the window as it is, in the other's pictures.
     document.addEventListener("themechange", () => {
       side.fold.flush().then(() => sb.put(pic(data.states[key(cur)].sb))); pg.put(pic(pageOf(cur)));
-      if (!cmd.hidden) cmdImg.src = `/ui/${pic(data.cmd[spaces[cur.s].name].f)}${wide() ? "@2x" : ""}.webp`;
+      cmd.turned(); downloads.turned(); settings.turned();
       stage.resized();
       prefetch();
     });
@@ -321,9 +401,11 @@
         if (b) out.push(pic(b.sb));
         if (p) out.push(pic(p));
       }
-      const c = data.cmd[sp.name]; if (c) out.push(pic(c.f));
+      out.push(pic(data.cmd[sp.name].f), pic(data.downloads[sp.name].f));
       return out;
     }
+    // Taking a picture apart, or decoding one, isn't for while something moves.
+    const still = async () => { while (stage.moving) await new Promise((r) => setTimeout(r, 120)); };
     function prefetch() {
       const run = ++warming;
       if (!begun) return;
@@ -334,14 +416,18 @@
       (async () => {
         for (const s of near) {
           if (run !== warming || (sparing && s !== cur.s)) break;
+          await still();
           await stage.prepare(s);
         }
         await new Promise((r) => setTimeout(r, 500));
+        await still();
+        if (run === warming && !sparing) await stage.prepare(SETTINGS);
         for (const b of list) {
+          await still();
           if (run !== warming || sparing) return;
           warm.add(b);
           const im = new Image();
-          im.srcset = `/ui/${b}.webp 1x, /ui/${b}@2x.webp 2x`; im.src = `/ui/${b}.webp`;
+          im.src = file(b);
           try { await im.decode(); } catch { /* it will load when it's wanted */ }
           await new Promise((r) => setTimeout(r, 30));
         }
@@ -387,6 +473,110 @@
     round = setTimeout(next, 2000);
   }
 
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Settings, to look at: its sections in the sidebar, which can be gone through and scrolled, and each one's page in the
+  // card. All of it is pictures. The column was lifted off its ground, twice: as it is, and with every section chosen, of
+  // which the chosen one is shown. The stage (spaces.js) brings it in and takes it away.
+  // ---------------------------------------------------------------------------------------------------------------
+  function startSettings({ win, data, pic, space, framed, close, told }) {
+    const set = data.settings, [W, H] = data.meta.window, SW = data.meta.sidebar, FOOT = 752, long = set.foot - set.top;
+    const el = (tag, cls, into) => { const n = document.createElement(tag); n.className = cls; if (tag === "img") { n.alt = ""; n.decoding = "async"; n.draggable = false; } into.append(n); return n; };
+    const box = el("div", "set", win);
+    box.hidden = true; box.setAttribute("role", "group"); box.setAttribute("aria-label", "Settings, in screenshots");
+    const ground = el("div", "set-ground", box), plate = el("img", "set-plate", ground), frame = el("img", "set-frame", ground), lane = el("div", "set-side", box);
+    const list = el("div", "set-col", lane), all = el("div", "set-long", list), under = el("div", "set-under", all), rows = el("img", "set-rows", all), chosen = el("span", "set-chosen", all), card = el("img", "", chosen);
+    const page = el("div", "set-page", box);
+    all.style.height = `${(long / (FOOT - set.top)) * 100}%`;
+    Object.assign(card.style, { height: `${(long / 45) * 100}%` });
+
+    const back = el("button", "hs hs-bar set-back", lane);
+    back.type = "button"; back.setAttribute("aria-label", "Back to your tabs");
+    Object.assign(back.style, { left: `${(204 / SW) * 100}%`, top: `${(13 / H) * 100}%`, width: `${(26 / SW) * 100}%`, height: `${(26 / H) * 100}%` });
+    back.addEventListener("click", () => close());
+    const buttons = set.rows.map(({ id, l, r: [x, y, w, h] }) => {
+      const b = el("button", "hs hs-row set-row", under);
+      b.type = "button"; b.setAttribute("aria-label", l);
+      Object.assign(b.style, { left: `${(x / SW) * 100}%`, top: `${((y - set.top) / long) * 100}%`, width: `${(w / SW) * 100}%`, height: `${(h / long) * 100}%` });
+      b.addEventListener("click", () => choose(id));
+      return b;
+    });
+
+    // `of`: the space it was opened in, whose colors it keeps till it's out of sight, wherever you go from it.
+    let now = set.rows[0].id, sheet = null, token = 0, of = null, visit = 0;
+    const where = () => of ?? space();
+    const theme = () => (pic("") ? "night" : "day");
+    // The chosen section's card, over a gap in the others: at night it lets what's under it through.
+    function mark() {
+      const i = set.rows.findIndex((r) => r.id === now), [, y] = set.rows[i].r, a = ((y - 3 - set.top) / long) * 100, b = a + (45 / long) * 100;
+      buttons.forEach((n, k) => (k === i ? n.setAttribute("aria-current", "true") : n.removeAttribute("aria-current")));
+      chosen.style.top = `${a}%`; chosen.style.height = `${b - a}%`;
+      card.style.top = `${(-(y - 3 - set.top) / 45) * 100}%`;
+      rows.style.clipPath = `polygon(0 0, 100% 0, 100% ${a}%, 0 ${a}%, 0 ${b}%, 100% ${b}%, 100% 100%, 0 100%)`;
+    }
+    // A section's page: its head stays, the rest goes under it, as in the app.
+    async function put(id, fade) {
+      const mine = ++token, name = pic(set.pages[where()][id]), tall = set.tall[theme()][id], { l } = set.rows.find((r) => r.id === id);
+      const next = document.createElement("div"), roll = el("div", "set-roll", next), inner = el("div", "set-tall", roll), body = el("img", "", inner), head = el("div", "set-head", next), top = el("img", "", head);
+      next.className = "set-sheet"; next.dataset.name = name;
+      inner.style.height = `${((tall - set.head) / (H - set.head)) * 100}%`;
+      Object.assign(body.style, { height: `${(tall / (tall - set.head)) * 100}%`, top: `${(-set.head / (tall - set.head)) * 100}%` });
+      top.style.height = `${(tall / set.head) * 100}%`;
+      body.alt = `The ${l} section of Kavoom’s settings`;
+      if (tall > H) { roll.tabIndex = 0; roll.setAttribute("aria-label", l); }
+      roll.addEventListener("scroll", () => next.toggleAttribute("data-scrolled", roll.scrollTop > 0), { passive: true });
+      body.src = top.src = file(name);
+      await Promise.all([body.decode(), top.decode()]).catch(() => {});
+      if (mine !== token) return;
+      const old = sheet;
+      sheet = next;
+      page.append(next);
+      if (!old) return;
+      if (!fade || reduce.matches) { old.remove(); return; }
+      next.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: EASE }).finished.catch(() => {}).then(() => old.remove());
+    }
+    function choose(id) {
+      if (id === now) return;
+      now = id;
+      mark();
+      buttons.find((b) => b.hasAttribute("aria-current")).scrollIntoView({ block: "nearest", inline: "nearest" });
+      put(id, true);
+    }
+    const dress = () => {
+      const name = where();
+      // The window round the card is any of the space's pages' own.
+      const all = [[plate, `set/${name}-plate`], [rows, `set/${name}-rows`], [card, `set/${name}-chosen`], [frame, framed(name)]];
+      return Promise.all(all.map(([img, what]) => { const src = file(pic(what)); if (img.getAttribute("src") !== src) img.src = src; return img.decode().catch(() => {}); }));
+    };
+    // There's more of the column above or below: it fades out there.
+    const edges = () => { list.toggleAttribute("data-above", list.scrollTop > 1); list.toggleAttribute("data-below", list.scrollTop + list.clientHeight < list.scrollHeight - 1); };
+    list.addEventListener("scroll", edges, { passive: true });
+    page.addEventListener("click", () => told());
+    mark();
+    return {
+      ground, list, page,
+      key: () => `${pic(where())} ${visit}`,
+      // Dressed as the space you're in has it, and at the section it was left at.
+      async load() {
+        const name = pic(set.pages[where()][now]);
+        await Promise.all([dress(), sheet?.dataset.name === name ? null : put(now, false)]);
+      },
+      open() { of = space(); box.hidden = false; box.toggleAttribute("data-open", true); edges(); },
+      leave() { box.toggleAttribute("data-open", false); },
+      // Nothing moves any more: it's either what the window shows, or away, back at its first section.
+      rest(shown) {
+        if (shown || box.hidden) return;
+        list.scrollTop = 0;
+        box.hidden = true;
+        of = null;
+        if (now !== set.rows[0].id) { now = set.rows[0].id; visit++; mark(); }
+      },
+      focus() { back.focus({ preventScroll: true }); },
+      focused: () => box.contains(document.activeElement),
+      roll(y) { const was = list.scrollTop; list.scrollTop += y; return list.scrollTop !== was; },
+      turned() { if (!box.hidden) { dress(); put(now, false); } },
+    };
+  }
 
   // ---------------------------------------------------------------------------------------------------------------
   // A small demo: the Work space's sidebar alone. Its folder and its group open and shut by themselves while it's in

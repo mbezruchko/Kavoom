@@ -3,29 +3,31 @@
 The site shows Kavoom itself: every state of one window, captured from a Debug build. When the app's look changes,
 capture again. Nothing here ships; it runs on a Mac with Kavoom's debug commands.
 
-1. **Build and launch an isolated copy.** `xcodebuild … -configuration Debug -derivedDataPath <dir> build`, then
-   `launch.sh <Kavoom.app> <fresh data dir>`: it uses its own data folder, the test vault, English and its own debug
-   channel (`app.mn.debug.site`), so it never touches your data. Debug builds also share `com.mbezruchko.mn.dev`
-   defaults with Kavoom Dev: note them first and put them back (address above the page on, Search suggestions off while
-   capturing, dark pages off).
-2. **Poster.** Compile `ctl.swift` (`swiftc -O ctl.swift -o ctl`); every command goes through it, outside the sandbox.
-3. **Content.** `setup3.sh <ctl>` makes four spaces from public pages: pins, folders, groups and tabs. Name the two
-   groups by hand if `groupname` isn't in the build (it is not in the repo: a four-line debug command beside
-   `groupfold`); otherwise they are "New Group".
-4. **Every state.** `cap.py` (`uv run --with pillow python cap.py [Space …]`): for each space, each page selected and
-   each favorite, with every combination of open and shut folders and groups, it saves the sidebar and the page as WebP
-   under `site/ui/`, the command bar's crop, and `states.json` with every control's place from the app's `layout`
-   command. The paths at the top of the script are this machine's: change them. Never click (a click leaves the keyboard
-   ring); it toggles with `togglefolder` and `groupfold`, selects with sendclick, and hands focus back through the
-   command bar. Don't call `clearhover`: it previews Clear and fades the tabs.
-5. **Static pictures.** `shoot6.sh` and `process2.sh`: day and night, the split and the command bar's query, with the
-   traffic lights painted in an active window's colors.
-6. **Night.** The site has a night of its own and shows the same states in the dark: `NIGHT=1 … cap.py` walks them again
-   into `site/ui/night/` under the same names. The site reads places from the day's `states.json` alone, so the rows must
-   be the same: compare the two `states.json`, then delete the night's. `shots/split-night` and
-   `shots/command-bar-night` are `shoot6.sh`'s after `appearance dark`. Several copies, each with its own data folder and
-   channel, can walk a space each. Settings can go in as launch arguments (`-DarkPages always -SearchSuggestions
-   '<false/>'`), which leaves the shared defaults alone. GitHub showing its sign-in page means an old session in Kavoom
-   Dev's cookies, which a copy shares: take that page in a new profile (`newprofile`, `spaceprofile`, `delprofile`).
-7. **Wire and prove.** `wire.py <site>` puts the first state's pictures into `index.html`; run
-   `impeccable embed-prompt --scan site` and give each new picture its origin.
+All pictures under `site/ui` and `site/shots` come from here: screenshots of Kavoom made by `cap.py` and encoded by
+`encode.py`, public pages only, none of them generated.
+
+1. **Build a copy with an id of its own.** `xcodebuild … -configuration Debug -derivedDataPath <dir> build`, copy the app
+   somewhere else, set `CFBundleIdentifier` in its `Info.plist` to an id nobody uses, and sign it again
+   (`codesign -f -s - --entitlements <with com.apple.security.get-task-allow> <app>`). It then shares nothing with
+   Kavoom or Kavoom Dev, neither settings nor cookies. Once: `defaults write <id> DefaultBrowserOffered -bool true` and
+   the same for `ArchiveOffered`, or their offers end up in the pictures.
+2. **Launch two**, day and night, each with its own data folder and channel, so they can be walked at once:
+   `launch.sh <app> <data> <channel>`, and for the night one more argument, `-DarkPages always`. Then
+   `<data>/ctl appearance light` (or `dark`), `<data>/ctl resize 1280 800`. They stay behind the windows you work in. To
+   launch one again, remove `Running.lock` from its data folder first.
+3. **Content.** `setup.sh <data>/ctl` makes four spaces from public pages: pins, folders, groups and tabs. The night copy
+   can start from a copy of the day's data folder. For Downloads, serve three files from this Mac, open them one after
+   another, and in the copy's `Downloads.json` put the addresses they really come from.
+4. **Every state**, as PNG: `uv run --no-project --with pillow python cap.py <data>/ctl site/ui/states.json <captures>
+   <day|night> <step> [Space …]`, steps `sb`, `pg`, `settings` and `shots` (what each does is in the script). `states.json`
+   is the site's own: every state is checked against it, so new pictures always lie under the buttons already there. The
+   sidebar's walks run at 150% of the interface: three pixels to a point, where a window has two. Lines with `!!` are
+   states that didn't come out. Settings holds what the copy holds: look through its pages before publishing them,
+   for anything of yours and for what no released Kavoom has yet (take that row out of the capture).
+   Don't call `clearhover` (it previews Clear and fades the tabs) or `settingsbottom` without `column` (it crashes).
+5. **The site's pictures**: `uv run --no-project --with pillow --with numpy python encode.py <captures> site <day|night>
+   <step>`, the day first. One AVIF for each, at full color (4:4:4: with halved color, red words on a tint blur). It also
+   writes where Settings' sections and the Downloads panel are into `states.json`.
+6. **Prove it.** The window at rest and the stage (`site/spaces.js`) must show the same pixels: swipe slowly and let go,
+   by day and at night, at 100% and 110%. Quit the copies by the pid in their data folders, and remove the id's defaults
+   and its folders in `~/Library/{WebKit,Caches,HTTPStorages}`.

@@ -8,14 +8,14 @@
 
   // Kavoom's pictures were taken by day and at night, under the same names: /ui/sb/… and /ui/night/sb/…, /shots/split
   // and /shots/split-night. Those marked `data-pic` go with the page.
-  const NIGHT = [[/\/ui\/(?!night\/)/g, "/ui/night/"], [/(\/shots\/[a-z-]+?)(?<!-night)(@2x)?\.webp/g, "$1-night$2.webp"]];
-  const DAY = [[/\/ui\/night\//g, "/ui/"], [/-night(@2x)?\.webp/g, "$1.webp"]];
+  const NIGHT = [[/\/ui\/(?!night\/)/g, "/ui/night/"], [/(\/shots\/[a-z-]+?)(?<!-night)(@2x)?\.avif/g, "$1-night$2.avif"]];
+  const DAY = [[/\/ui\/night\//g, "/ui/"], [/-night(@2x)?\.avif/g, "$1.avif"]];
   const named = (text, theme) => (theme === "dark" ? NIGHT : DAY).reduce((s, [a, b]) => s.replace(a, b), text);
   function dress(img, theme) {
-    const set = named(img.srcset, theme);
-    if (set === img.srcset) return;
-    img.srcset = set;
-    img.src = named(img.getAttribute("src"), theme);
+    const src = named(img.getAttribute("src"), theme);
+    if (src === img.getAttribute("src")) return;
+    if (img.srcset) img.srcset = named(img.srcset, theme);
+    img.src = src;
     if (img.dataset.base) img.dataset.base = theme === "dark" ? `night/${img.dataset.base}` : img.dataset.base.replace("night/", "");
   }
   const pictures = () => [...document.querySelectorAll("img[data-pic]")];
@@ -30,9 +30,10 @@
   }
   // The pictures on screen as `theme` has them, fetched ahead, so they turn with the page and not after it.
   function fetchAhead(theme) {
-    return Promise.all([...document.querySelectorAll("img[data-pic], [data-win] .lay img, [data-mini-sb] img")].filter((img) => img.srcset && seen(img)).map((img) => {
+    return Promise.all([...document.querySelectorAll("img[data-pic], [data-win] .lay img, [data-mini-sb] img")].filter((img) => !img.src.startsWith("data:") && seen(img)).map((img) => {
       const next = new Image();
-      next.sizes = img.sizes; next.srcset = named(img.srcset, theme); next.src = named(img.getAttribute("src"), theme);
+      if (img.srcset) { next.sizes = img.sizes; next.srcset = named(img.srcset, theme); }
+      next.src = named(img.getAttribute("src"), theme);
       return next.decode().catch(() => {});
     }));
   }

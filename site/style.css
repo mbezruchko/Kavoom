@@ -45,8 +45,11 @@
   --worn: 0.915 0.05;
   --edge: rgba(18, 48, 31, 0.1);
   --picture: #FFFFFF;
-  --over: rgba(255, 255, 255, 0.33);
-  --over-bar: rgba(0, 0, 0, 0.06);
+  /* Kavoom's own washes under the pointer: a row, New Tab, a favorite over its tile, a button */
+  --over: rgba(255, 255, 255, 0.38); --over-bar: rgba(0, 0, 0, 0.05); --over-address: rgba(0, 0, 0, 0.025);
+  /* The first two over a picture: by day the white has to go under the words, so what's there is lit instead */
+  --lit: brightness(1.04); --lit-new: brightness(1.022); --over-lit: transparent; --over-new: transparent;
+  --card: #fff; --card-line: rgba(0, 0, 0, 0.08); --card-edge: #ededed;
   --shade: 18 48 31;
   --shade-k: 1;
   color-scheme: light;
@@ -84,8 +87,9 @@
   --worn: 0.31 0.055;
   --edge: rgba(226, 243, 214, 0.12);
   --picture: #242526;
-  --over: rgba(255, 255, 255, 0.07);
-  --over-bar: rgba(255, 255, 255, 0.08);
+  --over: rgba(255, 255, 255, 0.05); --over-bar: rgba(255, 255, 255, 0.06); --over-address: rgba(255, 255, 255, 0.033);
+  --lit: none; --lit-new: none; --over-lit: var(--over); --over-new: rgba(255, 255, 255, 0.03);
+  --card: #1e1e20; --card-line: rgba(255, 255, 255, 0.08); --card-edge: #292a2c;
   --shade: 0 0 0;
   --shade-k: 1.9;
   color-scheme: dark;
@@ -288,7 +292,7 @@ h1 span { color: var(--coral); display: block; }
 .mo .mo-lists { right: auto; width: 18.75%; overflow: hidden; }
 .mo-list { opacity: 0; will-change: transform, opacity; }
 .mo-list canvas { left: 0; width: 100%; }
-.mo .mo-pages { left: 18.75%; clip-path: inset(0.4cqw 0.42cqw 0.42cqw 0.1cqw round 0.7cqw); }
+.mo .mo-pages { left: 18.75%; clip-path: inset(0.39cqw 0.39cqw 0.39cqw 0.08cqw round 0.7cqw); }
 .mo-page img { left: 0; width: 100%; }
 /* Fingers sideways on the sidebar are a swipe between spaces; up and down they're the page's */
 .lane { position: absolute; left: 0; top: 0; bottom: 0; width: 18.75%; z-index: 4; touch-action: pan-y; }
@@ -301,15 +305,21 @@ h1 span { color: var(--coral); display: block; }
 }
 .hs-row, .hs-fav, .hs-dot { touch-action: pan-y; }
 .hs-row, .hs-fav { border-radius: 0.8cqw; }
-.hs-row:hover, .hs-fav:hover { background: var(--over); }
-.hs-row[aria-current="true"]:hover { background: transparent; }
+.hs-row:hover { background: var(--over-lit); -webkit-backdrop-filter: var(--lit); backdrop-filter: var(--lit); }
+.hs-new:hover, .hs-fav:hover { background: var(--over-new); -webkit-backdrop-filter: var(--lit-new); backdrop-filter: var(--lit-new); }
+/* A folder or a group is one block: its name has no wash of its own */
+.hs-tog:hover, .hs-row[aria-current="true"]:hover { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .hs-dot { border-radius: 50%; }
 .hs-dot:hover { background: var(--over); }
 /* What's under the pointer isn't where it was while the lists move */
-.win[data-moving] .hs { background: transparent; transition: none; }
-.hs-bar { border-radius: 7px; }
+.win[data-moving] .hs { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; transition: none; }
+.hs-bar { border-radius: 50%; }
 .hs-bar:hover { background: var(--over-bar); }
 .hs-address { border-radius: 999px; }
+.hs-address:hover { background: var(--over-address); }
+/* Settings' names are lifted off their ground, so the wash does go under them */
+.set-row:hover { background: var(--over); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.set-row[aria-current="true"]:hover { background: transparent; }
 .hs:focus-visible { outline: 2px solid var(--coral); outline-offset: -2px; }
 
 /* The command bar over the page */
@@ -323,6 +333,48 @@ h1 span { color: var(--coral); display: block; }
 }
 @keyframes panel { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
 @keyframes panel-out { to { opacity: 0; transform: scale(0.98); } }
+
+/* Downloads, out of its button */
+.dl-panel { border-radius: 1.1cqw; transform-origin: -10% 7%; }
+
+/* Settings, over the pictures: a column in the sidebar and a page in the card. The stage moves both (spaces.js) */
+.set { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.set[hidden] { display: none; }
+.win:not([data-moving]) .set[data-open] > :not(.set-ground) { pointer-events: auto; }
+.set img { display: block; width: 100%; user-select: none; -webkit-user-drag: none; }
+.set-side { position: absolute; left: 0; top: 0; bottom: 0; width: 18.75%; overflow: hidden; touch-action: pan-y; }
+.set > .set-ground { position: absolute; inset: 0; opacity: 0; will-change: opacity; pointer-events: none; }
+.set-ground img { position: absolute; top: 0; height: 100%; }
+.set-ground .set-plate { left: 0; width: 18.75%; }
+/* The window round the card, a page's picture with the card cut out of it */
+.set-ground .set-frame {
+  left: 18.75%; width: 81.25%;
+  clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 1.2% 1%, 0.3% 2.2%, 0.3% 97.8%, 1.2% 99%, 98.3% 99%, 99.2% 97.8%, 99.2% 2.2%, 98.3% 1%, 1.2% 1%, 0 0);
+}
+.set-col {
+  position: absolute; left: 0; right: 0; top: 5.5%; height: 88.5%; overflow-y: auto; scrollbar-width: none; opacity: 0; will-change: transform, opacity;
+  --a: 0%; --b: 0%; mask-image: linear-gradient(transparent, #000 var(--a), #000 calc(100% - var(--b)), transparent);
+}
+.set-col::-webkit-scrollbar { display: none; }
+.set-col[data-above] { --a: 3.4%; }
+.set-col[data-below] { --b: 3.4%; }
+.set-long { position: relative; }
+.set-under { position: absolute; inset: 0; }
+.set-rows { position: absolute; inset: 0; height: 100%; pointer-events: none; }
+.set-chosen { position: absolute; left: 0; right: 0; overflow: hidden; pointer-events: none; }
+.set-chosen img { position: absolute; left: 0; }
+.set-page { position: absolute; left: 18.75%; right: 0; top: 0; bottom: 0; opacity: 0; will-change: opacity; clip-path: inset(0.3125cqw calc(0.3125cqw - 0.5px) calc(0.3125cqw - 0.5px) 0 round 0.78cqw); }
+/* The card's own line: in the pictures of pages it lets the page through */
+.set-page::after { content: ""; position: absolute; inset: 0.3125cqw calc(0.3125cqw - 0.5px) calc(0.3125cqw - 0.5px) 0; border: calc(0.0782cqw + 0.5px) solid var(--card-edge); border-radius: 0.78cqw; pointer-events: none; }
+.set-sheet { position: absolute; inset: 0; background: var(--card); }
+/* Its head stays; the rest goes under it, and a hairline says so */
+.set-head { position: absolute; left: 0; right: 0; top: 0; height: 12.75%; overflow: hidden; }
+.set-head::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--card-line); opacity: 0; }
+[data-scrolled] .set-head::after { opacity: 1; }
+.set-roll { position: absolute; left: 0; right: 0; top: 12.75%; bottom: 0; overflow: hidden auto; }
+.set-roll:focus-visible { outline: 2px solid var(--coral); outline-offset: -6px; border-radius: 1cqw; }
+.set-tall { position: relative; overflow: hidden; }
+.set-tall img, .set-head img { position: absolute; left: 0; top: 0; }
 
 .tip {
   position: absolute; z-index: 6; left: 50%; bottom: 4%; transform: translateX(-50%); margin: 0;
@@ -637,7 +689,7 @@ h1 span { color: var(--coral); display: block; }
 
 /* Folders and groups: the Work space's sidebar, alive */
 .folders { --tint: oklch(var(--wash) 240); }
-.mini { margin: 0; justify-self: center; width: min(380px, 100%); }
+.mini { margin: 0; justify-self: center; width: min(360px, 100%); }
 .mini-crop {
   position: relative; overflow: hidden; aspect-ratio: 240 / 600; border-radius: 26px; background: var(--picture);
   box-shadow: 0 40px 70px -34px rgb(var(--shade) / calc(0.45 * var(--shade-k))), 0 0 0 1px var(--edge);

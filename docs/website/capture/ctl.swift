@@ -1,4 +1,6 @@
 import Foundation
-// ctl <command…>: posts a debug command on the site test copy's own channel.
-let command = CommandLine.arguments.dropFirst().joined(separator: " ")
-DistributedNotificationCenter.default().postNotificationName(.init("app.mn.debug.site"), object: command, userInfo: nil, deliverImmediately: true)
+// ctl <channel> <command…>: posts a debug command to the test copy that listens on this channel.
+let arguments = CommandLine.arguments
+guard arguments.count > 2 else { print("ctl <channel> <command…>"); exit(1) }
+DistributedNotificationCenter.default().postNotificationName(.init(arguments[1]), object: arguments.dropFirst(2).joined(separator: " "),
+                                                             userInfo: nil, deliverImmediately: true)

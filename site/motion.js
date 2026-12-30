@@ -44,7 +44,7 @@ window.KavoomMotion = (() => {
     let job = null, frame = 0, turn = 0;
     const kept = new Map();
     const picture = (b) => {
-      const url = `/ui/${b}${devicePixelRatio > 1 ? "@2x" : ""}.webp`;
+      const url = `/ui/${b}.avif`;
       if (!kept.has(url)) {
         const i = new Image();
         i.src = url;

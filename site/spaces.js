@@ -1,10 +1,12 @@
 // Switching spaces as Kavoom does it. The lists ride side by side, one sidebar width apart, under the fingers or on the
 // app's own curves; the window's color, the name in the top row and the dots go as far as the lists have come; the page
-// that leaves fades off the next one, which stands whole under it. Every number here is the app's
-// (`SpaceSwipe` in SidebarView.swift, `Tokens.Motion` in Tokens.swift).
+// that leaves fades off the next one, which stands whole under it. What decides where a swipe lands is the app's
+// (`SpaceSwipe` in SidebarView.swift, `Tokens.Motion` in Tokens.swift); how it gets there is the site's own, since a page
+// learns that fingers have lifted late, and only by guessing.
 //
-// One value says where everything is: `x`, how far the lists are from home, in sidebar widths. Fingers set it, a spring
-// or a curve moves it, and whatever comes next picks it up from where it is drawn.
+// One value says where everything is: `x`, how far the lists are from home, in sidebar widths, and `speed` how fast it
+// goes. Fingers pull it, a spring or a curve carries it on, and whatever comes next picks both up from what is drawn: the
+// speed never breaks, whoever has hold of it.
 window.KavoomSpaces = (() => {
   "use strict";
 
@@ -17,8 +19,9 @@ window.KavoomSpaces = (() => {
   const EDGE_GIVE = 0.5, EDGE_STIFFNESS = 0.55;
   const DECIDE = 6;             // px of movement before a gesture's way is decided, for the rest of it
   const STEEPEST = 1.2;         // Sideways while it rises no more steeply than this
-  const TOP_SPEED = 7.4;        // The fastest a landing goes, in widths a second
-  const SETTLE = 0.16;          // s: the landing spring's length
+  const SOFT = 17, FIRM = 42;   // How stiff the landing's spring is, a second: from rest, and at most for its speed's sake
+  const GRIP = 70;              // The same for the lists after the fingers
+  const BEHIND = 8;             // ms: the lists are where the fingers were this long ago, a step of the trackpad's
   const SWITCH = 280;           // ms: a switch by a dot, a key or a button
   const LIST_FADE = 200, PAGE_FADE = 200, REDUCED = 120;
   const PAGE_GONE = 0.5;        // The page that leaves is gone by the middle of the way
@@ -44,20 +47,18 @@ window.KavoomSpaces = (() => {
     if (Math.abs(velocity) >= flick) return velocity > 0 === offset > 0 ? toward : 0;
     return Math.abs(offset) >= LANDING_SHARE ? toward : 0;
   }
-  // The landing's spring: critically damped, so it carries on at the fingers' speed and never overshoots, and never
-  // faster than TOP_SPEED. `d` is how far it has to go (signed), `v` the speed now. Returns d(t), t in seconds.
+  // A critically damped spring let go `d` from home (signed) at speed `v`: where it is and how fast it goes after `t`
+  // seconds. It carries on at the speed it's given and never overshoots. As stiff as that speed asks, so what comes fast
+  // only slows down from there, and what stands still sets off softly.
   function spring(d, v) {
-    if (!d) return () => 0;
-    const natural = (2 * Math.PI) / SETTLE, top = TOP_SPEED / Math.abs(d);
-    const w = Math.min(natural, Math.E * top);
-    const peak = (u) => (u < w / 2 ? (w - u) * Math.exp(-(w - 2 * u) / (w - u)) : u);
-    let u = Math.min(-v / d, w);
-    if (u > 0 && peak(u) > top) {
-      let lo = 0, hi = u;
-      for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (peak(m) > top) hi = m; else lo = m; }
-      u = lo;
-    }
-    return (t) => d * (1 + (w - u) * t) * Math.exp(-w * t);
+    const pace = d ? -v / d : 0;   // Toward home, in what's left of the way a second
+    const w = Math.max(SOFT, Math.min(2 * pace, FIRM), pace), c = v + w * d;
+    return { at: (t) => (d + c * t) * Math.exp(-w * t), speed: (t) => (v - w * c * t) * Math.exp(-w * t) };
+  }
+  // How long, in ms, until it's home for good to the eye.
+  function lengthOf(pull) {
+    for (let t = 1.5; t > 0; t -= 1 / 120) if (Math.abs(pull.at(t)) > 0.0012) return Math.min(1500, t * 1000 + 9);
+    return 0;
   }
   function bezier(x1, y1, x2, y2) {
     const at = (a, b, t) => ((1 - 3 * b + 3 * a) * t + (3 * b - 6 * a)) * t * t + 3 * a * t;
@@ -131,8 +132,12 @@ window.KavoomSpaces = (() => {
   //   rest()    puts the pictures at rest on the space you're in; resolves once they can be shown
   //   commit(s) a swipe landed on space s
   //   moved(a)  how much of each space is in the window now, as they move; together, one
+  //   home()    nothing moves any more, and the pictures at rest are back
+  //   beyond    Settings: one more place, right of whichever space you're in, never swiped to but swiped back from. It
+  //             isn't taken apart: its `ground`, `list` and `page` are the page's own elements, over the pictures.
+  //             `load()` resolves once they can be shown. As a place its number is `count`.
   // ---------------------------------------------------------------------------------------------------------------
-  function create({ win, count, dots: dotAt, ink, sidebar, size, art, rest, commit, moved, current, reduce }) {
+  function create({ win, count, dots: dotAt, ink, sidebar, size, art, rest, commit, moved, home, beyond, current, reduce }) {
     const [W, H] = size;
     const el = (cls, parent, tag = "div") => { const n = document.createElement(tag); n.className = cls; parent.append(n); return n; };
     const stage = document.createElement("div");
@@ -145,14 +150,21 @@ window.KavoomSpaces = (() => {
       const page = el("mo-page", pages);
       return { ground, list, page, key: null, making: null };
     });
+    parts.push({ ground: beyond.ground, list: beyond.list, page: beyond.page, key: null, making: null });
+    // The space a place belongs to, and the place beside it, `side` -1 or 1: null where there's none.
+    let left = current();
+    const spaceOf = (s) => (s === count ? left : s);
+    const nextTo = (s, side) => (s === count ? (side < 0 ? left : null) : s + side >= 0 && s + side < count ? s + side : null);
 
-    const url = (b) => `/ui/${b}.webp`, set = (b) => `/ui/${b}.webp 1x, /ui/${b}@2x.webp 2x`;
-    const load = async (b) => { const i = new Image(); i.alt = ""; i.decoding = "sync"; i.srcset = set(b); i.src = url(b); await i.decode(); return i; };
-    // The sidebar at the pixels it's drawn at, so it's as sharp sliding as it is at rest.
-    const pixels = () => {
-      const r = win.getBoundingClientRect();
-      return [Math.max(1, Math.round((r.width * sidebar / W) * devicePixelRatio)), Math.max(1, Math.round(r.height * devicePixelRatio))];
+    const load = async (b) => { const i = new Image(); i.alt = ""; i.decoding = "sync"; i.src = `/ui/${b}.avif`; await i.decode(); return i; };
+    // The sidebar at the pixels it's drawn at, so it's as sharp sliding as it is at rest. Measured when something may have
+    // changed it, never while it moves: asked for after a style is set, the browser would lay the page out again each frame.
+    let measured = null;
+    const measure = () => {
+      const r = win.getBoundingClientRect(), wide = r.width * sidebar / W;
+      return (measured = { wide, w: Math.max(1, Math.round(wide * devicePixelRatio)), h: Math.max(1, Math.round(r.height * devicePixelRatio)) });
     };
+    const pixels = () => { const { w, h } = measured || measure(); return [w, h]; };
 
     // Space `s`'s parts made ready as it looks now. The old ones stay until the new ones can be shown.
     function prepare(s) {
@@ -162,6 +174,13 @@ window.KavoomSpaces = (() => {
       const making = { key };
       making.done = (async () => {
         try {
+          if (s === count) {
+            await beyond.load();
+            if (part.making !== making) return false;
+            part.key = key; part.making = null;
+            draw();
+            return true;
+          }
           // The page twice: its frame goes with the window's color, the page itself fades.
           const [sb, frame, page] = await Promise.all([load(want.sb), load(want.pg), load(want.pg)]);
           if (part.making !== making) return false;
@@ -185,6 +204,9 @@ window.KavoomSpaces = (() => {
     // list's opacity; `x` moves them all. `stack`: the pages, the lowest first, whole; the others fade off it.
     let moving = false, x = 0, slots = [{ s: current(), at: 0, o: 1 }], stack = [{ s: current(), o: 1 }];
     let run = null, frame = 0, last = 0, leaving = 0, turn = 0, origin = current(), out = false;
+    // How fast `x` goes, in widths a second; the way it's on by itself, if it is ({ began, at(ms), speed(ms) }); and the
+    // lists' own animations along it. `beat`: how long the page's frames last, in ms.
+    let speed = 0, way = null, glides = [], seenAt = 0, beat = 1000 / 60;
 
     const slotOf = (s) => slots.find((o) => o.s === s);
     const shareOf = (slot) => (slot.share !== undefined ? slot.share : Math.max(0, 1 - Math.abs(slot.at + x)));
@@ -201,42 +223,77 @@ window.KavoomSpaces = (() => {
       const shown = slots.filter((o) => ready(o.s));
       const shares = shown.map((o) => ({ s: o.s, share: shareOf(o) })).filter((o) => o.share > 0).sort((a, b) => a.s - b.s);
       const total = shares.reduce((n, o) => n + o.share, 0);
-      if (total && !reduce.matches) moved?.(parts.map((_, s) => (shares.find((o) => o.s === s)?.share || 0) / total));
+      if (total && !reduce.matches) moved?.(dotAt.map((_, s) => shares.reduce((n, o) => n + (spaceOf(o.s) === s ? o.share : 0), 0) / total));
       parts.forEach((part, s) => {
         // The grounds: one whole, the other over it by its share, so the colors mix and never let the back through.
         const i = shares.findIndex((o) => o.s === s);
         part.ground.style.opacity = i < 0 ? 0 : i === 0 ? 1 : shares[i].share / total;
-        part.ground.style.zIndex = i < 0 ? 0 : i + 1;
+        if (s < count) part.ground.style.zIndex = i < 0 ? 0 : i + 1;
         const slot = slotOf(s);
         const seen = slot && Math.abs(slot.at + x) < 1.001;
         part.list.style.opacity = seen ? slot.o * (slot.share !== undefined ? slot.share : 1) : 0;
-        part.list.style.transform = seen ? `translate3d(${(slot.share !== undefined ? 0 : slot.at + x) * 100}%, 0, 0)` : "translate3d(-100%, 0, 0)";
+        // On their way home the lists go by themselves (`glide`).
+        if (!glides.length) part.list.style.transform = seen ? `translate3d(${(slot.share !== undefined ? 0 : slot.at + x) * 100}%, 0, 0)` : "translate3d(-100%, 0, 0)";
         const p = stack.findIndex((o) => o.s === s);
+        // Settings' page lies over the others wherever it is among them: from under one, it comes as that one goes.
+        if (s === count) { part.page.style.opacity = p < 0 || !ready(s) ? 0 : p > 0 ? stack[p].o : stack.length > 1 ? 1 - stack[1].o : 1; return; }
         part.page.style.zIndex = p < 0 ? 0 : p + 1;
         part.page.style.opacity = p < 0 ? 0 : p === 0 || !ready(stack[0].s) ? 1 : stack[p].o;
       });
       drawDots();
     }
 
+    // The lists along `way`, handed to the browser whole: it moves them between the page's own frames too, at the screen's
+    // full rate where the page is drawn at half of it, and whatever else the page is busy with. A step for each frame of
+    // the fastest screens, as plain keyframes: a browser may keep a curve of its own making to the page's frames.
+    // What the page draws is seen later than what the browser moves, by half a page's frame (8.5 ms in WebKit, filmed), so
+    // the lists set off that much later: else they'd jump ahead just as the fingers let go.
+    function glide(length) {
+      const steps = Math.max(1, Math.ceil(length / (1000 / 120))), { wide } = measured || measure();
+      const places = Array.from({ length: steps + 1 }, (_, i) => way.at((length * i) / steps));
+      glides = slots.map((slot) => {
+        const a = parts[slot.s].list.animate(places.map((p) => ({ transform: `translate3d(${((slot.at + p) * wide).toFixed(3)}px, 0, 0)` })), { duration: length, fill: "both" });
+        a.startTime = way.began + beat / 2;
+        return a;
+      });
+    }
+    // Out of the browser's hands: `x` and `speed` as they are at this moment. What's drawn next has to put the lists there.
+    function hold() {
+      if (way) { const t = performance.now() - way.began; x = way.at(t); speed = way.speed(t); way = null; seenAt = performance.now(); }
+      glides.forEach((a) => a.cancel());
+      glides = [];
+    }
+
     // A quiet dot for each space; the one you're in stretches into a short pill in full ink. Drawn, not laid out: a
     // browser would round their edges to whole pixels, a pixel off the picture's.
+    const pen = dotRow.getContext("2d");
+    let dotted = "";
     function drawDots() {
-      const [w, h] = pixels(), u = h / H;
-      if (dotRow.width !== w || dotRow.height !== h) { dotRow.width = w; dotRow.height = h; }
-      const g = dotRow.getContext("2d"), [x0, y0, x1, y1] = DOTS;
-      g.clearRect(x0 * u, y0 * u, (x1 - x0) * u, (y1 - y0) * u);
+      const [w, h] = pixels(), u = h / H, [x0, y0, x1, y1] = DOTS;
+      const left = Math.floor(x0 * u), top = Math.floor(y0 * u), wide = Math.ceil(x1 * u) - left, high = Math.ceil(y1 * u) - top;
+      // Settings lies over them: under it they stay as they were.
+      const shares = dotAt.map((_, s) => slots.reduce((n, o) => n + (spaceOf(o.s) === s ? shareOf(o) : 0), 0));
+      const now = `${w} ${h} ${ink()} ${shares.map((v) => v.toFixed(3))}`;
+      if (now === dotted) return;
+      dotted = now;
+      if (dotRow.width !== wide || dotRow.height !== high || dotRow.dataset.at !== `${w} ${h}`) {
+        dotRow.width = wide; dotRow.height = high; dotRow.dataset.at = `${w} ${h}`;
+        Object.assign(dotRow.style, { left: `${(left / w) * (100 * sidebar) / W}%`, top: `${(top / h) * 100}%`, width: `${(wide / w) * (100 * sidebar) / W}%`, height: `${(high / h) * 100}%` });
+      }
+      pen.clearRect(0, 0, wide, high);
       dotAt.forEach(([cx, cy], s) => {
-        const slot = slotOf(s), share = slot ? shareOf(slot) : 0, wide = 7 + 12 * share;
-        g.fillStyle = `rgba(${ink()}, ${0.288 + 0.572 * share})`;
-        g.beginPath(); g.roundRect((cx - wide / 2) * u, (cy - 3.5) * u, wide * u, 7 * u, 3.5 * u); g.fill();
+        const long = 7 + 12 * shares[s];
+        pen.fillStyle = `rgba(${ink()}, ${0.288 + 0.572 * shares[s]})`;
+        pen.beginPath(); pen.roundRect((cx - long / 2) * u - left, (cy - 3.5) * u - top, long * u, 7 * u, 3.5 * u); pen.fill();
       });
     }
 
     function begin(s) {
       if (moving) return;
       moving = true;
+      measure();
       origin = s;
-      x = 0;
+      x = speed = 0;
       slots = [{ s, at: 0, o: 1 }];
       stack = [{ s, o: 1 }];
       prepare(s);
@@ -245,13 +302,15 @@ window.KavoomSpaces = (() => {
     async function finish() {
       const mine = ++leaving;
       run = null; held = null;
+      hold();
       const s = current();
-      x = 0; slots = [{ s, at: 0, o: 1 }]; stack = [{ s, o: 1 }];
+      x = speed = 0; slots = [{ s, at: 0, o: 1 }]; stack = [{ s, o: 1 }];
       draw();
       await rest();
       if (mine !== leaving || run || held) return;
       moving = out = false;
       win.removeAttribute("data-moving");
+      home?.();
     }
 
     // The page of `s` lowest, whole; what was over or under it goes off it from as strongly as it showed.
@@ -269,7 +328,8 @@ window.KavoomSpaces = (() => {
       frame = 0;
       if (!run) return;
       const dt = clamp(now - last, 0, 34);
-      last = now;
+      if (now - last > 4 && now - last < 34) beat += (now - last - beat) * 0.1;
+      last = seenAt = now;
       if (run(now, dt)) { finish(); return; }
       draw();
       frame = requestAnimationFrame(tick);
@@ -282,77 +342,118 @@ window.KavoomSpaces = (() => {
     }
     const stop = () => { leaving++; run = null; if (frame) cancelAnimationFrame(frame); frame = 0; };
 
-    // To `s`, its slot home. After a swipe `v` is the fingers' speed (widths a second), and both lists stay solid;
+    // To `s`, its slot home. After a swipe (`swiped`) it goes on at the speed it's drawn at, and both lists stay solid;
     // otherwise the list that leaves fades, so the two never compete.
-    function land(s, v = null) {
-      const slot = slotOf(s), from = x, to = -slot.at, back = s === held?.s;
-      const still = reduce.matches;
-      const pull = v === null ? null : spring(from - to, v);
-      const length = still ? REDUCED : SWITCH;
+    function land(s, swiped = false) {
+      hold();
+      const slot = slotOf(s), to = -slot.at, back = s === held?.s, still = reduce.matches;
       if (still) slots.forEach((o) => { o.share = shareOf(o); });
       const shares = slots.map((o) => o.share), fades = slots.map((o) => o.o);
       if (!back) under(s);
       const pagesFrom = new Map(stack.map((o) => [o.s, o.o]));
-      let began = null, pageBegan = null;
-      const pageLength = still ? REDUCED : PAGE_FADE * (v === null ? 1 : clamp(Math.abs(from - to), 0.35, 1));
+      // Counted from the frame it was last drawn in, so nothing stands still for one between the fingers and this.
+      const now = performance.now(), began = moving && now - seenAt < 34 ? seenAt : now;
+      let length = still ? REDUCED : SWITCH;
+      if (!still && swiped) {
+        const pull = spring(x - to, speed);
+        length = lengthOf(pull);
+        way = { began, at: (t) => to + pull.at(Math.max(0, t) / 1000), speed: (t) => pull.speed(Math.max(0, t) / 1000) };
+      } else if (!still) {
+        const from = x, at = (t) => from + (to - from) * drawer(clamp(t / SWITCH, 0, 1));
+        way = { began, at, speed: (t) => ((at(t + 4) - at(t - 4)) / 8) * 1000 };
+      }
+      if (way && length) glide(length);
+      let pageBegan = null;
       start((now, dt) => {
-        if (began === null) began = now - dt;
-        const t = now - began;
-        let home;
+        const t = Math.max(0, now - began), over = t >= length;
         if (still) {
           const k = clamp(t / length, 0, 1);
           slots.forEach((o, i) => { o.share = shares[i] + ((o.s === s ? 1 : 0) - shares[i]) * k; });
-          home = k >= 1;
-        } else if (pull) {
-          const d = pull(t / 1000);
-          x = to + d;
-          home = Math.abs(d) < 0.0015;
         } else {
-          x = from + (to - from) * drawer(t / length);
-          slots.forEach((o, i) => { o.o = o.s === s ? fades[i] + (1 - fades[i]) * easeOut(t / LIST_FADE) : fades[i] * (1 - easeOut(t / LIST_FADE)); });
-          home = t >= length;
+          x = over ? to : way.at(t);
+          speed = over ? 0 : way.speed(t);
+          if (!swiped) slots.forEach((o, i) => { o.o = o.s === s ? fades[i] + (1 - fades[i]) * easeOut(t / LIST_FADE) : fades[i] * (1 - easeOut(t / LIST_FADE)); });
         }
-        if (back) { followPages(dt); return home && stack.every((o, i) => i === 0 || o.s !== s || o.o > 0.995); }
+        if (back) return followPages(held.s, dt) && over;
         // The page only starts to go once there's one under it.
-        if (!ready(s)) return home && t > 4000;
+        if (!ready(s)) return over && t > 4000;
+        // After a swipe it goes on going as far as the lists have come, as it did under the fingers.
+        if (swiped && !still) return followPages(null, dt) && over;
         if (pageBegan === null) pageBegan = now - dt;
-        const k = clamp((now - pageBegan) / pageLength, 0, 1);
+        const k = clamp((now - pageBegan) / (still ? REDUCED : PAGE_FADE), 0, 1);
         for (const o of stack) if (o.s !== s) o.o = pagesFrom.get(o.s) * (1 - drawer(k));
-        return home && k >= 1;
+        return over && k >= 1;
       });
     }
 
-    // While fingers hold the lists: the page you're on fades off the one coming, gone by the middle. Caught mid-way it
-    // eases to where the fingers have it rather than jumping there.
+    // The pages over the lowest fade off it as far as their lists have gone, each gone by the middle, and ease there rather
+    // than jump. `top`: the one that comes back as the lists do; the others only ever go. True once they're there.
     let held = null;
-    function followPages(dt) {
-      if (!held) return true;
-      const top = stack.find((o) => o.s === held.s), next = stack[0];
-      for (const o of stack) if (o !== top && o !== next) o.o *= Math.exp(-dt / 40);
-      if (!top || top === next) return true;
-      const want = ready(next.s) ? Math.max(0, 1 - Math.min(1, Math.abs(x + slotOf(held.s).at)) / PAGE_GONE) : 1;
-      if (!ready(next.s)) held.catching = true;
-      if (held.catching && dt) {
-        top.o += (want - top.o) * (1 - Math.exp(-dt / 30));
-        if (Math.abs(want - top.o) < 0.01) { top.o = want; held.catching = false; }
-      } else if (!held.catching) top.o = want;
-      return !held.catching;
+    function followPages(top, dt) {
+      const next = stack[0], ease = 1 - Math.exp(-dt / 24);
+      let there = true;
+      for (const o of stack) {
+        if (o === next) continue;
+        const slot = slotOf(o.s);
+        let want = !ready(next.s) ? 1 : slot ? Math.max(0, 1 - Math.abs(x + slot.at) / PAGE_GONE) : 0;
+        if (o.s !== top) want = Math.min(want, o.o);
+        o.o += (want - o.o) * ease;
+        if (Math.abs(want - o.o) < 0.004) o.o = want; else there = false;
+        if (!ready(next.s) || (o.s !== top && want > 0)) there = false;
+      }
+      return there;
+    }
+
+    // Where the fingers had the lists at `t`, between their steps too: the trackpad's come to a beat of their own, now two
+    // to a frame, now three, and followed as they come the lists would shiver.
+    function travelAt(t) {
+      const { steps } = held;
+      for (let i = steps.length - 1; i > 0; i--) {
+        const a = steps[i - 1], b = steps[i];
+        if (t >= b.t) return b.to;
+        if (t > a.t) return a.to + ((b.to - a.to) * (t - a.t)) / (b.t - a.t);
+      }
+      return steps[0].to;
+    }
+    // The lists after the fingers: at their speed, and on a spring to their place, too stiff to feel. What was moved before
+    // it was clear that this is a swipe is caught up with, not jumped to, and a change of speed is never a corner.
+    function follow(now, dt) {
+      const s = held.s, want = offsetFor(travelAt(now - BEHIND), nextTo(s, -1) !== null, nextTo(s, 1) !== null), t = Math.max(dt, 1) / 1000;
+      const pace = (want - held.at) / t, d = x - held.at, c = speed - pace + GRIP * d, e = Math.exp(-GRIP * t);
+      x = clamp(want + (d + c * t) * e, -1, 1);
+      speed = pace + (speed - pace - GRIP * c * t) * e;
+      held.at = want;
+      beside();
+      followPages(s, dt);
+      return false;
+    }
+    // The space on the side the lists are pulled from, beside the one you're in, and its page under yours.
+    function beside() {
+      const s = held.s, side = x > 0 ? -1 : x < 0 ? 1 : 0, other = side ? nextTo(s, side) : null;
+      slots = slots.filter((o) => o.s === s || (o.s === other && o.at === side));
+      if (other === null) return;
+      if (!slotOf(other)) slots.push({ s: other, at: side, o: 1 });
+      if (stack[0].s === other) return;
+      if (stack[0].s === s && stack[1]?.s === other) under(other);
+      else stack = [{ s: other, o: 1 }, ...stack.filter((o, i) => o.s !== other && (i > 0 || o.s === s))];
     }
 
     const api = {
       prepare, ready,
       get moving() { return moving; },
       // Every space's parts again at the window's size now.
-      resized() { parts.forEach((p, s) => { if (p.key) prepare(s); }); },
+      resized() { measure(); parts.forEach((p, s) => { if (p.key) prepare(s); }); },
 
       // To a space by a dot, a key or a button; call once `current()` is the new one. `from` is the one left.
       switchTo(s, from, v = null) {
-        const mine = ++turn;
+        left = s < count ? s : from;
+        const mine = ++turn, swiped = v !== null;
         begin(from);
         held = null;
         const go = () => {
           if (mine !== turn) return;
-          if (!slotOf(s) || v === null) {
+          if (!slotOf(s) || !swiped) {
+            hold();
             // Beside the one on screen, on the side it comes from; the one it cuts short goes on out the other way.
             const old = slotOf(from) || slots[0], at = old.at + Math.sign(s - old.s), there = slotOf(s);
             if (s !== old.s && (!there || Math.abs(there.at - at) > 0.001)) {
@@ -360,62 +461,56 @@ window.KavoomSpaces = (() => {
               slots.push({ s, at, o: 1 });
             }
           }
-          land(s, v);
+          land(s, swiped);
         };
         // A swipe never waits. A press waits a moment for pictures not here yet.
-        if (v !== null || (upToDate(from) && upToDate(s))) { prepare(s); go(); }
+        if (swiped || (upToDate(from) && upToDate(s))) { prepare(s); go(); }
         else Promise.race([Promise.all([prepare(from), prepare(s)]), new Promise((r) => setTimeout(r, 700))]).then(go);
       },
 
-      // Fingers down on the lists, wherever they're drawn. Returns the travel that puts them there, in widths.
-      grab() {
+      // Fingers down on the lists, wherever they're drawn, at `now`. Returns the travel that puts them there, in widths.
+      grab(now = performance.now()) {
         stop();
+        hold();
         turn++;
         const s = current();
         begin(s);
-        if (!slotOf(s)) { x = 0; slots = [{ s, at: 0, o: 1 }]; stack = [{ s, o: 1 }]; }
+        if (!slotOf(s)) { x = speed = 0; slots = [{ s, at: 0, o: 1 }]; stack = [{ s, o: 1 }]; }
         const slot = slotOf(s);
         // Counted from the space you're in from here on.
         x += slot.at;
         const off = slot.at;
         slots.forEach((o) => { o.at -= off; o.o = 1; delete o.share; });
-        held = { s, catching: stack.length > 1 };
-        return travelFor(x, s > 0, s < count - 1);
+        const travel = travelFor(x, nextTo(s, -1) !== null, nextTo(s, 1) !== null);
+        held = { s, at: x, steps: [{ t: now - BEHIND, to: travel }] };
+        draw();
+        return travel;
       },
-      // Moved: the lists at `travel`. Returns the offset.
-      pull(travel) {
-        const s = held.s, next = offsetFor(travel, s > 0, s < count - 1);
-        if (reduce.matches) { held.x = next; return next; }
-        x = next;
-        const side = x > 0 ? -1 : x < 0 ? 1 : 0, n = s + side;
-        const other = side && n >= 0 && n < count ? n : null;
-        slots = slots.filter((o) => o.s === s || (o.s === other && o.at === side));
-        if (other !== null) {
-          if (!slotOf(other)) slots.push({ s: other, at: side, o: 1 });
-          // The page you're on over the one coming.
-          if (stack[0].s !== other) {
-            if (stack[0].s === s && stack[1]?.s === other) under(other);
-            else {
-              const rest = stack.filter((o, i) => o.s !== other && (i > 0 || o.s === s));
-              stack = [{ s: other, o: 1 }, ...rest];
-            }
-          }
-          prepare(other);
-        }
-        // Drawn once a frame, however many steps the fingers sent.
-        if (!run) start((_, dt) => { followPages(dt); return false; });
-        return x;
+      // The fingers have brought them to `travel` at `now`. Returns the offset that makes; the lists come after it.
+      pull(travel, now = performance.now()) {
+        const s = held.s, next = offsetFor(travel, nextTo(s, -1) !== null, nextTo(s, 1) !== null);
+        held.want = next;
+        if (reduce.matches) return next;
+        held.steps.push({ t: Math.max(now, held.steps[held.steps.length - 1].t + 0.01), to: travel });
+        if (held.steps.length > 16) held.steps.shift();
+        const n = nextTo(s, next > 0 ? -1 : 1);
+        if (next && n !== null) prepare(n);
+        if (!run) start(follow);
+        return next;
       },
+      // Whether there's a space on the side the lists are pulled from, rather than a rubber band.
+      open: (at) => !!held && nextTo(held.s, at > 0 ? -1 : 1) !== null,
       // Let go at `v` px a second. Says which way it lands.
       release(v, width, thrown = false) {
         if (!held) return 0;
-        const s = held.s, at = reduce.matches ? held.x || 0 : x;
-        let way = landing(at, v, thrown ? 0 : FLICK);
-        if (s + way < 0 || s + way >= count) way = 0;
-        if (reduce.matches) x = 0;
-        if (way) { held = null; commit(s + way, v / width); }
-        else { land(s, v / width); }
-        return way;
+        const s = held.s;
+        let to = landing(held.want || 0, v, thrown ? 0 : FLICK);
+        const next = to ? nextTo(s, to) : null;
+        if (next === null) to = 0;
+        if (reduce.matches) x = speed = 0;
+        if (to) { held = null; commit(next, v / width); }
+        else land(s, true);
+        return to;
       },
     };
     return api;
@@ -425,14 +520,17 @@ window.KavoomSpaces = (() => {
   // Fingers. A page is never told when they lift from the trackpad: the wheel's steps go straight on into the momentum
   // macOS adds. So a swipe is let go when it has gone the whole way, when nothing comes for a moment, or when its steps
   // die away as evenly as only momentum does; what's left of the momentum is then swallowed, until something in it says
-  // fingers are at it again.
+  // fingers are at it again. A swipe isn't let run into the end of its way either: where what's left of it is just enough
+  // for the landing to slow down in from this speed, it lands.
   // ---------------------------------------------------------------------------------------------------------------
+  const COAST = 0.3;        // s of its speed that momentum still goes, about
   const QUIET = 110;        // ms without a step: the fingers rest or have lifted
   const LIFTED = 50;        // The same after a flick: fingers that fast don't stop dead, and momentum comes every frame
   const TURN_GAP = 250;     // ms: a mouse wheel's turn is over
 
-  function fingers({ win, width, inside, stage, step }) {
-    let state = "idle", ax = 0, ay = 0, blocked = false, travel = 0, samples = [], timer = 0, lastTime = -1e9, turned = -1e9, low = Infinity, peak = 0, fading = [];
+  // `roll(y)`: the page goes on down by `y`, or what's under the fingers does.
+  function fingers({ win, width, inside, stage, step, roll = (y) => scrollBy({ top: y, behavior: "instant" }) }) {
+    let state = "idle", ax = 0, ay = 0, blocked = false, travel = 0, samples = [], timer = 0, lastTime = -1e9, turned = -1e9, low = Infinity, high = 0, peak = 0, fading = [];
 
     const speed = (now, span) => {
       const recent = samples.filter((q) => now - q.t <= span);
@@ -472,19 +570,19 @@ window.KavoomSpaces = (() => {
         if (performance.now() - due > 20) listen(16); else letGo(lastSpeed());
       }, wait);
     };
-    const letGo = (v, thrown = false) => { clearTimeout(timer); state = "released"; low = Infinity; samples = samples.slice(-1); stage.release(v, width(), thrown); };
+    const letGo = (v, thrown = false) => { clearTimeout(timer); state = "released"; low = Infinity; high = Math.abs(v); samples = samples.slice(-1); stage.release(v, width(), thrown); };
     const track = (now, dx) => {
       state = "tracking";
-      travel = stage.grab() * width() + dx;
+      travel = stage.grab(now) * width() + dx;
       samples = [{ t: now, d: dx }];
       peak = 0; fading = [];
-      stage.pull(travel / width());
+      stage.pull(travel / width(), now);
     };
     const move = (now, dx) => {
       travel += dx;
       samples.push({ t: now, d: dx });
       if (samples.length > 40) samples.shift();
-      return stage.pull(travel / width());
+      return stage.pull(travel / width(), now);
     };
 
     win.addEventListener("wheel", (e) => {
@@ -516,19 +614,25 @@ window.KavoomSpaces = (() => {
           if (Math.hypot(ax, ay) < DECIDE) return;
           if (Math.abs(ay) <= Math.abs(ax) * STEEPEST) { track(now, ax); break; }
           state = blocked ? "scrolling" : "passing";
-          if (blocked) scrollBy({ top: -ay, behavior: "instant" });
+          if (blocked) roll(-ay);
           return;
         }
         // The page's after all, but its first step was held, and a browser may keep the rest from the page for that.
-        case "scrolling": e.preventDefault(); scrollBy({ top: e.deltaY, behavior: "instant" }); return;
+        case "scrolling": e.preventDefault(); roll(e.deltaY); return;
         case "passing": return;
         case "tracking": {
           e.preventDefault();
           const at = move(now, dx), v = speed(now, VELOCITY_WINDOW);
-          if (Math.abs(at) >= 1) { letGo(v); return; }
+          const left = 1 - Math.abs(at), pace = Math.abs(v) / width();
+          if (left <= 0 || (at > 0 === v > 0 && pace >= (left * SOFT) / 2 && landing(at, v, FLICK) && stage.open(at))) { letGo(v); return; }
           peak = Math.max(peak, Math.abs(v));
-          // Thrown at a flick's speed, whatever it has slowed to by the time it's known for one.
-          if (momentum(now) && peak >= FLICK && Math.abs(v) >= FLICK / 2) { letGo(v, true); return; }
+          if (momentum(now)) {
+            // Thrown at a flick's speed, whatever it has slowed to by the time it's known for one.
+            if (peak >= FLICK && Math.abs(v) >= FLICK / 2) { letGo(v, true); return; }
+            // Too slow for one: let go already if it lands on the same side now and where it would come to rest, so it
+            // doesn't creep there first. Fingers slowing to a stop look the same, and it's right for them too.
+            if (Math.abs(v) < FLICK && landing(at, 0, FLICK) === landing(at + (v * COAST) / width(), 0, FLICK)) { letGo(v); return; }
+          }
           break;
         }
         case "released": {
@@ -538,10 +642,12 @@ window.KavoomSpaces = (() => {
           const v = speed(now, 50);
           if (samples.length < 4) return;
           const was = low;
+          // Let go on the way, the fingers may still be on it and going faster: the same swipe, until it has slowed.
+          if (Math.abs(v) > high) { high = Math.abs(v); low = v; return; }
           if (Math.abs(v) < Math.abs(low)) low = v;
           // Turned round, or picking up speed again: momentum does neither.
           const turnedRound = Math.abs(v) > 60 && was !== Infinity && Math.sign(v) !== Math.sign(was) && was !== 0;
-          if (!turnedRound && Math.abs(v) <= Math.abs(low) * 1.6 + 250) return;
+          if (!turnedRound && (Math.abs(low) > high * 0.6 || Math.abs(v) <= Math.abs(low) * 1.6 + 250)) return;
           track(now, dx);
           break;
         }
