@@ -978,6 +978,8 @@ final class PageCardView: NSView {
             fade.toValue = color
             fade.duration = duration
             fade.timingFunction = timing
+            // A frame drawn before it starts has the color it goes from: the new one flashed there, then went back.
+            fade.fillMode = .backwards
             bandFill.add(fade, forKey: "band")
         } else {
             bandFill.removeAnimation(forKey: "band")
@@ -1534,15 +1536,28 @@ final class PageCardView: NSView {
     private func comeIn(_ holder: PageHolder, over under: [NSView], from strength: CGFloat = 0) {
         holder.wantsLayer = true
         coming = (holder, under)
+        putLayerIn(holder, at: strength)
         barGoesWithTab()
         let count = (setOff?.count ?? 0) + 1
         setOff = (ObjectIdentifier(holder), CACurrentMediaTime(), count)
-        standWhole(holder)
         guard !under.isEmpty, strength < 0.99, window?.isVisible == true else { return hasCome() }
         fadeIn(holder, from: strength) { [weak self] in if self?.setOff?.count == count { self?.hasCome() } }
     }
 
+    /// The layer of `view`, just put in the card, is in it from now on, `view` as strong as it's to set off (`strength`).
+    /// AppKit puts a layer where its view is only as the window next draws, and should Core Animation commit before that,
+    /// as it does over and over while the page you're on scrolls, a fade on a layer still in no tree is thrown away: the
+    /// page was there at a cut. So the window draws now, about a millisecond, before anything sets off.
+    private func putLayerIn(_ view: NSView, at strength: CGFloat = 0) {
+        guard view.layer?.superlayer !== clip.layer else { return }
+        view.layer?.removeAnimation(forKey: Self.comingKey)
+        Tokens.Motion.withoutAnimation { view.alphaValue = strength }
+        window?.displayIfNeeded()
+    }
+
+    /// `view` goes from `strength` to whole; `then` once it has.
     private func fadeIn(_ view: NSView, from strength: CGFloat = 0, then: @escaping @MainActor () -> Void) {
+        standWhole(view)
         let curve = Tokens.Motion.tabFade
         CATransaction.begin()
         CATransaction.setCompletionBlock { MainActor.assumeIsolated { then() } }
@@ -1551,6 +1566,8 @@ final class PageCardView: NSView {
         fade.toValue = 1
         fade.duration = curve.duration * Tokens.Motion.debugSlowdown
         fade.timingFunction = curve.timing
+        // A frame drawn before it starts has it as it sets off, not whole already.
+        fade.fillMode = .backwards
         view.layer?.add(fade, forKey: Self.comingKey)
         CATransaction.commit()
     }
@@ -2445,6 +2462,7 @@ final class PageCardView: NSView {
             ground.layer?.backgroundColor = cgColor(self.ground)
             clip.addSubview(ground, positioned: .below, relativeTo: holder)
             under.append(ground)
+            putLayerIn(ground)
             barGoesWithTab()
             fadeIn(ground) { [weak self, weak ground] in
                 // The color alone from here: the pages under it are free to go where they're wanted.

@@ -167,6 +167,26 @@ struct PageWarmupTests {
         #expect(taken == true)
     }
 
+    /// Chosen while the page you're on scrolls, it comes in as softly: WebKit's scrolling has Core Animation commit before
+    /// AppKit has put the page's layer in the card, and a fade on a layer in no tree was thrown away there, a cut.
+    @Test func anotherTabsPageComesInSoftlyWhateverCommitsMeanwhile() async throws {
+        let (window, card, tabs, holders) = try await cardWithPages(3)
+        defer { tabs.forEach { $0.close() }; window.close() }
+        for i in [1, 2] {
+            #expect(card.warm(holders[i]))
+            try await Task.sleep(for: .milliseconds(200))
+            choose(tabs[i], in: card)
+            let layer = try #require(holders[i].layer), clip = try #require(holders[i].superview)
+            #expect(layer.superlayer === clip.layer)
+            CATransaction.flush()
+            // Nor is it there whole for a frame before the fade starts.
+            #expect(try #require(layer.presentation()).opacity < 0.9)
+            #expect(layer.animationKeys()?.isEmpty == false)
+            #expect(card.isChangingTabs)
+            try await settled(card)
+        }
+    }
+
     /// Back to the tab you came from before the other's page has covered it: it's the one shown, and stays.
     @Test func backBeforeItHasComeInThePageYouWereOnStays() async throws {
         let (window, card, tabs, holders) = try await cardWithPages(2)
@@ -198,7 +218,7 @@ struct PageWarmupTests {
         let began = ContinuousClock.now
         try await Task.sleep(for: .milliseconds(40))
         // Not on a machine so busy that it has had the time to come in.
-        if ContinuousClock.now - began < .milliseconds(150) { #expect(card.isChangingTabs) }
+        if ContinuousClock.now - began < .milliseconds(100) { #expect(card.isChangingTabs) }
         try await settled(card)
         #expect(holders[1].superview?.subviews.filter { $0 is PageHolder } == [holders[1]])
     }

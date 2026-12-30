@@ -285,8 +285,8 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
 - Exits are quicker than entrances.
 - Animate from where it came from: a popover grows out of its control, never from its middle or from nothing.
 - What you do many times an hour, from the keyboard most of all, is instant or nearly so.
-- Another tab in the same space: its page comes in over the one you were on (`tabFade`: `large`, eased out, most of it
-  within the first tenth of a second; `PageCardView.comeIn`), so the light changes softly rather than at a cut, from a
+- Another tab in the same space: its page comes in over the one you were on (`tabFade`: 0.15 s, eased out, most of it
+  within the first few frames; `PageCardView.comeIn`), so the light changes softly rather than at a cut, from a
   key as from the pointer, with the bar's color and ink. Nothing waits for it: the new page is the page from the first
   moment, clicks and keys go to it, and the row, the address and the title change at once. The page you left stays whole
   under it till it's covered. One not drawn yet comes in as soon as it is; one asleep, its color first. Chosen again

@@ -781,9 +781,10 @@ enum Tokens {
         /// softens the cut. Longer, between a dark page and a light one, the dark one hung over the new page as a shade.
         static let spaceFade: TimeInterval = 0.2
         /// Another tab chosen in the same space: its page comes in over the one you were on, on the house ease-out, most of
-        /// it within the first tenth of a second, so the light changes softly and nothing waits (`PageCardView.comeIn`).
+        /// it within the first few frames, so the light changes softly and nothing waits (`PageCardView.comeIn`). Shorter
+        /// than a switch between spaces (`spaceFade`): it's done all day, and at 0.28 and at 0.2 it was felt as slow.
         /// From a key too. With Reduce Motion, the short crossfade.
-        static var tabFade: Curve { Curve(duration: Role.large.duration(), timing: easeOut) }
+        static var tabFade: Curve { Curve(duration: reduceMotion ? crossfade : 0.15, timing: easeOut) }
         /// The window going from light to dark or back (`AppearanceCrossfade`): its picture as it was fades off the new
         /// look as the whole window changing does, in `large`, on the house ease-out every fade takes; with Reduce
         /// Motion only the short crossfade.
