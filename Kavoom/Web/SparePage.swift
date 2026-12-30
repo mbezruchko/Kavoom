@@ -9,7 +9,8 @@ import WebKit
 /// come in from disk, the scripts are read, the drawing is set up. Every new tab, and every tab waking from sleep, used
 /// to wait for all of that.
 ///
-/// One at a time, for the profile last used, made once things are quiet. None for private windows, extensions' own
+/// One at a time, for the profile of the space you're in, made once things are quiet: again after you go to a space on
+/// another profile, where the one before is no use. None for private windows, extensions' own
 /// pages or a window a page opens (WebKit makes those), none while the Mac is short of memory.
 @MainActor
 enum SparePage {
@@ -68,10 +69,11 @@ enum SparePage {
     static var isReady: Bool { spare?.isReady == true }
 
     /// The spare page for a tab in `profile`, if one is ready and made as a page would be made now. The tab's from here.
+    /// A tab on another profile (one waking in the space beside this one) leaves it for the space it was made for.
     static func take(for profile: Profile) -> BrowserWebView? {
         guard let ready = spare, ready.isReady else { return nil }
         guard ready.setup == Setup(profile) else {
-            discard()
+            if ready.setup.profile == profile.id { discard() }
             return nil
         }
         spare = nil
@@ -79,7 +81,8 @@ enum SparePage {
         return ready.webView
     }
 
-    /// A tab in `profile` just made a page or took the spare: the next one is made once that page has had time to load.
+    /// A tab in `profile` just made a page or took the spare, or you went to a space on it: the next one is made once
+    /// that page has had time to load.
     static func prepareSoon(for profile: Profile) {
         guard isOn else { return }
         due?.cancel()
@@ -91,7 +94,8 @@ enum SparePage {
     /// Making one holds the main thread for a moment: never in a space's switch or a swipe.
     private static func makeOnceQuiet(for profile: Profile) {
         due = nil
-        guard let controller = WindowManager.shared.controllers.first(where: { $0.window?.isKeyWindow == true }) ?? WindowManager.shared.controllers.first else {
+        // The window you're in says which profile: the last page made may have been a tab's in another space.
+        guard let controller = WindowManager.shared.controllers.first(where: { $0.window?.isMainWindow == true }) ?? WindowManager.shared.controllers.first else {
             make(for: profile)
             return
         }
@@ -99,7 +103,7 @@ enum SparePage {
             controller.whenSpacesRest { if due == nil { makeOnceQuiet(for: profile) } }
             return
         }
-        make(for: profile)
+        make(for: controller.window?.isMainWindow == true && !controller.tabManager.isPrivate ? controller.tabManager.profile : profile)
     }
 
     static func make(for profile: Profile) {

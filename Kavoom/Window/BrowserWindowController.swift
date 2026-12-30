@@ -537,6 +537,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         perfMark("spaceChanged begin")
         defer { perfMark("spaceChanged end") }
         lastSpaceSwitch = ProcessInfo.processInfo.systemUptime
+        // The page kept for the next tab is for the last space's profile: one for this space's, once the spaces rest.
+        if !tabManager.isPrivate { SparePage.prepareSoon(for: tabManager.profile) }
         let spaces = Library.shared.spaces
         let old = lastSpaceID
         let oldIndex = old.flatMap { id in spaces.firstIndex { $0.id == id } } ?? 0

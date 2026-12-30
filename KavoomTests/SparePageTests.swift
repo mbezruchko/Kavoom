@@ -97,6 +97,14 @@ import WebKit
         #expect(!SparePage.isReady)
     }
 
+    @Test func aTabOnAnotherProfileLeavesIt() async throws {
+        try await makeReady()
+        defer { done() }
+        #expect(SparePage.take(for: Profile(id: UUID())) == nil)
+        #expect(SparePage.isReady)
+        #expect(SparePage.take(for: profile) != nil)
+    }
+
     @Test func itGoesWithItsProfileAndNoOther() async throws {
         try await makeReady()
         defer { done() }
