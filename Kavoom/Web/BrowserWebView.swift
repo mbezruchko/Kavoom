@@ -40,6 +40,20 @@ final class BrowserWebView: WKWebView {
     func pageAnsweredSwipe(kept: Bool, at: Double) { swipe.pageAnswered(kept: kept, at: at) }
 
     /// Covered by the PDF viewer: typing (arrows, space, ⌘F's text) goes to that instead.
+    /// Gives the keyboard back to the window, if it's this page's, without WebKit hearing of it: told, it clears what's
+    /// selected on the page, which a page taken out of the window keeps (`PageCardView.show`).
+    func letGoOfKeyboard() {
+        guard let window, (window.firstResponder as? NSView)?.isDescendant(of: self) == true else { return }
+        letsGoQuietly = true
+        window.makeFirstResponder(nil)
+        letsGoQuietly = false
+    }
+    private var letsGoQuietly = false
+
+    override func resignFirstResponder() -> Bool {
+        letsGoQuietly ? true : super.resignFirstResponder()
+    }
+
     override func becomeFirstResponder() -> Bool {
         let cover: NSView? = owner?.pdfViewer.flatMap { $0.superview != nil ? $0.pdfView : nil }
         if let cover {

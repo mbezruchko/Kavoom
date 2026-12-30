@@ -64,7 +64,8 @@ final class PageCardView: NSView {
     /// When the fade the band is on ends (`refreshBand`).
     private var bandFadeEnds: CFTimeInterval = 0
     /// The bar's color is the card's again (a swipe was called off or landed): the bar above it takes it.
-    /// `fade`: a swipe called off, whose page goes over that long, for the ink to turn with it; nil, at once.
+    /// `fade`: a swipe called off, whose page goes over that long, or another tab's page coming in (`barGoesWithTab`), for
+    /// the ink to turn with it; nil, at once.
     var onBarColorChange: ((_ fade: TimeInterval?) -> Void)?
     /// Settings' and History's card (`BrowserRootView.settingsCard`) covers the bar: its band is only room, with no foot.
     var drawsBarLine = true { didSet { if drawsBarLine != oldValue { needsLayout = true } } }
@@ -74,7 +75,8 @@ final class PageCardView: NSView {
     /// The color the bar above the page takes, as the top of this card: the page's, or around a page at a size of its
     /// own, the ground it stands on, so the bar stays the card's top, as Chrome's device mode keeps its toolbar on it.
     /// The color at the page's top edge as it scrolls (`TopColor`) over the page's own, so the bar follows what's under it.
-    var barColor: NSColor? { peekInk ?? (showsNewTabPage ? newTabGround : pageSize != nil ? ground : (webView as? BrowserWebView)?.owner?.barColor) }
+    /// Another tab's page still out of sight until it has drawn: the last one's, till the two go together (`barStays`).
+    var barColor: NSColor? { peekInk ?? barStays ?? (showsNewTabPage ? newTabGround : pageSize != nil ? ground : (webView as? BrowserWebView)?.owner?.barColor) }
     /// The card's color wherever the page isn't: the page's own, so a split's two cards each have theirs; the plain
     /// card's with no page, under what covers it, or around a page at a size of its own.
     /// Around a page at a size of its own, the backdrop a PDF's pages lie on: the page reads as a sheet on it, as a
@@ -914,7 +916,8 @@ final class PageCardView: NSView {
     /// same one changing color.
     /// `switchProgress`: how far a swipe had brought the switch this one belongs to, which `isSwitchingSpaces` no longer says
     /// by the time `show` has taken it up.
-    private func refreshGround(animated: Bool = true, switchProgress: CGFloat? = nil) {
+    /// `withTab`: the color is another tab's, whose page comes in over the last one's (`comeIn`): the band goes with it.
+    private func refreshGround(animated: Bool = true, switchProgress: CGFloat? = nil, withTab: Bool = false) {
         paintBarLine()
         Tokens.Motion.withoutAnimation {
             surface.layer?.backgroundColor = cgColor(peekGround ?? ground)
@@ -931,9 +934,11 @@ final class PageCardView: NSView {
         let left = 1 - Double(min(max(switchProgress ?? 0, 0), 1))
         // Not where the panes left go off it as one (`heldBySwitch`): they take their color with them, and one fading here
         // too would show the last page's over this one's.
+        let tabFade = Tokens.Motion.tabFade
         refreshBand(animated: animated && !heldBySwitch && window != nil && !Tokens.Motion.reduceMotion,
-                    duration: inSwitch ? max(Tokens.Motion.spaceFade * Tokens.Motion.debugSlowdown * left, 0.001) : Self.bandFade * Tokens.Motion.debugSlowdown,
-                    timing: inSwitch ? Tokens.Motion.drawer : Self.bandCurve, inSwitch: inSwitch)
+                    duration: inSwitch ? max(Tokens.Motion.spaceFade * Tokens.Motion.debugSlowdown * left, 0.001)
+                        : (withTab ? tabFade.duration : Self.bandFade) * Tokens.Motion.debugSlowdown,
+                    timing: inSwitch ? Tokens.Motion.drawer : withTab ? tabFade.timing : Self.bandCurve, inSwitch: inSwitch)
         let pageColor = pageColor
         Self.paintGround(of: webView, pageColor)
         // The pane's strip lies on that color: its ink follows it.
@@ -1063,6 +1068,7 @@ final class PageCardView: NSView {
         landSwitch()
         bringPageIn()
         endCover()
+        hasCome()
         let view = FlippedView(frame: frame)
         view.wantsLayer = true
         Tokens.Motion.withoutAnimation {
@@ -1110,7 +1116,8 @@ final class PageCardView: NSView {
     /// Waiting for the switch between spaces to land (`afterSwitch`).
     private var afterSwitchWork: [() -> Void] = []
 
-    /// `work` once no switch between spaces is coming or on screen, on a later turn of the run loop at the earliest:
+    /// `work` once no switch between spaces, nor a change of tab (`isChangingTabs`), is coming or on screen, on a later
+    /// turn of the run loop at the earliest:
     /// work that would hold the main thread for a while (the mini player taking the video of the page you leave) kept
     /// out of the switch's motion.
     func afterSwitch(_ work: @escaping () -> Void) {
@@ -1122,7 +1129,7 @@ final class PageCardView: NSView {
         guard !afterSwitchWork.isEmpty else { return }
         DispatchQueue.main.async { [weak self] in
             // Another switch under way by then: its landing runs it.
-            guard let self, !self.isSwitchingSpaces, !self.afterSwitchWork.isEmpty else { return }
+            guard let self, !self.isSwitchingSpaces, !self.isChangingTabs, !self.afterSwitchWork.isEmpty else { return }
             let work = self.afterSwitchWork
             self.afterSwitchWork = []
             work.forEach { $0() }
@@ -1426,13 +1433,145 @@ final class PageCardView: NSView {
         return coming.stand
     }
 
+    // MARK: Another tab's page, softly over the one you were on
+
+    /// The page this card is about to be given is another tab's, chosen in the same space, each alone in the window: it
+    /// comes in over the one you were on (`comeIn`) instead of taking its place at a cut.
+    var comesSoftly = false {
+        didSet { if !comesSoftly { runAfterSwitch() } }
+    }
+
+    /// The page coming in over what it replaces, bottom to top: the page you were on, and, from tab to tab quickly, the
+    /// ones before it that were still seen through that.
+    private var coming: (holder: PageHolder, under: [NSView])?
+    /// The last page that set off so, when, and as which of them all: one chosen again while it was still coming in sets off
+    /// anew, and the end of its first time isn't the end of this one.
+    private var setOff: (page: ObjectIdentifier, at: CFTimeInterval, count: Int)?
+
+    /// The bar's color while the page chosen is still out of sight (`cover`) over the one you were on: that one's. The bar
+    /// is the page's own edge, so it goes as the page does (`barGoesWithTab`), not ahead of a page that takes a moment.
+    private var barStays: NSColor?
+
+    /// The band under the bar, and the ink on it, go to the color of the tab's page that comes in, over the same length and
+    /// on the same curve. The ink turns as the color passes the middle, early on that curve.
+    private func barGoesWithTab() {
+        barStays = nil
+        refreshGround(withTab: true)
+        onBarColorChange?(Tokens.Motion.tabFade.duration * Tokens.Motion.debugSlowdown * 0.35)
+    }
+
+    /// Whether a page you left by choosing another tab is still seen under the one that comes, or is about to be: what
+    /// would take it out of the card (the mini player taking its video) waits (`afterSwitch`).
+    var isChangingTabs: Bool {
+        comesSoftly || coming != nil || covering.map { $0.softly && $0.under.contains { $0 is PageHolder } } == true
+    }
+
+    /// Whether `newHolder`'s page can come in softly over the one shown: both are plain pages filling the card. A page of
+    /// its own size, a PDF, the new tab's page, one shown elsewhere or in full screen, and one whose page has already been
+    /// taken away (its tab closed), change at a cut.
+    private func canComeSoftly(_ newHolder: PageHolder?, of tab: Tab?) -> Bool {
+        guard comesSoftly, !isSwitchingSpaces, arriving == nil, covering == nil || covering?.softly == true, window?.isVisible == true,
+              let newHolder, let tab, let old = webView, let oldHolder = holder, oldHolder !== newHolder, oldHolder.superview === clip,
+              !oldHolder.isHidden, old.superview === oldHolder, old.fullscreenState == .notInFullscreen, tab.webView?.fullscreenState == .notInFullscreen,
+              document == nil, tab.pdfViewer == nil, overlay == nil, elsewhere == nil, pageSize == nil,
+              !showsNewTabPage, !(NewTabPageView.isOn && tab.isBlank) else { return false }
+        return oldHolder.frame.size == NSSize(width: clip.bounds.width, height: clip.bounds.height - contentTop)
+    }
+
+    /// How strongly `view` shows right now, on its way in or in place.
+    private func strength(of view: NSView) -> CGFloat {
+        guard view.layer?.animation(forKey: Self.comingKey) != nil else { return view.alphaValue }
+        // Set off a moment ago, and not on screen yet: the layer would say how it was before.
+        if let setOff, setOff.page == ObjectIdentifier(view), CACurrentMediaTime() - setOff.at < 1.0 / 120 { return 0 }
+        return CGFloat(view.layer?.presentation()?.opacity ?? 0)
+    }
+    private static let comingKey = "tab.opacity"
+
+    /// The pages on the card as another tab is chosen, bottom to top, each as strong as it shows: the one you're on, and
+    /// what still shows through it from the change before, which goes on coming in under the next. A page that hadn't drawn
+    /// yet (`cover`) was never seen, and goes.
+    private func pagesStillSeen() -> [NSView] {
+        var seen = coming?.under ?? []
+        coming = nil
+        if let waiting = covering {
+            wakeToken = nil
+            if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
+            clickMonitor = nil
+            waiting.end.cancel()
+            covering = nil
+            seen = waiting.under
+            putAway(waiting.holder, evenIfShown: true)
+        } else if let holder {
+            seen.append(holder)
+        }
+        seen.removeAll { $0.superview !== clip }
+        // Tab after tab in a hurry: the lowest are as good as covered.
+        while seen.count > 3 { putAway(seen.removeFirst()) }
+        if let lowest = seen.first { standWhole(lowest) }
+        return seen
+    }
+
+    /// `view` in its place at once, nothing seen through it.
+    private func standWhole(_ view: NSView) {
+        view.layer?.removeAnimation(forKey: Self.comingKey)
+        Tokens.Motion.withoutAnimation { view.alphaValue = 1 }
+    }
+
+    /// A page no longer seen under the one that came: off the card, as whoever shows it next expects it. Not one shown
+    /// again meanwhile, nor one another card or the mini player has by now.
+    private func putAway(_ view: NSView, evenIfShown: Bool = false) {
+        standWhole(view)
+        guard view.superview === clip, evenIfShown || view !== holder else { return }
+        view.removeFromSuperview()
+        guard let left = view as? PageHolder else { return }
+        left.autoresizingMask = [.width, .height]
+        Self.paintGround(of: left.page, nil)
+    }
+
+    /// `holder`'s page, drawn, comes in over what it replaces (`under`), which stays whole under it till then: the light
+    /// goes straight from one page to the other, never through the card's own color. It's the page itself from the first
+    /// moment: a click or a scroll already goes to it. `strength`: how strongly it shows already.
+    private func comeIn(_ holder: PageHolder, over under: [NSView], from strength: CGFloat = 0) {
+        holder.wantsLayer = true
+        coming = (holder, under)
+        barGoesWithTab()
+        let count = (setOff?.count ?? 0) + 1
+        setOff = (ObjectIdentifier(holder), CACurrentMediaTime(), count)
+        standWhole(holder)
+        guard !under.isEmpty, strength < 0.99, window?.isVisible == true else { return hasCome() }
+        fadeIn(holder, from: strength) { [weak self] in if self?.setOff?.count == count { self?.hasCome() } }
+    }
+
+    private func fadeIn(_ view: NSView, from strength: CGFloat = 0, then: @escaping @MainActor () -> Void) {
+        let curve = Tokens.Motion.tabFade
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { MainActor.assumeIsolated { then() } }
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = strength
+        fade.toValue = 1
+        fade.duration = curve.duration * Tokens.Motion.debugSlowdown
+        fade.timingFunction = curve.timing
+        view.layer?.add(fade, forKey: Self.comingKey)
+        CATransaction.commit()
+    }
+
+    /// The last page that came is in: what it came over goes, with the ones that came before it.
+    private func hasCome() {
+        guard let coming else { return }
+        self.coming = nil
+        standWhole(coming.holder)
+        coming.under.forEach { putAway($0) }
+        runAfterSwitch()
+    }
+
     // MARK: A page coming in, until it has drawn
 
     /// The picture under the page a switch brought, until the switch lands (`show`).
     private weak var standing: PeekPicture?
     /// A page that came in, out of sight until WebKit has shown it drawn here (`cover`): what stands under it meanwhile,
     /// to go once it shows, and which of that is a picture of the page itself.
-    private var covering: (holder: PageHolder, under: [NSView], picture: NSView?, fades: Bool, end: DispatchWorkItem)?
+    /// `softly`: once drawn it comes in over that as another tab's page does (`comeIn`).
+    private var covering: (holder: PageHolder, under: [NSView], picture: NSView?, fades: Bool, softly: Bool, end: DispatchWorkItem)?
     /// While a page back from sleep is out of sight: what says it has drawn, and what keeps clicks from it.
     private var wakeToken: SignalToken?
     private var clickMonitor: Any?
@@ -1445,12 +1584,12 @@ final class PageCardView: NSView {
     /// later, slowly on a heavy page, and WebKit no longer holds the whole window still until then (`WebKitSetup`):
     /// the page stays out of sight meanwhile, over what's `under` it (the switch's picture of it, `picture`; or the
     /// page it replaces), past the switch's landing. At most `coverWait`. Over a picture it fades in (`endCover`); over
-    /// the page it replaces it simply takes its place, as a tab you choose always has.
+    /// the page it replaces it comes in as a tab you choose does (`softly`), or simply takes its place.
     ///
     /// A page coming back from sleep (`waking`) stays out of sight until it has something to show (`Tab.awaitsDrawing`),
     /// over the card in the page's color, or the switch's picture of it. At most `wakeWait`. It then shows as it goes on
     /// loading, yours to use: a picture of it in its place until it had loaded looked like the page and answered nothing.
-    private func cover(_ holder: PageHolder, of webView: WKWebView, under: [NSView], picture: NSView?, waking: Tab? = nil) {
+    private func cover(_ holder: PageHolder, of webView: WKWebView, under: [NSView], picture: NSView?, waking: Tab? = nil, softly: Bool = false) {
         endCover()
         #if DEBUG
         coverStarted = CACurrentMediaTime()
@@ -1458,7 +1597,7 @@ final class PageCardView: NSView {
         debugLog("cover \(ObjectIdentifier(holder).hashValue % 10000) under=\(under.count) picture=\(picture != nil) waking=\(waking != nil)")
         Tokens.Motion.withoutAnimation { holder.alphaValue = 0 }
         let end = DispatchWorkItem { [weak self, weak holder] in self?.endCover(holder, animated: true) }
-        covering = (holder, under, picture, picture != nil, end)
+        covering = (holder, under, picture, picture != nil, softly, end)
         if let waking, waking.awaitsDrawing {
             wakeToken = waking.changed.observe { [weak webView] change in
                 guard change == .woke else { return }
@@ -1525,6 +1664,10 @@ final class PageCardView: NSView {
         covering.end.cancel()
         let shown = self.holder
         let under = covering.under
+        if animated, covering.softly {
+            comeIn(covering.holder, over: under)
+            return
+        }
         let clear = { [weak self] in
             for view in under where view.superview === self?.clip && view !== shown {
                 view.removeFromSuperview()
@@ -1535,6 +1678,10 @@ final class PageCardView: NSView {
         guard animated, covering.fades, !under.isEmpty else {
             Tokens.Motion.withoutAnimation { covering.holder.alphaValue = 1 }
             clear()
+            if covering.softly {
+                barGoesWithTab()
+                runAfterSwitch()
+            }
             return
         }
         Tokens.Motion.animate(Tokens.Motion.change, evenFromKeyboard: true, {
@@ -2029,7 +2176,20 @@ final class PageCardView: NSView {
         let emptyKept = emptyLeaving
         emptyLeaving = nil
         spaceSwitch = nil
-        endCover()
+        // The page you're on, said again while it's still coming in: it goes on coming.
+        if slide == nil, coming != nil || covering?.softly == true, newWebView != nil, newWebView === webView, holder?.superview === clip {
+            endPeek(animated: false)
+            return
+        }
+        let softly = slide == nil && canComeSoftly((newWebView as? BrowserWebView)?.owner?.pageHolder, of: (newWebView as? BrowserWebView)?.owner)
+        let seen = softly ? pagesStillSeen() : []
+        // As the bar is now, before the page changes under it.
+        let barBefore = softly ? barColor : nil
+        if !softly {
+            hasCome()
+            endCover()
+        }
+        barStays = nil
         // The old page's own color, behind it to the card's top, for it to go with in a switch.
         let groundBefore = clip.layer?.backgroundColor
         // A swipe let go on the other space has taken the switch partway: it goes on from there. Any other page coming
@@ -2077,7 +2237,7 @@ final class PageCardView: NSView {
         // with a size of its own and on a space left empty, and its own tab, chosen again, stayed under the page left.
         // Nor under one back from sleep, which can take a while: the page you left, still there, would look as if
         // choosing the tab had done nothing. The card is in the new page's color until then.
-        let keepsOld: PageHolder? = slide == nil && newWebView != nil && owner?.awaitsDrawing != true && !live && newHolder != nil && newHolder?.superview !== clip
+        let keepsOld: PageHolder? = !softly && slide == nil && newWebView != nil && owner?.awaitsDrawing != true && !live && newHolder != nil && newHolder?.superview !== clip
             && old?.fullscreenState == .notInFullscreen && oldHolder !== newHolder && oldHolder?.superview === clip ? oldHolder : nil
         var covers: PageHolder?
         if let newHolder {
@@ -2093,7 +2253,10 @@ final class PageCardView: NSView {
                 // Coming with a switch between spaces, the page goes in only once the switch is on screen: WebKit holds
                 // the main thread until a page coming into a window has painted (tens of milliseconds, the landing's
                 // longest part), and the page is unseen for the switch's first part anyway.
-                if switching { lateHolder = newHolder } else {
+                if switching { lateHolder = newHolder } else if softly {
+                    Tokens.Motion.withoutAnimation { newHolder.alphaValue = 0 }
+                    clip.addSubview(newHolder, positioned: .above, relativeTo: seen.last)
+                } else {
                     if newWebView != nil, !live {
                         Tokens.Motion.withoutAnimation { newHolder.alphaValue = 0 }
                         covers = newHolder
@@ -2123,10 +2286,13 @@ final class PageCardView: NSView {
             // lay the page out at the new size and draw all of it again, for nothing, holding the main thread for
             // tens of milliseconds just after the landing (more for a page the mini player then takes at that
             // size, and again as it comes back). It fills its place again wherever it's shown next.
-            oldHolder.autoresizingMask = oldHolder === keepsOld ? [.minYMargin, .maxXMargin] : [.width, .height]
+            oldHolder.autoresizingMask = oldHolder === keepsOld || (softly && oldHolder.superview === clip) ? [.minYMargin, .maxXMargin] : [.width, .height]
             oldHolder.pageSize = nil
             // At its own scale again wherever it's shown next (the mini player, another window).
             if old !== newWebView { Self.apply(scale: 1, to: old) }
+            // Still seen, but no longer where you are: it lets go of the keyboard now, as a page taken out of the window does,
+            // so nothing typed after choosing the other tab goes to it.
+            if softly { (old as? BrowserWebView)?.letGoOfKeyboard() }
         }
         if let oldHolder, oldHolder !== newHolder, oldHolder.superview === clip {
             if let old, old.fullscreenState != .notInFullscreen {
@@ -2137,13 +2303,14 @@ final class PageCardView: NSView {
             } else if let slide, newHolder != nil || showsEmptyPage {
                 // To another page, or to the next space's empty page, there whole under it already.
                 comingMove = slideSpaces(from: oldHolder, slide, progress: progress, ground: groundBefore, leavingWebView: old)
-            } else if oldHolder !== keepsOld {
+            } else if oldHolder !== keepsOld, !softly {
                 oldHolder.removeFromSuperview()
             }
         } else if switching, let slide, newHolder != nil || (unarrived != nil && showsEmptyPage) {
             comingMove = slideSpaces(from: nil, slide, progress: progress, ground: groundBefore, empty: emptyGoing)
         }
         perfMark("show old out")
+        if softly, let newHolder, let newWebView { bringSoftly(newHolder, of: newWebView, over: seen, drawn: live, tab: owner, bar: barBefore) }
         var keptPeek: PeekPicture?
         if let covers, let newWebView {
             // Coming with a switch from a space with no page, there's no page to stay under it: the swipe's picture
@@ -2247,10 +2414,49 @@ final class PageCardView: NSView {
         placeholder.isHidden = placeholderImage == nil
         // The page that left has its own ground back, whoever shows it next (one leaving in a switch, once it's gone);
         // the one that came has this card's.
-        if spaceSlide?.webView !== old { Self.paintGround(of: old, nil) }
-        // Another tab in the same space: the band (and the bar over it) is its color at once; only a switch between spaces
-        // fades, with the page.
-        refreshGround(animated: comesInSwitch, switchProgress: comesInSwitch ? progress : nil)
+        if spaceSlide?.webView !== old, !softly { Self.paintGround(of: old, nil) }
+        // Another tab in the same space: the band (and the bar over it) goes to its color as its page comes in, or, where
+        // that comes at a cut, is its color at once. In a switch between spaces it fades with the page.
+        refreshGround(animated: comesInSwitch || softly, switchProgress: comesInSwitch ? progress : nil, withTab: softly)
+    }
+
+    /// Another tab's page (`holder`, in the card already) over the ones still `seen` there. `drawn` already, it sets off at
+    /// once; else as soon as WebKit has drawn it (`cover`). One of those seen, chosen again before it was covered, comes on
+    /// from as strongly as it still showed: from the same picture, only turned round.
+    /// `bar`: the bar's color till now.
+    private func bringSoftly(_ holder: PageHolder, of webView: WKWebView, over seen: [NSView], drawn: Bool, tab: Tab?, bar: NSColor?) {
+        if let place = seen.firstIndex(where: { $0 === holder }) {
+            let over = seen[(place + 1)...]
+            let shown = over.reduce(strength(of: holder)) { $0 * (1 - strength(of: $1)) }
+            var under = seen
+            under.remove(at: place)
+            if let lowest = under.first { standWhole(lowest) }
+            if let top = under.last { clip.addSubview(holder, positioned: .above, relativeTo: top) }
+            return comeIn(holder, over: under, from: shown)
+        }
+        if drawn { return comeIn(holder, over: seen) }
+        var under = seen
+        if tab?.awaitsDrawing == true {
+            // Back from sleep, which can take a while: the page you left, still there, would look as if choosing the tab had
+            // done nothing. The card's own color, the new page's, comes in over it meanwhile, and the page over that.
+            let ground = NSView(frame: clip.bounds)
+            ground.autoresizingMask = [.width, .height]
+            ground.wantsLayer = true
+            ground.layer?.backgroundColor = cgColor(self.ground)
+            clip.addSubview(ground, positioned: .below, relativeTo: holder)
+            under.append(ground)
+            barGoesWithTab()
+            fadeIn(ground) { [weak self, weak ground] in
+                // The color alone from here: the pages under it are free to go where they're wanted.
+                guard let self, let ground, let covering = self.covering, covering.under.contains(where: { $0 === ground }) else { return }
+                covering.under.filter { $0 !== ground }.forEach { self.putAway($0) }
+                self.covering?.under = [ground]
+                self.runAfterSwitch()
+            }
+        } else if barColor != nil {
+            barStays = bar
+        }
+        cover(holder, of: webView, under: under, picture: nil, waking: tab, softly: true)
     }
 
     /// A page that plays comes in with the switch itself: its picture would stand still in place of the video.

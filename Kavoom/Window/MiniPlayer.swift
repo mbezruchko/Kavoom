@@ -119,8 +119,10 @@ final class MiniPlayer {
             guard let webView = tab.webView, webView.window != nil, Self.isInPageCard(tab.pageHolder),
                   MiniPlayerLayout.keepsInWindow(playingSound: tab.isPlayingAudio, followed: false,
                                                  inFullScreen: webView.fullscreenState != .notInFullscreen) else { continue }
-            // Going off the next space's panes with its switch (`BrowserRootView.leavePanes`): kept once it has gone.
-            if let holder = tab.pageHolder, holder.superview?.superview is BrowserRootView.LeavingPanes, let card = Self.pageCard(of: holder) {
+            // Going off the next space's panes with its switch (`BrowserRootView.leavePanes`), or still seen under the next
+            // tab's page as that comes in (`PageCardView.comesSoftly`): kept once it has gone.
+            if let holder = tab.pageHolder, let card = Self.pageCard(of: holder),
+               holder.superview?.superview is BrowserRootView.LeavingPanes || card.isChangingTabs {
                 card.afterSwitch { [weak self, weak tab, weak webView] in
                     guard let self, let tab, let webView, !tab.isClosed, !self.isOnScreen(tab), tab.pageHolder?.superview == nil else { return }
                     self.keepInWindow(webView, of: tab)
@@ -400,7 +402,7 @@ final class MiniPlayer {
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.restAfterSwitch - still) { [weak self, weak tab] in
                 guard let self, let tab, self.waiting === tab else { return }
                 // Another switch on screen by then: its landing first.
-                if let card = self.controller?.root.card, card.isSwitchingSpaces {
+                if let card = self.controller?.root.card, card.isSwitchingSpaces || card.isChangingTabs {
                     card.afterSwitch { [weak self, weak tab] in
                         guard let self, let tab, self.waiting === tab else { return }
                         self.startWhenSpacesRest(tab)
@@ -426,7 +428,8 @@ final class MiniPlayer {
         waiting = nil
         // A switch to a split has no slide to wait for: the card comes a turn later, after the switch has gone to the
         // screen (`afterSwitch` runs on a later turn).
-        if let pageCard = tab.pageHolder.flatMap(Self.pageCard(of:)), pageCard.isSwitchingSpaces || controller?.spaceSwitching == true {
+        // Nor under the next tab's page as that comes in over it (`PageCardView.isChangingTabs`).
+        if let pageCard = tab.pageHolder.flatMap(Self.pageCard(of:)), pageCard.isSwitchingSpaces || pageCard.isChangingTabs || controller?.spaceSwitching == true {
             waiting = tab
             debugLog("mini waits for the switch to land \(tab.id.uuidString.prefix(4))")
             pageCard.afterSwitch { [weak self, weak tab] in

@@ -285,6 +285,13 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
 - Exits are quicker than entrances.
 - Animate from where it came from: a popover grows out of its control, never from its middle or from nothing.
 - What you do many times an hour, from the keyboard most of all, is instant or nearly so.
+- Another tab in the same space: its page comes in over the one you were on (`tabFade`: `large`, eased out, most of it
+  within the first tenth of a second; `PageCardView.comeIn`), so the light changes softly rather than at a cut, from a
+  key as from the pointer, with the bar's color and ink. Nothing waits for it: the new page is the page from the first
+  moment, clicks and keys go to it, and the row, the address and the title change at once. The page you left stays whole
+  under it till it's covered. One not drawn yet comes in as soon as it is; one asleep, its color first. Chosen again
+  before it was covered, the page you left comes back from as strongly as it still shows. A tab closed, a PDF, a new
+  tab's page, anything into or out of a split and a tab with the chat beside it after one without still change at a cut.
 - Springs only for what's already moving, so it carries on at its speed: what the fingers threw (a swipe let go
   mid-move), and a glide turned mid-way. Never a bounce, and never from rest, with one exception: search results
   fitting what's found as you type, which move as Pastemind's search panel does, on a critically damped spring of
@@ -353,9 +360,10 @@ The rules behind them, from animations.dev, Emil Kowalski's writing and Apple's 
 - Keys: a panel shows up and goes the same way whether a key or the pointer asked (⌘F, Esc, a menu), because the
   movement says where it is. What you summon to type in or flick through many times an hour is simply there and
   simply gone: the command bar (⌘T, ⌘L), the tab and space switchers (⌃Tab), the link under the pointer, and anything
-  shown while ⌘T is handled (`Arrival.instant`, `Motion.isKeyboardDriven`). Typing, moving through a list with the
-  arrows, and switching tabs never animate, but for search results fitting what's found (the command bar's list and
-  the Desk's cards, above); the find bar following its tab comes and goes with the page, at once.
+  shown while ⌘T is handled (`Arrival.instant`, `Motion.isKeyboardDriven`). Typing and moving through a list with the
+  arrows never animate, but for search results fitting what's found (the command bar's list and the Desk's cards,
+  above), and switching tabs moves nothing, only the page comes in softly (`tabFade`, above); the find bar following
+  its tab comes and goes at once.
   Changes made with `Motion.animate` (layout, hovers) are still instant from a key, except the window's layout (the
   sidebar, splits, switching spaces), which moves so you see where things went (`evenFromKeyboard`), and the
   sidebar's rows coming and going, which move the same from a key as from the pointer.

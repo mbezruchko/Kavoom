@@ -110,6 +110,125 @@ struct PageWarmupTests {
         [first, second].forEach { $0.close() }
     }
 
+    /// A card in a window on screen, behind everything, with `count` tabs' pages at its size, the first one's
+    /// shown and drawn: one that hasn't drawn yet has nothing for the next to come in over.
+    private func cardWithPages(_ count: Int) async throws -> (window: NSWindow, card: PageCardView, tabs: [Tab], holders: [PageHolder]) {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let card = PageCardView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        window.contentView = card
+        window.orderBack(nil)
+        let tabs = (0..<count).map { Tab(url: URL(string: "about:blank#\($0)"), spaceID: UUID()) }
+        tabs.forEach { _ = $0.ensureWebView() }
+        card.show(tabs[0].webView)
+        card.layoutSubtreeIfNeeded()
+        let holders = try tabs.map { try #require($0.pageHolder) }
+        for _ in 0..<250 where holders[0].alphaValue < 1 { try await Task.sleep(for: .milliseconds(20)) }
+        return (window, card, tabs, holders)
+    }
+    private func choose(_ tab: Tab, in card: PageCardView) {
+        card.comesSoftly = true
+        card.show(tab.webView)
+        card.comesSoftly = false
+    }
+    /// Until no page is coming in any more, five seconds at most.
+    private func settled(_ card: PageCardView) async throws {
+        for _ in 0..<250 where card.isChangingTabs { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(!card.isChangingTabs)
+    }
+
+    /// Another tab's page comes in over the one you were on, which stays whole under it till then and goes after.
+    @Test func anotherTabsPageComesInOverTheOneYouWereOn() async throws {
+        let (window, card, tabs, holders) = try await cardWithPages(2)
+        defer { tabs.forEach { $0.close() }; window.close() }
+        #expect(card.warm(holders[1]))
+        #expect(window.makeFirstResponder(tabs[0].webView))
+        choose(tabs[1], in: card)
+        let clip = try #require(holders[1].superview)
+        #expect(holders[0].superview === clip)
+        #expect(try #require(clip.subviews.firstIndex(of: holders[0])) < #require(clip.subviews.firstIndex(of: holders[1])))
+        #expect(card.isChangingTabs)
+        // Nothing typed from here on goes to the page you left, which has the keyboard no longer.
+        #expect(!((window.firstResponder as? NSView)?.isDescendant(of: holders[0]) ?? false))
+        // The page you came to takes it while it's still coming in, and has it after.
+        #expect(window.makeFirstResponder(tabs[1].webView))
+        // What would take the page you left out of the card waits until it's gone.
+        var taken: Bool?
+        card.afterSwitch { taken = holders[0].superview == nil }
+        // Said again meanwhile (the split's partner changed, the sidebar was laid out), it goes on coming.
+        card.show(tabs[1].webView)
+        #expect(holders[0].superview === clip)
+        try await settled(card)
+        #expect(holders[0].superview == nil)
+        #expect(holders[0].autoresizingMask == [.width, .height])
+        #expect(holders[1].superview === clip && holders[1].alphaValue == 1)
+        #expect((window.firstResponder as? NSView)?.isDescendant(of: holders[1]) == true)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(taken == true)
+    }
+
+    /// Back to the tab you came from before the other's page has covered it: it's the one shown, and stays.
+    @Test func backBeforeItHasComeInThePageYouWereOnStays() async throws {
+        let (window, card, tabs, holders) = try await cardWithPages(2)
+        defer { tabs.forEach { $0.close() }; window.close() }
+        #expect(card.warm(holders[1]))
+        choose(tabs[1], in: card)
+        try await Task.sleep(for: .milliseconds(60))
+        choose(tabs[0], in: card)
+        let clip = try #require(holders[0].superview)
+        #expect(try #require(clip.subviews.firstIndex(of: holders[0])) > clip.subviews.firstIndex(of: holders[1]) ?? -1)
+        try await settled(card)
+        // Past the end of the first one's coming too, whose leftovers it was.
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(holders[0].superview === clip && holders[0].alphaValue == 1)
+        #expect(holders[1].superview == nil)
+    }
+
+    /// Chosen again while it was still coming in under another: it comes in anew, softly, and the end of its first time
+    /// doesn't cut it short.
+    @Test func chosenAgainOnItsWayInItStillComesSoftly() async throws {
+        let (window, card, tabs, holders) = try await cardWithPages(3)
+        defer { tabs.forEach { $0.close() }; window.close() }
+        #expect(card.warm(holders[1]) && card.warm(holders[2]))
+        choose(tabs[1], in: card)
+        try await Task.sleep(for: .milliseconds(16))
+        choose(tabs[2], in: card)
+        try await Task.sleep(for: .milliseconds(16))
+        choose(tabs[1], in: card)
+        let began = ContinuousClock.now
+        try await Task.sleep(for: .milliseconds(40))
+        // Not on a machine so busy that it has had the time to come in.
+        if ContinuousClock.now - began < .milliseconds(150) { #expect(card.isChangingTabs) }
+        try await settled(card)
+        #expect(holders[1].superview?.subviews.filter { $0 is PageHolder } == [holders[1]])
+    }
+
+    /// Tab after tab, faster than any page comes in, drawn ahead or not: the last is the one page left on the card.
+    @Test func tabAfterTabOnlyTheLastPageIsLeft() async throws {
+        let (window, card, tabs, holders) = try await cardWithPages(6)
+        defer { tabs.forEach { $0.close() }; window.close() }
+        #expect(card.warm(holders[1]) && card.warm(holders[3]))
+        for i in [1, 2, 3, 4, 5, 3, 0, 4] {
+            choose(tabs[i], in: card)
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        try await settled(card)
+        try await Task.sleep(for: .milliseconds(400))
+        let clip = try #require(holders[4].superview)
+        #expect(clip.subviews.filter { $0 is PageHolder } == [holders[4]])
+        #expect(holders[4].alphaValue == 1)
+        for (i, holder) in holders.enumerated() where i != 4 {
+            #expect(holder.superview !== clip && holder.alphaValue == 1)
+        }
+        // A cut in the middle of one (a space's page, a split) leaves nothing behind either.
+        choose(tabs[2], in: card)
+        card.show(tabs[5].webView)
+        try await settled(card)
+        try await Task.sleep(for: .milliseconds(1200))
+        #expect(clip.subviews.filter { $0 is PageHolder } == [holders[5]])
+        #expect(holders[5].alphaValue == 1)
+    }
+
     @Test func theTabKeptStaysDrawnAheadUntilAnotherIsKept() async throws {
         let card = PageCardView(frame: NSRect(x: 0, y: 0, width: 1000, height: 700))
         let warmer = PageWarmer(card: card)

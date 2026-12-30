@@ -1197,6 +1197,10 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         if SitePanel.isOpen(in: window), SitePanel.shown?.describes(tab) == false { SitePanel.closeCurrent() }
         updateHandoff()
         let cameForward = tab !== shownTab
+        // Another tab, the space and the window as they are: its page comes in softly over the one you were on. Said before
+        // anything takes that one away (the mini player its video, `MiniPlayer.switched`).
+        root.card.comesSoftly = cameForward && changesSoftly(to: tab)
+        defer { root.card.comesSoftly = false }
         if tab !== shownTab {
             // Another page coming forward (a tab chosen from the keyboard, ⌘T, a link from another app, another
             // space) comes out from under Settings or History, rather than changing out of sight behind them.
@@ -1274,6 +1278,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         showBarAddress(of: tab)
         perfMark("sst address")
         // The ink turns where the band's color passes the middle: early, on the drawer's curve (`PageCardView.refreshGround`).
+        // With another tab's page the card says when (`PageCardView.barGoesWithTab`).
         paintTopBar(inkFade: switching ? Tokens.Motion.spaceFade * Tokens.Motion.debugSlowdown * 0.35 : nil)
         guard switching else { finishShowingSelectedTab(tab); return }
         // To Core Animation now, as the lists' slide went: the page's change, its address and the bar start with the
@@ -1291,6 +1296,15 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             guard self.tabManager.selectedTab === tab else { return }
             self.finishShowingSelectedTab(tab)
         }
+    }
+
+    /// Whether the page of `tab`, just chosen, comes in over the one shown (`PageCardView.comesSoftly`): each alone in the
+    /// window, the space the same, with nothing over the pages and the chat beside both or neither (the page is another width
+    /// with it). The card itself says which pages can.
+    private func changesSoftly(to tab: Tab?) -> Bool {
+        guard let tab, shownTab?.isClosed == false, !holdsPage, addressSwitch == nil, !spaceSwitching,
+              !showsCover, readerTab == nil, root.tiles == nil, window?.isVisible == true else { return false }
+        return tabManager.split(for: tab) == nil && tabManager.mayShow(tab) && chatIsOpen(for: tab) == root.showsChatPanel
     }
 
     /// The rest of a tab coming forward, after its page and address: the sidebar's rows, the favorites, the title,

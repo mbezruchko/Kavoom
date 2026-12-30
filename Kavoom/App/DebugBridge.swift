@@ -3598,6 +3598,10 @@ enum DebugBridge {
         case "spacehold": controller.sidebar.debugHoldSwipe(arg)
         // pillhover on|off: the address above the page as under the pointer, its field showing.
         case "pillhover": controller.root.topBar.pill.isHovered = arg != "off"
+        // barhover <x> <y>|off: the bar above the page as if the pointer were at this point of the window (top left).
+        case "barhover":
+            let at = arg.split(separator: " ").compactMap { Double($0) }, bar = controller.root.topBar
+            bar.debugHover(at: at.count == 2 ? bar.convert(NSPoint(x: at[0], y: (bar.window?.contentView?.bounds.height ?? 0) - at[1]), from: nil) : nil)
         case "closesettings": controller.closeSettings(animated: false)
         // spacename <index>|off: a space key's name over it, as under the pointer.
         case "spacename": controller.sidebar.debugShowSpaceName(Int(arg))

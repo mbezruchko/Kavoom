@@ -469,7 +469,7 @@ final class TopBarView: NSView {
     /// None under the slid-out sidebar, which lies over the bar's leading end: the glass would show through it
     /// (`isCovered`).
     private func refreshHoveredCapsule(at point: NSPoint?) {
-        guard let capsules, let point, strips.isEmpty, window?.isKeyWindow == true || NSApp.isActive,
+        guard let capsules, let point, strips.isEmpty, window?.isKeyWindow == true || NSApp.isActive || isDebugHovered,
               !isCovered(at: convert(point, to: nil)) else { hoveredCapsule = nil; return }
         if !pill.isHidden, holdsAddress, pill.isHovered || pill.frame.contains(point) {
             hoveredCapsule = capsules.address
@@ -504,6 +504,16 @@ final class TopBarView: NSView {
     func refreshHoveredCapsule(atWindowPoint windowPoint: NSPoint) {
         refreshHoveredCapsule(at: convert(windowPoint, from: nil))
     }
+
+    /// As if the pointer were at this point of the bar, with the window behind others too (Dev's `barhover`); nil, gone.
+    func debugHover(at point: NSPoint?) {
+        isDebugHovered = point != nil
+        for case let button as InteractiveView in buttons + [sidebarButton, menuButton, pill] {
+            button.isHovered = point.map { !button.isHidden && button.frame.contains($0) } ?? false
+        }
+        refreshHoveredCapsule(at: point)
+    }
+    private var isDebugHovered = false
 
     /// Where each capsule goes for controls at `frames`: around them, as tall as a button and a little wider, so the
     /// glyphs at the ends sit as far from the capsule's ends as from its top. Nil: no capsule.
