@@ -708,8 +708,15 @@
     if ((e.target === document.documentElement || e.target === document.body) && /^(background|color|all)/.test(e.propertyName)) checkSoon(30, false, 'transition');
   }, true);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkSoon(100, false, 'visible'); });
-  // A frame that was too small to darken may have grown to be seen.
-  if (!isTop) addEventListener('resize', () => { if (!darkened && !tooSmall()) checkSoon(200, false, 'resize'); });
+  // A frame that was too small to darken may have grown to be seen: a site's cookie question is made out of sight and
+  // then shown. That one is looked at now, before it's drawn, or it would be white until then.
+  let wasSmall = tooSmall();
+  if (!isTop) addEventListener('resize', () => {
+    const grown = wasSmall && !tooSmall();
+    wasSmall = tooSmall();
+    if (darkened || wasSmall) return;
+    if (grown) check(false, false, 'grown'); else checkSoon(200, false, 'resize');
+  });
   // While the page comes in it's looked at just before each frame is drawn (`requestAnimationFrame` runs then), until
   // it has its style: the first look decides it in the frame its own colors would first show in.
   let decided = false;
