@@ -766,6 +766,36 @@ struct TopBarTests {
         }
     }
 
+    /// Kavoom's ⋯ stays at the bar's end over the panes: the button that closes the last one's page is before it, not
+    /// under it, side by side and stacked, framed or not, the sidebar on either side.
+    @Test(arguments: [false, true], [false, true]) func theLastPanesCloseButtonKeepsClearOfTheMenu(vertical: Bool, borderless: Bool) {
+        withBorderless(borderless) {
+            for onRight in [false, true] {
+                let (root, _) = splitRoot(vertical: vertical)
+                root.topBar.sidebarOnRight = onRight
+                root.topBar.showsSidebarButton = onRight
+                root.topBar.layoutSubtreeIfNeeded()
+                let menu = root.topBar.menuButton, last = vertical ? root.card.header : root.secondCard.header
+                last.layoutSubtreeIfNeeded()
+                let close = last.closeTab.convert(last.closeTab.bounds, to: root.topBar)
+                #expect(!menu.isHidden && !last.closeTab.isHidden && last.superview === root.topBar)
+                #expect(menu.frame.minX - close.maxX == Tokens.Space.x2 && last.frame.maxX <= menu.frame.minX)
+            }
+        }
+    }
+
+    /// ⋯ reads on the page of the card it lies on, not on the window's frame.
+    @Test func inASplitTheMenusInkIsItsCards() {
+        let (root, _) = splitRoot()
+        let menu = root.topBar.menuButton
+        root.topBar.menuGround = .white
+        #expect(menu.appearance?.name == .aqua && menu.isOnPage)
+        root.topBar.menuGround = .black
+        #expect(menu.appearance?.name == .darkAqua && menu.isOnPage)
+        root.topBar.menuGround = nil
+        #expect(menu.appearance == nil)
+    }
+
     @Test func aZoomedPaneTakesItsStripWithIt() {
         let (root, _) = splitRoot()
         root.setZoomedPane(0, animated: false)

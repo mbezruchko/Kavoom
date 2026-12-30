@@ -84,6 +84,7 @@ final class TopBarView: NSView {
         let onPage = pageColor != nil
         for case let button as IconButton in [sidebarButton, pill.leadingMark, menuButton, downloadsButton] + buttons { button.isOnPage = onPage }
         if toggleGround != nil { sidebarButton.isOnPage = true }
+        if menuGround != nil { menuButton.isOnPage = true }
         (address as? AddressView)?.isOnPage = onPage
         accessory?.isOnPage = onPage
     }
@@ -770,6 +771,15 @@ final class TopBarView: NSView {
         }
     }
 
+    /// The same for ⋯, which lies on the card of the last pane in the row.
+    var menuGround: NSColor? {
+        didSet {
+            guard menuGround != oldValue else { return }
+            menuButton.appearance = menuGround.flatMap { PageBar.inkAppearance(on: $0).flatMap(NSAppearance.init(named:)) }
+            menuButton.isOnPage = menuGround != nil || pageColor != nil
+        }
+    }
+
     /// In split view, each pane's own strip (`PaneHeaderView`) is the bar over that pane, in place of the bar's own
     /// buttons and address, which would belong to neither page: one set of controls per page, in one row.
     private(set) var strips: [PaneHeaderView] = []
@@ -802,13 +812,14 @@ final class TopBarView: NSView {
     /// lights and the sidebar's toggle at the row's leading end, so the first pane's back button is where the bar's
     /// own would be: `edge` before it, as far as a strip keeps its buttons in from its ends (`PaneHeaderView.edge`).
     /// For a sidebar on the right the toggle is at the row's trailing end instead (`frames`), and the last strip ends
-    /// where it starts.
+    /// where it starts. `menu`: where ⋯ starts, which stays at the bar's end over the panes: the last strip's button that
+    /// closes its page comes before it, as far off as from the split's own, so neither is hit for the other.
     static func stripFrames(panes: [ClosedRange<CGFloat>], sidebarButton: Bool = false, onRight: Bool = false, width: CGFloat = 0,
-                            trafficLightsWidth: CGFloat, leadingInset: CGFloat, inset: CGFloat, edge: CGFloat = 0) -> [Strip] {
+                            trafficLightsWidth: CGFloat, leadingInset: CGFloat, inset: CGFloat, edge: CGFloat = 0, menu: CGFloat? = nil) -> [Strip] {
         let leads = sidebarButton && !onRight
         let start = leadX(sidebarButton: leads, trafficLightsWidth: trafficLightsWidth, leadingInset: leadingInset)
             + (leads ? Tokens.Sidebar.button : 0) - edge
-        let end = sidebarButton && onRight ? trailingToggle(width: width).minX : .infinity
+        let end = menu.map { $0 - Tokens.Space.x2 + edge } ?? (sidebarButton && onRight ? trailingToggle(width: width).minX : .infinity)
         return panes.map { pane in
             let minX = max(pane.lowerBound + inset, start), maxX = max(minX, min(pane.upperBound - inset, end))
             return Strip(frame: NSRect(x: minX, y: 0, width: maxX - minX, height: height))
@@ -863,7 +874,7 @@ final class TopBarView: NSView {
             // A capsule keeps its site in its middle between the link and the buttons.
             pill.leadingReserve = pill.isCapsule ? frames.mark.map { max(0, $0.maxX - rect.minX) } ?? 0 : 0
         }
-        for (strip, place) in zip(strips, stripPlaces) where strip.superview === self { places.append((strip, place.frame)) }
+        for (strip, place) in zip(strips, stripPlaces(menu: frames.menu?.minX)) where strip.superview === self { places.append((strip, place.frame)) }
         places = places.map { ($0.view, $0.frame.offsetBy(dx: 0, dy: rowTop)) }
         // Held for the sidebar's own: where that one lands in the window, whatever the bar's row is doing.
         if frames.sidebarButton == nil, let origin = heldSidebarButtonOrigin {
@@ -873,9 +884,9 @@ final class TopBarView: NSView {
         return places
     }
 
-    private var stripPlaces: [Strip] {
+    private func stripPlaces(menu: CGFloat?) -> [Strip] {
         Self.stripFrames(panes: stripPanes, sidebarButton: showsSidebarButton, onRight: sidebarOnRight, width: bounds.width,
-                         trafficLightsWidth: trafficLightsWidth, leadingInset: leadingInset, inset: stripInset, edge: strips.first?.edge ?? 0)
+                         trafficLightsWidth: trafficLightsWidth, leadingInset: leadingInset, inset: stripInset, edge: strips.first?.edge ?? 0, menu: menu)
     }
 
     override func layout() {

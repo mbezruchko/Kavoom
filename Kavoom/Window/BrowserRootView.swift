@@ -2269,6 +2269,7 @@ final class BrowserRootView: SpaceFrameView {
     private func refreshToggleGround() {
         let cards = splitJoinsBar ? cardsForBar : []
         topBar.toggleGround = (topBar.sidebarOnRight ? cards.last : cards.first).map { $0.barColor ?? Tokens.Color.cardBackground }
+        topBar.menuGround = cards.last.map { $0.barColor ?? Tokens.Color.cardBackground }
     }
 
     /// The bar's controls run from the page's left edge to its right: at the frame's inset, or just inside the
