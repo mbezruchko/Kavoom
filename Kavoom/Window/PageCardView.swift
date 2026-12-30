@@ -876,6 +876,7 @@ final class PageCardView: NSView {
             // Meeting the window's edges, the page's own edge is its outline: a drawn one runs along the window's edge
             // and round the corners as an extra line.
             edge.borderWidth = isAttached ? 0 : Tokens.Metric.hairline
+            header.cardEdge = edge.borderWidth
             header.alphaValue = headerAlpha
             layer?.shadowColor = cgColor(isAttached ? Tokens.Color.sheetContact : Tokens.Color.cardShadow)
             layer?.shadowOpacity = castsShadow ? 1 : 0

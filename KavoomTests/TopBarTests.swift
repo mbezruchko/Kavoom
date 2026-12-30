@@ -29,6 +29,14 @@ struct TopBarTests {
         #expect(frames.address.height == Tokens.Sidebar.addressHeight)
     }
 
+    /// The same of the bar over the address as under it, whatever edge the card has and at any size of the interface.
+    @Test(arguments: [0, 1], [1, 2, 1.8, 2.2, 2.5, 3]) func theFieldStandsEvenly(edge: CGFloat, pixel: CGFloat) {
+        let (y, height) = TopBarView.fieldRow(cardEdge: edge, pixel: pixel)
+        let over = (y * pixel).rounded() - (edge * pixel).rounded(), under = (bar * pixel).rounded() - 1 - ((y + height) * pixel).rounded()
+        #expect(over == under)
+        #expect(abs(y * pixel - (y * pixel).rounded()) < 0.001 && abs(height - TopBarView.fieldHeight) <= 1.5 / pixel)
+    }
+
     @Test func buttonsThenTheAddressToThePagesEdge() {
         let frames = TopBarView.frames(width: 1000, buttons: 3, trafficLightsWidth: 0, trailingInset: inset)
         #expect(frames.buttons.count == 3)
@@ -244,7 +252,10 @@ struct TopBarTests {
             // The site in a field over the middle of the page, as Safari's bar has it: no wider than its most, the link
             // inside its start and the address's buttons inside its end, always in view; Kavoom's ⋯ last of all.
             #expect(!bar.pill.isHidden && bar.pill.isCapsule && !bar.pill.isPlain && !bar.pill.spansRoom)
-            #expect(bar.pill.frame.height == TopBarView.fieldHeight)
+            // As far under the card's edge as over the line at the bar's foot, to the pixel.
+            let pixel = bar.pixelScale, field = bar.pill.frame
+            #expect(bar.cardEdge == (bar.pageColor == nil || root.card.isAttached ? 0 : Tokens.Metric.hairline))
+            #expect(field.minY - bar.cardEdge == TopBarView.height - 1 / pixel - field.maxY && TopBarView.fieldHeight - field.height <= 1 / pixel)
             // Rounded as the command bar's panel is when it opens over it, so the capsule turns into it corner for corner.
             #expect(bar.pill.layer?.cornerRadius == Tokens.Radius.panel)
             #expect(bar.pill.frame.width <= TopBarView.capsuleMaxWidth)

@@ -709,6 +709,19 @@ final class TopBarView: NSView {
     /// bar's field without filling it.
     static let fieldHeight: CGFloat = 30
 
+    /// Where the field stands in the bar: as much of the bar seen above it, up to the edge of the card the bar is the top
+    /// of (`cardEdge`, none on the window's frame), as below it down to the line at the bar's foot, to the screen's pixel.
+    /// The two lines aren't of one weight on Retina, a point and a pixel: in the bar's very middle the field was nearer
+    /// the edge. A pixel that can't be shared out is the field's.
+    static func fieldRow(cardEdge: CGFloat, pixel: CGFloat) -> (y: CGFloat, height: CGFloat) {
+        let top = (cardEdge * pixel).rounded(), foot = (height * pixel).rounded() - 1
+        var field = (fieldHeight * pixel).rounded()
+        if (foot - top - field).truncatingRemainder(dividingBy: 2) != 0 { field -= 1 }
+        return ((top + (foot - top - field) / 2) / pixel, field / pixel)
+    }
+    /// The card's own edge along the bar's top, while the bar is the top of a card that has one.
+    var cardEdge: CGFloat = 0 { didSet { if cardEdge != oldValue { needsLayout = true } } }
+
     /// The toggle at the bar's trailing end, for a sidebar on the right: `Sidebar.edge` in from the window's edge
     /// (the bar reaches it while the sidebar is hidden), where the sidebar's own sits in its top row
     /// (`SidebarView.topRowFrames`), so it stays put as the sidebar comes and goes, framed or not.
@@ -841,7 +854,8 @@ final class TopBarView: NSView {
         }
         if let rect = frames.mark { places.append((pill.leadingMark, rect)) }
         if let rect = frames.menu { places.append((menuButton, rect)) }
-        if let rect = frames.pill {
+        if var rect = frames.pill {
+            if pill.isCapsule || pill.spansRoom { (rect.origin.y, rect.size.height) = Self.fieldRow(cardEdge: cardEdge, pixel: pixelScale) }
             places.append((pill, rect))
             // Spanning, its text stops before the buttons lying over its end.
             let over = [holdsAddress ? frames.address : nil, frames.accessory].compactMap { $0 }.filter { $0.width > 0 }.map(\.minX).min()

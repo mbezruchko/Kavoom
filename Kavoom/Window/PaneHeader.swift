@@ -80,6 +80,8 @@ final class PaneHeaderView: NSView {
     /// Up in the bar with its pane's card reaching up behind it (framed, `BrowserRootView.joinsBar`): its ink reads
     /// on the card's ground, its page's color, as on the card, rather than on the window's frame.
     var isOnCard = false { didSet { if isOnCard != oldValue { refreshInk(); needsLayout = true } } }
+    /// Its card's own edge along the strip's top, none on a card that meets the window's.
+    var cardEdge = Tokens.Metric.hairline { didSet { if cardEdge != oldValue { needsLayout = true } } }
     /// The bar's glyph, in the bar's ink.
     static func button(_ symbol: String, toolTip: String) -> IconButton {
         let button = IconButton(symbol: symbol, size: Tokens.Pane.button, symbolSize: Tokens.Sidebar.glyph, toolTip: toolTip)
@@ -310,7 +312,7 @@ final class PaneHeaderView: NSView {
         // card's radius in, so the first and last clear its rounded corners and sit as far in from one edge as from
         // the other: every pane's strip in a window alike.
         let edge = self.edge
-        let y = isInBar ? round((bounds.height - b) / 2) : floor((bounds.height - Tokens.Metric.hairline - b) / 2)
+        let y = barSized ? round((bounds.height - b) / 2) : floor((bounds.height - Tokens.Metric.hairline - b) / 2)
         let fit = Self.fit(width: bounds.width, edge: edge, address: address.text.isEmpty ? 0 : address.fittingWidth + PaneAddressView.leadingRoom,
                            splitButtons: arrangesSplit, button: b)
         currentFit = fit
@@ -341,12 +343,15 @@ final class PaneHeaderView: NSView {
         let room = (x + Tokens.Space.x1)...max(x + Tokens.Space.x1, trailing - Tokens.Space.x1)
         let field = PaneHeaderView.pillFrame(center: bounds.midX, room: room, fitting: Self.addressMaxWidth, overCard: false, midY: y + b / 2)
         address.frame = NSRect(x: field.minX, y: round(y + b / 2 - h / 2), width: field.width, height: h)
+        if barSized, overCard { (address.frame.origin.y, address.frame.size.height) = TopBarView.fieldRow(cardEdge: cardEdge, pixel: pixelScale) }
         address.isHidden = address.text.isEmpty || !Self.pillFits(address.frame)
         let mark = min(b, h - 4)
         address.leadingMark.frame = NSRect(x: address.frame.minX + (h - mark) / 2, y: round(y + b / 2 - mark / 2), width: mark, height: mark)
         address.leadingMark.isHidden = address.isHidden
         address.leadingReserve = address.leadingMark.frame.maxX - address.frame.minX
-        line.frame = NSRect(x: 0, y: bounds.height - Tokens.Metric.hairline, width: bounds.width, height: Tokens.Metric.hairline)
+        // The bar's size, it ends in the bar's own line.
+        let foot = barSized ? 1 / pixelScale : Tokens.Metric.hairline
+        line.frame = NSRect(x: 0, y: bounds.height - foot, width: bounds.width, height: foot)
         windowGuard.frame = bounds
     }
 }
