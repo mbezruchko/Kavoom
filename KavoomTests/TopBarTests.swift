@@ -254,7 +254,6 @@ struct TopBarTests {
             #expect(!bar.pill.isHidden && bar.pill.isCapsule && !bar.pill.isPlain && !bar.pill.spansRoom)
             // As far under the card's edge as over the line at the bar's foot, to the pixel.
             let pixel = bar.pixelScale, field = bar.pill.frame
-            #expect(bar.cardEdge == (bar.pageColor == nil || root.card.isAttached ? 0 : Tokens.Metric.hairline))
             #expect(field.minY - bar.cardEdge == TopBarView.height - 1 / pixel - field.maxY && TopBarView.fieldHeight - field.height <= 1 / pixel)
             // Rounded as the command bar's panel is when it opens over it, so the capsule turns into it corner for corner.
             #expect(bar.pill.layer?.cornerRadius == Tokens.Radius.panel)
@@ -781,6 +780,24 @@ struct TopBarTests {
                 #expect(!menu.isHidden && !last.closeTab.isHidden && last.superview === root.topBar)
                 #expect(menu.frame.minX - close.maxX == Tokens.Space.x2 && last.frame.maxX <= menu.frame.minX)
             }
+        }
+    }
+
+    /// The card's edge is reckoned with only where it's drawn: framed, not where the page meets the window's edges.
+    @Test(arguments: [false, true], [false, true]) func theFieldKeepsToTheEdgeThatIsSeen(borderless: Bool, sidebarVisible: Bool) {
+        withBorderless(borderless) {
+            let sidebar = SidebarView(), root = BrowserRootView(sidebar: sidebar)
+            root.frame = window
+            sidebar.holdsAddress = false
+            root.topBar.hold(buttons: sidebar.addressButtons, address: sidebar.address)
+            root.showsTopBar = true
+            root.paintTopBar(.white)
+            root.topBar.showPage(url: URL(string: "https://fontsinuse.com"), notSecure: false)
+            root.setSidebarVisible(sidebarVisible, animated: false)
+            root.layoutSubtreeIfNeeded()
+            let bar = root.topBar, field = bar.pill.frame, edge = borderless ? 0 : Tokens.Metric.hairline
+            #expect(bar.pageColor != nil && !bar.pill.isHidden && bar.cardEdge == edge)
+            #expect(field.minY - edge == bar.bounds.height - 1 / bar.pixelScale - field.maxY)
         }
     }
 

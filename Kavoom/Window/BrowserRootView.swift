@@ -2289,7 +2289,7 @@ final class BrowserRootView: SpaceFrameView {
             }
         }
         (topBar.leadingInset, topBar.trailingInset) = TopBarView.insets(bar: bar, page: page, window: bounds, onCard: addressEndsOnCard)
-        topBar.cardEdge = addressEndsOnCard && !card.isAttached ? Tokens.Metric.hairline : 0
+        topBar.cardEdge = addressEndsOnCard ? card.edgeWidth : 0
         // Center the site pill over the page, as in split panes.
         topBar.addressCenter = page.midX - bar.minX
         let frames = tileFrames

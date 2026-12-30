@@ -759,6 +759,13 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         return Tokens.Sidebar.addressHeight
     }
 
+    /// The line its icon is on, from the field's top: over the bar's field the bar's own, which the link there is on. That
+    /// isn't the field's middle to the pixel (`TopBarView.fieldRow`), and the icon would drop as you click in.
+    private var iconLine: CGFloat {
+        guard inBar, let pill = host?.commandBarAnchor(asked: nil) as? PaneAddressView, pill.leadingMark.superview === pill.superview else { return fieldHeight / 2 }
+        return pill.leadingMark.frame.midY - pill.frame.minY
+    }
+
     /// Where the capsule's name and link are against where the field's address and icon are: they travel between the two,
     /// out as the bar opens over the capsule (⌘L), back as it goes.
     private struct AddressTravel {
@@ -999,7 +1006,7 @@ final class CommandBarController: NSObject, NSTextFieldDelegate {
         // The page's own icon at the rows' icons' size; the glass in a box of its own.
         let iconSize = showsPageIcon ? Tokens.Metric.favicon : Tokens.Space.x6
         let iconMid = inset + CardRow.inset + Tokens.Metric.favicon / 2
-        fieldIcon.frame = NSRect(x: iconMid - iconSize / 2, y: (fieldHeight - iconSize) / 2, width: iconSize, height: iconSize)
+        fieldIcon.frame = NSRect(x: iconMid - iconSize / 2, y: iconLine - iconSize / 2, width: iconSize, height: iconSize)
         // Anchored there's no icon: the text starts exactly where the address's own text was. In the bar's field, the
         // command bar's own: its icon, the text where the rows' titles start.
         fieldIcon.isHidden = isAnchored && !inBar

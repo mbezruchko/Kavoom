@@ -355,6 +355,8 @@ final class PageCardView: NSView {
     var isAttached = false { didSet { if isAttached != oldValue { needsLayout = true; refreshColors() } } }
 
     /// No corners edge to edge, the window's radius when attached, a card radius when floating.
+    /// How wide its own edge is seen round it: none where it meets the window's edges, or the sidebar's page borderless.
+    var edgeWidth: CGFloat { edgeToEdge || isAttached ? 0 : Tokens.Metric.hairline }
     private var cornerRadius: CGFloat { edgeToEdge ? 0 : isAttached ? Self.attachedRadius(in: window) : Tokens.Radius.card }
     #if DEBUG
     /// Debug: override the attached radius (`pagecorner <points>`, `pagecorner window` for the window's).
@@ -435,6 +437,7 @@ final class PageCardView: NSView {
         surface.layer?.cornerRadius = radius
         edge.cornerRadius = radius
         edge.opacity = on ? 0 : 1
+        header.cardEdge = edgeWidth
         layer?.shadowOpacity = castsShadow ? 1 : 0
         ambient.shadowOpacity = castsShadow && isAttached ? 1 : 0
         CATransaction.commit()
@@ -876,7 +879,7 @@ final class PageCardView: NSView {
             // Meeting the window's edges, the page's own edge is its outline: a drawn one runs along the window's edge
             // and round the corners as an extra line.
             edge.borderWidth = isAttached ? 0 : Tokens.Metric.hairline
-            header.cardEdge = edge.borderWidth
+            header.cardEdge = edgeWidth
             header.alphaValue = headerAlpha
             layer?.shadowColor = cgColor(isAttached ? Tokens.Color.sheetContact : Tokens.Color.cardShadow)
             layer?.shadowOpacity = castsShadow ? 1 : 0
