@@ -6,10 +6,11 @@
 #   scripts/update-darkreader.sh 4.9.140    another one (pick one that's been out a couple of weeks)
 #
 # It writes:
-#   darkreader.js           the package's darkreader.js, with two changes: instead of putting its proxy into the page as
+#   darkreader.js           the package's darkreader.js, with three changes: instead of putting its proxy into the page as
 #                           an inline <script> (which a page's Content-Security-Policy can block), it asks for it with an
-#                           event, and Kavoom's own page-world script runs it (see DarkPages.swift); and a rule waiting
-#                           on a picture that failed to load keeps the picture rather than dropping it from its value.
+#                           event, and Kavoom's own page-world script runs it (see DarkPages.swift); a rule waiting on
+#                           a picture that failed to load keeps the picture rather than dropping it from its value; and
+#                           "background: var(--x) !important" is read without its "!important".
 #   darkreader-proxy.js     that proxy (the package's `injectProxy`), as it is, for the page's own world.
 #   darkreader-fixes.config src/config/dynamic-theme-fixes.config from the repository, unchanged.
 #   darkreader.info.json    the version and where each file came from.
@@ -73,6 +74,13 @@ src = src.replace(inline, 'document.dispatchEvent(new CustomEvent(`__mn_darkread
 const waited = /(imageDetails = await new Promise\(\(resolve\) =>\s*awaiters\.push\(resolve\)\s*\);)\s*if \(!imageDetails\) \{\s*return null;\s*\}/;
 if (!waited.test(src)) throw new Error('Waiting for a picture works another way now: check the patch is still needed');
 src = src.replace(waited, '$1');
+
+// In Safari a shorthand with a variable in it is read out of the rule's text, "!important" and all, and that is then put
+// after the new value again: a rule with it twice isn't one, and the element kept its light background under light text
+// (Wikipedia's notices on a phone).
+const read = 'const val = match[1].trim();';
+if (src.split(read).length !== 2) throw new Error('Shorthands are read another way now: check the patch is still needed');
+src = src.replace(read, 'const val = match[1].replace(/\\s*!important$/, "").trim();');
 fs.writeFileSync(output, src);
 JS
 

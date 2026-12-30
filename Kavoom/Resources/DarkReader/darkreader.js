@@ -2138,7 +2138,7 @@
                 shorthandVarDepPropRegexps.forEach(([prop, regexp]) => {
                     const match = cssText.match(regexp);
                     if (match && match[1]) {
-                        const val = match[1].trim();
+                        const val = match[1].replace(/\s*!important$/, "").trim();
                         iterate(prop, val);
                     }
                 });

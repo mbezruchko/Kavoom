@@ -204,9 +204,10 @@ from its `darkreader` npm package; `darkreader-fixes.config` is its site fixes
 (`src/config/dynamic-theme-fixes.config`), unchanged. `darkreader.info.json` records the version both came from.
 
 Changes made: `scripts/update-darkreader.sh` takes the package's proxy (`injectProxy`) out into
-`darkreader-proxy.js`, unchanged, and changes `darkreader.js` in two places: it asks for the proxy with an event
-instead of putting it into the page as an inline script, and a style rule waiting on a picture that failed to load
-keeps the picture instead of dropping it from its value. Nothing else is changed.
+`darkreader-proxy.js`, unchanged, and changes `darkreader.js` in three places: it asks for the proxy with an
+event instead of putting it into the page as an inline script, a style rule waiting on a picture that failed to load
+keeps the picture instead of dropping it from its value, and a shorthand with a variable in it is read without its
+"!important". Nothing else is changed.
 
 License: MIT. The full text, from the package's LICENSE:
 

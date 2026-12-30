@@ -198,12 +198,21 @@
   // The plain dark ground a page starts on while it's not known whether it's dark on its own (`prepaint`).
   const prepaint = document.createElement('style');
   prepaint.setAttribute('data-mn-dark', 'prepaint');
-  prepaint.textContent = config.prepaint || '';
+  // A frame shows what's around it instead: many have no ground of their own, and would stand on the page as a dark box.
+  prepaint.textContent = !config.prepaint || isTop ? config.prepaint || ''
+    : ':root { color-scheme: dark !important; } html, body { background: transparent !important; }';
   const putPrepaint = () => {
     const root = document.documentElement;
-    if (isTop && config.prepaint && root && prepaint.parentNode !== root) root.appendChild(prepaint);
+    if (config.prepaint && root && prepaint.parentNode !== root) root.appendChild(prepaint);
   };
-  const dropPrepaint = () => { if (prepaint.parentNode) prepaint.remove(); };
+  const dropPrepaint = () => { if (prepaint.parentNode) prepaint.remove(); if (!darkened) fallback.remove(); };
+  // One waiting for its style may be drawn meanwhile (a sheet put in by a script holds nothing back), its boxes white
+  // on the dark ground: the rough dark goes over them until it can be looked at.
+  const veil = () => {
+    if (darkened || fallback.parentNode || !document.head) return;
+    fallback.textContent = fallbackCSS();
+    document.head.appendChild(fallback);
+  };
 
   // A site that marks its dark look on the root by script (a class of "dark", data-theme="dark") draws light until that
   // script has run. Seen setting one, the site's pages start with it (`config.marker`), so its dark style applies from
@@ -373,6 +382,17 @@
     root.appendChild(freeze);
     try { getComputedStyle(root).backgroundColor; return looksDark(); } finally { freeze.remove(); }
   };
+  // While a sheet is on its way WebKit leaves switching another off undone: Kavoom's own dark, put aside for a look,
+  // is still there, and a light page reads as dark on its own. It was then left alone, white, until it had loaded.
+  const failedSheets = new WeakSet();
+  addEventListener('error', (e) => { if (e.target && e.target.tagName === 'LINK') failedSheets.add(e.target); }, true);
+  const sheetsComing = (within) => {
+    if (document.readyState === 'complete' || !within) return false;
+    return [...within.querySelectorAll('link[rel~="stylesheet" i]')].some((l) => l.href && !l.sheet && !l.disabled && !failedSheets.has(l)
+      && (!l.media || matchMedia(l.media).matches));
+  };
+  // Taken for light for as long as a sheet is coming, and looked at properly once the page has loaded.
+  let guessed = false;
   const looksDark = () => {
     const meta = document.querySelector('meta[name="color-scheme"]');
     if (meta) {
@@ -526,10 +546,12 @@
       if (!changed) { skipped++; note(reason + ':same'); return; }
       reason += ':' + changed;
     }
+    if (darkened && native === false && choice() && !forced() && sheetsComing(document)) { note(reason + ':coming'); return; }
     looks++;
     note(reason);
+    guessed = false;
     look(settled);
-    if (native !== null) { lastKey = pageKey(); lastCount = elementCount(); } else lastKey = null;
+    if (native !== null && !guessed) { lastKey = pageKey(); lastCount = elementCount(); } else lastKey = null;
   };
   const look = (settled) => {
     wanted = choice();
@@ -541,7 +563,7 @@
     // (star-history.com) is light.
     if (!wanted) { dropPrepaint(); releaseMark(); apply(false); if (styled()) native = isDarkOnItsOwn(settled) || !!quietDark(true); send(); return; }
     if (forced()) { native = null; apply(true); return; }
-    if (styled()) { native = isDarkOnItsOwn(settled); dropPrepaint(); }
+    if (styled()) { guessed = sheetsComing(document); native = !guessed && isDarkOnItsOwn(settled); dropPrepaint(); }
     // Until the page can be looked at it stays on its dark ground (`prepaint`), never white: Dark Reader goes to work
     // only on a page that needs it, not first on every page with a dark look of its own too.
     else if (native === null) { putPrepaint(); send(); return; }
@@ -703,7 +725,11 @@
     watchBody();
     watchHead();
     if (!wanted || forced()) { decided = true; return; }
-    if (styled()) { decided = true; check(false, false, 'first'); return; }
+    // One whose head still waits for a sheet isn't drawn yet either.
+    if (styled()) {
+      if (!sheetsComing(document.head)) { decided = true; check(false, false, 'first'); return; }
+      if (!tooSmall()) veil();
+    }
     requestAnimationFrame(beforeFrame);
   };
 
@@ -716,7 +742,7 @@
   document.addEventListener('DOMContentLoaded', () => {
     watchBody();
     watchHead();
-    const ready = () => { if ((!decided || !wanted) && styled()) { decided = true; check(false, false, 'ready'); } };
+    const ready = () => { if ((!decided || !wanted) && styled() && !(wanted && sheetsComing(document.head))) { decided = true; check(false, false, 'ready'); } };
     // Where dark pages aren't wanted it's only looked at for the bar above it: after the page has been drawn, not before,
     // when it would have WebKit work out the page's style and layout while its scripts wait.
     if (wanted) ready(); else afterDrawing(ready);

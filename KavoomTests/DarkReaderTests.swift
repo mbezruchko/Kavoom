@@ -1,5 +1,7 @@
 import AppKit
 import Foundation
+import Network
+import Synchronization
 import Testing
 import WebKit
 @testable import Kavoom
@@ -356,12 +358,19 @@ struct DarkReaderTests {
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { done?.resume(); done = nil }
     }
 
-    private func page(_ html: String, at origin: String = "https://dark-reader-\(UUID().uuidString.prefix(8).lowercased()).test") async -> WKWebView {
+    private func blank() -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.preferences.inactiveSchedulingPolicy = .none
+        // Dark Reader reads rules another way for Safari, which the app's pages say they're in.
+        configuration.applicationNameForUserAgent = WebKitSetup.applicationNameForUserAgent
         let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 600), configuration: configuration)
         DarkPages.attach(to: webView)
+        return webView
+    }
+
+    private func page(_ html: String, at origin: String = "https://dark-reader-\(UUID().uuidString.prefix(8).lowercased()).test") async -> WKWebView {
+        let webView = blank()
         let loading = Loading()
         webView.navigationDelegate = loading
         await withCheckedContinuation { done in
@@ -422,6 +431,58 @@ struct DarkReaderTests {
             #expect(try await lightness(webView, "getComputedStyle(document.getElementById('menu')).color") > 0.7)
             let found = try await state(webView)
             #expect(found["darkened"] as? Bool == true && found["native"] as? Bool == false)
+        }
+    }
+
+    /// A shorthand with a variable and "!important", as Wikipedia's notices on a phone have, is darkened with the rest.
+    @Test func anImportantShorthandWithAVariableIsDarkened() async throws {
+        try await withDefaults { () async throws in
+            DarkPages.mode = .always
+            let html = """
+            <html><head><style>
+            :root { --subtle: #f8f9fa } body { background: #fff; color: #222; margin: 0; min-height: 600px; font: 16px sans-serif }
+            .set { background: var(--subtle, #eee) !important; padding: 20px } .unset { background: var(--none, #f8f9fa) !important; padding: 20px }
+            </style></head><body><p>Text</p><div class="set" id="set">A notice</div><div class="unset" id="unset">Another</div></body></html>
+            """
+            let webView = await page(html)
+            #expect(await until { (try? await js(webView, "return document.documentElement.getAttribute('data-darkreader-mode')") as? String) == "dynamic" })
+            // Off the screen it waits with all but the rough dark; told it's seen, it goes through the rules.
+            _ = try await webView.callAsyncJavaScript("Object.defineProperty(document, 'hidden', { get: () => false }); document.dispatchEvent(new Event('visibilitychange'))", arguments: [:], in: nil, contentWorld: DarkPages.world)
+            #expect(await until { (try? await js(webView, "return document.querySelectorAll('.darkreader--sync').length > 0")) as? Bool == true })
+            for id in ["set", "unset"] { #expect(try await lightness(webView, "getComputedStyle(document.getElementById('\(id)')).backgroundColor") < 0.2) }
+        }
+    }
+
+    /// While a sheet is on its way WebKit doesn't put another aside: looked at then, a page Dark Reader draws read as dark
+    /// on its own, and was white until it had loaded.
+    @Test func aPageWaitingForASheetStaysDark() async throws {
+        try await withDefaults { () async throws in
+            DarkPages.mode = .always
+            // Takes a request and never answers.
+            let silent = try NWListener(using: .tcp, on: .any), held = Mutex<[NWConnection]>([])
+            defer { silent.cancel() }
+            let port: UInt16 = try await withCheckedThrowingContinuation { done in
+                silent.newConnectionHandler = { c in held.withLock { $0.append(c) }; c.start(queue: .global()) }
+                silent.stateUpdateHandler = { [weak silent] state in
+                    switch state {
+                    case .ready: silent?.stateUpdateHandler = nil; done.resume(returning: silent?.port?.rawValue ?? 0)
+                    case .failed(let error): silent?.stateUpdateHandler = nil; done.resume(throwing: error)
+                    default: break
+                    }
+                }
+                silent.start(queue: .global())
+            }
+            let webView = blank()
+            webView.loadHTMLString("""
+                <html><head><style>body { background: #fff; color: #222; min-height: 600px }</style></head>
+                <body><p>Light.</p><link rel="stylesheet" href="http://127.0.0.1:\(port)/late.css"><p>More.</p></body></html>
+                """, baseURL: URL(string: "http://dark-reader-late.test/"))
+            #expect(await until { (try? await state(webView))?["darkened"] as? Bool == true })
+            #expect(try await js(webView, "return document.readyState") as? String != "complete")
+            _ = try await webView.callAsyncJavaScript("window.__mnDark.set({})", arguments: [:], in: nil, contentWorld: DarkPages.world)
+            let now = try await state(webView)
+            #expect(now["darkened"] as? Bool == true)
+            #expect(now["native"] as? Bool == false)
         }
     }
 
