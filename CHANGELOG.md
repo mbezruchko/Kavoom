@@ -2,6 +2,26 @@
 
 Every release of Kavoom, newest first. The app shows the notes for the version you're running.
 
+## [0.9.29] - 2026-12-31
+
+Changing tabs is easier on the eyes.
+
+### New
+
+- Another tab's page comes in softly over the one you were on, instead of replacing it at a cut, also while you scroll. It's
+  over in a blink, and you can click and type in the new page right away, as before.
+
+### Fixed
+
+- With dark pages on, a page no longer shows white for a moment while its style is still loading, and nor does a site's
+  cookie question as it opens. Boxes that stayed light under light text, such as some notices on Wikipedia, are dark too.
+- The first new tab after you go to a space on another profile opens its page as soon as the ones after it: the page made
+  ahead for the next tab now follows the space you're in.
+- The address above the page stands evenly in its bar, with as much room over it as under it. In a split with one page
+  over the other, the lower page's too.
+- In a split, the button that closes the page no longer lies on top of ⋯ at the end of the bar.
+- New Tab and Open Location chosen in the menu bar with the mouse always do what they say.
+
 ## [0.9.28] - 2026-12-29
 
 No more stray rings around buttons.
