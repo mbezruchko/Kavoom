@@ -5,7 +5,8 @@ import Testing
 /// The space name stays pinned at the top of a scrolled list through resizes and reloads, never hidden.
 @MainActor
 struct PinnedSpaceNameResizeTests {
-    private final class Host: SidebarListDelegate {
+    /// What a list needs to stand on its own in a test.
+    final class Host: SidebarListDelegate {
         let tabManager: TabManager
         init(_ manager: TabManager) { tabManager = manager }
         func listSelect(_ tab: Tab) {}
@@ -111,7 +112,7 @@ struct PinnedSpaceNameResizeTests {
         #expect(list.layer?.mask == nil)
     }
 
-    private final class FlippedClip: NSClipView {
+    final class FlippedClip: NSClipView {
         override var isFlipped: Bool { true }
     }
 }

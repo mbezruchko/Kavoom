@@ -1801,6 +1801,12 @@ enum Tokens {
             highLight: Color.hex(0x0B1A2E, alpha: 0.07), highDark: white(0.06))
         static let areaEdge = Color.dynamic(light: Color.hex(0x0B1A2E, alpha: 0.07), dark: white(0.06),
             highLight: Color.hex(0x000000, alpha: 0.3), highDark: white(0.3))
+        /// A shut folder's or group's area under the pointer, with no color of its own: a step past the open one's, to
+        /// read as clearly as a colored one's half strength does. Pressed, it's `area`, as it will be once open.
+        static let areaHover = Color.dynamic(light: Color.hex(0x0B1A2E, alpha: 0.075), dark: white(0.095),
+            highLight: Color.hex(0x0B1A2E, alpha: 0.11), highDark: white(0.15))
+        static let areaHoverEdge = Color.dynamic(light: Color.hex(0x0B1A2E, alpha: 0.08), dark: white(0.09),
+            highLight: Color.hex(0x000000, alpha: 0.3), highDark: white(0.3))
     }
 
     // MARK: - Materials (the tactile kit in Materials.swift; Design/DESIGN.md, "Materials")

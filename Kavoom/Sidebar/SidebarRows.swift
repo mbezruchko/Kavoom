@@ -40,7 +40,7 @@ class SidebarRowView: InteractiveView {
     var trailingAccessoryWidth: CGFloat { 0 }
 
     /// Whether the pointer or a press lays the row's gray wash under it, as a tab's does. A folder's or a group's
-    /// row says it's under the pointer another way (its chevron and area), not as one more tab.
+    /// row says it's under the pointer another way (its chevron, and its area while shut), not as one more tab.
     var washesUnderPointer: Bool { true }
 
     /// Whether `layout` fades the title; false when a subclass places and fades it later (tabs, under the close button).
@@ -1274,7 +1274,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     private var shownLook: Look?
 
     /// No tab's wash under the pointer or a press, for a folder or a group, colored or not: it heads its pages, not a
-    /// row to pick. Its chevron steps up instead, and a shut colored one's area shows (`pointerChanged`).
+    /// row to pick. Its chevron steps up instead, and a shut one's area shows (`pointerChanged`).
     override var washesUnderPointer: Bool { false }
     /// Told whether it's under the pointer and whether it's pressed, as either changes: its area shows them.
     var pointerChanged: ((_ hovered: Bool, _ pressed: Bool) -> Void)?

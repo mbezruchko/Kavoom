@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Testing
 @testable import Kavoom
 
@@ -362,20 +362,16 @@ struct ShutFolderRowsTests {
     }
 }
 
-/// A folder's area, as Dia sets a folder apart: which rows each open folder, shut folder showing pages, colored folder
-/// or group holds, and the colors a folder keeps.
+/// A folder's area, as Dia sets a folder apart: which rows each folder or group holds, when a shut one's field shows,
+/// and the colors a folder keeps.
 @MainActor
 struct FolderAreaTests {
     let p = (0..<5).map { _ in UUID() }
 
-    /// The areas of the pinned rows as the sidebar builds them, a folder having one as the list gives it one.
+    /// The areas of the pinned rows as the sidebar builds them.
     private func areas(_ folders: [BookmarkFolder], open: Set<UUID> = []) -> [SidebarListView.Area] {
         let built = SidebarListView.pinnedRows(bookmarks: p, folders: folders, current: nil, isOpen: open.contains)
-        let byID = Dictionary(uniqueKeysWithValues: folders.map { ($0.id, $0) })
-        return SidebarListView.areas(in: [.header] + built.rows + [.separator, .newTab], depth: { built.depth[$0] ?? 0 }) { item, holdsRows in
-            guard case .folder(let id) = item, let folder = byID[id] else { return false }
-            return folder.isOpen || holdsRows || FolderColor(id: folder.color) != nil
-        }
+        return SidebarListView.areas(in: [.header] + built.rows + [.separator, .newTab], depth: { built.depth[$0] ?? 0 })
     }
 
     @Test func anOpenFolderHoldsItsPagesAndTheFoldersInIt() {
@@ -389,7 +385,7 @@ struct FolderAreaTests {
                           SidebarListView.Area(item: .folder(inner.id), first: 3, last: 5)])
     }
 
-    @Test func aShutFolderHasOneOnlyWithAColorOrPagesShowing() {
+    @Test func aShutFolderHoldsOnlyItsRowAndThePagesShowing() {
         var plain = BookmarkFolder(name: "Plain", bookmarkIDs: [p[0]])
         plain.isOpen = false
         var colored = BookmarkFolder(name: "Colored", bookmarkIDs: [p[1]])
@@ -399,7 +395,7 @@ struct FolderAreaTests {
         var showing = BookmarkFolder(name: "Showing", bookmarkIDs: [p[2]])
         showing.isOpen = false
         let found = areas([plain, colored, showing], open: [p[2]])
-        #expect(!found.contains { $0.item == .folder(plain.id) })
+        #expect(found.first { $0.item == .folder(plain.id) }?.holdsRows == false)
         #expect(found.first { $0.item == .folder(colored.id) }?.holdsRows == false)
         #expect(found.first { $0.item == .folder(showing.id) }?.holdsRows == true)
     }
@@ -409,8 +405,79 @@ struct FolderAreaTests {
         let items: [SidebarItem] = [.newTab, .tabGroup(group), .tab(t[0]), .tab(t[1]), .tab(t[2])]
         // t1 is nested under t0, in the group with it; t2 is a tab of its own after the group.
         let depth: [SidebarItem: Int] = [.tab(t[0]): 1, .tab(t[1]): 2]
-        let found = SidebarListView.areas(in: items, depth: { depth[$0] ?? 0 }) { _, _ in true }
+        let found = SidebarListView.areas(in: items, depth: { depth[$0] ?? 0 })
         #expect(found == [SidebarListView.Area(item: .tabGroup(group), first: 1, last: 3)])
+    }
+
+    /// Shut, its field shows only under the pointer, with a color of its own or without; open, always, the same there.
+    @Test(arguments: [nil, "green"]) func aShutOnesFieldShowsUnderThePointer(color: String?) throws {
+        let area = FolderAreaView(frame: NSRect(x: 0, y: 0, width: 240, height: Tokens.Sidebar.rowHeight))
+        area.color = FolderColor(id: color)
+        let layer = try #require(area.layer)
+        let whole = try #require(layer.backgroundColor)
+        area.isUnderPointer = true
+        #expect(layer.backgroundColor == whole)
+        area.isUnderPointer = false
+
+        area.isQuiet = true
+        #expect(layer.backgroundColor == nil && layer.borderWidth == 0)
+        area.isUnderPointer = true
+        let hovered = try #require(layer.backgroundColor)
+        #expect(hovered.alpha > 0.05 && hovered != whole)
+        #expect(layer.borderWidth > 0 && (layer.borderColor?.alpha ?? 0) > 0.05)
+        area.isPressed = true
+        #expect(layer.backgroundColor == whole)
+        area.isPressed = false
+        area.isUnderPointer = false
+        #expect(layer.backgroundColor == nil && layer.borderWidth == 0)
+    }
+
+    /// In a list too long for the sidebar, shut groups without a color show no field, those scrolled to included; the
+    /// one under the pointer does, and once open it's the same with the pointer on it or off.
+    @Test func inAListOnlyTheShutOneUnderThePointerShows() throws {
+        let space = Library.shared.spaces[0].id
+        // A private window's list has nothing pinned: only the groups made here.
+        let manager = TabManager(spaceID: space, isPrivate: true)
+        let tabs = (0..<40).map { _ in manager.newTab(url: nil, spaceID: space, select: false) }
+        defer { tabs.forEach { $0.close() }; manager.invalidate() }
+        // The first is the tab you're on, which a shut group would show.
+        for tab in tabs.dropFirst() { manager.setGroupOpen(try #require(manager.makeGroup(with: [tab], name: "Group")), false) }
+
+        let host = PinnedSpaceNameResizeTests.Host(manager)
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 240, height: 300))
+        scroll.contentView = PinnedSpaceNameResizeTests.FlippedClip()
+        let list = SidebarListView(frame: NSRect(x: 0, y: 0, width: 240, height: 300))
+        scroll.documentView = list
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 240, height: 300), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.contentView?.addSubview(scroll)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        list.delegate = host
+        list.reload(animated: false)
+
+        func areas() -> [FolderAreaView] { list.subviews.flatMap(\.subviews).compactMap { $0 as? FolderAreaView } }
+        func lit() -> [FolderAreaView] { areas().filter { $0.layer?.backgroundColor != nil } }
+        #expect(!areas().isEmpty && lit().isEmpty)
+
+        let before = Set(areas().map { $0.frame.minY })
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: list.contentHeight - 300))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        #expect(areas().contains { !before.contains($0.frame.minY) })
+        #expect(lit().isEmpty)
+
+        let row = try #require(list.subviews.compactMap { $0 as? FolderRowView }.max { $0.frame.minY < $1.frame.minY })
+        row.isHovered = true
+        #expect(lit().map(\.frame) == [row.frame])
+        row.isHovered = false
+        #expect(lit().isEmpty)
+
+        manager.setGroupOpen(try #require(manager.groups(in: space).last?.id), true)
+        list.reload(animated: false)
+        let open = try #require(lit().first)
+        #expect(lit().count == 1 && open.frame.height > row.frame.height)
+        let fill = open.layer?.backgroundColor
+        row.isHovered = true
+        #expect(lit() == [open] && open.layer?.backgroundColor == fill)
     }
 
     @Test func colorsAreKeptAndReadBack() {

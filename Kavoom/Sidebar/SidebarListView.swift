@@ -473,10 +473,11 @@ final class SidebarListView: NSView {
 
     /// The rows of `items` stacked top to bottom, and the folders' areas behind them. A row in an area stops
     /// `areaInset` short of the area's trailing edge (in two areas, two steps); an area runs `areaInset` past its last
-    /// row, and the area around it a step more, so the rows after it sit that much lower; and an area, or a folder's
-    /// row without one, stands `areaGap` further off the rows and areas beside it than a row would.
+    /// row, and the area around it a step more, so the rows after it sit that much lower; and an area stands `areaGap`
+    /// further off the rows and areas beside it than a row would, a shut folder's as an open one's, so opening it moves
+    /// nothing but what's below it.
     private func layout(of items: [SidebarItem]) -> (rows: [(SidebarItem, NSRect)], areas: [(Area, NSRect)]) {
-        let areas = self.areas(for: items)
+        let areas = Self.areas(in: items, depth: { self.rowDepth[$0] ?? 0 })
         var inside = [Int](repeating: 0, count: items.count)
         var ending = [Int](repeating: 0, count: items.count)
         var starts = [Bool](repeating: false, count: items.count)
@@ -490,14 +491,6 @@ final class SidebarListView: NSView {
             for i in (area.first + 1)...area.last { inside[i] += 1 }
             ending[area.last] += 1
             reach[area.first] = area.last
-        }
-        // A shut folder or group stands as far off its neighbors as an open one, so opening it moves nothing but
-        // what's below it.
-        for (i, item) in items.enumerated() where !starts[i] {
-            switch item {
-            case .folder, .tabGroup: starts[i] = true; ends[i] = true
-            default: break
-            }
         }
         let step = Tokens.Sidebar.areaInset
         var y: CGFloat = 0
@@ -889,7 +882,7 @@ final class SidebarListView: NSView {
         }
         // The same for the folders' areas.
         for (area, frame) in shownAreas where areaViews[area.item] == nil && Self.overlaps(frame, near) {
-            makeAreaView(area.item, frame: frame)
+            makeAreaView(area, frame: frame)
         }
         for (item, view) in areaViews where view.layer?.animationKeys()?.isEmpty != false && !Self.overlaps(view.frame, far) {
             areaViews[item] = nil
@@ -1014,9 +1007,9 @@ final class SidebarListView: NSView {
 
     // MARK: Folder areas
     //
-    // An open folder or group, one showing pages inside it while it's shut, and any with a color, sits on an area of
-    // its own, as in Dia: its row and the rows in it on a rounded field (`Chrome.area`, or its color's), a folder in
-    // a folder on one of its own inside. The area opens and closes with the rows in it, on their curve.
+    // Every folder and group has an area of its own, as in Dia: its row and the rows in it on a rounded field
+    // (`Chrome.area`, or its color's), a folder in a folder on one of its own inside. The area opens and closes with the
+    // rows in it, on their curve. Shut with nothing showing in it, its field shows only under the pointer (`isQuiet`).
 
     /// A folder's or a group's area: its row (`first`, in a list's items) and the rows shown inside it, to `last`.
     struct Area: Equatable {
@@ -1027,16 +1020,15 @@ final class SidebarListView: NSView {
         var holdsRows: Bool { last > first }
     }
 
-    /// The areas in `items`: one for each folder or group `shows` gives one (told whether rows show inside it),
-    /// running from its row through the rows after it set in further (`depth`). A row that's in no folder (the
-    /// separator, New Tab) ends every area.
-    static func areas(in items: [SidebarItem], depth: (SidebarItem) -> Int, shows: (SidebarItem, Bool) -> Bool) -> [Area] {
+    /// The areas in `items`: one for each folder or group, running from its row through the rows after it set in
+    /// further (`depth`). A row that's in no folder (the separator, New Tab) ends every area.
+    static func areas(in items: [SidebarItem], depth: (SidebarItem) -> Int) -> [Area] {
         var result: [Area] = []
         var open: [(item: SidebarItem, at: Int, depth: Int)] = []
         func close(downTo level: Int, before end: Int) {
             while let top = open.last, top.depth >= level {
                 open.removeLast()
-                if shows(top.item, end - 1 > top.at) { result.append(Area(item: top.item, first: top.at, last: end - 1)) }
+                result.append(Area(item: top.item, first: top.at, last: end - 1))
             }
         }
         for (i, item) in items.enumerated() {
@@ -1055,32 +1047,9 @@ final class SidebarListView: NSView {
         return result.sorted { $0.first < $1.first }
     }
 
-    /// The areas of `items` as the list stands.
-    private func areas(for items: [SidebarItem]) -> [Area] {
-        Self.areas(in: items, depth: { self.rowDepth[$0] ?? 0 }) { item, holdsRows in
-            switch item {
-            case .folder(let id):
-                guard let folder = Library.shared.folder(id) else { return false }
-                return folder.isOpen || holdsRows || FolderColor(id: folder.color) != nil
-            case .tabGroup(let id):
-                guard let group = self.manager?.group(id) else { return false }
-                return group.isOpen || holdsRows || FolderColor(id: group.color) != nil
-            default:
-                return false
-            }
-        }
-    }
-
-    /// A shut folder or group with nothing showing in it, there only for its color: its field shows only under the
-    /// pointer, its name keeping the color at rest.
-    private func isQuiet(_ area: Area) -> Bool {
-        guard !area.holdsRows else { return false }
-        switch area.item {
-        case .folder(let id): return Library.shared.folder(id)?.isOpen == false
-        case .tabGroup(let id): return manager?.group(id)?.isOpen == false
-        default: return false
-        }
-    }
+    /// A shut folder or group with nothing showing in it: its field shows only under the pointer, its name keeping the
+    /// color, if it has one, at rest.
+    private func isQuiet(_ area: Area) -> Bool { !area.holdsRows && isShut(area.item) }
 
     /// A folder's or a group's color, for its area.
     private func areaColor(_ item: SidebarItem) -> FolderColor? {
@@ -1106,8 +1075,10 @@ final class SidebarListView: NSView {
     private var shownWidth: CGFloat = 0
 
     @discardableResult
-    private func makeAreaView(_ item: SidebarItem, frame: NSRect) -> FolderAreaView {
+    private func makeAreaView(_ area: Area, frame: NSRect) -> FolderAreaView {
+        let item = area.item
         let view = FolderAreaView(frame: frame)
+        view.isQuiet = isQuiet(area)
         view.color = areaColor(item)
         view.isUnderPointer = (rows[item] as? InteractiveView)?.isHovered ?? false
         view.isPressed = (rows[item] as? InteractiveView)?.isPressed ?? false
@@ -1117,7 +1088,7 @@ final class SidebarListView: NSView {
     }
 
     /// Puts the areas where the rows now are. Animated, each glides and grows with its rows, on their curve: one
-    /// opening grows out of its row as the rows in it unfold, one closing folds back into its row and fades.
+    /// opening grows out of its row as the rows in it unfold, one closing folds back into its row and then goes quiet.
     private func layAreas(_ placed: [(Area, NSRect)], animated: Bool) {
         shownAreas = placed
         let near = nearRect
@@ -1140,8 +1111,7 @@ final class SidebarListView: NSView {
                 kept.insert(area.item)
                 // Opening: out of its own row, as the rows in it unfold.
                 let row = NSRect(x: frame.minX, y: frame.minY, width: frame.width, height: min(frame.height, area.item.height))
-                let view = makeAreaView(area.item, frame: animated ? row : frame)
-                view.isQuiet = isQuiet(area)
+                let view = makeAreaView(area, frame: animated ? row : frame)
                 if animated {
                     view.alphaValue = 0
                     fades.append { view.animator().alphaValue = 1 }
@@ -1152,11 +1122,6 @@ final class SidebarListView: NSView {
         for (item, view) in areaViews where !kept.contains(item) {
             areaViews[item] = nil
             guard animated, Self.overlaps(view.frame, near) else { view.removeFromSuperview(); continue }
-            // Closing: back into its row as the rows in it fold away, fading as it goes.
-            if let row = shownFrames[item] {
-                Tokens.Motion.glide(view, to: NSRect(x: row.minX, y: row.minY, width: row.width, height: row.height),
-                                    duration: Tokens.Motion.standard, timing: Tokens.Motion.drawer, resizes: true)
-            }
             Tokens.Motion.animate(evenFromKeyboard: true, { view.animator().alphaValue = 0 }, completion: { view.removeFromSuperview() })
         }
         if !fades.isEmpty { Tokens.Motion.animate(evenFromKeyboard: true) { fades.forEach { $0() } } }
@@ -3426,12 +3391,13 @@ final class FolderAreaView: NSView {
     var color: FolderColor? {
         didSet { if color != oldValue { refresh(animated: true) } }
     }
-    /// A shut folder's or group's color with nothing showing in it: only its name wears the color at rest; the field
-    /// comes at half strength under the pointer (`isUnderPointer`), whole while pressed (`isPressed`) or open.
+    /// A shut folder's or group's, with nothing showing in it: none of it shows at rest, only the name wears the color.
+    /// The field comes under the pointer (`isUnderPointer`), whole while pressed (`isPressed`) or open.
     var isQuiet = false {
         didSet { if isQuiet != oldValue { refresh(animated: false) } }
     }
-    /// Its row is under the pointer: a quiet area shows at half strength, at once both ways, as hover does.
+    /// Its row is under the pointer: a quiet area shows, its color at half strength, one without a color in the
+    /// pointer's own gray (`Chrome.areaHover`), at once both ways, as hover does.
     var isUnderPointer = false {
         didSet { if isUnderPointer != oldValue, isQuiet { refresh(animated: false) } }
     }
@@ -3439,17 +3405,27 @@ final class FolderAreaView: NSView {
     var isPressed = false {
         didSet { if isPressed != oldValue, isQuiet { refresh(animated: false) } }
     }
-    /// How much of its fill and edge shows: all of it unless quiet.
-    private var strength: CGFloat { !isQuiet || isPressed ? 1 : isUnderPointer ? 0.5 : 0 }
+    /// Its fill and edge, and how much of them shows; nil for none of it.
+    private var look: (fill: NSColor, edge: NSColor, strength: CGFloat)? {
+        if !isQuiet || isPressed { return (color?.fill ?? Tokens.Chrome.area, color?.edge ?? Tokens.Chrome.areaEdge, 1) }
+        guard isUnderPointer else { return nil }
+        // Half of the plain area would be too faint to see: it has a look of its own.
+        guard let color else { return (Tokens.Chrome.areaHover, Tokens.Chrome.areaHoverEdge, 1) }
+        return (color.fill, color.edge, 0.5)
+    }
     private var quietTurn = 0
     /// Goes quiet once a fold has played (`delay`), so a closing folder's field folds back into its row before it
-    /// leaves only the name's color; coming back from quiet is at once.
+    /// fades to what the pointer leaves of it; coming back from quiet is at once.
     func setQuiet(_ quiet: Bool, after delay: TimeInterval) {
         quietTurn += 1
         guard quiet, !isQuiet, delay > 0 else { isQuiet = quiet; return }
         let turn = quietTurn
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self, self.quietTurn == turn else { return }
+            let fade = CATransition()
+            fade.duration = Tokens.Motion.quick
+            fade.timingFunction = Tokens.Motion.easeOut
+            self.layer?.add(fade, forKey: "quiet")
             self.isQuiet = true
         }
     }
@@ -3475,8 +3451,7 @@ final class FolderAreaView: NSView {
 
     /// A new color washes in, as a row's fill does when it changes on purpose.
     private func refresh(animated: Bool) {
-        let strength = strength
-        guard strength > 0 else {
+        guard let look else {
             layer?.removeAnimation(forKey: "backgroundColor")
             // No edge at all: a layer's border without a color is drawn black.
             Tokens.Motion.withoutAnimation {
@@ -3488,12 +3463,12 @@ final class FolderAreaView: NSView {
         if !animated { layer?.removeAnimation(forKey: "backgroundColor") }
         func part(_ color: NSColor) -> CGColor {
             let made = cgColor(color)
-            return strength < 1 ? made.copy(alpha: made.alpha * strength) ?? made : made
+            return look.strength < 1 ? made.copy(alpha: made.alpha * look.strength) ?? made : made
         }
-        layer?.set(backgroundColor: part(color?.fill ?? Tokens.Chrome.area), animated: animated)
+        layer?.set(backgroundColor: part(look.fill), animated: animated)
         Tokens.Motion.withoutAnimation {
             layer?.borderWidth = Tokens.Metric.hairline
-            layer?.borderColor = part(color?.edge ?? Tokens.Chrome.areaEdge)
+            layer?.borderColor = part(look.edge)
         }
     }
 }
