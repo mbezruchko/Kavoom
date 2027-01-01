@@ -358,9 +358,10 @@ struct DarkReaderTests {
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { done?.resume(); done = nil }
     }
 
-    private func blank() -> WKWebView {
+    /// `store`: a private one learns no sites and is told of none.
+    private func blank(store: WKWebsiteDataStore = .nonPersistent()) -> WKWebView {
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .nonPersistent()
+        configuration.websiteDataStore = store
         configuration.preferences.inactiveSchedulingPolicy = .none
         // Dark Reader reads rules another way for Safari, which the app's pages say they're in.
         configuration.applicationNameForUserAgent = WebKitSetup.applicationNameForUserAgent
@@ -453,25 +454,30 @@ struct DarkReaderTests {
         }
     }
 
+    /// Takes requests and never answers, so what loads from it stays on its way.
+    private func silentServer() async throws -> (NWListener, UInt16) {
+        let silent = try NWListener(using: .tcp, on: .any), held = Mutex<[NWConnection]>([])
+        let port: UInt16 = try await withCheckedThrowingContinuation { done in
+            silent.newConnectionHandler = { c in held.withLock { $0.append(c) }; c.start(queue: .global()) }
+            silent.stateUpdateHandler = { [weak silent] state in
+                switch state {
+                case .ready: silent?.stateUpdateHandler = nil; done.resume(returning: silent?.port?.rawValue ?? 0)
+                case .failed(let error): silent?.stateUpdateHandler = nil; done.resume(throwing: error)
+                default: break
+                }
+            }
+            silent.start(queue: .global())
+        }
+        return (silent, port)
+    }
+
     /// While a sheet is on its way WebKit doesn't put another aside: looked at then, a page Dark Reader draws read as dark
     /// on its own, and was white until it had loaded.
     @Test func aPageWaitingForASheetStaysDark() async throws {
         try await withDefaults { () async throws in
             DarkPages.mode = .always
-            // Takes a request and never answers.
-            let silent = try NWListener(using: .tcp, on: .any), held = Mutex<[NWConnection]>([])
+            let (silent, port) = try await silentServer()
             defer { silent.cancel() }
-            let port: UInt16 = try await withCheckedThrowingContinuation { done in
-                silent.newConnectionHandler = { c in held.withLock { $0.append(c) }; c.start(queue: .global()) }
-                silent.stateUpdateHandler = { [weak silent] state in
-                    switch state {
-                    case .ready: silent?.stateUpdateHandler = nil; done.resume(returning: silent?.port?.rawValue ?? 0)
-                    case .failed(let error): silent?.stateUpdateHandler = nil; done.resume(throwing: error)
-                    default: break
-                    }
-                }
-                silent.start(queue: .global())
-            }
             let webView = blank()
             webView.loadHTMLString("""
                 <html><head><style>body { background: #fff; color: #222; min-height: 600px }</style></head>
@@ -483,6 +489,117 @@ struct DarkReaderTests {
             let now = try await state(webView)
             #expect(now["darkened"] as? Bool == true)
             #expect(now["native"] as? Bool == false)
+        }
+    }
+
+    /// A site last seen dark waits for a late sheet on its own dark: taken for light until then, YouTube was drawn over
+    /// as it loaded, and its site forgotten as a dark one.
+    @Test func aSiteSeenDarkIsNotDrawnOverForALateSheet() async throws {
+        try await withDefaults { () async throws in
+            DarkPages.mode = .always
+            let (silent, port) = try await silentServer()
+            defer { silent.cancel() }
+            let name = "dark-late-\(UUID().uuidString.prefix(8).lowercased()).test"
+            DarkPages.learn(DarkPages.State(darkened: false, native: true, color: NSColor(srgbRed: 0.06, green: 0.06, blue: 0.06, alpha: 1), site: name), in: "default")
+            defer { DarkSeen.forget(scope: "default", site: name) }
+            let webView = blank(store: .default())
+            webView.loadHTMLString("""
+                <html><head><style>html { background: #0f0f0f } body { color: #eee; min-height: 600px }</style></head>
+                <body><p>Dark.</p><link rel="stylesheet" href="http://127.0.0.1:\(port)/late.css"><p>More.</p></body></html>
+                """, baseURL: URL(string: "http://\(name)/"))
+            #expect(await until { (try? await js(webView, "return !!document.querySelector('link')")) as? Bool == true })
+            _ = try await webView.callAsyncJavaScript("window.__mnDark.set({})", arguments: [:], in: nil, contentWorld: DarkPages.world)
+            let now = try await state(webView)
+            #expect(try await js(webView, "return document.readyState") as? String != "complete")
+            #expect((now["looks"] as? Int ?? 0) > 0)
+            #expect(now["darkened"] as? Bool == false)
+            #expect(try await js(webView, "return document.querySelectorAll('.darkreader').length") as? Int == 0)
+        }
+    }
+
+    // MARK: Looked at again
+
+    /// As YouTube is: a dark root, see-through boxes, light text.
+    private static let darkPage = """
+        <html><head><style>html { background: #0f0f0f } body { margin: 0; min-height: 600px } p { color: #f1f1f1; margin: 0; padding: 20px }
+        .over { position: fixed; background: #fff }</style></head><body><p>Dark.</p>BODY</body></html>
+        """
+
+    /// Puts a box in the page and something in its head, as a page at work does, and waits for the look that brings.
+    /// The points looked at in a page of 800 by 600: 100, 300, 500 and 700 across, 100, 300 and 500 down.
+    private func lookedAgain(with style: String) async throws -> [String: Any] {
+        let webView = await page(Self.darkPage.replacingOccurrences(of: "BODY", with: ""))
+        #expect(await until { (try? await state(webView))?["native"] as? Bool == true })
+        // The looks a page gets for a while after loading aren't the one waited for: it's asked for once the box is in.
+        _ = try await js(webView, """
+            const box = document.createElement('div'); box.className = 'over'; box.style.cssText = '\(style)';
+            document.body.firstElementChild.appendChild(box);
+            """)
+        _ = try await webView.callAsyncJavaScript("window.__mnDark.check()", arguments: [:], in: nil, contentWorld: DarkPages.world)
+        return try await state(webView)
+    }
+
+    /// One light thing under a point, as a white button or a picked chip of YouTube's: with a look as a video's preview
+    /// came up, the whole page went under the rough dark, the preview too.
+    @Test func oneLightThingDoesNotTurnADarkPage() async throws {
+        try await withDefaults { () async throws in
+            DarkPages.mode = .always
+            let now = try await lookedAgain(with: "left: 60px; top: 80px; width: 90px; height: 36px")
+            #expect(now["darkened"] as? Bool == false)
+            #expect(now["native"] as? Bool == true)
+        }
+    }
+
+    /// Nor the first look at a page of a site last seen dark: YouTube's white "All" may be there by then.
+    @Test func oneLightThingDoesNotTurnASiteSeenDark() async throws {
+        try await withDefaults { () async throws in
+            DarkPages.mode = .always
+            let name = "dark-chip-\(UUID().uuidString.prefix(8).lowercased()).test"
+            DarkPages.learn(DarkPages.State(darkened: false, native: true, color: NSColor(srgbRed: 0.06, green: 0.06, blue: 0.06, alpha: 1), site: name), in: "default")
+            defer { DarkSeen.forget(scope: "default", site: name) }
+            let webView = blank(store: .default())
+            webView.loadHTMLString(Self.darkPage.replacingOccurrences(of: "BODY", with: "<div class='over' style='left: 60px; top: 80px; width: 90px; height: 36px'></div>"),
+                                   baseURL: URL(string: "http://\(name)/"))
+            #expect(await until { (try? await state(webView))?["looks"] as? Int ?? 0 > 0 })
+            #expect(try await state(webView)["darkened"] as? Bool == false)
+        }
+    }
+
+    /// A page that does turn light, whole or in its main part, is still darkened, by a look nothing said its theme for.
+    @Test(arguments: ["inset: 0", "left: 200px; top: 0; width: 400px; height: 600px"])
+    func aDarkPageTurnedLightIsDarkened(_ style: String) async throws {
+        try await withDefaults { () async throws in
+            DarkPages.mode = .always
+            let now = try await lookedAgain(with: style)
+            #expect(now["darkened"] as? Bool == true)
+            #expect(now["native"] as? Bool == false)
+        }
+    }
+
+    /// The first look too: a white layer at no opacity, as over every button of YouTube's, is as dark as what's behind
+    /// it. One that's drawn is light, and so is an undrawn one on a light page.
+    @Test(arguments: [("opacity: 0", "#0f0f0f", false), ("opacity: 0.1", "#0f0f0f", false), ("opacity: 1", "#0f0f0f", true), ("opacity: 0", "#fff", true)])
+    func aLayerThatIsNotDrawnIsNotLight(_ opacity: String, _ ground: String, _ darkened: Bool) async throws {
+        try await withDefaults { () async throws in
+            DarkPages.mode = .always
+            let html = Self.darkPage.replacingOccurrences(of: "#0f0f0f", with: ground)
+                .replacingOccurrences(of: "BODY", with: "<div class='over' style='left: 80px; top: 80px; width: 40px; height: 40px; \(opacity)'></div>")
+            let webView = await page(html)
+            #expect(await until { (try? await state(webView))?["looks"] as? Int ?? 0 > 0 })
+            #expect(try await state(webView)["darkened"] as? Bool == darkened)
+        }
+    }
+
+    /// A site last seen dark that's light now is darkened: being remembered isn't having been looked at.
+    @Test func aSiteSeenDarkThatIsLightNowIsDarkened() async throws {
+        try await withDefaults { () async throws in
+            DarkPages.mode = .always
+            let name = "dark-once-\(UUID().uuidString.prefix(8).lowercased()).test"
+            DarkPages.learn(DarkPages.State(darkened: false, native: true, color: NSColor(srgbRed: 0.06, green: 0.06, blue: 0.06, alpha: 1), site: name), in: "default")
+            defer { DarkSeen.forget(scope: "default", site: name) }
+            let webView = blank(store: .default())
+            webView.loadHTMLString("<html><body style='background:#fff;color:#222;min-height:600px'><p>Light.</p></body></html>", baseURL: URL(string: "http://\(name)/"))
+            #expect(await until { (try? await state(webView))?["darkened"] as? Bool == true })
         }
     }
 

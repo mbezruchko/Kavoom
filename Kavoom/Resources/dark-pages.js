@@ -319,33 +319,45 @@
     }
     return null;
   };
-  const drawsDark = () => {
+  // Whether what's at a point says the page is light.
+  const readsLight = (el, style) => {
+    const bg = rgba(style.backgroundColor);
+    if (!bg) return true;
+    if (bg.a === 1) {
+      if (lightness(bg) <= 0.6) return false;
+      // A layer that's hardly drawn (its `opacity`) isn't what's seen there, the dark behind it is: every button of
+      // YouTube's has a white one over it for the pointer, at 0 until it's pressed.
+      const behind = parseFloat(style.opacity) < 0.6 ? groundUnder(el.parentElement) : null;
+      return !behind || lightness(behind) > 0.6;
+    }
+    const under = hasOwnText(el) ? null : groundUnder(el);
+    if (under) return lightness(under) > 0.6;
+    const text = rgba(style.color);
+    return !text || lightness(text) < 0.4;
+  };
+  // `known`: this page was found dark, or its site was last time. One light thing under a point (a white button, a picked chip, a
+  // player whose style isn't there yet) doesn't make it a light page then: more than a quarter of the points do.
+  // YouTube, looked at again as a video's preview came up, went under the rough dark for one, preview and all.
+  const drawsDark = (known) => {
     const rootStyle = getComputedStyle(document.documentElement);
     if (rootStyle.filter.includes('invert(1)') || rootStyle.colorScheme === 'dark') return true;
     const w = innerWidth, h = innerHeight;
     const stepX = Math.floor(w / Math.min(4, Math.ceil(w / 256))), stepY = Math.floor(h / Math.min(4, Math.ceil(h / 256)));
-    const done = new Set();
+    const read = new Map();
+    let points = 0, light = 0;
     for (let y = Math.floor(stepY / 2); y < h; y += stepY) {
       for (let x = Math.floor(stepX / 2); x < w; x += stepX) {
         const el = document.elementFromPoint(x, y);
-        if (!el || done.has(el) || el.tagName.toLowerCase() === 'img') continue;
-        done.add(el);
-        const style = el === document.documentElement ? rootStyle : getComputedStyle(el);
-        const bg = rgba(style.backgroundColor);
-        if (!bg) return false;
-        if (bg.a === 1) {
-          if (lightness(bg) > 0.6) return false;
-        } else {
-          const under = hasOwnText(el) ? null : groundUnder(el);
-          if (under) {
-            if (lightness(under) > 0.6) return false;
-          } else {
-            const text = rgba(style.color);
-            if (!text || lightness(text) < 0.4) return false;
-          }
-        }
+        if (!el) continue;
+        points++;
+        if (el.tagName.toLowerCase() === 'img') continue;
+        if (!read.has(el)) read.set(el, readsLight(el, el === document.documentElement ? rootStyle : getComputedStyle(el)));
+        if (!read.get(el)) continue;
+        if (!known) return false;
+        light++;
       }
     }
+    if (light * 4 > points) return false;
     const root = rgba(rootStyle.backgroundColor);
     const body = document.body ? rgba(getComputedStyle(document.body).backgroundColor) : { r: 0, g: 0, b: 0, a: 0 };
     if (!root || !body) return false;
@@ -377,10 +389,10 @@
   freeze.textContent = '*, *::before, *::after { transition: none !important; }';
   // True when the page draws itself dark, false when light. `settled`: with its transitions ended (`freeze`).
   const isDarkOnItsOwn = (settled) => {
-    if (!settled) return looksDark();
+    if (!settled) return looksDark(native === true);
     const root = document.documentElement;
     root.appendChild(freeze);
-    try { getComputedStyle(root).backgroundColor; return looksDark(); } finally { freeze.remove(); }
+    try { getComputedStyle(root).backgroundColor; return looksDark(false); } finally { freeze.remove(); }
   };
   // While a sheet is on its way WebKit leaves switching another off undone: Kavoom's own dark, put aside for a look,
   // is still there, and a light page reads as dark on its own. It was then left alone, white, until it had loaded.
@@ -393,7 +405,10 @@
   };
   // Taken for light for as long as a sheet is coming, and looked at properly once the page has loaded.
   let guessed = false;
-  const looksDark = () => {
+  // A look found this page dark on its own (not only its site last time, as `native` starts): none of Kavoom's dark
+  // is on it, so it's read as it is, whatever is still coming.
+  let foundDark = false;
+  const looksDark = (known) => {
     const meta = document.querySelector('meta[name="color-scheme"]');
     if (meta) {
       const content = (meta.content || '').toLowerCase().trim();
@@ -406,7 +421,7 @@
       || (root.dataset.theme || '').toLowerCase() === 'dark')) return true;
     const sheets = ownSheets();
     sheets.forEach((s) => { s.disabled = true; });
-    try { return drawsDark(); } finally { sheets.forEach((s) => { s.disabled = false; }); }
+    try { return drawsDark(known); } finally { sheets.forEach((s) => { s.disabled = false; }); }
   };
   // Whether there's a page to look at: a body with something drawn in it, and some style of its own.
   const hasStyle = () => {
@@ -558,12 +573,21 @@
     // A frame too small to see (a hidden helper page, a one-pixel tracker, a payment script's frame) gets no Dark
     // Reader: there's nothing of it to darken, and each ran all of it. Looked at again if it grows (`resize`).
     if (wanted && tooSmall()) { apply(false); return; }
+    if (!wanted || forced()) foundDark = false;
     // Not wanted, it's still looked at, for the bar above it: a page dark on its own gives it its dark (#134).
     // A dark app over an unpainted root and body is dark at both the top and middle; a light page with a dark top bar
     // (star-history.com) is light.
     if (!wanted) { dropPrepaint(); releaseMark(); apply(false); if (styled()) native = isDarkOnItsOwn(settled) || !!quietDark(true); send(); return; }
     if (forced()) { native = null; apply(true); return; }
-    if (styled()) { guessed = sheetsComing(document); native = !guessed && isDarkOnItsOwn(settled); dropPrepaint(); }
+    if (styled()) {
+      guessed = !foundDark && sheetsComing(document);
+      // A site last seen dark waits for its sheet on its own dark ground, not under Dark Reader: YouTube has a sheet of
+      // its own in the body, and was drawn over for as long as that one took.
+      if (guessed && native === true) { fallback.remove(); send(); return; }
+      native = !guessed && isDarkOnItsOwn(settled);
+      foundDark = native;
+      dropPrepaint();
+    }
     // Until the page can be looked at it stays on its dark ground (`prepaint`), never white: Dark Reader goes to work
     // only on a page that needs it, not first on every page with a dark look of its own too.
     else if (native === null) { putPrepaint(); send(); return; }
