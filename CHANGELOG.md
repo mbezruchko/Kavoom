@@ -2,6 +2,16 @@
 
 Every release of Kavoom, newest first. The app shows the notes for the version you're running.
 
+## [0.9.30] - 2027-01-01
+
+Videos on YouTube stay in sight when you point at them.
+
+### Fixed
+
+- With dark pages on, a site with a dark look of its own keeps it while you use it. On YouTube, pointing at a video could
+  put a second dark over the whole page, and the video, its preview and the pictures round it went missing.
+- A shut folder or group without a color lights up under the pointer, as one with a color does.
+
 ## [0.9.29] - 2026-12-31
 
 Changing tabs is easier on the eyes.
